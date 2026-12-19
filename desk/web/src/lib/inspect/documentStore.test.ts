@@ -61,7 +61,7 @@ describe('the document on show', () => {
 		openText(JSON.stringify({ ...JSON.parse(craft), version: 5 }), 'newer.json');
 		expect(get(shownDocument)?.source).toEqual({ kind: 'file', name: 'toy.json' });
 		expect(get(openFailure)).toBe(
-			'newer.json: this viewer reads version 4 documents, got version 5'
+			'newer.json: this viewer reads version 9 documents, got version 5'
 		);
 		openText('not json', 'notes.txt');
 		expect(get(openFailure)).toMatch(/^notes.txt: not JSON/);
@@ -100,7 +100,7 @@ describe('the document on show', () => {
 		received(JSON.stringify({ ...JSON.parse(craft), version: 5 }));
 		expect(get(shownDocument)).toBeNull();
 		expect(get(openFailure)).toContain(
-			"the running controller's document: this viewer reads version 4"
+			"the running controller's document: this viewer reads version 9"
 		);
 		received('{');
 		expect(get(openFailure)).toContain("the running controller's document");

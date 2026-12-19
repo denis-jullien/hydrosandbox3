@@ -1,9 +1,9 @@
-// A controller's document, as fcs-poc-pycontrol writes it (`fcs_poc_pycontrol.document`, version 3):
+// A controller's document, as fcs-poc-pycontrol writes it (`fcs_poc_pycontrol.inspection`, version 9):
 // the model with its units, what the MPC is made of, the diagram, and operating points. Values are
 // SI at full precision; `unit` is null where none is declared. `null` means unbounded for a `low`,
 // `high` or `limit`. parse.ts checks a JSON value against these shapes, key for key.
 
-export const VERSION = 4;
+export const VERSION = 9;
 
 export type Kind = 'craft' | 'regulating' | 'tracking';
 export type Unit = string | null;
@@ -17,6 +17,8 @@ export interface Document {
 	/** The exporter's: which vessel, which strategy, when. */
 	origin?: Record<string, unknown>;
 	model: Model;
+	/** sha256 of what the id covers and the document does not show. */
+	digests: { equations: string; parts: Record<string, string>; terminal?: string };
 	/** Absent for a craft. */
 	controller?: Controller;
 	diagram: Diagram;
@@ -79,6 +81,26 @@ export interface Controller {
 	bounds: { name: string; low: number | null; high: number | null; unit: Unit }[];
 	limits: { name: string; hard: boolean }[];
 	slack: { l1: number; l2: number };
+	cost_scaling: { stage: number; end: number };
+	recovery: {
+		iterations: number;
+		reseed_after: number;
+		timing_tolerance: number;
+		report_gap: boolean;
+		trust: { shrink: number; grow: number; floor: number } | null;
+	};
+	solver: {
+		nlp: string;
+		qp: string;
+		qp_iter_max: number;
+		qp_cycle_tol: number;
+		integrator: string;
+		hessian: string;
+	};
+	/** The checks a plan needs to be 1 to be flown. */
+	requires: string[];
+	/** Every check a step reports. */
+	checks: string[];
 	observer: {
 		parameter: string;
 		time_constant: number;
@@ -138,6 +160,8 @@ export interface Diagram {
 	connections: Connection[];
 }
 
+export type TrimRole = 'pinned' | 'solved' | 'derived';
+
 export interface Quantity {
 	name: string;
 	value: number;
@@ -162,6 +186,8 @@ export interface Breakdown {
 	/** The net wrench: the parts' sum and `coriolis`. */
 	total: number[];
 	nu_dot: number[];
+	/** The total less (M_RB + M_A)·nu_dot. */
+	closure: number[];
 }
 
 export interface Linear {
@@ -178,7 +204,7 @@ export interface Point {
 	u: number[];
 	parameters: string;
 	flight: Quantity[];
-	trim?: { values: Quantity[]; residual: number };
+	trim?: { values: (Quantity & { role: TrimRole })[]; residual: number };
 	breakdown: Breakdown | Failed;
 	linear: Linear | Failed;
 }

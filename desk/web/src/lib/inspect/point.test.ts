@@ -8,8 +8,8 @@ const [point] = sifly.points;
 
 describe('a point', () => {
 	it('gives a control, a state and a signal by name', () => {
-		expect(valueAt(point, sifly.model, 'shaft_speed')).toBeCloseTo(27.51, 2); // a control
-		expect(valueAt(point, sifly.model, 'shaft.speed')).toBeCloseTo(27.51, 2); // a state, settled on it
+		expect(valueAt(point, sifly.model, 'shaft_cmd')).toBeCloseTo(36.17, 2); // a control
+		expect(valueAt(point, sifly.model, 'shaft.speed')).toBeCloseTo(36.17, 2); // a state, settled on it
 		expect(valueAt(point, sifly.model, 'shaft.rate')).toBeCloseTo(0, 9); // a signal
 		expect(valueAt(point, sifly.model, 'elevator_P.angle')).toBeCloseTo(
 			valueAt(point, sifly.model, 'elevator_P_cmd')!,
@@ -23,7 +23,7 @@ describe('a point', () => {
 		expect(statesOf(point, sifly.model, 'shaft').map((s) => [s.name, s.unit])).toEqual([
 			['speed', 'rev/s']
 		]);
-		expect(statesOf(point, sifly.model, 'shaft')[0].values[0]).toBeCloseTo(27.51, 2);
+		expect(statesOf(point, sifly.model, 'shaft')[0].values[0]).toBeCloseTo(36.17, 2);
 		expect(statesOf(point, sifly.model, 'Main')).toEqual([]);
 	});
 });
@@ -66,7 +66,7 @@ describe('the flight quantities of a state', () => {
 		expect(found.roll).toBeCloseTo(0.2, 12);
 		expect(found.pitch).toBeCloseTo(0, 12);
 		expect(found.height).toBe(1.5);
-		expect(found.sideslip).toBe(0.5);
+		expect(found.sway).toBe(0.5);
 		expect(found.turn_rate).toBeCloseTo(0.4 * Math.cos(0.2), 12);
 		expect(found.climb_rate).toBeCloseTo(-0.5 * Math.sin(0.2), 12); // sway, rolled, goes down
 	});

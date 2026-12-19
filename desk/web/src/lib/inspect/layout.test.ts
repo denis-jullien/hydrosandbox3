@@ -65,7 +65,7 @@ describe('a block that holds others', () => {
 			['disturbance.wrench', 'estimate', null],
 			['elevator_P_cmd', 'command', 'rad'],
 			['elevator_S_cmd', 'command', 'rad'],
-			['shaft_speed', 'command', 'rev/s']
+			['shaft_cmd', 'command', 'rev/s']
 		]);
 		expect(rom.outputs).toEqual([]);
 		const ends = new Set(
@@ -235,12 +235,12 @@ describe('a wire', () => {
 				.map((e) => e.target)
 				.sort()
 		).toEqual(['elevator_P', 'observer']);
-		// the main foil's wake reaches the four surfaces behind it
+		// the main foil's circulation reaches the three elevators behind it
 		expect(
-			carrying('Main.horseshoe')
+			carrying('Main.circulation')
 				.map((e) => e.target)
 				.sort()
-		).toEqual(['ElevC', 'ElevP', 'ElevS', 'Mast']);
+		).toEqual(['ElevC', 'ElevP', 'ElevS']);
 	});
 });
 
@@ -277,7 +277,7 @@ describe('the craft open', () => {
 		const frame = nodes.find((n) => n.id === frameId(CRAFT))!;
 		const parts = nodes.filter((n) => n.parentId === frame.id);
 		expect(frame.type).toBe('frame');
-		expect(parts).toHaveLength(14);
+		expect(parts).toHaveLength(13);
 		for (const part of parts) {
 			expect(part.position.x).toBeGreaterThanOrEqual(0);
 			expect(part.position.x + part.width!).toBeLessThanOrEqual(frame.width!);
@@ -291,7 +291,10 @@ describe('the craft open', () => {
 		const byId = new Map(nodes.map((n) => [n.id, n]));
 		const within = edges
 			.map((e) => [byId.get(e.source)!, byId.get(e.target)!])
-			.filter(([from, to]) => from.parentId === frameId(CRAFT) && to.parentId === from.parentId);
+			.filter(([from, to]) => from.parentId === frameId(CRAFT) && to.parentId === from.parentId)
+			// the elevators wake each other (a loop with no feedback mark): ELK turns one wire of a
+			// loop back, and a wire that runs backwards has no layer gap to measure
+			.filter(([from, to]) => to.position.x > from.position.x);
 		expect(within.length).toBeGreaterThan(10);
 		for (const [from, to] of within)
 			expect(

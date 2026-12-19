@@ -59,11 +59,11 @@ export function flightAt(x: number[], model: Model): Record<string, number> | nu
 	const roll = Math.atan2(down[1], down[2]);
 	const pitch = -Math.asin(Math.min(1, Math.max(-1, down[0])));
 	return {
-		speed: nu[0],
+		surge: nu[0],
 		height: -x[offset.position + 2],
 		roll,
 		pitch,
-		sideslip: nu[1],
+		sway: nu[1],
 		turn_rate: (nu[4] * Math.sin(roll) + nu[5] * Math.cos(roll)) / Math.cos(pitch),
 		climb_rate: -(down[0] * nu[0] + down[1] * nu[1] + down[2] * nu[2])
 	};

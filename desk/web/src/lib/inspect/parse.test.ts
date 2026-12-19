@@ -15,14 +15,14 @@ const craft = () => JSON.parse(text('document-craft'));
 describe('a controller document', () => {
 	it.each(FIXTURES)("pycontrol's %s is read as it is", (name) => {
 		const found = parseText(text(name));
-		expect(found.version).toBe(4);
+		expect(found.version).toBe(9);
 		expect(found.id).toMatch(/^[0-9a-f]{16}$/);
 		expect(found.controller === undefined).toBe(found.kind === 'craft');
 	});
 
 	it('of another version is refused by name: this viewer reads one', () => {
-		expect(() => parse({ ...craft(), version: 5 })).toThrow(
-			'this viewer reads version 4 documents, got version 5'
+		expect(() => parse({ ...craft(), version: 4 })).toThrow(
+			'this viewer reads version 9 documents, got version 4'
 		);
 		expect(() => parse({ ...craft(), version: 2 })).toThrow(NotADocument);
 		expect(() => parse({ hello: 'world' })).toThrow('it has no version');
@@ -40,6 +40,35 @@ describe('a controller document', () => {
 		expect(() => parse(deep)).toThrow(
 			'document.diagram.blocks[1].inputs[0].colour: a key this viewer does not know'
 		);
+	});
+
+	it('with a digest key it does not know is refused', () => {
+		const deep = craft();
+		deep.digests.zzz = 'x';
+		expect(() => parse(deep)).toThrow('document.digests.zzz: a key this viewer does not know');
+		const controller = JSON.parse(text('sifly-tracking'));
+		controller.controller.zzz = 1;
+		expect(() => parse(controller)).toThrow(
+			'document.controller.zzz: a key this viewer does not know'
+		);
+	});
+
+	it('reads what version 9 adds from the SiFly tracking document', () => {
+		const found = parseText(text('sifly-tracking'));
+		expect(found.digests.equations).toMatch(/^[0-9a-f]+$/);
+		expect(Object.keys(found.digests.parts).length).toBeGreaterThan(0);
+		expect(found.digests.terminal).toMatch(/^[0-9a-f]+$/);
+		const c = found.controller!;
+		expect(c.checks.length).toBeGreaterThan(0);
+		expect(c.requires.every((r) => c.checks.includes(r))).toBe(true);
+		expect(c.solver.nlp).toBe('SQP_RTI');
+		expect(c.recovery.iterations).toBeGreaterThan(0);
+		expect(c.cost_scaling.stage).toBeGreaterThan(0);
+		const roles = found.points.flatMap((p) => p.trim?.values.map((v) => v.role) ?? []);
+		expect(roles.length).toBeGreaterThan(0);
+		expect(roles.every((r) => ['pinned', 'solved', 'derived'].includes(r))).toBe(true);
+		const breakdown = found.points[0].breakdown;
+		expect('closure' in breakdown && breakdown.closure.length).toBe(6);
 	});
 
 	it('with a missing or mistyped value says where', () => {

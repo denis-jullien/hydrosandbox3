@@ -1,6 +1,6 @@
 {
- "version": 4,
- "id": "4bf0aa36a0e722e8",
+ "version": 9,
+ "id": "861fa7e5dd659d7e",
  "name": "Regulating MPC",
  "kind": "regulating",
  "model": {
@@ -32,7 +32,7 @@
   ],
   "controls": [
    {
-    "name": "cmd",
+    "name": "shaft_cmd",
     "unit": "rev/s"
    }
   ],
@@ -93,15 +93,20 @@
     "weight": 10.0
    },
    {
-    "key": "cmd",
-    "name": "cmd",
+    "key": "shaft_cmd",
+    "name": "shaft_cmd",
     "role": "control",
     "weight": 0.001
    }
   ],
+  "requires": [
+   "state_finite",
+   "plan_finite"
+  ],
+  "acceptance": [],
   "bounds": [
    {
-    "name": "cmd",
+    "name": "shaft_cmd",
     "low": 0.0,
     "high": 60.0,
     "unit": "rev/s"
@@ -117,6 +122,10 @@
    "l1": 1000.0,
    "l2": 10.0
   },
+  "cost_scaling": {
+   "stage": 0.05,
+   "end": 1.0
+  },
   "observer": {
    "parameter": "disturbance.wrench",
    "time_constant": 0.5,
@@ -127,7 +136,35 @@
      "unit": "N"
     }
    ]
-  }
+  },
+  "recovery": {
+   "iterations": 1,
+   "reseed_after": 3,
+   "timing_tolerance": 0.2,
+   "report_gap": false,
+   "trust": null
+  },
+  "solver": {
+   "nlp": "SQP_RTI",
+   "qp": "FULL_CONDENSING_DAQP",
+   "qp_iter_max": 200,
+   "qp_cycle_tol": 100,
+   "integrator": "LIFTED_IRK",
+   "hessian": "GAUSS_NEWTON"
+  },
+  "checks": [
+   "state_finite",
+   "plan_finite",
+   "qp_status",
+   "qp_iter",
+   "iterations",
+   "residual",
+   "terminal",
+   "fallback_terminal",
+   "slack",
+   "gap",
+   "cost"
+  ]
  },
  "diagram": {
   "blocks": [
@@ -143,12 +180,12 @@
       "flow": "setpoint",
       "carries": "surge",
       "size": 1,
-      "unit": null
+      "unit": "m/s"
      },
      {
-      "name": "cmd",
+      "name": "shaft_cmd",
       "flow": "setpoint",
-      "carries": "cmd",
+      "carries": "shaft_cmd",
       "size": 1,
       "unit": "rev/s"
      }
@@ -186,9 +223,9 @@
       "unit": null
      },
      {
-      "name": "applied cmd",
+      "name": "applied shaft_cmd",
       "flow": "command",
-      "carries": "cmd",
+      "carries": "shaft_cmd",
       "size": 1,
       "unit": "rev/s"
      }
@@ -215,12 +252,12 @@
       "flow": "setpoint",
       "carries": "surge",
       "size": 1,
-      "unit": null
+      "unit": "m/s"
      },
      {
-      "name": "cmd",
+      "name": "shaft_cmd",
       "flow": "setpoint",
-      "carries": "cmd",
+      "carries": "shaft_cmd",
       "size": 1,
       "unit": "rev/s"
      },
@@ -241,9 +278,9 @@
     ],
     "outputs": [
      {
-      "name": "cmd",
+      "name": "shaft_cmd",
       "flow": "command",
-      "carries": "cmd",
+      "carries": "shaft_cmd",
       "size": 1,
       "unit": "rev/s"
      }
@@ -328,9 +365,9 @@
     "parent": "craft",
     "inputs": [
      {
-      "name": "cmd",
+      "name": "shaft_cmd",
       "flow": "command",
-      "carries": "cmd",
+      "carries": "shaft_cmd",
       "size": 1,
       "unit": "rev/s"
      }
@@ -352,11 +389,6 @@
      }
     ],
     "fields": [
-     {
-      "name": "command",
-      "value": "cmd",
-      "unit": null
-     },
      {
       "name": "time_constant",
       "value": 0.1,
@@ -410,11 +442,11 @@
    {
     "source": {
      "block": "setpoints",
-     "port": "cmd"
+     "port": "shaft_cmd"
     },
     "target": {
      "block": "Regulating MPC",
-     "port": "cmd"
+     "port": "shaft_cmd"
     },
     "feedback": false
    },
@@ -465,22 +497,22 @@
    {
     "source": {
      "block": "Regulating MPC",
-     "port": "cmd"
+     "port": "shaft_cmd"
     },
     "target": {
      "block": "observer",
-     "port": "applied cmd"
+     "port": "applied shaft_cmd"
     },
     "feedback": true
    },
    {
     "source": {
      "block": "Regulating MPC",
-     "port": "cmd"
+     "port": "shaft_cmd"
     },
     "target": {
      "block": "shaft",
-     "port": "cmd"
+     "port": "shaft_cmd"
     },
     "feedback": false
    },
@@ -496,6 +528,15 @@
     "feedback": false
    }
   ]
+ },
+ "digests": {
+  "equations": "e0aae0e98295d29a01cd8564504167aa794874ef7d5fd94605573f0ab4e3dd15",
+  "parts": {
+   "body": "ca7f82cb0618b74b2555c2fb26f5ca3a6b40bc30b26944d9a5b7bfb3a8d1b70a",
+   "disturbance": "2149b37fc1a0d63714cf7e22d16fdb6f2e81307725f6d033d04c682d1b92bd23",
+   "shaft": "f0e06fedfe67b7fb4d2cedd26bf310bf7fc08e5b67ef36b1245dc522af1a241d",
+   "push": "b7c378246823ad3309b0009bd55937f58799ce1871a649f3af9109ee1ffc5d63"
+  }
  },
  "points": [
   {
@@ -522,7 +563,7 @@
    "parameters": "nominal",
    "flight": [
     {
-     "name": "speed",
+     "name": "surge",
      "value": 0.0,
      "unit": "m/s"
     },
@@ -542,7 +583,7 @@
      "unit": "rad"
     },
     {
-     "name": "sideslip",
+     "name": "sway",
      "value": 0.0,
      "unit": "m/s"
     },
@@ -712,44 +753,52 @@
      0.0,
      0.0,
      0.0
+    ],
+    "closure": [
+     0.0,
+     0.0,
+     0.0,
+     0.0,
+     0.0,
+     0.0
     ]
    },
    "linear": {
     "states": [
      {
-      "name": "z",
+      "name": "down",
       "unit": "m"
      },
      {
-      "name": "phi",
+      "name": "roll",
       "unit": "rad"
      },
      {
-      "name": "theta",
+      "name": "pitch",
       "unit": "rad"
      },
      {
-      "name": "u",
+      "name": "surge",
       "unit": "m/s"
      },
      {
-      "name": "v",
+      "name": "sway",
       "unit": "m/s"
      },
      {
-      "name": "w",
+      "name": "heave",
       "unit": "m/s"
      },
      {
-      "name": "p",
+      "name": "roll_rate",
       "unit": "rad/s"
      },
      {
-      "name": "q",
+      "name": "pitch_rate",
       "unit": "rad/s"
      },
      {
-      "name": "r",
+      "name": "yaw_rate",
       "unit": "rad/s"
      },
      {
@@ -759,7 +808,7 @@
     ],
     "inputs": [
      {
-      "name": "cmd",
+      "name": "shaft_cmd",
       "unit": "rev/s"
      }
     ],

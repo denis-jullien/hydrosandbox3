@@ -58,7 +58,7 @@ The rows follow the most frequent stamped topic's clock (sim time with the simul
 Panels also opens **Controller** and **Inspector**, closed by default (the Controller where the 3D
 view is, in front; the Inspector right of it, narrow, to be read beside the diagram or the 3D
 view): a controller's document as
-fcs-poc-pycontrol writes it (`fcs_poc_pycontrol.document`, version 4). The running controller's
+fcs-poc-pycontrol writes it (`fcs_poc_pycontrol.inspection`, version 9). The running controller's
 arrives by itself (`/fcs/controller/document`, latched: the panes watch it from the start, shown
 or not, since it is sent once); a file can be opened or dropped on the
 Controller panel, and stays on show until **Running** is asked for. Write one without ROS and

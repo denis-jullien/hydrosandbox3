@@ -36,12 +36,11 @@ describe("a block's rows", () => {
 		]);
 		expect(limit.within).toEqual({ low: 0, high: 50, value: 0, live: null });
 		expect(brief(rows.filter((row) => row.parent === 'ports'))).toEqual([
-			[1, 'cmd', 'in · command', '', 'rev/s'],
+			[1, 'shaft_cmd', 'in · command', '', 'rev/s'],
 			[1, 'speed', 'out · signal', '', 'rev/s'],
 			[1, 'rate', 'out · signal', '', 'rev/s²']
 		]);
 		expect(brief(rows.filter((row) => row.parent === 'Shaft'))).toEqual([
-			[1, 'command', 'cmd', '', ''],
 			[1, 'time_constant', '0.1', '', 's'],
 			[1, 'ramp', 'none', '', ''],
 			[1, 'limits', '0, 50', '', 'rev/s']

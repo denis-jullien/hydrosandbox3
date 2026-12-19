@@ -92,6 +92,17 @@ const numbers = list(number);
 const matrix = list(numbers);
 const wrench = sized(AXES.length, number);
 const quantity = record({ name: string, value: number, unit });
+const digest = string;
+const digests = record(
+	{
+		equations: digest,
+		parts: (v, at) => {
+			if (typeof v !== 'object' || v === null || Array.isArray(v)) return fail(at, 'an object', v);
+			for (const [key, value] of Object.entries(v)) digest(value, `${at}.${key}`);
+		}
+	},
+	{ terminal: digest }
+);
 
 const port = record({
 	name: string,
@@ -145,6 +156,24 @@ const controller = record(
 		bounds: keyed(record({ name: string, low: bound, high: bound, unit })),
 		limits: keyed(record({ name: string, hard: boolean })),
 		slack: record({ l1: number, l2: number }),
+		cost_scaling: record({ stage: number, end: number }),
+		recovery: record({
+			iterations: number,
+			reseed_after: number,
+			timing_tolerance: number,
+			report_gap: boolean,
+			trust: nullable(record({ shrink: number, grow: number, floor: number }))
+		}),
+		solver: record({
+			nlp: string,
+			qp: string,
+			qp_iter_max: number,
+			qp_cycle_tol: number,
+			integrator: string,
+			hessian: string
+		}),
+		requires: list(string),
+		checks: list(string),
 		observer: nullable(
 			record({
 				parameter: string,
@@ -190,7 +219,8 @@ const breakdown = record({
 	),
 	coriolis: wrench,
 	total: wrench,
-	nu_dot: wrench
+	nu_dot: wrench,
+	closure: wrench
 });
 const linear = record({
 	states: keyed(record({ name: string, unit })),
@@ -209,7 +239,19 @@ const point = record(
 		breakdown: either(failure, breakdown),
 		linear: either(failure, linear)
 	},
-	{ trim: record({ values: keyed(quantity), residual: number }) }
+	{
+		trim: record({
+			values: keyed(
+				record({
+					name: string,
+					value: number,
+					unit,
+					role: oneOf('pinned', 'solved', 'derived')
+				})
+			),
+			residual: number
+		})
+	}
 );
 
 const document = record(
@@ -219,6 +261,7 @@ const document = record(
 		name: string,
 		kind: oneOf('craft', 'regulating', 'tracking'),
 		model,
+		digests,
 		diagram: record({
 			blocks: keyed(block),
 			connections: list(record({ source: end, target: end, feedback: boolean }))

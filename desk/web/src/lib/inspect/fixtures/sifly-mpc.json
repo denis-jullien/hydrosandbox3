@@ -1,12 +1,12 @@
 {
- "version": 4,
- "id": "8a22a243c6813d17",
+ "version": 9,
+ "id": "5eb6c57276f9232e",
  "name": "sifly/mpc",
  "kind": "regulating",
  "origin": {
   "vessel": "sifly",
   "strategy": "mpc",
-  "created": "2026-10-11T10:06:16+00:00"
+  "created": "2026-12-19T22:16:15+00:00"
  },
  "model": {
   "states": [
@@ -163,6 +163,11 @@
     "weight": 1.0
    }
   ],
+  "requires": [
+   "state_finite",
+   "plan_finite"
+  ],
+  "acceptance": [],
   "bounds": [
    {
     "name": "elevator_P_cmd",
@@ -190,6 +195,10 @@
   "slack": {
    "l1": 1000.0,
    "l2": 10.0
+  },
+  "cost_scaling": {
+   "stage": 0.05,
+   "end": 1.0
   },
   "observer": {
    "parameter": "disturbance.wrench",
@@ -221,7 +230,35 @@
      "unit": "N·m"
     }
    ]
-  }
+  },
+  "recovery": {
+   "iterations": 1,
+   "reseed_after": 3,
+   "timing_tolerance": 0.2,
+   "report_gap": false,
+   "trust": null
+  },
+  "solver": {
+   "nlp": "SQP_RTI",
+   "qp": "FULL_CONDENSING_DAQP",
+   "qp_iter_max": 200,
+   "qp_cycle_tol": 100,
+   "integrator": "LIFTED_IRK",
+   "hessian": "GAUSS_NEWTON"
+  },
+  "checks": [
+   "state_finite",
+   "plan_finite",
+   "qp_status",
+   "qp_iter",
+   "iterations",
+   "residual",
+   "terminal",
+   "fallback_terminal",
+   "slack",
+   "gap",
+   "cost"
+  ]
  },
  "diagram": {
   "blocks": [
@@ -310,11 +347,11 @@
       "unit": "m"
      },
      {
-      "name": "speed",
+      "name": "surge",
       "flow": "reference",
-      "carries": "speed",
+      "carries": "surge",
       "size": 1,
-      "unit": "m/s"
+      "unit": null
      },
      {
       "name": "turn_rate",
@@ -353,11 +390,11 @@
     "parent": null,
     "inputs": [
      {
-      "name": "speed",
+      "name": "surge",
       "flow": "reference",
-      "carries": "speed",
+      "carries": "surge",
       "size": 1,
-      "unit": "m/s"
+      "unit": null
      },
      {
       "name": "state",
@@ -379,12 +416,12 @@
     "fields": [
      {
       "name": "speed.kp",
-      "value": 2.2,
+      "value": 4.1,
       "unit": "(rev/s)/(m/s)"
      },
      {
       "name": "speed.ki",
-      "value": 1.1,
+      "value": 2.05,
       "unit": "(rev/s)/m"
      }
     ]
@@ -578,6 +615,63 @@
     ]
    },
    {
+    "name": "hydrostatics",
+    "role": "part",
+    "type": "Hydrostatics",
+    "parent": "sifly ROM",
+    "inputs": [],
+    "outputs": [],
+    "fields": [
+     {
+      "name": "volume",
+      "value": 0.00472238651238132,
+      "unit": "m³"
+     },
+     {
+      "name": "centre",
+      "value": [
+       -0.46502172675231385,
+       -2.7162695908937147e-09,
+       0.7478647567320619
+      ],
+      "unit": "m"
+     },
+     {
+      "name": "struts",
+      "value": "1 StrutWaterline",
+      "unit": null,
+      "fields": [
+       {
+        "name": "0",
+        "value": "StrutWaterline",
+        "unit": null,
+        "fields": [
+         {
+          "name": "point",
+          "value": [
+           -0.363559551872952,
+           0.0,
+           0.19442407738627288
+          ],
+          "unit": "m"
+         },
+         {
+          "name": "area",
+          "value": 0.0016731129107938614,
+          "unit": "m²"
+         },
+         {
+          "name": "depth",
+          "value": 0.001554089931894126,
+          "unit": "m"
+         }
+        ]
+       }
+      ]
+     }
+    ]
+   },
+   {
     "name": "disturbance",
     "role": "part",
     "type": "Disturbance",
@@ -609,6 +703,13 @@
       "unit": "rad"
      },
      {
+      "name": "alpha_strips",
+      "flow": "signal",
+      "carries": "Main.alpha_strips",
+      "size": 4,
+      "unit": "rad"
+     },
+     {
       "name": "circulation",
       "flow": "signal",
       "carries": "Main.circulation",
@@ -616,11 +717,46 @@
       "unit": "m²/s"
      },
      {
-      "name": "horseshoe",
+      "name": "circulation_wetted",
       "flow": "signal",
-      "carries": "Main.horseshoe",
-      "size": 7,
-      "unit": null
+      "carries": "Main.circulation_wetted",
+      "size": 1,
+      "unit": "m²/s"
+     },
+     {
+      "name": "circulation_unwashed",
+      "flow": "signal",
+      "carries": "Main.circulation_unwashed",
+      "size": 1,
+      "unit": "m²/s"
+     },
+     {
+      "name": "circulation_unwashed_wetted",
+      "flow": "signal",
+      "carries": "Main.circulation_unwashed_wetted",
+      "size": 1,
+      "unit": "m²/s"
+     },
+     {
+      "name": "wet",
+      "flow": "signal",
+      "carries": "Main.wet",
+      "size": 1,
+      "unit": "1"
+     },
+     {
+      "name": "keeps_lift",
+      "flow": "signal",
+      "carries": "Main.keeps_lift",
+      "size": 1,
+      "unit": "1"
+     },
+     {
+      "name": "depth",
+      "flow": "signal",
+      "carries": "Main.depth",
+      "size": 1,
+      "unit": "m"
      }
     ],
     "fields": [
@@ -641,9 +777,9 @@
        {
         "name": "orientation",
         "value": [
-         0.9998136409439904,
+         0.9998142456570789,
          0.0,
-         0.019305009254631533,
+         0.019273665483408496,
          0.0
         ],
         "unit": null
@@ -697,7 +833,7 @@
        },
        {
         "name": "cd0",
-        "value": 0.012640443796,
+        "value": 0.012456745952,
         "unit": null
        },
        {
@@ -725,7 +861,14 @@
      {
       "name": "lift_factor",
       "value": "MeanImmersion",
-      "unit": null
+      "unit": null,
+      "fields": [
+       {
+        "name": "law",
+        "value": "Handbook",
+        "unit": null
+       }
+      ]
      },
      {
       "name": "gate",
@@ -733,13 +876,86 @@
       "unit": null
      },
      {
-      "name": "in_wake_of",
-      "value": [],
+      "name": "wake",
+      "value": "Wake",
+      "unit": null,
+      "fields": [
+       {
+        "name": "wash_per_circulation",
+        "value": [],
+        "unit": null
+       }
+      ]
+     },
+     {
+      "name": "added_mass",
+      "value": "AddedMassFactors",
+      "unit": null,
+      "fields": [
+       {
+        "name": "heave",
+        "value": 0.9106,
+        "unit": null
+       },
+       {
+        "name": "pitch",
+        "value": 0.9339,
+        "unit": null
+       },
+       {
+        "name": "roll",
+        "value": 0.822,
+        "unit": null
+       },
+       {
+        "name": "centre",
+        "value": null,
+        "unit": null
+       }
+      ]
+     },
+     {
+      "name": "antisymmetric",
+      "value": "Antisymmetric",
+      "unit": null,
+      "fields": [
+       {
+        "name": "step",
+        "value": 0.7532,
+        "unit": null
+       },
+       {
+        "name": "linear",
+        "value": 0.5983754,
+        "unit": null
+       },
+       {
+        "name": "pieces",
+        "value": [
+         "Main.alpha_strips"
+        ],
+        "unit": null
+       },
+       {
+        "name": "induced",
+        "value": null,
+        "unit": null
+       }
+      ]
+     },
+     {
+      "name": "rate_slope",
+      "value": null,
       "unit": null
      },
      {
-      "name": "wave_fits",
-      "value": [],
+      "name": "lever",
+      "value": null,
+      "unit": null
+     },
+     {
+      "name": "strip_wash",
+      "value": null,
       "unit": null
      }
     ]
@@ -749,21 +965,20 @@
     "role": "part",
     "type": "LiftingSurface",
     "parent": "sifly ROM",
-    "inputs": [
-     {
-      "name": "Main.horseshoe",
-      "flow": "signal",
-      "carries": "Main.horseshoe",
-      "size": 7,
-      "unit": null
-     }
-    ],
+    "inputs": [],
     "outputs": [
      {
       "name": "alpha",
       "flow": "signal",
       "carries": "Mast.alpha",
       "size": 1,
+      "unit": "rad"
+     },
+     {
+      "name": "alpha_strips",
+      "flow": "signal",
+      "carries": "Mast.alpha_strips",
+      "size": 12,
       "unit": "rad"
      },
      {
@@ -774,11 +989,46 @@
       "unit": "m²/s"
      },
      {
-      "name": "horseshoe",
+      "name": "circulation_wetted",
       "flow": "signal",
-      "carries": "Mast.horseshoe",
-      "size": 7,
-      "unit": null
+      "carries": "Mast.circulation_wetted",
+      "size": 1,
+      "unit": "m²/s"
+     },
+     {
+      "name": "circulation_unwashed",
+      "flow": "signal",
+      "carries": "Mast.circulation_unwashed",
+      "size": 1,
+      "unit": "m²/s"
+     },
+     {
+      "name": "circulation_unwashed_wetted",
+      "flow": "signal",
+      "carries": "Mast.circulation_unwashed_wetted",
+      "size": 1,
+      "unit": "m²/s"
+     },
+     {
+      "name": "wet",
+      "flow": "signal",
+      "carries": "Mast.wet",
+      "size": 1,
+      "unit": "1"
+     },
+     {
+      "name": "keeps_lift",
+      "flow": "signal",
+      "carries": "Mast.keeps_lift",
+      "size": 1,
+      "unit": "1"
+     },
+     {
+      "name": "depth",
+      "flow": "signal",
+      "carries": "Mast.depth",
+      "size": 1,
+      "unit": "m"
      }
     ],
     "fields": [
@@ -790,9 +1040,9 @@
        {
         "name": "position",
         "value": [
-         -0.342521846255057,
+         -0.34252184625505694,
          0.0,
-         0.3913109420931705
+         0.3913109420931706
         ],
         "unit": "m"
        },
@@ -826,12 +1076,12 @@
        {
         "name": "chords",
         "value": [
-         0.12343152064928667,
-         0.12343152064928667,
-         0.12343152064928667,
-         0.12343152064928667,
-         0.12343152064928667,
-         0.12343152064928667
+         0.12343152064928666,
+         0.12343152064928666,
+         0.12343152064928666,
+         0.12343152064928666,
+         0.12343152064928666,
+         0.12343152064928666
         ],
         "unit": "m"
        },
@@ -861,12 +1111,35 @@
        },
        {
         "name": "cla",
-        "value": 4.57,
-        "unit": "1/rad"
+        "value": "SlopeFit",
+        "unit": "1/rad",
+        "fields": [
+         {
+          "name": "coefficients",
+          "value": "126 numbers",
+          "unit": null
+         },
+         {
+          "name": "h_range",
+          "value": [
+           -0.169,
+           0.371
+          ],
+          "unit": null
+         },
+         {
+          "name": "V_range",
+          "value": [
+           3.99,
+           15.01
+          ],
+          "unit": null
+         }
+        ]
        },
        {
         "name": "cd0",
-        "value": 0.013348412644,
+        "value": 0.013151341462000001,
         "unit": null
        },
        {
@@ -894,7 +1167,14 @@
      {
       "name": "lift_factor",
       "value": "PerStrip",
-      "unit": null
+      "unit": null,
+      "fields": [
+       {
+        "name": "law",
+        "value": "DamleyStrnad",
+        "unit": null
+       }
+      ]
      },
      {
       "name": "gate",
@@ -902,15 +1182,86 @@
       "unit": null
      },
      {
-      "name": "in_wake_of",
-      "value": [
-       "Main"
-      ],
+      "name": "wake",
+      "value": "Wake",
+      "unit": null,
+      "fields": [
+       {
+        "name": "wash_per_circulation",
+        "value": [],
+        "unit": null
+       }
+      ]
+     },
+     {
+      "name": "added_mass",
+      "value": "AddedMassFactors",
+      "unit": null,
+      "fields": [
+       {
+        "name": "heave",
+        "value": 0.8595,
+        "unit": null
+       },
+       {
+        "name": "pitch",
+        "value": 0.9175,
+        "unit": null
+       },
+       {
+        "name": "roll",
+        "value": 0.6836,
+        "unit": null
+       },
+       {
+        "name": "centre",
+        "value": null,
+        "unit": null
+       }
+      ]
+     },
+     {
+      "name": "antisymmetric",
+      "value": null,
       "unit": null
      },
      {
-      "name": "wave_fits",
-      "value": [],
+      "name": "rate_slope",
+      "value": "RateSlope",
+      "unit": null,
+      "fields": [
+       {
+        "name": "roll",
+        "value": 1.035871,
+        "unit": null
+       },
+       {
+        "name": "yaw",
+        "value": 1.004483,
+        "unit": null
+       }
+      ]
+     },
+     {
+      "name": "lever",
+      "value": "Lever",
+      "unit": null,
+      "fields": [
+       {
+        "name": "offset",
+        "value": 0.0,
+        "unit": "m"
+       },
+       {
+        "name": "per_depth",
+        "value": 0.007767917,
+        "unit": null
+       }
+      ]
+     },
+     {
+      "name": "strip_wash",
+      "value": null,
       "unit": null
      }
     ]
@@ -922,18 +1273,25 @@
     "parent": "sifly ROM",
     "inputs": [
      {
-      "name": "Main.horseshoe",
+      "name": "Main.circulation",
       "flow": "signal",
-      "carries": "Main.horseshoe",
-      "size": 7,
-      "unit": null
+      "carries": "Main.circulation",
+      "size": 1,
+      "unit": "m²/s"
      },
      {
-      "name": "Mast.horseshoe",
+      "name": "ElevP.alpha_strips",
       "flow": "signal",
-      "carries": "Mast.horseshoe",
-      "size": 7,
-      "unit": null
+      "carries": "ElevP.alpha_strips",
+      "size": 2,
+      "unit": "rad"
+     },
+     {
+      "name": "ElevS.alpha_strips",
+      "flow": "signal",
+      "carries": "ElevS.alpha_strips",
+      "size": 2,
+      "unit": "rad"
      }
     ],
     "outputs": [
@@ -945,6 +1303,13 @@
       "unit": "rad"
      },
      {
+      "name": "alpha_strips",
+      "flow": "signal",
+      "carries": "ElevC.alpha_strips",
+      "size": 2,
+      "unit": "rad"
+     },
+     {
       "name": "circulation",
       "flow": "signal",
       "carries": "ElevC.circulation",
@@ -952,11 +1317,46 @@
       "unit": "m²/s"
      },
      {
-      "name": "horseshoe",
+      "name": "circulation_wetted",
       "flow": "signal",
-      "carries": "ElevC.horseshoe",
-      "size": 7,
-      "unit": null
+      "carries": "ElevC.circulation_wetted",
+      "size": 1,
+      "unit": "m²/s"
+     },
+     {
+      "name": "circulation_unwashed",
+      "flow": "signal",
+      "carries": "ElevC.circulation_unwashed",
+      "size": 1,
+      "unit": "m²/s"
+     },
+     {
+      "name": "circulation_unwashed_wetted",
+      "flow": "signal",
+      "carries": "ElevC.circulation_unwashed_wetted",
+      "size": 1,
+      "unit": "m²/s"
+     },
+     {
+      "name": "wet",
+      "flow": "signal",
+      "carries": "ElevC.wet",
+      "size": 1,
+      "unit": "1"
+     },
+     {
+      "name": "keeps_lift",
+      "flow": "signal",
+      "carries": "ElevC.keeps_lift",
+      "size": 1,
+      "unit": "1"
+     },
+     {
+      "name": "depth",
+      "flow": "signal",
+      "carries": "ElevC.depth",
+      "size": 1,
+      "unit": "m"
      }
     ],
     "fields": [
@@ -968,18 +1368,18 @@
        {
         "name": "position",
         "value": [
-         -0.773,
+         -0.7508,
          0.0,
-         0.8833
+         0.884
         ],
         "unit": "m"
        },
        {
         "name": "orientation",
         "value": [
-         0.9999977745987312,
+         0.9999999729230316,
          0.0,
-         -0.002109691348315598,
+         -0.00023270998305579963,
          0.0
         ],
         "unit": null
@@ -998,12 +1398,12 @@
       "fields": [
        {
         "name": "span",
-        "value": 0.3,
+        "value": 0.287,
         "unit": "m"
        },
        {
         "name": "chords",
-        "value": 0.111,
+        "value": 0.16185,
         "unit": "m"
        },
        {
@@ -1025,17 +1425,17 @@
        },
        {
         "name": "cla",
-        "value": 4.218,
+        "value": 4.1315,
         "unit": "1/rad"
        },
        {
         "name": "cd0",
-        "value": 0.014522360988,
+        "value": 0.013753990516,
         "unit": null
        },
        {
         "name": "k_polar",
-        "value": 0.0651,
+        "value": 0.06986778214556244,
         "unit": null
        },
        {
@@ -1058,7 +1458,14 @@
      {
       "name": "lift_factor",
       "value": "PerStrip",
-      "unit": null
+      "unit": null,
+      "fields": [
+       {
+        "name": "law",
+        "value": "DamleyStrnad",
+        "unit": null
+       }
+      ]
      },
      {
       "name": "gate",
@@ -1066,16 +1473,92 @@
       "unit": null
      },
      {
-      "name": "in_wake_of",
-      "value": [
-       "Main",
-       "Mast"
-      ],
+      "name": "wake",
+      "value": "Wake",
+      "unit": null,
+      "fields": [
+       {
+        "name": "wash_per_circulation",
+        "value": "tuple",
+        "unit": null
+       }
+      ]
+     },
+     {
+      "name": "added_mass",
+      "value": "AddedMassFactors",
+      "unit": null,
+      "fields": [
+       {
+        "name": "heave",
+        "value": 0.8906,
+        "unit": null
+       },
+       {
+        "name": "pitch",
+        "value": 0.9094,
+        "unit": null
+       },
+       {
+        "name": "roll",
+        "value": 0.782,
+        "unit": null
+       },
+       {
+        "name": "centre",
+        "value": [
+         -0.7508,
+         0.0,
+         0.884
+        ],
+        "unit": null
+       }
+      ]
+     },
+     {
+      "name": "antisymmetric",
+      "value": "Antisymmetric",
+      "unit": null,
+      "fields": [
+       {
+        "name": "step",
+        "value": 0.7448983,
+        "unit": null
+       },
+       {
+        "name": "linear",
+        "value": 0.8904,
+        "unit": null
+       },
+       {
+        "name": "pieces",
+        "value": [
+         "ElevP.alpha_strips",
+         "ElevC.alpha_strips",
+         "ElevS.alpha_strips"
+        ],
+        "unit": null
+       },
+       {
+        "name": "induced",
+        "value": 0.09972107,
+        "unit": null
+       }
+      ]
+     },
+     {
+      "name": "rate_slope",
+      "value": null,
       "unit": null
      },
      {
-      "name": "wave_fits",
-      "value": "tuple",
+      "name": "lever",
+      "value": null,
+      "unit": null
+     },
+     {
+      "name": "strip_wash",
+      "value": null,
       "unit": null
      }
     ]
@@ -1101,18 +1584,32 @@
       "unit": "rad/s"
      },
      {
-      "name": "Main.horseshoe",
+      "name": "Main.circulation",
       "flow": "signal",
-      "carries": "Main.horseshoe",
-      "size": 7,
-      "unit": null
+      "carries": "Main.circulation",
+      "size": 1,
+      "unit": "m²/s"
      },
      {
-      "name": "Mast.horseshoe",
+      "name": "Mast.circulation_wetted",
       "flow": "signal",
-      "carries": "Mast.horseshoe",
-      "size": 7,
-      "unit": null
+      "carries": "Mast.circulation_wetted",
+      "size": 1,
+      "unit": "m²/s"
+     },
+     {
+      "name": "ElevC.alpha_strips",
+      "flow": "signal",
+      "carries": "ElevC.alpha_strips",
+      "size": 2,
+      "unit": "rad"
+     },
+     {
+      "name": "ElevS.alpha_strips",
+      "flow": "signal",
+      "carries": "ElevS.alpha_strips",
+      "size": 2,
+      "unit": "rad"
      }
     ],
     "outputs": [
@@ -1124,6 +1621,13 @@
       "unit": "rad"
      },
      {
+      "name": "alpha_strips",
+      "flow": "signal",
+      "carries": "ElevP.alpha_strips",
+      "size": 2,
+      "unit": "rad"
+     },
+     {
       "name": "circulation",
       "flow": "signal",
       "carries": "ElevP.circulation",
@@ -1131,11 +1635,46 @@
       "unit": "m²/s"
      },
      {
-      "name": "horseshoe",
+      "name": "circulation_wetted",
       "flow": "signal",
-      "carries": "ElevP.horseshoe",
-      "size": 7,
-      "unit": null
+      "carries": "ElevP.circulation_wetted",
+      "size": 1,
+      "unit": "m²/s"
+     },
+     {
+      "name": "circulation_unwashed",
+      "flow": "signal",
+      "carries": "ElevP.circulation_unwashed",
+      "size": 1,
+      "unit": "m²/s"
+     },
+     {
+      "name": "circulation_unwashed_wetted",
+      "flow": "signal",
+      "carries": "ElevP.circulation_unwashed_wetted",
+      "size": 1,
+      "unit": "m²/s"
+     },
+     {
+      "name": "wet",
+      "flow": "signal",
+      "carries": "ElevP.wet",
+      "size": 1,
+      "unit": "1"
+     },
+     {
+      "name": "keeps_lift",
+      "flow": "signal",
+      "carries": "ElevP.keeps_lift",
+      "size": 1,
+      "unit": "1"
+     },
+     {
+      "name": "depth",
+      "flow": "signal",
+      "carries": "ElevP.depth",
+      "size": 1,
+      "unit": "m"
      }
     ],
     "fields": [
@@ -1147,18 +1686,18 @@
        {
         "name": "position",
         "value": [
-         -0.773,
-         -0.22499999999999998,
-         0.8833
+         -0.7508,
+         -0.22175,
+         0.884
         ],
         "unit": "m"
        },
        {
         "name": "orientation",
         "value": [
-         0.9999977745987312,
+         0.9999999729230316,
          0.0,
-         -0.002109691348315598,
+         -0.00023270998305579963,
          0.0
         ],
         "unit": null
@@ -1210,12 +1749,12 @@
       "fields": [
        {
         "name": "span",
-        "value": 0.15,
+        "value": 0.1565,
         "unit": "m"
        },
        {
         "name": "chords",
-        "value": 0.09299999999999999,
+        "value": 0.10405,
         "unit": "m"
        },
        {
@@ -1237,17 +1776,17 @@
        },
        {
         "name": "cla",
-        "value": 4.218,
+        "value": 4.2048,
         "unit": "1/rad"
        },
        {
         "name": "cd0",
-        "value": 0.0132744159,
+        "value": 0.013753990516,
         "unit": null
        },
        {
         "name": "k_polar",
-        "value": 0.0651,
+        "value": 0.06986778214556244,
         "unit": null
        },
        {
@@ -1270,7 +1809,14 @@
      {
       "name": "lift_factor",
       "value": "PerStrip",
-      "unit": null
+      "unit": null,
+      "fields": [
+       {
+        "name": "law",
+        "value": "DamleyStrnad",
+        "unit": null
+       }
+      ]
      },
      {
       "name": "gate",
@@ -1278,16 +1824,92 @@
       "unit": null
      },
      {
-      "name": "in_wake_of",
-      "value": [
-       "Main",
-       "Mast"
-      ],
+      "name": "wake",
+      "value": "Wake",
+      "unit": null,
+      "fields": [
+       {
+        "name": "wash_per_circulation",
+        "value": "tuple",
+        "unit": null
+       }
+      ]
+     },
+     {
+      "name": "added_mass",
+      "value": "AddedMassFactors",
+      "unit": null,
+      "fields": [
+       {
+        "name": "heave",
+        "value": 0.8906,
+        "unit": null
+       },
+       {
+        "name": "pitch",
+        "value": 0.9094,
+        "unit": null
+       },
+       {
+        "name": "roll",
+        "value": 0.782,
+        "unit": null
+       },
+       {
+        "name": "centre",
+        "value": [
+         -0.7508,
+         0.0,
+         0.884
+        ],
+        "unit": null
+       }
+      ]
+     },
+     {
+      "name": "antisymmetric",
+      "value": "Antisymmetric",
+      "unit": null,
+      "fields": [
+       {
+        "name": "step",
+        "value": 0.7448983,
+        "unit": null
+       },
+       {
+        "name": "linear",
+        "value": 0.8904,
+        "unit": null
+       },
+       {
+        "name": "pieces",
+        "value": [
+         "ElevP.alpha_strips",
+         "ElevC.alpha_strips",
+         "ElevS.alpha_strips"
+        ],
+        "unit": null
+       },
+       {
+        "name": "induced",
+        "value": 0.09972107,
+        "unit": null
+       }
+      ]
+     },
+     {
+      "name": "rate_slope",
+      "value": null,
       "unit": null
      },
      {
-      "name": "wave_fits",
-      "value": "tuple",
+      "name": "lever",
+      "value": null,
+      "unit": null
+     },
+     {
+      "name": "strip_wash",
+      "value": null,
       "unit": null
      }
     ]
@@ -1313,18 +1935,32 @@
       "unit": "rad/s"
      },
      {
-      "name": "Main.horseshoe",
+      "name": "Main.circulation",
       "flow": "signal",
-      "carries": "Main.horseshoe",
-      "size": 7,
-      "unit": null
+      "carries": "Main.circulation",
+      "size": 1,
+      "unit": "m²/s"
      },
      {
-      "name": "Mast.horseshoe",
+      "name": "Mast.circulation_wetted",
       "flow": "signal",
-      "carries": "Mast.horseshoe",
-      "size": 7,
-      "unit": null
+      "carries": "Mast.circulation_wetted",
+      "size": 1,
+      "unit": "m²/s"
+     },
+     {
+      "name": "ElevP.alpha_strips",
+      "flow": "signal",
+      "carries": "ElevP.alpha_strips",
+      "size": 2,
+      "unit": "rad"
+     },
+     {
+      "name": "ElevC.alpha_strips",
+      "flow": "signal",
+      "carries": "ElevC.alpha_strips",
+      "size": 2,
+      "unit": "rad"
      }
     ],
     "outputs": [
@@ -1336,6 +1972,13 @@
       "unit": "rad"
      },
      {
+      "name": "alpha_strips",
+      "flow": "signal",
+      "carries": "ElevS.alpha_strips",
+      "size": 2,
+      "unit": "rad"
+     },
+     {
       "name": "circulation",
       "flow": "signal",
       "carries": "ElevS.circulation",
@@ -1343,11 +1986,46 @@
       "unit": "m²/s"
      },
      {
-      "name": "horseshoe",
+      "name": "circulation_wetted",
       "flow": "signal",
-      "carries": "ElevS.horseshoe",
-      "size": 7,
-      "unit": null
+      "carries": "ElevS.circulation_wetted",
+      "size": 1,
+      "unit": "m²/s"
+     },
+     {
+      "name": "circulation_unwashed",
+      "flow": "signal",
+      "carries": "ElevS.circulation_unwashed",
+      "size": 1,
+      "unit": "m²/s"
+     },
+     {
+      "name": "circulation_unwashed_wetted",
+      "flow": "signal",
+      "carries": "ElevS.circulation_unwashed_wetted",
+      "size": 1,
+      "unit": "m²/s"
+     },
+     {
+      "name": "wet",
+      "flow": "signal",
+      "carries": "ElevS.wet",
+      "size": 1,
+      "unit": "1"
+     },
+     {
+      "name": "keeps_lift",
+      "flow": "signal",
+      "carries": "ElevS.keeps_lift",
+      "size": 1,
+      "unit": "1"
+     },
+     {
+      "name": "depth",
+      "flow": "signal",
+      "carries": "ElevS.depth",
+      "size": 1,
+      "unit": "m"
      }
     ],
     "fields": [
@@ -1359,18 +2037,18 @@
        {
         "name": "position",
         "value": [
-         -0.773,
-         0.22499999999999998,
-         0.8833
+         -0.7508,
+         0.22175,
+         0.884
         ],
         "unit": "m"
        },
        {
         "name": "orientation",
         "value": [
-         0.9999977745987312,
+         0.9999999729230316,
          0.0,
-         -0.002109691348315598,
+         -0.00023270998305579963,
          0.0
         ],
         "unit": null
@@ -1422,12 +2100,12 @@
       "fields": [
        {
         "name": "span",
-        "value": 0.15,
+        "value": 0.1565,
         "unit": "m"
        },
        {
         "name": "chords",
-        "value": 0.09299999999999999,
+        "value": 0.10405,
         "unit": "m"
        },
        {
@@ -1449,17 +2127,17 @@
        },
        {
         "name": "cla",
-        "value": 4.218,
+        "value": 4.2048,
         "unit": "1/rad"
        },
        {
         "name": "cd0",
-        "value": 0.0132744159,
+        "value": 0.013753990516,
         "unit": null
        },
        {
         "name": "k_polar",
-        "value": 0.0651,
+        "value": 0.06986778214556244,
         "unit": null
        },
        {
@@ -1482,7 +2160,14 @@
      {
       "name": "lift_factor",
       "value": "PerStrip",
-      "unit": null
+      "unit": null,
+      "fields": [
+       {
+        "name": "law",
+        "value": "DamleyStrnad",
+        "unit": null
+       }
+      ]
      },
      {
       "name": "gate",
@@ -1490,16 +2175,92 @@
       "unit": null
      },
      {
-      "name": "in_wake_of",
-      "value": [
-       "Main",
-       "Mast"
-      ],
+      "name": "wake",
+      "value": "Wake",
+      "unit": null,
+      "fields": [
+       {
+        "name": "wash_per_circulation",
+        "value": "tuple",
+        "unit": null
+       }
+      ]
+     },
+     {
+      "name": "added_mass",
+      "value": "AddedMassFactors",
+      "unit": null,
+      "fields": [
+       {
+        "name": "heave",
+        "value": 0.8906,
+        "unit": null
+       },
+       {
+        "name": "pitch",
+        "value": 0.9094,
+        "unit": null
+       },
+       {
+        "name": "roll",
+        "value": 0.782,
+        "unit": null
+       },
+       {
+        "name": "centre",
+        "value": [
+         -0.7508,
+         0.0,
+         0.884
+        ],
+        "unit": null
+       }
+      ]
+     },
+     {
+      "name": "antisymmetric",
+      "value": "Antisymmetric",
+      "unit": null,
+      "fields": [
+       {
+        "name": "step",
+        "value": 0.7448983,
+        "unit": null
+       },
+       {
+        "name": "linear",
+        "value": 0.8904,
+        "unit": null
+       },
+       {
+        "name": "pieces",
+        "value": [
+         "ElevP.alpha_strips",
+         "ElevC.alpha_strips",
+         "ElevS.alpha_strips"
+        ],
+        "unit": null
+       },
+       {
+        "name": "induced",
+        "value": 0.09972107,
+        "unit": null
+       }
+      ]
+     },
+     {
+      "name": "rate_slope",
+      "value": null,
       "unit": null
      },
      {
-      "name": "wave_fits",
-      "value": "tuple",
+      "name": "lever",
+      "value": null,
+      "unit": null
+     },
+     {
+      "name": "strip_wash",
+      "value": null,
       "unit": null
      }
     ]
@@ -1592,7 +2353,7 @@
      },
      {
       "name": "cd_axial",
-      "value": 0.0042998108,
+      "value": 0.0042974974,
       "unit": null
      },
      {
@@ -1633,11 +2394,6 @@
      }
     ],
     "fields": [
-     {
-      "name": "command",
-      "value": "elevator_P_cmd",
-      "unit": null
-     },
      {
       "name": "time_constant",
       "value": 0.02,
@@ -1689,11 +2445,6 @@
      }
     ],
     "fields": [
-     {
-      "name": "command",
-      "value": "elevator_S_cmd",
-      "unit": null
-     },
      {
       "name": "time_constant",
       "value": 0.02,
@@ -1760,6 +2511,13 @@
       "carries": "prop.thrust",
       "size": 1,
       "unit": "N"
+     },
+     {
+      "name": "advance",
+      "flow": "signal",
+      "carries": "prop.advance",
+      "size": 1,
+      "unit": "m/s"
      }
     ],
     "fields": [
@@ -1796,7 +2554,7 @@
      },
      {
       "name": "diameter",
-      "value": 0.171,
+      "value": 0.14,
       "unit": "m"
      },
      {
@@ -1807,206 +2565,15 @@
      {
       "name": "kt",
       "value": [
-       0.6572826450441743,
-       -0.36232322386150545,
-       -0.05920740886152982
+       0.5717622581045355,
+       -0.306521762324328,
+       -0.053647510316766685
       ],
       "unit": null
      },
      {
       "name": "wake_fraction",
       "value": 0.0,
-      "unit": null
-     }
-    ]
-   },
-   {
-    "name": "lateral",
-    "role": "part",
-    "type": "LateralCorrection",
-    "parent": "sifly ROM",
-    "inputs": [
-     {
-      "name": "elevator_P.angle",
-      "flow": "signal",
-      "carries": "elevator_P.angle",
-      "size": 1,
-      "unit": "rad"
-     },
-     {
-      "name": "elevator_S.angle",
-      "flow": "signal",
-      "carries": "elevator_S.angle",
-      "size": 1,
-      "unit": "rad"
-     }
-    ],
-    "outputs": [],
-    "fields": [
-     {
-      "name": "coefficients",
-      "value": [
-       [
-        0.026909,
-        -0.0090079,
-        -0.011458,
-        -0.00024671
-       ],
-       [
-        -0.016572,
-        0.0142,
-        0.0060747,
-        -0.0060386
-       ],
-       [
-        -0.0097893,
-        0.0031172,
-        0.0042053,
-        8.5956e-05
-       ]
-      ],
-      "unit": null
-     },
-     {
-      "name": "differential",
-      "value": [
-       "elevator_P.angle",
-       "elevator_S.angle"
-      ],
-      "unit": null
-     },
-     {
-      "name": "per_depth",
-      "value": [
-       [
-        -0.050428,
-        0.051728,
-        0.021698,
-        -0.0010665
-       ],
-       [
-        0.041814,
-        -0.024428,
-        -0.017554,
-        0.00021223
-       ],
-       [
-        0.017047,
-        -0.017743,
-        -0.0073734,
-        0.00036157
-       ]
-      ],
-      "unit": null
-     },
-     {
-      "name": "reference",
-      "value": -0.2,
-      "unit": "m"
-     },
-     {
-      "name": "per_speed",
-      "value": [
-       [
-        0.0026054,
-        -0.001858,
-        -0.00085412
-       ],
-       [
-        0.0,
-        0.0,
-        0.0
-       ],
-       [
-        -0.00088793,
-        0.0005232,
-        0.00024253
-       ]
-      ],
-      "unit": null
-     },
-     {
-      "name": "reference_speed",
-      "value": 6.0,
-      "unit": "m/s"
-     }
-    ]
-   },
-   {
-    "name": "height",
-    "role": "part",
-    "type": "HeightCorrection",
-    "parent": "sifly ROM",
-    "inputs": [],
-    "outputs": [],
-    "fields": [
-     {
-      "name": "reference",
-      "value": -0.2,
-      "unit": "m"
-     },
-     {
-      "name": "terms",
-      "value": [
-       [
-        1.0,
-        3.0
-       ],
-       [
-        2.0,
-        1.0
-       ],
-       [
-        1.0,
-        4.0
-       ],
-       [
-        2.0,
-        2.0
-       ]
-      ],
-      "unit": null
-     },
-     {
-      "name": "coefficients",
-      "value": [
-       [
-        0.0,
-        0.0,
-        0.0,
-        0.0
-       ],
-       [
-        22.182,
-        -42.846,
-        0.0,
-        0.0
-       ],
-       [
-        0.0,
-        0.0,
-        -247.52,
-        373.8
-       ],
-       [
-        15.729,
-        0.24369,
-        0.0,
-        0.0
-       ],
-       [
-        0.0,
-        0.0,
-        0.0,
-        0.0
-       ],
-       [
-        -5.2675,
-        12.158,
-        0.0,
-        0.0
-       ]
-      ],
       "unit": null
      }
     ]
@@ -2049,11 +2616,11 @@
    {
     "source": {
      "block": "reference governor",
-     "port": "speed"
+     "port": "surge"
     },
     "target": {
      "block": "speed loop",
-     "port": "speed"
+     "port": "surge"
     },
     "feedback": false
    },
@@ -2214,33 +2781,33 @@
    {
     "source": {
      "block": "Main",
-     "port": "horseshoe"
+     "port": "circulation"
     },
     "target": {
-     "block": "Mast",
-     "port": "Main.horseshoe"
+     "block": "ElevC",
+     "port": "Main.circulation"
     },
     "feedback": false
    },
    {
     "source": {
-     "block": "Main",
-     "port": "horseshoe"
+     "block": "ElevP",
+     "port": "alpha_strips"
     },
     "target": {
      "block": "ElevC",
-     "port": "Main.horseshoe"
+     "port": "ElevP.alpha_strips"
     },
     "feedback": false
    },
    {
     "source": {
-     "block": "Mast",
-     "port": "horseshoe"
+     "block": "ElevS",
+     "port": "alpha_strips"
     },
     "target": {
      "block": "ElevC",
-     "port": "Mast.horseshoe"
+     "port": "ElevS.alpha_strips"
     },
     "feedback": false
    },
@@ -2269,22 +2836,44 @@
    {
     "source": {
      "block": "Main",
-     "port": "horseshoe"
+     "port": "circulation"
     },
     "target": {
      "block": "ElevP",
-     "port": "Main.horseshoe"
+     "port": "Main.circulation"
     },
     "feedback": false
    },
    {
     "source": {
      "block": "Mast",
-     "port": "horseshoe"
+     "port": "circulation_wetted"
     },
     "target": {
      "block": "ElevP",
-     "port": "Mast.horseshoe"
+     "port": "Mast.circulation_wetted"
+    },
+    "feedback": false
+   },
+   {
+    "source": {
+     "block": "ElevC",
+     "port": "alpha_strips"
+    },
+    "target": {
+     "block": "ElevP",
+     "port": "ElevC.alpha_strips"
+    },
+    "feedback": false
+   },
+   {
+    "source": {
+     "block": "ElevS",
+     "port": "alpha_strips"
+    },
+    "target": {
+     "block": "ElevP",
+     "port": "ElevS.alpha_strips"
     },
     "feedback": false
    },
@@ -2313,22 +2902,44 @@
    {
     "source": {
      "block": "Main",
-     "port": "horseshoe"
+     "port": "circulation"
     },
     "target": {
      "block": "ElevS",
-     "port": "Main.horseshoe"
+     "port": "Main.circulation"
     },
     "feedback": false
    },
    {
     "source": {
      "block": "Mast",
-     "port": "horseshoe"
+     "port": "circulation_wetted"
     },
     "target": {
      "block": "ElevS",
-     "port": "Mast.horseshoe"
+     "port": "Mast.circulation_wetted"
+    },
+    "feedback": false
+   },
+   {
+    "source": {
+     "block": "ElevP",
+     "port": "alpha_strips"
+    },
+    "target": {
+     "block": "ElevS",
+     "port": "ElevP.alpha_strips"
+    },
+    "feedback": false
+   },
+   {
+    "source": {
+     "block": "ElevC",
+     "port": "alpha_strips"
+    },
+    "target": {
+     "block": "ElevS",
+     "port": "ElevC.alpha_strips"
     },
     "feedback": false
    },
@@ -2342,30 +2953,26 @@
      "port": "shaft.speed"
     },
     "feedback": false
-   },
-   {
-    "source": {
-     "block": "elevator_P",
-     "port": "angle"
-    },
-    "target": {
-     "block": "lateral",
-     "port": "elevator_P.angle"
-    },
-    "feedback": false
-   },
-   {
-    "source": {
-     "block": "elevator_S",
-     "port": "angle"
-    },
-    "target": {
-     "block": "lateral",
-     "port": "elevator_S.angle"
-    },
-    "feedback": false
    }
   ]
+ },
+ "digests": {
+  "equations": "3f6c0ab8464977e57864f7b844459d3c6d0e086bc8b5892470c527e8ba1c0881",
+  "parts": {
+   "body": "c227e49922b4d97d0fd0f0ca66c33ca4a3a9b322ae41c1354701f940cbc9d169",
+   "hydrostatics": "90f6315d5df08160757c5cbb9493ad2611391c3a520f65ca3d7498d27fa51877",
+   "disturbance": "c72eea92c57131007de922d2dafafcddafef832920bc8cae6e4f6ab25a533072",
+   "Main": "c0a04378f5e98dddfcc7aed831a3fb8cac777f7934864c060978fd3a0a79c32b",
+   "Mast": "77a7dd3bf66bbf1c7f45d759c88e45622eca1b703cc2a0e1d2aac4d0e40b44c4",
+   "ElevC": "19daaa5ef3a4c52ca82a12731820fe54e16babdd405feb386da8e47eca1f8dde",
+   "ElevP": "1e6f3654d509384f60a1bcb918ad28d406af64dd53145bee5b364d5a5b036dc8",
+   "ElevS": "7546313b55c630cb97975ae7c10684c40f1b05bfc06f3aec8eafbdb36a40faa5",
+   "Pod": "592038e685fce492f51a886f6b36eda617dfdc01b09208d0c95795e76776e47e",
+   "elevator_P": "a004deaa4f7f6c4ae330b80dc69b14e8d959a8d77ac7afc582e4f43b18993001",
+   "elevator_S": "fefc4063419cc13bbd7b7567b0f7d78ed23ca1af8cec883d95b21c364c3c7ffb",
+   "shaft": "922b2faa964953385bc9aa772a2a7c32afe71657b7ec2e591c868111fa9b3967",
+   "prop": "dc12a7029ef22572c51c9f85d1188272d8ca9a3c7dd96532df03ed6b2ad0df26"
+  }
  },
  "points": [
   {
@@ -2374,29 +2981,29 @@
     0.0,
     0.0,
     -0.2,
-    0.9999398007567714,
+    0.9999515455600261,
     0.0,
-    0.01097245927349125,
+    0.009844111545243645,
     0.0,
-    5.998555261649899,
+    5.998837121614618,
     0.0,
-    0.13166158487695953,
+    0.11812361465198015,
     0.0,
     0.0,
     0.0,
-    -0.048279496891821656,
-    -0.048279496891821656,
-    27.51007810997154
+    -0.050748413483863115,
+    -0.050748413483863115,
+    36.169529199103785
    ],
    "u": [
-    -0.048279496891821656,
-    -0.048279496891821656
+    -0.050748413483863115,
+    -0.050748413483863115
    ],
    "parameters": "nominal",
    "flight": [
     {
-     "name": "speed",
-     "value": 5.998555261649899,
+     "name": "surge",
+     "value": 5.998837121614618,
      "unit": "m/s"
     },
     {
@@ -2411,11 +3018,11 @@
     },
     {
      "name": "pitch",
-     "value": 0.02194535891341616,
+     "value": 0.019688541090592013,
      "unit": "rad"
     },
     {
-     "name": "sideslip",
+     "name": "sway",
      "value": 0.0,
      "unit": "m/s"
     },
@@ -2426,7 +3033,7 @@
     },
     {
      "name": "climb_rate",
-     "value": 2.7755575615628914e-17,
+     "value": 0.0,
      "unit": "m/s"
     }
    ],
@@ -2435,35 +3042,41 @@
      {
       "name": "height",
       "value": 0.2,
-      "unit": "m"
+      "unit": "m",
+      "role": "pinned"
      },
      {
-      "name": "speed",
-      "value": 5.998555261649899,
-      "unit": "m/s"
+      "name": "surge",
+      "value": 5.998837121614618,
+      "unit": "m/s",
+      "role": "solved"
      },
      {
       "name": "pitch",
-      "value": 0.021945358913416157,
-      "unit": "rad"
+      "value": 0.019688541090592013,
+      "unit": "rad",
+      "role": "solved"
      },
      {
       "name": "elevator_P_cmd",
-      "value": -0.048279496891821656,
-      "unit": "rad"
+      "value": -0.050748413483863115,
+      "unit": "rad",
+      "role": "solved"
      },
      {
       "name": "shaft.speed",
-      "value": 27.51007810997154,
-      "unit": "rev/s"
+      "value": 36.169529199103785,
+      "unit": "rev/s",
+      "role": "solved"
      },
      {
-      "name": "airspeed",
+      "name": "speed",
       "value": 6.0,
-      "unit": "m/s"
+      "unit": "m/s",
+      "role": "pinned"
      }
     ],
-    "residual": 2.147937174600477e-15
+    "residual": 6.7801018519564905e-15
    },
    "breakdown": {
     "axes": [
@@ -2486,11 +3099,11 @@
      {
       "name": "body",
       "wrench": [
-       -7.9648675771316695,
+       -7.145888068371539,
        0.0,
-       362.88260055351066,
+       362.89965167207635,
        0.0,
-       -4.099591421706409,
+       -4.036222131519831,
        0.0
       ],
       "signals": [],
@@ -2546,6 +3159,18 @@
       ]
      },
      {
+      "name": "hydrostatics",
+      "wrench": [
+       0.9348422046868358,
+       0.0,
+       -47.47540224577299,
+       1.289564574462362e-07,
+       -21.377973530061237,
+       2.539292629129376e-09
+      ],
+      "signals": []
+     },
+     {
       "name": "disturbance",
       "wrench": [
        0.0,
@@ -2560,49 +3185,88 @@
      {
       "name": "Main",
       "wrench": [
-       -16.501401429024092,
+       -17.119568190839146,
        0.0,
-       -455.9320520176698,
+       -438.43105294481995,
        0.0,
-       -91.03762082704581,
+       -88.52903231258912,
        0.0
       ],
       "signals": [
        {
         "name": "alpha",
         "values": [
-         0.0605577760436827
+         0.05823825901280952
+        ],
+        "unit": "rad"
+       },
+       {
+        "name": "alpha_strips",
+        "values": [
+         0.05823825901280952,
+         0.05823825901280952,
+         0.0,
+         0.0
         ],
         "unit": "rad"
        },
        {
         "name": "circulation",
         "values": [
-         0.09543081773837447
+         0.09177435032101568
         ],
         "unit": "m²/s"
        },
        {
-        "name": "horseshoe",
+        "name": "circulation_wetted",
         "values": [
-         -0.17116368766663986,
-         -0.3880222640991211,
-         0.7877276081181871,
-         -0.17116368766663986,
-         0.3880222640991211,
-         0.7877276081181871,
-         0.09543081773837447
+         0.09176517387586834
         ],
-        "unit": null
+        "unit": "m²/s"
+       },
+       {
+        "name": "circulation_unwashed",
+        "values": [
+         0.09177435032101568
+        ],
+        "unit": "m²/s"
+       },
+       {
+        "name": "circulation_unwashed_wetted",
+        "values": [
+         0.09176517387586834
+        ],
+        "unit": "m²/s"
+       },
+       {
+        "name": "wet",
+        "values": [
+         0.9999999992126917
+        ],
+        "unit": "1"
+       },
+       {
+        "name": "keeps_lift",
+        "values": [
+         0.987515119116436
+        ],
+        "unit": "1"
+       },
+       {
+        "name": "depth",
+        "values": [
+         0.5909446817974031
+        ],
+        "unit": "m"
        }
       ],
       "added_mass": [
        [
-        0.011006273075577246,
+        0.010744516626215417,
         0.0,
-        0.2849032391590473,
+        0.27858034432466633,
         0.0,
-        0.06547264581010487,
+        0.06400580424570686,
         0.0
        ],
        [
@@ -2614,76 +3278,123 @@
         0.0
        ],
        [
-        0.2849032391590473,
+        0.2785803443246664,
         0.0,
-        7.374872050324827,
+        7.222940867781547,
         0.0,
-        1.694794299534821,
+        1.6595217454493163,
         0.0
        ],
        [
         0.0,
         0.0,
         0.0,
-        0.2775925392071107,
+        0.24542089216112123,
         0.0,
-        -0.010723848908403407
+        -0.009465595509396844
        ],
        [
-        0.06547264581010487,
+        0.06400580424570687,
         0.0,
-        1.694794299534821,
+        1.6595217454493163,
         0.0,
-        0.3924097575865472,
+        0.38423476541818496,
         0.0
        ],
        [
         0.0,
         0.0,
         0.0,
-        -0.010723848908403406,
+        -0.009465595509396844,
         0.0,
-        0.00041427963351876396
+        0.00036507689935660437
        ]
       ]
      },
      {
       "name": "Mast",
       "wrench": [
-       -16.57273998141154,
-       1.0439778368103195e-14,
-       -0.1780417598444321,
-       -3.884865939840086e-15,
-       -7.704637598363833,
-       -3.318600183442958e-15
+       -16.201149537318088,
+       2.223425039476857e-14,
+       -0.3190182207097791,
+       -1.0980106013552925e-14,
+       -7.6099247513616435,
+       -7.35793004690904e-15
       ],
       "signals": [
        {
         "name": "alpha",
         "values": [
-         2.3399801215817102e-18
+         4.372299300010966e-18
+        ],
+        "unit": "rad"
+       },
+       {
+        "name": "alpha_strips",
+        "values": [
+         4.372299300010966e-18,
+         4.372299300010966e-18,
+         4.372299300010966e-18,
+         4.372299300010966e-18,
+         4.372299300010966e-18,
+         4.372299300010966e-18,
+         0.0,
+         0.0,
+         0.0,
+         0.0,
+         0.0,
+         0.0
         ],
         "unit": "rad"
        },
        {
         "name": "circulation",
         "values": [
-         2.2380427316573803e-18
+         4.785401810725425e-18
         ],
         "unit": "m²/s"
        },
        {
-        "name": "horseshoe",
+        "name": "circulation_wetted",
         "values": [
-         -0.342521846255057,
-         -8.38762869279881e-17,
-         0.013565727539062489,
-         -0.342521846255057,
-         8.38762869279881e-17,
-         0.7690561566472786,
-         2.2380427316573803e-18
+         6.2791136179410265e-18
         ],
-        "unit": null
+        "unit": "m²/s"
+       },
+       {
+        "name": "circulation_unwashed",
+        "values": [
+         4.785401810725425e-18
+        ],
+        "unit": "m²/s"
+       },
+       {
+        "name": "circulation_unwashed_wetted",
+        "values": [
+         6.2791136179410265e-18
+        ],
+        "unit": "m²/s"
+       },
+       {
+        "name": "wet",
+        "values": [
+         0.7619829888090808
+        ],
+        "unit": "1"
+       },
+       {
+        "name": "keeps_lift",
+        "values": [
+         0.7059864805572681
+        ],
+        "unit": "1"
+       },
+       {
+        "name": "depth",
+        "values": [
+         0.1979784206832361
+        ],
+        "unit": "m"
        }
       ],
       "added_mass": [
@@ -2697,92 +3408,129 @@
        ],
        [
         0.0,
-        6.114795313667503,
-        -1.3577573096207335e-15,
-        -2.8192745843298637,
-        -5.069590528073855e-16,
-        -2.283140601315441
+        5.7036030615998214,
+        -1.2664542884621314e-15,
+        -2.631828412806324,
+        -4.7286835574610645e-16,
+        -2.129609750733464
        ],
        [
         0.0,
-        -1.3577573096207335e-15,
-        3.014826853988092e-31,
-        6.260047112527064e-16,
-        1.12567522593784e-31,
-        5.069590528073855e-16
+        -1.2664542884621314e-15,
+        2.812093421371856e-31,
+        5.843833001520524e-16,
+        1.0499786723319336e-31,
+        4.7286835574610645e-16
        ],
        [
         0.0,
-        -2.8192745843298637,
-        6.260047112527064e-16,
-        1.4680275083990932,
-        2.3373746782352565e-16,
-        1.0526599729925534
+        -2.631828412806324,
+        5.843833001520524e-16,
+        1.3388754918996697,
+        2.1819687673365816e-16,
+        0.9826713727511089
        ],
        [
         0.0,
-        -5.069590528073855e-16,
-        1.12567522593784e-31,
-        2.3373746782352565e-16,
-        4.217396801778454e-32,
-        1.8993466664962967e-16
+        -4.7286835574610645e-16,
+        1.0499786723319336e-31,
+        2.1819687673365816e-16,
+        3.9346994648834034e-32,
+        1.7720311043863786e-16
        ],
        [
         0.0,
-        -2.283140601315441,
-        5.069590528073855e-16,
-        1.0526599729925534,
-        1.8993466664962967e-16,
-        0.8553896939480116
+        -2.129609750733464,
+        4.7286835574610645e-16,
+        0.9826713727511089,
+        1.7720311043863786e-16,
+        0.7980518621403423
        ]
       ]
      },
      {
       "name": "ElevC",
       "wrench": [
-       -8.854710639430266,
-       2.93305458976563e-18,
-       -9.366153601860761,
-       -2.5907671191399805e-18,
-       -15.061402642047122,
-       -2.2672511978888318e-18
+       -11.781355122094379,
+       0.0,
+       -2.0097485567827453,
+       0.0,
+       -11.923637144363916,
+       0.0
       ],
       "signals": [
        {
         "name": "alpha",
         "values": [
-         0.0035891548666300128
+         0.0005648291874220774
+        ],
+        "unit": "rad"
+       },
+       {
+        "name": "alpha_strips",
+        "values": [
+         0.0005648291874220774,
+         0.0
         ],
         "unit": "rad"
        },
        {
         "name": "circulation",
         "values": [
-         0.004969969713949455
+         0.0010070062222046448
         ],
         "unit": "m²/s"
        },
        {
-        "name": "horseshoe",
+        "name": "circulation_wetted",
         "values": [
-         -0.773,
-         -0.15,
-         0.8833,
-         -0.773,
-         0.15,
-         0.8833,
-         0.004969969713949455
+         0.0010069055636066665
         ],
-        "unit": null
+        "unit": "m²/s"
+       },
+       {
+        "name": "circulation_unwashed",
+        "values": [
+         0.0010070062222046448
+        ],
+        "unit": "m²/s"
+       },
+       {
+        "name": "circulation_unwashed_wetted",
+        "values": [
+         0.0010069055636066665
+        ],
+        "unit": "m²/s"
+       },
+       {
+        "name": "wet",
+        "values": [
+         0.9999999682576204
+        ],
+        "unit": "1"
+       },
+       {
+        "name": "keeps_lift",
+        "values": [
+         0.9992062645781858
+        ],
+        "unit": "1"
+       },
+       {
+        "name": "depth",
+        "values": [
+         0.6986098708980049
+        ],
+        "unit": "m"
        }
       ],
       "added_mass": [
        [
-        4.2811890331146286e-05,
+        1.1675990282576216e-06,
         0.0,
-        -0.01014641420040196,
+        -0.00250869970871109,
         0.0,
-        -0.008086927934624465,
+        -0.001984007856717174,
         0.0
        ],
        [
@@ -2794,11 +3542,11 @@
         0.0
        ],
        [
-        -0.01014641420040196,
+        -0.0025086997087110903,
         0.0,
-        2.404699262980712,
+        5.390184537819331,
         0.0,
-        1.9166012011809244,
+        4.262833225935754,
         0.0
        ],
        [
@@ -2810,11 +3558,11 @@
         0.0
        ],
        [
-        -0.008086927934624465,
+        -0.0019840078567171745,
         0.0,
-        1.9166012011809244,
+        4.262833225935755,
         0.0,
-        1.5285016026896228,
+        3.3757718185482153,
         0.0
        ],
        [
@@ -2830,50 +3578,87 @@
      {
       "name": "ElevP",
       "wrench": [
-       -4.347675085613699,
-       -0.027132730074583326,
-       51.405794515243436,
-       -11.542337425454892,
-       35.89637775716059,
-       -0.9572532939154292
+       -5.153610299434209,
+       0.0,
+       62.756367521714154,
+       -13.916224497940116,
+       42.56168923060315,
+       -1.1428130838995358
       ],
       "signals": [
        {
         "name": "alpha",
         "values": [
-         -0.04738586515467755
+         -0.04961226552466199
+        ],
+        "unit": "rad"
+       },
+       {
+        "name": "alpha_strips",
+        "values": [
+         -0.04961226552466199,
+         0.0
         ],
         "unit": "rad"
        },
        {
         "name": "circulation",
         "values": [
-         -0.05581443919798558
+         -0.06529589343166176
         ],
         "unit": "m²/s"
        },
        {
-        "name": "horseshoe",
+        "name": "circulation_wetted",
         "values": [
-         -0.773,
-         -0.3,
-         0.8833,
-         -0.773,
-         -0.14999999999999997,
-         0.8833,
-         -0.05581443919798558
+         -0.06528936449535383
         ],
-        "unit": null
+        "unit": "m²/s"
+       },
+       {
+        "name": "circulation_unwashed",
+        "values": [
+         -0.06529589343166176
+        ],
+        "unit": "m²/s"
+       },
+       {
+        "name": "circulation_unwashed_wetted",
+        "values": [
+         -0.06528936449535383
+        ],
+        "unit": "m²/s"
+       },
+       {
+        "name": "wet",
+        "values": [
+         0.9999999999978308
+        ],
+        "unit": "1"
+       },
+       {
+        "name": "keeps_lift",
+        "values": [
+         0.9999757030516236
+        ],
+        "unit": "1"
+       },
+       {
+        "name": "depth",
+        "values": [
+         0.6986098708980049
+        ],
+        "unit": "m"
        }
       ],
       "added_mass": [
        [
-        0.0019790031255405866,
+        0.0031833895594246394,
         0.0,
-        -0.037661461678284505,
-        0.008473828877614014,
-        -0.028241093462662722,
-        0.000445275703246632
+        -0.06210442895089812,
+        0.013771657119861657,
+        -0.045431501263015886,
+        0.0007059166348024138
        ],
        [
         0.0,
@@ -2884,86 +3669,123 @@
         0.0
        ],
        [
-        -0.03766146167828451,
+        -0.06210442895089812,
         0.0,
-        0.7167172590277971,
-        -0.16126138328125433,
-        0.5374427384526687,
-        -0.008473828877614015
+        1.21158910127677,
+        -0.2686698832081238,
+        0.8863186203423878,
+        -0.013771657119861657
        ],
        [
-        0.008473828877614014,
+        0.013771657119861658,
         0.0,
-        -0.16126138328125433,
-        0.03628381123828222,
-        -0.12092461615185045,
-        0.001906611497463153
+        -0.2686698832081238,
+        0.05231264478137879,
+        -0.19654115406092454,
+        0.0026814758630917704
        ],
        [
-        -0.028241093462662726,
+        -0.04543150126301589,
         0.0,
-        0.5374427384526688,
-        -0.12092461615185045,
-        0.40320491224672755,
-        -0.006354246029099112
+        0.8863186203423878,
+        -0.19654115406092454,
+        0.6487918683770665,
+        -0.010074435405073775
        ],
        [
-        0.0004452757032466319,
+        0.0007059166348024138,
         0.0,
-        -0.008473828877614014,
-        0.0019066114974631528,
-        -0.006354246029099111,
-        0.00010018703323049218
+        -0.013771657119861657,
+        0.00268147586309177,
+        -0.010074435405073773,
+        0.00013744884882790746
        ]
       ]
      },
      {
       "name": "ElevS",
       "wrench": [
-       -4.347675085613699,
-       0.027132730074583326,
-       51.405794515243436,
-       11.542337425454892,
-       35.89637775716059,
-       0.9572532939154292
+       -5.153610299434209,
+       0.0,
+       62.756367521714154,
+       13.916224497940116,
+       42.56168923060315,
+       1.1428130838995358
       ],
       "signals": [
        {
         "name": "alpha",
         "values": [
-         -0.04738586515467755
+         -0.04961226552466199
+        ],
+        "unit": "rad"
+       },
+       {
+        "name": "alpha_strips",
+        "values": [
+         -0.04961226552466199,
+         0.0
         ],
         "unit": "rad"
        },
        {
         "name": "circulation",
         "values": [
-         -0.05581443919798558
+         -0.06529589343166176
         ],
         "unit": "m²/s"
        },
        {
-        "name": "horseshoe",
+        "name": "circulation_wetted",
         "values": [
-         -0.773,
-         0.14999999999999997,
-         0.8833,
-         -0.773,
-         0.3,
-         0.8833,
-         -0.05581443919798558
+         -0.06528936449535383
         ],
-        "unit": null
+        "unit": "m²/s"
+       },
+       {
+        "name": "circulation_unwashed",
+        "values": [
+         -0.06529589343166176
+        ],
+        "unit": "m²/s"
+       },
+       {
+        "name": "circulation_unwashed_wetted",
+        "values": [
+         -0.06528936449535383
+        ],
+        "unit": "m²/s"
+       },
+       {
+        "name": "wet",
+        "values": [
+         0.9999999999978308
+        ],
+        "unit": "1"
+       },
+       {
+        "name": "keeps_lift",
+        "values": [
+         0.9999757030516236
+        ],
+        "unit": "1"
+       },
+       {
+        "name": "depth",
+        "values": [
+         0.6986098708980049
+        ],
+        "unit": "m"
        }
       ],
       "added_mass": [
        [
-        0.0019790031255405866,
+        0.0031833895594246394,
         0.0,
-        -0.037661461678284505,
-        -0.008473828877614014,
-        -0.028241093462662722,
-        -0.000445275703246632
+        -0.06210442895089812,
+        -0.013771657119861657,
+        -0.045431501263015886,
+        -0.0007059166348024138
        ],
        [
         0.0,
@@ -2974,98 +3796,98 @@
         0.0
        ],
        [
-        -0.03766146167828451,
+        -0.06210442895089812,
         0.0,
-        0.7167172590277971,
-        0.16126138328125433,
-        0.5374427384526687,
-        0.008473828877614015
+        1.21158910127677,
+        0.2686698832081238,
+        0.8863186203423878,
+        0.013771657119861657
        ],
        [
-        -0.008473828877614014,
+        -0.013771657119861658,
         0.0,
-        0.16126138328125433,
-        0.03628381123828222,
-        0.12092461615185045,
-        0.001906611497463153
+        0.2686698832081238,
+        0.05231264478137879,
+        0.19654115406092454,
+        0.0026814758630917704
        ],
        [
-        -0.028241093462662726,
+        -0.04543150126301589,
         0.0,
-        0.5374427384526688,
-        0.12092461615185045,
-        0.40320491224672755,
-        0.006354246029099112
+        0.8863186203423878,
+        0.19654115406092454,
+        0.6487918683770665,
+        0.010074435405073775
        ],
        [
-        -0.0004452757032466319,
+        -0.0007059166348024138,
         0.0,
-        0.008473828877614014,
-        0.0019066114974631528,
-        0.006354246029099111,
-        0.00010018703323049218
+        0.013771657119861657,
+        0.00268147586309177,
+        0.010074435405073773,
+        0.00013744884882790746
        ]
       ]
      },
      {
       "name": "Pod",
       "wrench": [
-       -7.0737941577119114,
+       -7.0706129906562944,
        0.0,
-       -0.2179422046225935,
+       -0.1771647474191637,
        0.0,
-       -4.33171511610876,
+       -4.414978150829166,
        0.0
       ],
       "signals": [],
       "added_mass": [
        [
-        0.06445950557413052,
+        0.06445950557413047,
         0.0,
-        0.005754645213157486,
+        0.005754645213157481,
         0.0,
-        0.05217207784968934,
+        0.05217207784968929,
         0.0
        ],
        [
         0.0,
-        1.332592659859405,
+        1.3325926598594036,
         0.0,
-        -1.0264835407387167,
+        -1.0264835407387158,
         0.0,
-        -0.5834428277928004
+        -0.5834428277927999
        ],
        [
-        0.005754645213157485,
+        0.0057546452131574805,
         0.0,
-        1.3325665459285312,
+        1.33256654592853,
         0.0,
-        0.5878641433124617,
+        0.5878641433124613,
         0.0
        ],
        [
         0.0,
-        -1.0264835407387167,
+        -1.0264835407387158,
         0.0,
-        0.7906908854316534,
+        0.7906908854316529,
         0.0,
-        0.44948842241351294
+        0.4494884224135126
        ],
        [
-        0.05217207784968934,
+        0.05217207784968929,
         0.0,
-        0.5878641433124618,
+        0.5878641433124613,
         0.0,
-        0.31253759901908645,
+        0.3125375990190862,
         0.0
        ],
        [
         0.0,
-        -0.5834428277928004,
+        -0.5834428277927999,
         0.0,
-        0.44948842241351294,
+        0.4494884224135126,
         0.0,
-        0.27041386799794653
+        0.27041386799794626
        ]
       ]
      },
@@ -3083,7 +3905,7 @@
        {
         "name": "angle",
         "values": [
-         -0.048279496891821656
+         -0.050748413483863115
         ],
         "unit": "rad"
        },
@@ -3110,7 +3932,7 @@
        {
         "name": "angle",
         "values": [
-         -0.048279496891821656
+         -0.050748413483863115
         ],
         "unit": "rad"
        },
@@ -3137,7 +3959,7 @@
        {
         "name": "speed",
         "values": [
-         27.51007810997154
+         36.169529199103785
         ],
         "unit": "rev/s"
        }
@@ -3146,46 +3968,29 @@
      {
       "name": "prop",
       "wrench": [
-       65.66286395593697,
+       68.69095230346099,
        0.0,
        0.0,
        0.0,
-       50.44221209095078,
+       52.768389559518724,
        0.0
       ],
       "signals": [
        {
         "name": "thrust",
         "values": [
-         65.66286395593697
+         68.69095230346099
         ],
         "unit": "N"
+       },
+       {
+        "name": "advance",
+        "values": [
+         5.998837121614618
+        ],
+        "unit": "m/s"
        }
       ]
-     },
-     {
-      "name": "lateral",
-      "wrench": [
-       0.0,
-       0.0,
-       0.0,
-       0.0,
-       0.0,
-       0.0
-      ],
-      "signals": []
-     },
-     {
-      "name": "height",
-      "wrench": [
-       0.0,
-       0.0,
-       0.0,
-       0.0,
-       0.0,
-       0.0
-      ],
-      "signals": []
      }
     ],
     "coriolis": [
@@ -3193,62 +3998,70 @@
      0.0,
      0.0,
      0.0,
-     3.552713678800501e-15,
+     0.0,
      0.0
     ],
     "total": [
-     8.526512829121202e-14,
-     1.0443035325380379e-14,
-     -3.3861802251067274e-14,
-     -3.552713678800501e-15,
-     3.197442310920451e-14,
-     -3.3306690738754696e-15
+     -4.263256414560601e-14,
+     2.223425039476857e-14,
+     5.856426454897701e-15,
+     1.289564472983784e-07,
+     1.0658141036401503e-13,
+     2.5392852265326837e-09
     ],
     "nu_dot": [
-     2.147937174600477e-15,
-     1.7531450280257875e-16,
-     -8.89436731953971e-16,
-     -3.3034268026708614e-16,
-     1.98512493114216e-15,
-     -1.720679293607772e-16
+     -1.674983036795765e-15,
+     4.27534618856862e-09,
+     -8.924910804847294e-16,
+     3.11516429691977e-08,
+     6.7801018519564905e-15,
+     -6.406570191136687e-09
+    ],
+    "closure": [
+     6.310887241768095e-30,
+     -2.1496368159407566e-23,
+     1.1044052673094165e-29,
+     5.293955920339377e-23,
+     -2.524354896707238e-29,
+     -1.3234889800848443e-23
     ]
    },
    "linear": {
     "states": [
      {
-      "name": "z",
+      "name": "down",
       "unit": "m"
      },
      {
-      "name": "phi",
+      "name": "roll",
       "unit": "rad"
      },
      {
-      "name": "theta",
+      "name": "pitch",
       "unit": "rad"
      },
      {
-      "name": "u",
+      "name": "surge",
       "unit": "m/s"
      },
      {
-      "name": "v",
+      "name": "sway",
       "unit": "m/s"
      },
      {
-      "name": "w",
+      "name": "heave",
       "unit": "m/s"
      },
      {
-      "name": "p",
+      "name": "roll_rate",
       "unit": "rad/s"
      },
      {
-      "name": "q",
+      "name": "pitch_rate",
       "unit": "rad/s"
      },
      {
-      "name": "r",
+      "name": "yaw_rate",
       "unit": "rad/s"
      },
      {
@@ -3278,10 +4091,10 @@
      [
       0.0,
       0.0,
-      -6.0,
-      -0.021943597479493263,
+      -6.000000000000001,
+      -0.019687269108663356,
       0.0,
-      0.9997592102749832,
+      0.9998061869357696,
       0.0,
       0.0,
       0.0,
@@ -3298,7 +4111,7 @@
       0.0,
       1.0,
       0.0,
-      0.02194888254488567,
+      0.019691085498281802,
       0.0,
       0.0,
       0.0
@@ -3311,95 +4124,95 @@
       0.0,
       0.0,
       0.0,
-      1.0,
+      1.0000000000000002,
       0.0,
       0.0,
       0.0,
       0.0
      ],
      [
-      -0.7399991059064962,
-      2.215092482974551e-17,
-      -10.037607638645648,
-      -2.27402286240189,
-      8.487136348443081e-17,
-      4.486334397099862,
-      -3.898811316287878e-17,
-      0.8900634334084964,
-      -2.5660772776924845e-17,
-      2.9461635886999904,
-      2.9461635886999904,
-      0.4774356723399937
+      -0.7606820946745873,
+      2.966279424453547e-17,
+      -8.922476632617958,
+      -1.7101605183482438,
+      -2.0807822878854337e-16,
+      3.802196854593517,
+      8.168682831387538e-17,
+      1.1483357321524468,
+      8.844731499404355e-17,
+      2.6107127000937322,
+      2.610712699732363,
+      0.26277558506737353
      ],
      [
-      9.931566862533104e-16,
-      9.177582654181997,
-      3.1158584001298624e-16,
-      -4.258650414680979e-17,
-      -10.089004966695013,
-      1.2258888361468924e-15,
-      3.0894334751182595,
-      5.02475398051054e-16,
-      -1.449271310028992,
-      3.065049600431944,
-      -3.065049600431945,
-      4.652593896484931e-18
+      -8.8118775718142e-12,
+      8.861941091110099,
+      -3.840123474984177e-10,
+      1.8995956852015525e-17,
+      -9.919858754440789,
+      1.5762282375887846e-15,
+      2.9504677390067693,
+      4.239302731134569e-16,
+      -1.408501841691884,
+      3.9340366872299377,
+      -3.934036687270538,
+      1.7629305418592405e-18
      ],
      [
-      -0.5064089744732514,
-      1.2788815055140172e-16,
-      -0.2778536495320292,
-      -1.315782825591954,
-      1.5937871972193475e-15,
-      -34.83460360990473,
-      -6.672639278970302e-16,
-      -11.41920607186006,
-      -7.022618741930669e-16,
-      -10.567957839609631,
-      -10.567957839609631,
-      -0.09953530739302908
+      -0.5112303395007783,
+      5.844049183390078e-17,
+      -0.5295406902403393,
+      -1.1023163875563318,
+      2.30311767470237e-15,
+      -33.5273782042554,
+      -1.1763708933536785e-15,
+      -11.509824782030332,
+      -1.0130239247418314e-15,
+      -9.728801266781852,
+      -9.728801266725796,
+      -0.07171294540120633
      ],
      [
-      -4.55818174154104e-16,
-      4.653463055354473,
-      -8.583489952970396e-17,
-      1.8655460155782009e-16,
-      58.44393679055192,
-      -5.9264424643119394e-15,
-      -45.39991135091068,
-      -2.166170372952737e-15,
-      -26.29504769322043,
-      22.223778581858717,
-      -22.223778581858713,
-      -2.1118233551097766e-17
+      8.810256056382823e-10,
+      10.935772953754404,
+      -6.9780415083232846e-09,
+      -1.3999876189037976e-16,
+      61.76116749447694,
+      -9.330434101761259e-15,
+      -48.04064692167882,
+      -4.537146689427983e-15,
+      -27.369798412888404,
+      28.566052016304564,
+      -28.56605201671214,
+      -8.00789225917432e-18
      ],
      [
-      -0.8618923461730106,
-      1.7113588768566865e-16,
-      -0.33231789783313087,
-      -2.911586922853569,
-      -1.3022885811193202e-15,
-      -31.18094771712508,
-      5.793287912667824e-16,
-      -32.6464170887858,
-      4.127441438964193e-16,
-      -29.55977113482172,
-      -29.55977113482172,
-      0.9826035471412556
+      -0.30539150891848077,
+      6.574615149927552e-17,
+      1.9288504289119055,
+      -0.8743082668127488,
+      1.4091978489352826e-15,
+      -26.186343656612014,
+      -4.072132760299313e-16,
+      -30.697796342424116,
+      -6.754009608341404e-16,
+      -25.22681067226959,
+      -25.226810673289346,
+      0.4775339876109217
      ],
      [
-      -1.2868866827520382e-15,
-      0.8295551356164963,
-      -4.0937358949409717e-16,
-      6.135381808699527e-17,
-      8.515761908731628,
-      -1.0086611062424775e-15,
-      -1.0930231204344465,
-      -4.2730722544791674e-16,
-      -4.245831850475271,
-      -4.323479303104848,
-      4.323479303104848,
-      -5.720710755964309e-18
+      -1.029221523774501e-11,
+      1.4531079323383198,
+      1.3034219314318328e-08,
+      -4.52728255235291e-19,
+      8.370504096250784,
+      -1.2961284852243123e-15,
+      -0.8606878999098767,
+      -2.2505925549202935e-16,
+      -4.328829229367412,
+      -5.621867487476421,
+      5.621867487846664,
+      -2.1527801493825844e-18
      ],
      [
       0.0,
@@ -3458,28 +4271,28 @@
       0.0
      ],
      [
-      1.918170946947224,
-      1.918170946947224
+      2.0654887142051703,
+      2.0654887142051703
      ],
      [
-      3.127191579157551,
-      -3.1271915791575515
+      2.9926308911462214,
+      -2.992630891146222
      ],
      [
-      -6.561003504675765,
-      -6.561003504675765
+      -7.253419020380704,
+      -7.253419020380704
      ],
      [
-      22.393387677061984,
-      -22.393387677061977
+      21.731116261223395,
+      -21.731116261223388
      ],
      [
-      -19.39423821572914,
-      -19.39423821572914
+      -20.256388392295598,
+      -20.256388392295598
      ],
      [
-      -4.5678047712996985,
-      4.5678047712996985
+      -4.278931621026913,
+      4.278931621026913
      ],
      [
       50.0,
@@ -3496,18 +4309,18 @@
     ],
     "poles": [
      {
-      "re": 0.16815412007562597,
+      "re": 0.28831711916892866,
       "im": 0.0,
       "unit": "1/s"
      },
      {
-      "re": 0.1676356899326779,
-      "im": 0.10050573640254014,
+      "re": 0.05952825809889852,
+      "im": 0.15320315507551807,
       "unit": "1/s"
      },
      {
-      "re": 0.1676356899326779,
-      "im": -0.10050573640254014,
+      "re": 0.05952825809889852,
+      "im": -0.15320315507551807,
       "unit": "1/s"
      },
      {
@@ -3516,22 +4329,27 @@
       "unit": "1/s"
      },
      {
-      "re": -2.781952441282411,
+      "re": -1.855338407079011,
       "im": 0.0,
       "unit": "1/s"
      },
      {
-      "re": -4.660467105113515,
-      "im": 2.9813650562179155,
+      "re": -4.799066087034774,
+      "im": 3.0014329469106427,
       "unit": "1/s"
      },
      {
-      "re": -4.660467105113515,
-      "im": -2.9813650562179155,
+      "re": -4.799066087034774,
+      "im": -3.0014329469106427,
       "unit": "1/s"
      },
      {
-      "re": -14.880319497963352,
+      "re": -14.772117715232143,
+      "im": 0.0,
+      "unit": "1/s"
+     },
+     {
+      "re": -49.42693545891446,
       "im": 0.0,
       "unit": "1/s"
      },
@@ -3546,12 +4364,7 @@
       "unit": "1/s"
      },
      {
-      "re": -50.58196807792949,
-      "im": 0.0,
-      "unit": "1/s"
-     },
-     {
-      "re": -52.42804300171202,
+      "re": -52.9795198505863,
       "im": 0.0,
       "unit": "1/s"
      }

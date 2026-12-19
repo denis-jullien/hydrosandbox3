@@ -1,6 +1,6 @@
 {
- "version": 4,
- "id": "496cb7dd2cc92c02",
+ "version": 9,
+ "id": "90fa39f0403fb42a",
  "name": "Tracking MPC",
  "kind": "tracking",
  "model": {
@@ -32,7 +32,7 @@
   ],
   "controls": [
    {
-    "name": "cmd",
+    "name": "shaft_cmd",
     "unit": "rev/s"
    }
   ],
@@ -92,8 +92,8 @@
     "weight": 0.1
    },
    {
-    "key": "cmd",
-    "name": "cmd",
+    "key": "shaft_cmd",
+    "name": "shaft_cmd",
     "role": "control_from_trim",
     "weight": 0.01
    },
@@ -113,18 +113,18 @@
   "trim": {
    "unknowns": [
     {
-     "name": "speed",
+     "name": "surge",
      "low": 0.5,
      "high": 8.0,
      "guess": 3.0,
      "unit": "m/s"
     },
     {
-     "name": "shaft",
+     "name": "shaft_cmd",
      "low": 0.0,
      "high": 40.0,
      "guess": 9.0,
-     "unit": null
+     "unit": "rev/s"
     }
    ],
    "steady": 1,
@@ -135,6 +135,10 @@
    "alpha": null,
    "gains": 1
   },
+  "requires": [
+   "state_finite",
+   "plan_finite"
+  ],
   "acceptance": [
    {
     "check": "residual",
@@ -151,7 +155,7 @@
   ],
   "bounds": [
    {
-    "name": "cmd",
+    "name": "shaft_cmd",
     "low": 0.0,
     "high": 60.0,
     "unit": "rev/s"
@@ -161,6 +165,10 @@
   "slack": {
    "l1": 1000.0,
    "l2": 10.0
+  },
+  "cost_scaling": {
+   "stage": 1.0,
+   "end": 1.0
   },
   "observer": {
    "parameter": "disturbance.wrench",
@@ -172,7 +180,39 @@
      "unit": "N"
     }
    ]
-  }
+  },
+  "recovery": {
+   "iterations": 2,
+   "reseed_after": 3,
+   "timing_tolerance": 0.2,
+   "report_gap": false,
+   "trust": {
+    "shrink": 0.5,
+    "grow": 2.0,
+    "floor": 0.015625
+   }
+  },
+  "solver": {
+   "nlp": "SQP_RTI",
+   "qp": "FULL_CONDENSING_DAQP",
+   "qp_iter_max": 200,
+   "qp_cycle_tol": 100,
+   "integrator": "LIFTED_IRK",
+   "hessian": "GAUSS_NEWTON"
+  },
+  "checks": [
+   "state_finite",
+   "plan_finite",
+   "qp_status",
+   "qp_iter",
+   "iterations",
+   "residual",
+   "terminal",
+   "fallback_terminal",
+   "slack",
+   "gap",
+   "cost"
+  ]
  },
  "diagram": {
   "blocks": [
@@ -224,9 +264,9 @@
       "unit": null
      },
      {
-      "name": "applied cmd",
+      "name": "applied shaft_cmd",
       "flow": "command",
-      "carries": "cmd",
+      "carries": "shaft_cmd",
       "size": 1,
       "unit": "rev/s"
      }
@@ -272,9 +312,9 @@
     ],
     "outputs": [
      {
-      "name": "cmd",
+      "name": "shaft_cmd",
       "flow": "command",
-      "carries": "cmd",
+      "carries": "shaft_cmd",
       "size": 1,
       "unit": "rev/s"
      }
@@ -342,9 +382,9 @@
     "parent": "craft",
     "inputs": [
      {
-      "name": "cmd",
+      "name": "shaft_cmd",
       "flow": "command",
-      "carries": "cmd",
+      "carries": "shaft_cmd",
       "size": 1,
       "unit": "rev/s"
      }
@@ -366,11 +406,6 @@
      }
     ],
     "fields": [
-     {
-      "name": "command",
-      "value": "cmd",
-      "unit": null
-     },
      {
       "name": "time_constant",
       "value": 0.1,
@@ -502,22 +537,22 @@
    {
     "source": {
      "block": "Tracking MPC",
-     "port": "cmd"
+     "port": "shaft_cmd"
     },
     "target": {
      "block": "observer",
-     "port": "applied cmd"
+     "port": "applied shaft_cmd"
     },
     "feedback": true
    },
    {
     "source": {
      "block": "Tracking MPC",
-     "port": "cmd"
+     "port": "shaft_cmd"
     },
     "target": {
      "block": "shaft",
-     "port": "cmd"
+     "port": "shaft_cmd"
     },
     "feedback": false
    },
@@ -556,6 +591,16 @@
    }
   ]
  },
+ "digests": {
+  "equations": "8145875115faa784a67299a4ee4bbb43391dea70eb38081ed8d6c2143675ab60",
+  "parts": {
+   "body": "ca7f82cb0618b74b2555c2fb26f5ca3a6b40bc30b26944d9a5b7bfb3a8d1b70a",
+   "shaft": "f0e06fedfe67b7fb4d2cedd26bf310bf7fc08e5b67ef36b1245dc522af1a241d",
+   "push": "becac3724ff303e752d3520e63d859114e45b5b55108f61caa212ea79611ab52",
+   "disturbance": "2149b37fc1a0d63714cf7e22d16fdb6f2e81307725f6d033d04c682d1b92bd23"
+  },
+  "terminal": "d56ea5578b2c87da2053d547808ca1758c0d71e470967e7bd88f48c580836bfc"
+ },
  "points": [
   {
    "label": "trim guess",
@@ -581,7 +626,7 @@
    "parameters": "nominal",
    "flight": [
     {
-     "name": "speed",
+     "name": "surge",
      "value": 3.0,
      "unit": "m/s"
     },
@@ -601,7 +646,7 @@
      "unit": "rad"
     },
     {
-     "name": "sideslip",
+     "name": "sway",
      "value": 0.0,
      "unit": "m/s"
     },
@@ -771,44 +816,52 @@
      0.0,
      0.0,
      0.0
+    ],
+    "closure": [
+     0.0,
+     0.0,
+     0.0,
+     0.0,
+     0.0,
+     0.0
     ]
    },
    "linear": {
     "states": [
      {
-      "name": "z",
+      "name": "down",
       "unit": "m"
      },
      {
-      "name": "phi",
+      "name": "roll",
       "unit": "rad"
      },
      {
-      "name": "theta",
+      "name": "pitch",
       "unit": "rad"
      },
      {
-      "name": "u",
+      "name": "surge",
       "unit": "m/s"
      },
      {
-      "name": "v",
+      "name": "sway",
       "unit": "m/s"
      },
      {
-      "name": "w",
+      "name": "heave",
       "unit": "m/s"
      },
      {
-      "name": "p",
+      "name": "roll_rate",
       "unit": "rad/s"
      },
      {
-      "name": "q",
+      "name": "pitch_rate",
       "unit": "rad/s"
      },
      {
-      "name": "r",
+      "name": "yaw_rate",
       "unit": "rad/s"
      },
      {
@@ -818,7 +871,7 @@
     ],
     "inputs": [
      {
-      "name": "cmd",
+      "name": "shaft_cmd",
       "unit": "rev/s"
      }
     ],

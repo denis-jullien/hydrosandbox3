@@ -93,7 +93,7 @@ describe('InspectorPanel', () => {
 		received(JSON.stringify({ ...JSON.parse(text('document-craft')), version: 3 }));
 		flushSync();
 		expect(target.textContent).toContain(
-			"the running controller's document: this viewer reads version 4 documents, got version 3"
+			"the running controller's document: this viewer reads version 9 documents, got version 3"
 		);
 	});
 
@@ -210,7 +210,7 @@ describe('InspectorPanel', () => {
 		// no tick: the operating point's, and nothing to choose between
 		expect(forces.querySelector('[role="group"]')).toBeNull();
 		expect(forces.textContent).toContain('design trim');
-		expect(forces.textContent).not.toContain('horseshoe');
+		expect(forces.textContent).not.toContain('alpha_strips');
 		// a part of no signal has nothing to open
 		expect(rowOf(forces, 'body').querySelector('[title="Its signals"]')).toBeNull();
 		const toggle = rowOf(forces, '▸Main').querySelector<HTMLElement>('[aria-expanded="false"]')!;
@@ -220,20 +220,21 @@ describe('InspectorPanel', () => {
 		const main = get(shownDocument)!.document.points[0].breakdown as {
 			parts: { name: string; signals: { name: string; values: number[] }[] }[];
 		};
-		const horseshoe = main.parts.find((p) => p.name === 'Main')!.signals[2];
-		expect(horseshoe.values).toHaveLength(7);
-		expect(cells(rowOf(forces, 'alpha'))).toEqual(['alpha', '3.47', '°']);
-		expect(cells(rowOf(forces, 'circulation'))).toEqual(['circulation', '0.09543', 'm²/s']);
-		expect(cells(rowOf(forces, 'horseshoe'))).toEqual([
-			'horseshoe',
-			'-0.1712, -0.388, 0.7877, -0.1712, 0.388, 0.7877, 0.09543',
-			''
+		const strips = main.parts.find((p) => p.name === 'Main')!.signals[1];
+		expect(strips.name).toBe('alpha_strips');
+		expect(strips.values).toHaveLength(4);
+		expect(cells(rowOf(forces, 'alpha'))).toEqual(['alpha', '3.337', '°']);
+		expect(cells(rowOf(forces, 'circulation'))).toEqual(['circulation', '0.09177', 'm²/s']);
+		expect(cells(rowOf(forces, 'alpha_strips'))).toEqual([
+			'alpha_strips',
+			'3.337, 3.337, 0, 0',
+			'°'
 		]);
 		// the other parts stay shut
 		expect(forces.querySelectorAll('[title="Its signals"][aria-expanded="true"]')).toHaveLength(1);
 		toggle.click();
 		flushSync();
-		expect(forces.textContent).not.toContain('horseshoe');
+		expect(forces.textContent).not.toContain('alpha_strips');
 	});
 
 	it('for the craft, has one Forces table: the tick on show first, the design a click away', () => {
@@ -311,7 +312,7 @@ describe('InspectorPanel', () => {
 		expect(target.textContent).not.toContain('could not be drawn');
 		expect(section(target, /^Forces$/).textContent).toContain('not finite at this state');
 		expect(section(target, /^Modes at/).textContent).toContain('the Jacobian is singular here');
-		expect(tableRows(target)).toContainEqual(['speed', '5.999', 'm/s']);
+		expect(tableRows(target)).toContainEqual(['surge', '5.999', 'm/s']);
 	});
 
 	it('for the craft, has how it flies at the operating point and now, its controls and its states', () => {
@@ -323,7 +324,7 @@ describe('InspectorPanel', () => {
 			"the parts' states"
 		]);
 		// the design trim as it was solved: what it solved for, and what it left
-		expect(tableRows(target)).toContainEqual(['shaft_speed', '27.51', 'rev/s']);
+		expect(tableRows(target)).toContainEqual(['shaft_cmd', '36.17', 'rev/s']);
 		expect(cells(rowOf(target, 'residual'))[1]).toMatch(/^[\d.e-]+ largest row left$/);
 		expect(cells(target.querySelector('thead tr')!)).toEqual(['', 'design trim', '']);
 		expect(tableRows(target)).toContainEqual(['height', '0.2', 'm']);
@@ -341,10 +342,10 @@ describe('InspectorPanel', () => {
 		const u = model.controls.map((control) => (control.name === 'elevator_P_cmd' ? 0.0174533 : 0));
 		tick({ x, u });
 		expect(cells(target.querySelector('thead tr')!)).toEqual(['', 'design trim', 'now', '']);
-		expect(tableRows(target)).toContainEqual(['speed', '5.999', '6.5', 'm/s']);
+		expect(tableRows(target)).toContainEqual(['surge', '5.999', '6.5', 'm/s']);
 		expect(tableRows(target)).toContainEqual(['height', '0.2', '0.25', 'm']);
-		expect(tableRows(target)).toContainEqual(['pitch', '1.257', '0', '°']);
-		expect(tableRows(target)).toContainEqual(['elevator_P_cmd', '-2.766', '1', '°']);
+		expect(tableRows(target)).toContainEqual(['pitch', '1.128', '0', '°']);
+		expect(tableRows(target)).toContainEqual(['elevator_P_cmd', '-2.908', '1', '°']);
 	});
 
 	it('for the craft, draws A and B as maps: a cell per entry, its value under the pointer, the numbers a click away', () => {
@@ -407,12 +408,8 @@ describe('InspectorPanel', () => {
 		const target = on('Main');
 		expect(groups(target)).toEqual(['wrench', 'signals', 'ports', 'LiftingSurface']);
 		expect(cells(target.querySelector('thead tr')!)).toEqual(['', 'design trim', '']);
-		expect(tableRows(target)).toContainEqual(['heave', '-455.9', 'N']);
-		expect(tableRows(target)).toContainEqual([
-			'horseshoe',
-			'-0.1712, -0.388, 0.7877, -0.1712, 0.388, 0.7877, 0.09543',
-			''
-		]);
+		expect(tableRows(target)).toContainEqual(['heave', '-438.4', 'N']);
+		expect(tableRows(target)).toContainEqual(['alpha_strips', '3.337, 3.337, 0, 0', '°']);
 		// a nested record is shut until asked: its type's name stands for it
 		expect(tableRows(target)).toContainEqual(['▸mount', 'Mount', '']);
 		expect(rowOf(target, 'position')).toBeUndefined();
@@ -422,7 +419,7 @@ describe('InspectorPanel', () => {
 		// and a group shuts
 		rowOf(target, '▾signals').querySelector('button')!.click();
 		flushSync();
-		expect(tableRows(target).some((row) => row[1]?.startsWith('-0.1712, -0.388'))).toBe(false);
+		expect(tableRows(target).some((row) => row[1]?.startsWith('3.337, 3.337'))).toBe(false);
 		expect(rowOf(target, 'position')).toBeDefined();
 	});
 

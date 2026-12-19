@@ -1,6 +1,6 @@
 {
- "version": 4,
- "id": "211404d25c6b0246",
+ "version": 9,
+ "id": "4e6fce72ad63e203",
  "name": "toy",
  "kind": "craft",
  "model": {
@@ -32,7 +32,7 @@
   ],
   "controls": [
    {
-    "name": "cmd",
+    "name": "shaft_cmd",
     "unit": "rev/s"
    }
   ],
@@ -140,9 +140,9 @@
     "parent": "craft",
     "inputs": [
      {
-      "name": "cmd",
+      "name": "shaft_cmd",
       "flow": "command",
-      "carries": "cmd",
+      "carries": "shaft_cmd",
       "size": 1,
       "unit": "rev/s"
      }
@@ -164,11 +164,6 @@
      }
     ],
     "fields": [
-     {
-      "name": "command",
-      "value": "cmd",
-      "unit": null
-     },
      {
       "name": "time_constant",
       "value": 0.1,
@@ -218,6 +213,15 @@
    }
   ]
  },
+ "digests": {
+  "equations": "054938d462a1ca3087ccea1c7608c08fe5292810855ba28f3582724d9890759c",
+  "parts": {
+   "body": "ca7f82cb0618b74b2555c2fb26f5ca3a6b40bc30b26944d9a5b7bfb3a8d1b70a",
+   "disturbance": "2149b37fc1a0d63714cf7e22d16fdb6f2e81307725f6d033d04c682d1b92bd23",
+   "shaft": "f0e06fedfe67b7fb4d2cedd26bf310bf7fc08e5b67ef36b1245dc522af1a241d",
+   "push": "b7c378246823ad3309b0009bd55937f58799ce1871a649f3af9109ee1ffc5d63"
+  }
+ },
  "points": [
   {
    "label": "pushing",
@@ -243,7 +247,7 @@
    "parameters": "nominal",
    "flight": [
     {
-     "name": "speed",
+     "name": "surge",
      "value": 0.0,
      "unit": "m/s"
     },
@@ -263,7 +267,7 @@
      "unit": "rad"
     },
     {
-     "name": "sideslip",
+     "name": "sway",
      "value": 0.0,
      "unit": "m/s"
     },
@@ -433,44 +437,52 @@
      0.0,
      2.0,
      0.0
+    ],
+    "closure": [
+     0.0,
+     0.0,
+     0.0,
+     0.0,
+     0.0,
+     0.0
     ]
    },
    "linear": {
     "states": [
      {
-      "name": "z",
+      "name": "down",
       "unit": "m"
      },
      {
-      "name": "phi",
+      "name": "roll",
       "unit": "rad"
      },
      {
-      "name": "theta",
+      "name": "pitch",
       "unit": "rad"
      },
      {
-      "name": "u",
+      "name": "surge",
       "unit": "m/s"
      },
      {
-      "name": "v",
+      "name": "sway",
       "unit": "m/s"
      },
      {
-      "name": "w",
+      "name": "heave",
       "unit": "m/s"
      },
      {
-      "name": "p",
+      "name": "roll_rate",
       "unit": "rad/s"
      },
      {
-      "name": "q",
+      "name": "pitch_rate",
       "unit": "rad/s"
      },
      {
-      "name": "r",
+      "name": "yaw_rate",
       "unit": "rad/s"
      },
      {
@@ -480,7 +492,7 @@
     ],
     "inputs": [
      {
-      "name": "cmd",
+      "name": "shaft_cmd",
       "unit": "rev/s"
      }
     ],
@@ -716,7 +728,7 @@
    "parameters": "nominal",
    "flight": [
     {
-     "name": "speed",
+     "name": "surge",
      "value": 2.0,
      "unit": "m/s"
     },
@@ -736,7 +748,7 @@
      "unit": "rad"
     },
     {
-     "name": "sideslip",
+     "name": "sway",
      "value": 0.0,
      "unit": "m/s"
     },
@@ -906,44 +918,52 @@
      0.0,
      2.0,
      0.0
+    ],
+    "closure": [
+     0.0,
+     0.0,
+     0.0,
+     0.0,
+     0.0,
+     0.0
     ]
    },
    "linear": {
     "states": [
      {
-      "name": "z",
+      "name": "down",
       "unit": "m"
      },
      {
-      "name": "phi",
+      "name": "roll",
       "unit": "rad"
      },
      {
-      "name": "theta",
+      "name": "pitch",
       "unit": "rad"
      },
      {
-      "name": "u",
+      "name": "surge",
       "unit": "m/s"
      },
      {
-      "name": "v",
+      "name": "sway",
       "unit": "m/s"
      },
      {
-      "name": "w",
+      "name": "heave",
       "unit": "m/s"
      },
      {
-      "name": "p",
+      "name": "roll_rate",
       "unit": "rad/s"
      },
      {
-      "name": "q",
+      "name": "pitch_rate",
       "unit": "rad/s"
      },
      {
-      "name": "r",
+      "name": "yaw_rate",
       "unit": "rad/s"
      },
      {
@@ -953,7 +973,7 @@
     ],
     "inputs": [
      {
-      "name": "cmd",
+      "name": "shaft_cmd",
       "unit": "rev/s"
      }
     ],
@@ -1189,7 +1209,7 @@
    "parameters": "nominal",
    "flight": [
     {
-     "name": "speed",
+     "name": "surge",
      "value": 2.0,
      "unit": "m/s"
     },
@@ -1209,7 +1229,7 @@
      "unit": "rad"
     },
     {
-     "name": "sideslip",
+     "name": "sway",
      "value": 0.0,
      "unit": "m/s"
     },
@@ -1227,14 +1247,16 @@
    "trim": {
     "values": [
      {
-      "name": "speed",
+      "name": "surge",
       "value": 2.0,
-      "unit": "m/s"
+      "unit": "m/s",
+      "role": "pinned"
      },
      {
-      "name": "cmd",
+      "name": "shaft_cmd",
       "value": 5.0,
-      "unit": "rev/s"
+      "unit": "rev/s",
+      "role": "solved"
      }
     ],
     "residual": 1e-12
@@ -1394,44 +1416,52 @@
      0.0,
      0.5,
      0.0
+    ],
+    "closure": [
+     0.0,
+     0.0,
+     0.0,
+     0.0,
+     0.0,
+     0.0
     ]
    },
    "linear": {
     "states": [
      {
-      "name": "z",
+      "name": "down",
       "unit": "m"
      },
      {
-      "name": "phi",
+      "name": "roll",
       "unit": "rad"
      },
      {
-      "name": "theta",
+      "name": "pitch",
       "unit": "rad"
      },
      {
-      "name": "u",
+      "name": "surge",
       "unit": "m/s"
      },
      {
-      "name": "v",
+      "name": "sway",
       "unit": "m/s"
      },
      {
-      "name": "w",
+      "name": "heave",
       "unit": "m/s"
      },
      {
-      "name": "p",
+      "name": "roll_rate",
       "unit": "rad/s"
      },
      {
-      "name": "q",
+      "name": "pitch_rate",
       "unit": "rad/s"
      },
      {
-      "name": "r",
+      "name": "yaw_rate",
       "unit": "rad/s"
      },
      {
@@ -1441,7 +1471,7 @@
     ],
     "inputs": [
      {
-      "name": "cmd",
+      "name": "shaft_cmd",
       "unit": "rev/s"
      }
     ],
