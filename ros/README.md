@@ -170,9 +170,24 @@ node `hs_m7_standin` and the trim controller `hs_trim_controller`. All three loa
 the argument `run`. The arguments `mode` (`realtime` or `lockstep`) and `realtime_factor` go to
 the plant node. The argument `controller` (ROS controller design 5.6) is `trim` (default: the
 trim controller) or `none` (the plant and the stand-in only: a controller of its own process
-takes the place of the trim controller). Any other value of `controller` stops the launch with
+takes the place of the trim controller) or `direct` (the plant node only: no stand-in and no trim
+controller; see "The direct loop" below). Any other value of `controller` stops the launch with
 the reason, before a node starts. The launch file starts no zenoh router: start one before it
 (above).
+
+The direct loop: the controller node of fcs-sandbox2 (FS2) writes `/fcs/actuators/command`
+itself, so the launch starts the plant node only. Use the same router as above (terminal 1):
+
+```sh
+# Terminal 2, HS root: the plant node only
+pixi run -e ros ros2 launch hs_plant loop.launch.py run:=vessels/sifly/plant.py controller:=direct
+# Terminal 3, FS2 root (the FS2 environment)
+pixi run -e ros ros2 run fcs_controller_node sifly --ros-args -p strategy:=tracking
+```
+
+Limit: no fallback. When the controller stops, the plant flies its last command. The build of
+the HS overlay (`pixi run -e ros build-ros`) also builds the FS2 package `fcs_interfaces` from
+`FCS_APPS_INTERFACES_SRC` (the message `ControllerStep` of the desk bridge).
 
 The loop with an outside controller: three terminals (ROS controller design 5.6):
 

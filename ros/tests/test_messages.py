@@ -108,3 +108,14 @@ def test_an_empty_optional_vector_and_a_full_one_are_accepted():
     assert len(sample.imu_accel_body_ms2) == 0
     sample.imu_gyro_rad = [0.1, 0.2, 0.3]
     assert list(sample.imu_gyro_rad) == [0.1, 0.2, 0.3]
+
+
+def test_controller_step_is_in_the_environment():
+    # fcs-sandbox2 defines the package `fcs_interfaces`; the HS build takes it from
+    # FCS_APPS_INTERFACES_SRC (pixi.toml) for the desk bridge.
+    from fcs_interfaces.msg import ControllerStep
+
+    fields = ControllerStep.get_fields_and_field_types()
+    assert fields["reason"] == "string"
+    assert fields["timing_names"] == "sequence<string>"
+    assert fields["timings"] == "sequence<double>"

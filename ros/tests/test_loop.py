@@ -871,3 +871,29 @@ def test_run_node_gives_0_with_no_traceback_for_an_interrupt_while_the_node_is_m
     assert run_node(interrupted, "hs_test", "the test node", (ValueError,)) == 0
     assert run_node(refused, "hs_test", "the test node", (ValueError,)) == 1
     assert shutdowns == [True, True]
+
+
+def _launch_node_names(controller: str) -> list[str]:
+    """The executables of the nodes `loop.launch.py` makes for `controller` (no process is started)."""
+    import importlib.util
+
+    from launch import LaunchContext
+
+    path = Path(__file__).resolve().parents[1] / "src" / "hs_plant" / "launch" / "loop.launch.py"
+    spec = importlib.util.spec_from_file_location("loop_launch", path)
+    assert spec is not None and spec.loader is not None
+    module = importlib.util.module_from_spec(spec)
+    spec.loader.exec_module(module)
+    context = LaunchContext()
+    context.launch_configurations.update({
+        "run": "/w/plant.py", "mode": "lockstep", "realtime_factor": "1.0",
+        "controller": controller})
+    return [node.node_executable for node in module._nodes(context)]
+
+
+def test_direct_starts_the_plant_only():
+    assert _launch_node_names("direct") == ["plant"]
+    assert _launch_node_names("none") == ["plant", "standin"]
+    assert _launch_node_names("trim") == ["plant", "standin", "trim_controller"]
+    with pytest.raises(ValueError, match="trim.*none.*direct"):
+        _launch_node_names("other")
