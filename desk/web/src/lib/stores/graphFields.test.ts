@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { expandSeries, guessUnits, topicWanted, usedFields } from './graphFields';
+import { expandSeries, guessUnits, statField, topicWanted, usedFields } from './graphFields';
 
 const fields = [
     'fcs_sample_actuator_positions_rad_flap_P', 'fcs_sample_actuator_positions_rad_flap_S',
@@ -79,5 +79,12 @@ describe('topicWanted', () => {
         expect(topicWanted(state, ['fcs_actuators_command_values_*'])).toBe(false);
         expect(topicWanted(state, ['fcs_actuators_state_values_elevator_angle'])).toBe(true);
         expect(topicWanted(state, ['fcs_actuators_state_epoch'])).toBe(false);
+    });
+});
+
+describe('the INS status card field', () => {
+    it("the status pattern matches the sample status, not the VN-300 register ins_status", () => {
+        const f = ['fcs_sensors_imu_ins_status', 'fcs_sensors_imu_status', 'fcs_sensors_radar_port_status'];
+        expect(statField('fcs_sensors_*_status', f)).toBe('fcs_sensors_imu_status');
     });
 });

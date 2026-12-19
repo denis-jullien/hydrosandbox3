@@ -68,7 +68,7 @@ export interface PlotConfig {
 export const STAT_ROLES = ['status', 'speed', 'height', 'target', 'pitch', 'roll'] as const;
 export type StatRole = (typeof STAT_ROLES)[number];
 export const STAT_CARDS: Record<StatRole, { label: string; unit: string; color?: string }> = {
-    status: { label: 'INS Status', unit: '', color: 'text-pink-600' },
+    status: { label: 'INS Status', unit: '' },
     speed: { label: 'Speed', unit: 'm/s', color: 'text-blue-600' },
     height: { label: 'Height', unit: 'm', color: 'text-emerald-600' },
     target: { label: 'Target', unit: 'm', color: 'text-slate-400' },

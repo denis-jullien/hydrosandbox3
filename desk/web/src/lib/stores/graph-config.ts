@@ -16,6 +16,8 @@ const STORAGE_KEY = 'hs-desk-dashboard-config';
 // name, so a plot of it mixes units and a band cannot pair a control with a thing by name), and "Fz
 // by part" (/fcs/view/loads comes in slice 2).
 const HEIGHT = 'tf_transforms_base_link_transform_translation_z';
+// The HS sample status of a sensor (not the VN-300 register ins_status).
+const STATUS = 'fcs_sensors_*_status';
 const SPEED = 'fcs_sensors_*_vel_body_ms_0';
 const PITCH = 'fcs_sensors_*_quaternion_xyzw_pitch';
 const ROLL = 'fcs_sensors_*_quaternion_xyzw_roll';
@@ -48,7 +50,7 @@ const DEFAULT_CONFIG: GraphConfigState = {
         }
     ],
     // A stat card's key may be a pattern: the first field that it matches (graphFields.statField).
-    stats: { status: 'fcs_sensors_*_ins_status', speed: SPEED, height: HEIGHT, target: '', pitch: PITCH, roll: ROLL },
+    stats: { status: STATUS, speed: SPEED, height: HEIGHT, target: '', pitch: PITCH, roll: ROLL },
     availableFields: [],
     fieldLabels: {}
 };
@@ -60,6 +62,8 @@ function loadConfig(): GraphConfigState {
         const saved = localStorage.getItem(STORAGE_KEY);
         if (saved) {
             const parsed = JSON.parse(saved);
+            // A setup saved with the old INS card field (the register): back to the default.
+            if (typeof parsed.stats?.status === 'string' && parsed.stats.status.endsWith('_ins_status')) delete parsed.stats.status;
             return { ...DEFAULT_CONFIG, ...parsed, stats: { ...DEFAULT_CONFIG.stats, ...parsed.stats }, availableFields: [], fieldLabels: {} };
         }
     } catch (e) {

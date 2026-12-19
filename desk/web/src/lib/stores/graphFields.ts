@@ -47,7 +47,9 @@ export function expandSeries(series: SeriesConfig[], fields: string[]): SeriesCo
 export function statField(key: string, fields: readonly string[]): string {
     if (!key.includes('*')) return key;
     const re = patternOf(key);
-    return fields.find((f) => re.test(f)) ?? '';
+    // 'fcs_sensors_*_status' also matches the VN-300 register 'fcs_sensors_x_ins_status': it is not a sample status.
+    const registerField = key.endsWith('_status') && !key.endsWith('_ins_status');
+    return fields.find((f) => re.test(f) && !(registerField && f.endsWith('_ins_status'))) ?? '';
 }
 
 /** The fields that keep a history: every plotted series (patterns expanded) and every stat card's. */

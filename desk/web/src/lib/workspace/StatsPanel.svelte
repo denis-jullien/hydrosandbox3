@@ -10,6 +10,7 @@
     import { vesselScene } from '$lib/vessel/scene';
     import MiniStat from '$lib/components/MiniStat.svelte';
     import { STAT_CARDS, STAT_ROLES, type StatRole } from '$lib/types';
+    import { statStatusLook } from '$lib/statStatus';
     import { statField } from '$lib/stores/graphFields';
 
     let { visible }: { visible: boolean } = $props();
@@ -27,7 +28,12 @@
     </div>
     <div class="grid min-w-0 flex-1 grid-cols-3 items-center @3xl:grid-cols-6">
         {#each STAT_ROLES as role (role)}
-            <MiniStat label={STAT_CARDS[role].label} value={value(role)} unit={STAT_CARDS[role].unit} color={STAT_CARDS[role].color} />
+            {#if role === 'status'}
+                {@const look = statStatusLook(value(role))}
+                <MiniStat label={STAT_CARDS[role].label} value={value(role)} text={look.text} unit={STAT_CARDS[role].unit} color={look.color} />
+            {:else}
+                <MiniStat label={STAT_CARDS[role].label} value={value(role)} unit={STAT_CARDS[role].unit} color={STAT_CARDS[role].color} />
+            {/if}
         {/each}
     </div>
 </div>
