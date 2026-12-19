@@ -4,6 +4,7 @@ the page when it is old, the start in a new session with its log, the page serve
 the process group, and a ROS side that ends early. A fake `pixi` script plays `ros2 launch` and
 the build: it writes its arguments and its environment, then does what the test asks. No ROS."""
 
+import errno
 import json
 import os
 import signal
@@ -240,12 +241,12 @@ def test_the_port_check_refuses_a_listener_and_takes_a_closed_link():
         listener.bind(("127.0.0.1", 0))
         listener.listen()
         port = listener.getsockname()[1]
-        assert not desk.port_free(port)
+        assert desk.bind_fault(port, socket.AF_INET, "127.0.0.1") is not None
         with socket.create_connection(("127.0.0.1", port)) as client:
             accepted, _ = listener.accept()
             accepted.close()  # this side closes first: its end of the link is in TIME_WAIT
             client.recv(1)
-    assert desk.port_free(port)
+    assert desk.bind_fault(port, socket.AF_INET, "127.0.0.1") is None
     assert desk.BRIDGE_PORT == 8865
 
 
@@ -266,22 +267,44 @@ def test_bridge_port_in_use_gives_one_line_and_no_child(fake, tmp_path, capsys):
     assert not (tmp_path / "run" / f"desk-{os.getpid()}.log").exists()
 
 
-def test_the_port_check_binds_the_bridge_address():
-    assert desk.port_free(free_port(), "127.0.0.1")
-    assert desk.port_free(free_port(), "0.0.0.0")
-    assert desk.port_free(free_port(), "localhost")
-    assert desk.port_free(free_port(), "::1") in (True, False)  # no IPv6 on a host: no error
+def test_resolve_reads_literals_short_forms_and_names():
+    assert desk.resolve("127.0.0.1") == (socket.AF_INET, "127.0.0.1")
+    assert desk.resolve("0.0.0.0") == (socket.AF_INET, "0.0.0.0")
+    assert desk.resolve("127.1") == (socket.AF_INET, "127.0.0.1")
+    assert desk.resolve("::1") == (socket.AF_INET6, "::1")
+    assert desk.resolve("localhost")[1] in ("127.0.0.1", "::1")
+    for bad in ("", "not an address", "a\0b", "no-such-host.invalid"):
+        with pytest.raises(OSError):
+            desk.resolve(bad)
 
 
 def test_port_check_uses_the_bridge_address():
     """A listener on 127.0.0.1:P also blocks the bind of 0.0.0.0:P (Review Focus 5)."""
+    assert desk.bind_fault(free_port(), socket.AF_INET, "0.0.0.0") is None
     with socket.socket() as listener:
         listener.setsockopt(socket.SOL_SOCKET, socket.SO_REUSEADDR, 1)
         listener.bind(("127.0.0.1", 0))
         listener.listen()
         port = listener.getsockname()[1]
-        assert not desk.port_free(port, "127.0.0.1")
-        assert not desk.port_free(port, "0.0.0.0")
+        for ip in ("127.0.0.1", "0.0.0.0"):
+            fault = desk.bind_fault(port, socket.AF_INET, ip)
+            assert fault is not None and fault.errno == errno.EADDRINUSE
+    # an address that is not of this host is a fault of the address, not of the port
+    fault = desk.bind_fault(free_port(), socket.AF_INET, "192.0.2.1")
+    assert fault is not None and fault.errno == errno.EADDRNOTAVAIL
+
+
+@pytest.mark.parametrize("address", ["192.0.2.1", "no-such-host.invalid", "not an address", ""])
+def test_a_bad_bridge_address_gives_one_line_naming_the_address_and_no_child(
+        address, fake, tmp_path, capsys):
+    record = fake(sleep_s=60)
+    code = desk.main([str(tmp_path / "craft.py"), "--bridge-port", str(free_port()),
+                      "--bridge-address", address, "--no-open"])
+    assert code == 1
+    [line] = capsys.readouterr().err.splitlines()
+    assert "--bridge-address" in line and "in use" not in line and "Origin" not in line
+    time.sleep(0.3)
+    assert records(record) == []
 
 
 def test_port_check_uses_the_bridge_address_in_main(fake, tmp_path, capsys):
@@ -318,7 +341,7 @@ def test_not_loopback_address_gives_one_warning(fake, tmp_path, capsys):
     assert len(lines) == 1 and "0.0.0.0" in lines[0] and "publish" in lines[0]
 
 
-@pytest.mark.parametrize("address", ["127.0.0.1", "localhost", "127.0.0.2", "::1"])
+@pytest.mark.parametrize("address", ["127.0.0.1", "localhost", "127.0.0.2", "127.1"])
 def test_loopback_address_gives_no_warning(address, fake, tmp_path, capsys):
     fake(sleep_s=0)
     desk.main([str(tmp_path / "craft.py"), "--bridge-port", str(free_port()),
@@ -327,9 +350,9 @@ def test_loopback_address_gives_no_warning(address, fake, tmp_path, capsys):
 
 
 def test_which_addresses_are_loopback():
-    assert [desk.is_loopback(a) for a in ("127.0.0.1", "localhost", "::1", "0.0.0.0",
-                                          "192.168.1.5", "my-host", "::")] == [
-        True, True, True, False, False, False, False]
+    assert [desk.is_loopback(a) for a in ("127.0.0.1", "127.0.0.2", "::1", "0.0.0.0",
+                                          "192.168.1.5", "::")] == [
+        True, True, True, False, False, False]
 
 
 # The command and the environment of the child

@@ -335,8 +335,7 @@ to `/fcs/scene`, `/tf`, `/fcs/plant/run`, `/diagnostics`, `/joint_states`, the t
 topics, `/fcs/actuators/command` and `/fcs/actuators/state` (measured 2026-12-18,
 `docs/validation/live_desk.md` section 4); the reset chip calls `/fcs/plant/reset`. The page
 subscribes to a topic only while a part of the page uses it. For a bridge address other than
-127.0.0.1, start the launch file by hand with `bridge_address:=<address>` and serve
-`desk/web/build` with a file server: `hs desk` has no option for it (not tried).
+127.0.0.1, give `hs desk <craft file> --bridge-address <address>` (not tried on another machine).
 
 ## The environment `ros` and the default environment
 
