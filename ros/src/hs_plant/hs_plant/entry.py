@@ -31,8 +31,8 @@ def sigterm_as_interrupt() -> None:
 
 def run_node(make: Callable[[], Node], logger: str, what: str,
              refused: tuple[type[Exception], ...], args: list[str] | None = None) -> int:
-    """Run one node in this process: 0 after a normal stop (SIGINT, SIGTERM or a context shut
-    down from outside), 1 when `make` raises one of `refused` (a fatal log line of `logger`:
+    """Run one node in this process: 0 after a normal stop (one signal, SIGINT or SIGTERM, or a
+    context shut down from outside), 1 when `make` raises one of `refused` (a fatal log line of `logger`:
     "<what> stops at start: <reason>"). A KeyboardInterrupt at any point (also while the node is
     made or destroyed) gives 0 with no traceback; `rclpy.try_shutdown` runs first."""
     sigterm_as_interrupt()

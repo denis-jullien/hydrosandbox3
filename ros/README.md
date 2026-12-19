@@ -132,6 +132,9 @@ sensor needs a deep queue: the loop test uses best effort with depth 10000
   2026-12-16: 4.06 to 4.29 ms in 5 of 6 runs, 8.31 ms in 1; `docs/validation/plant_node.md`).
   The log of the node gives the time of the warm step. A reset costs about 78 ms and its first
   step about 4 ms.
+- While the plant is paused, it sends its newest `map` to `base_link` on `/tf` again each 1 s of
+  wall time (`POSE_REPEAT_S`, no source), so a page that connects in a pause draws the boat;
+  after a reset it is the new pose.
 - `/diagnostics` of the plant: at most 10 messages per second. A change inside 0.1 s of the last
   message goes out when the 0.1 s are done, with the newest record (a change that lasts less
   can thus not be seen); a fault (ERROR) goes out at once; with no change, one message per
@@ -335,7 +338,10 @@ to `/fcs/scene`, `/tf`, `/fcs/plant/run`, `/diagnostics`, `/joint_states`, the t
 topics, `/fcs/actuators/command` and `/fcs/actuators/state` (measured 2026-12-18,
 `docs/validation/live_desk.md` section 4); the reset chip calls `/fcs/plant/reset`. The page
 subscribes to a topic only while a part of the page uses it. For a bridge address other than
-127.0.0.1, give `hs desk <craft file> --bridge-address <address>` (not tried on another machine).
+127.0.0.1, give `hs desk <craft file> --bridge-address 0.0.0.0` (the only other value). The page
+of `hs desk` stays at 127.0.0.1: for a page on another machine, serve `desk/web/build` from this
+machine with a file server and open it with `?port=<bridge port>` (the page connects to the
+bridge at the host of its own URL, `url.ts`; not tried).
 
 ## The environment `ros` and the default environment
 

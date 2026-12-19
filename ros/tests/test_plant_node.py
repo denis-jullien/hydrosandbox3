@@ -514,6 +514,8 @@ def test_paused_plant_repeats_its_pose(loop):
 
 
 def test_paused_reset_repeats_the_new_pose(loop):
+    """The pose is the one of the new record, not of the old one. A reset also sends the pose at
+    the step-0 tick, so this test does not see the timer alone (the next test does)."""
     lp = loop(realtime_factor=2.0)
     lp.spin_until(lambda: len(lp.truths) >= 1)
     lp.command()

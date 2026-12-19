@@ -720,15 +720,27 @@ them.
 3. The MiniPOC hull placement: a look by Denis (the glb top and width differ from the STL).
 4. The INS card shows the VN-300 INS register (0x02, "aligned") as 2.00 in the fixed pink of WG
    (parity): show the HS status field with a colour rule, or keep.
+   Done 2026-12-19 (commit "desk INS card: HS sample status name with colour"): the card shows
+   the HS sample status name (MEASURED and OK green, COASTING and ACQUIRING amber, INVALID red,
+   no source; another value as its number in grey), VN-300 topics only.
 5. A radar sample that is NaN shows no cone (WG drew a red cone to the largest range; `PlantRun`
    has no largest range).
 6. `fcs_sifly_contract` (an FS2 node) is not in the node list of the sidebar.
 7. The trim controller of `hs_plant loop.launch.py` stays after one SIGTERM to the launch group;
    a second SIGTERM stops it.
+   Done 2026-12-19 (commits "loop launch: one SIGTERM or SIGINT ends trim_controller" and
+   "hs_plant.entry: run_node + sigterm_as_interrupt"): cause: rclpy wakes the executor wait
+   before the context shutdown, and SIGTERM had no Python handler. `hs_plant.entry.
+   sigterm_as_interrupt` is called in each node main.
 8. The plant sends no `map` to `base_link` while it is paused.
+   Done 2026-12-19 (commit "hs_plant: a paused plant repeats its newest map->base_link"): while
+   it is paused, the plant sends the newest map->base_link again each 1 s of wall time
+   (`POSE_REPEAT_S`, no source).
 9. The POC craft does not mesh (a `step_ratio` gate fault in its craft file); outside this plan.
 10. The desk environment is 1.9 GB with nodejs 24.24 and ruff 0.17.8, newer than the other
     environments.
+    Done 2026-12-19 (commit "pixi: env desk without the default feature"): the environment
+    desk has no default feature, 1.9G -> 178M (`docs/validation/live_desk.md`).
 11. The open points 6, 7, 8 and 12 of section 12 stay as D13 gave them.
 12. The articulation, the flaps and the propellers: seen in the picture with a close camera
     (record 5, step 5: MiniPOC flaps and rudders, SiFly elevator panels). At the default camera

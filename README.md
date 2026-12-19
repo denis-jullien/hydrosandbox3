@@ -2962,8 +2962,11 @@ any page on this machine can publish `/fcs/actuators/command`, `/tf` or `/fcs/sc
 the desk publishes nothing yet). Stop `hs desk` when you do not use it, and while it
 runs, do not open pages that you do not trust in a browser of this machine. To open the bridge to
 other machines, give the address: `hs desk <craft file> --bridge-address 0.0.0.0` (default
-127.0.0.1). An address that is not loopback gives one line of warning, and the port check binds
-that address. Then each host that reaches this port gets that
+127.0.0.1; these are the two values). The address 0.0.0.0 gives one line of warning. The page of
+`hs desk` stays at 127.0.0.1 and connects to the bridge there. For a page on another machine,
+serve `desk/web/build` from this machine with a file server and open it with
+`?port=<bridge port>` (the page connects to the bridge at the host of its own URL; not tried).
+Then each host that reaches this port gets that
 access with no password. Do it only on a network that you trust.
 
 ## Importers
