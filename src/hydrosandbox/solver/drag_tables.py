@@ -526,24 +526,55 @@ def read_strip_drag(
     `log_re = log10(|speed| chord / viscosity)`. For each of the two tables of a strip the rule
     of `read_drag` applies; then the results mix with `strip_mix`:
     `value = (1 - mix) value_0 + mix value_1`.
+
+    The two tables of all strips are read in one pass over `(2, S)`: the axes, the counts and the
+    cells of each table are taken per strip by `strip_table`. Each value is the value of
+    `read_branch` on that table, bit for bit (the same operations in the same order); one pass
+    costs about a fifth of one call of `read_branch` for each table (the record
+    `docs/validation/live_desk.md` section 6.3).
     """
     cl_a, flap_a = np.asarray(cl, dtype=np.float64), np.asarray(flap, dtype=np.float64)
     reynolds = np.abs(np.asarray(speed_ms, dtype=np.float64)) * np.asarray(
         chord_m, dtype=np.float64
     ) / tables.viscosity_m2s
     log_re = np.log10(np.maximum(reynolds, 1e-300))
-    out = np.zeros((2, 3, cl_a.size))
-    for column in range(2):
-        for table in np.unique(tables.strip_table[:, column]):
-            rows = tables.strip_table[:, column] == table
-            out[column][:, rows] = np.stack(
-                read_branch(
-                    cl_a[rows], log_re[rows], flap_a[rows], float(tables.log_re0[table]),
-                    float(tables.dlog_re[table]), int(tables.n_re[table]),
-                    float(tables.flap0[table]), float(tables.dflap[table]),
-                    int(tables.n_flap[table]), tables.cl_low[table], tables.cl_high[table],
-                    tables.cd[table],
-                )
-            )
-    mixed = (1.0 - tables.strip_mix) * out[0] + tables.strip_mix * out[1]
-    return mixed[0], mixed[1], mixed[2], log_re
+    table = tables.strip_table.T  # (2, S): the table of each column of each strip
+    n_flap, n_re = tables.n_flap[table], tables.n_re[table]
+    x = np.clip((flap_a - tables.flap0[table]) / tables.dflap[table], 0.0, n_flap - 1)
+    y = np.clip((log_re - tables.log_re0[table]) / tables.dlog_re[table], 0.0, n_re - 1)
+    x = np.where(n_flap == 1, 0.0, x)
+    f0, f1, wf = _node_cells(x, n_flap)
+    r0, r1, wr = _node_cells(y, n_re)
+    cl_2 = np.broadcast_to(cl_a, table.shape)
+    drag = np.zeros(table.shape)
+    low = np.zeros(table.shape)
+    high = np.zeros(table.shape)
+    not_number = np.isnan(cl_2)
+    # The nodes and the sums in the order of `read_branch`.
+    for f, wf_node in ((f0, 1.0 - wf), (f1, wf)):
+        for r, wr_node in ((r0, 1.0 - wr), (r1, wr)):
+            weight = wf_node * wr_node
+            lo, hi = tables.cl_low[table, f, r], tables.cl_high[table, f, r]
+            span = hi - lo
+            fraction = np.where(span > 0.0, (cl_2 - lo) / np.where(span > 0.0, span, 1.0), 0.0)
+            z = np.clip(np.where(not_number, 0.0, fraction), 0.0, 1.0) * (CL_NODES - 1)
+            j0 = np.minimum(np.floor(z).astype(np.intp), CL_NODES - 2)
+            wz = z - j0
+            node = tables.cd[table, f, r, j0] * (1.0 - wz) + tables.cd[table, f, r, j0 + 1] * wz
+            drag += weight * node
+            low += weight * lo
+            high += weight * hi
+    drag = np.where(not_number, np.nan, drag)
+    mix = tables.strip_mix
+    return ((1.0 - mix) * drag[0] + mix * drag[1], (1.0 - mix) * low[0] + mix * low[1],
+            (1.0 - mix) * high[0] + mix * high[1], log_re)
+
+
+def _node_cells(
+    position: NDArray[np.float64], count: NDArray[np.int64]
+) -> tuple[NDArray[np.intp], NDArray[np.intp], NDArray[np.float64]]:
+    """`node_cell` for each element, with its own `count`: where `count` is 1 both indices are
+    0 and the weight is 0."""
+    single = count == 1
+    first = np.where(single, 0, np.minimum(np.floor(position).astype(np.intp), count - 2))
+    return first, np.where(single, 0, first + 1), np.where(single, 0.0, position - first)

@@ -1,13 +1,22 @@
 """The drag branch of a section table and its reading (design 19.36)."""
 
 import dataclasses
+import os
+from pathlib import Path
 
 import numpy as np
 import pytest
 from table_fixture import FLAPS_RAD, RE, make_table
 
 from hydrosandbox.definition.section_table import SectionTable
-from hydrosandbox.solver.drag_tables import CL_NODES, branch_of, read_drag
+from hydrosandbox.solver.drag_tables import (
+    CL_NODES,
+    StripTables,
+    branch_of,
+    read_branch,
+    read_drag,
+    read_strip_drag,
+)
 
 
 def _cd(cl, f, r, tripped=False):
@@ -93,3 +102,84 @@ def test_the_branch_keeps_the_confidence_of_each_cell():
     conf[1, 0, 0, -1] = 0.01
     out = branch_of(dataclasses.replace(table, confidence=conf), "tripped")
     assert out.confidence[0, 0] == 1.0
+
+
+def _per_table_read(tables, cl, speed_ms, chord_m, flap):
+    """The rule of `read_strip_drag` before the one-pass read (2026-12-19): `read_branch` for
+    each table of each of the two columns of the strips, then the mix. The reference rule of the
+    tests below."""
+    cl_a, flap_a = np.asarray(cl, dtype=np.float64), np.asarray(flap, dtype=np.float64)
+    reynolds = np.abs(np.asarray(speed_ms, dtype=np.float64)) * np.asarray(
+        chord_m, dtype=np.float64
+    ) / tables.viscosity_m2s
+    log_re = np.log10(np.maximum(reynolds, 1e-300))
+    out = np.zeros((2, 3, cl_a.size))
+    for column in range(2):
+        for table in np.unique(tables.strip_table[:, column]):
+            rows = tables.strip_table[:, column] == table
+            out[column][:, rows] = np.stack(
+                read_branch(
+                    cl_a[rows], log_re[rows], flap_a[rows], float(tables.log_re0[table]),
+                    float(tables.dlog_re[table]), int(tables.n_re[table]),
+                    float(tables.flap0[table]), float(tables.dflap[table]),
+                    int(tables.n_flap[table]), tables.cl_low[table], tables.cl_high[table],
+                    tables.cd[table],
+                )
+            )
+    mixed = (1.0 - tables.strip_mix) * out[0] + tables.strip_mix * out[1]
+    return mixed[0], mixed[1], mixed[2], log_re
+
+
+def _inputs(rng, chord_m, count=500):
+    """`count` input sets across and outside the axes: 1 % NaN lift, speeds from -2 to 25 m/s."""
+    strips = len(chord_m)
+    for _ in range(count):
+        cl = rng.uniform(-1.5, 2.5, strips)
+        cl[rng.random(strips) < 0.01] = np.nan
+        yield cl, rng.uniform(-2.0, 25.0, strips), chord_m, rng.uniform(-0.5, 0.5, strips)
+
+
+def _same_as_the_per_table_rule(tables, sets):
+    for cl, speed, chord, flap in sets:
+        new = read_strip_drag(tables, cl, speed, chord, flap)
+        want = _per_table_read(tables, cl, speed, chord, flap)
+        for got, expected in zip(new, want, strict=True):
+            assert np.array_equal(got, expected, equal_nan=True)
+        assert np.isfinite(new[1]).all() and np.isfinite(new[2]).all()
+
+
+def test_the_one_pass_read_is_the_per_table_rule_on_synthetic_tables():
+    rng = np.random.default_rng(0)
+    n_flap, n_re = np.array([1, 6, 1, 3]), np.array([7, 4, 1, 6])
+    low = rng.uniform(-1.2, -0.2, (4, 6, 7))
+    tables = StripTables(
+        log_re0=np.array([5.0, 5.2, 5.5, 4.8]), dlog_re=np.array([0.25, 0.3, 0.25, 0.2]),
+        flap0=np.array([0.0, -0.3, 0.0, -0.1]), dflap=np.array([0.1, 0.12, 0.1, 0.1]),
+        n_re=n_re, n_flap=n_flap, cl_low=low, cl_high=low + rng.uniform(0.6, 2.0, (4, 6, 7)),
+        cd=rng.uniform(0.005, 0.2, (4, 6, 7, CL_NODES)),
+        strip_table=np.concatenate([
+            np.repeat(np.arange(4), 2)[:, None].repeat(2, axis=1),  # equal pairs
+            rng.integers(0, 4, (292, 2)),
+        ]),
+        strip_mix=np.concatenate([np.zeros(100), np.ones(50), rng.uniform(0.0, 1.0, 150)]),
+        viscosity_m2s=1.19e-6,
+    )
+    _same_as_the_per_table_rule(tables, _inputs(rng, rng.uniform(0.02, 0.3, 300)))
+
+
+ROOT = Path(__file__).parents[2]
+
+
+@pytest.mark.plant_run
+@pytest.mark.parametrize("craft, variable", [("minipoc", "HS_STORE"), ("sifly", "HS_STORE_SIFLY")])
+def test_the_one_pass_read_is_the_per_table_rule_on_the_kept_tables(craft, variable, monkeypatch):
+    """The kept tables of the run files (the skip rule of `tests/plant/test_run.py`)."""
+    from hydrosandbox.plant import load_run
+
+    if variable not in os.environ:
+        pytest.skip(f"needs {variable}: the folder of a store with the kept tables of the {craft}")
+    monkeypatch.setenv("HS_STORE", os.environ[variable])
+    sim = load_run(ROOT / "vessels" / craft / "plant.py").simulator
+    tables = sim._strip_tables
+    _same_as_the_per_table_rule(
+        tables, _inputs(np.random.default_rng(1), np.asarray(sim.layout.strip_chord_m)))
