@@ -1723,6 +1723,21 @@ def _mark_and_reset(probe: Probe) -> dict[str, int]:
     return marks
 
 
+def _epoch1_messages(got: dict[str, list], marks: dict[str, int], steps: int
+                     ) -> tuple[list[tuple[float, Any]], list[Any], list[Any]]:
+    """The messages of epoch 1 up to step `steps` that came after the marks: the true states
+    with their arrival time, the commands and the ticks of the node. The plant goes on after
+    step `steps` until the launch stops, and messages of epoch 0 can come after the marks: the
+    filters keep only the instants of the measured epoch."""
+    truths = [(t, m) for t, m in got["/fcs/plant/truth"][marks["/fcs/plant/truth"]:]
+              if m.epoch == 1 and m.step <= steps]
+    commands = [m for _, m in got["/fcs/actuators/command"][marks["/fcs/actuators/command"]:]
+                if int(m.epoch) == 1 and int(m.answers_step) <= steps]
+    ticks = [m for _, m in got[STEP_TOPIC][marks[STEP_TOPIC]:]
+             if int(m.epoch) == 1 and int(m.step) <= steps]
+    return truths, commands, ticks
+
+
 def _direct_probe(depth: int, truth_every: int | None = None) -> Probe:
     """The probe of the direct loop: `/diagnostics`, the commands, the steps of the node and
     its latched document; the true states, all of them or (with `truth_every`) only the steps
@@ -1900,18 +1915,11 @@ def gate_direct_first_loop(a: argparse.Namespace) -> dict[str, Any]:
         probe.close()
 
     log_errors, log_warnings = _log_counts(node_log)
-    epoch_truths = [(t, m) for t, m in truths[marks["/fcs/plant/truth"]:]
-                    if m.epoch == 1 and m.step <= steps]
+    epoch_truths, commands, ticks = _epoch1_messages(got, marks, steps)
     arrivals: dict[int, float] = {}
     for t, m in epoch_truths:
         arrivals.setdefault(int(m.step), t)
     truth_by_step, truth_copies = _first_by([m for _, m in epoch_truths], lambda m: int(m.step))
-    # The plant goes on after step `steps` until the launch stops: only the instants of the
-    # measured epoch.
-    commands = [m for _, m in got["/fcs/actuators/command"][marks["/fcs/actuators/command"]:]
-                if int(m.epoch) == 1 and int(m.answers_step) <= steps]
-    ticks = [m for _, m in got[STEP_TOPIC][marks[STEP_TOPIC]:]
-             if int(m.epoch) == 1 and int(m.step) <= steps]
     command_by_step, _ = _first_by(commands, lambda m: int(m.answers_step))
     flight = _flight(truth_by_step, facts, round(a.settle / dt_s), steps, period_steps)
     command_info = _commands(commands, steps, period_steps)

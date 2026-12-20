@@ -380,14 +380,31 @@ def test_a_raw_file_of_another_vessel_is_refused():
 
 
 def test_the_true_state_of_step_0_of_epoch_1_that_comes_during_the_reset_is_kept():
-    # The plant publishes step 0 of epoch 1 before the answer of the reset service, and
-    # `Probe.reset` spins: the row comes into `got` during `reset`.
-    def message(epoch: int, step: int) -> SimpleNamespace:
+    """The marks, the reset and the readers of the direct lockstep gate (`_mark_and_reset`,
+    `_epoch1_messages`). The plant publishes step 0 of epoch 1 before the answer of the reset
+    service, and `Probe.reset` spins: the row comes into `got` during `reset`. Messages of epoch
+    0 also come after the marks. The test fails when the reset comes before the marks, and when
+    a reader has no epoch filter."""
+    def truth(epoch: int, step: int) -> SimpleNamespace:
         return SimpleNamespace(epoch=epoch, step=step)
 
-    got = {"/fcs/plant/truth": [(0.0, message(0, 0)), (0.1, message(0, 1))]}
-    probe = SimpleNamespace(got=got, reset=lambda: got["/fcs/plant/truth"].append(
-        (0.2, message(1, 0))))
-    marks = gate._mark_and_reset(probe)
-    epoch1 = [m for _, m in got["/fcs/plant/truth"][marks["/fcs/plant/truth"]:] if m.epoch == 1]
-    assert [m.step for m in epoch1] == [0]
+    def command(epoch: int, answers_step: int) -> SimpleNamespace:
+        return SimpleNamespace(epoch=epoch, answers_step=answers_step)
+
+    got: dict[str, list] = {"/fcs/plant/truth": [(0.0, truth(0, 0)), (0.1, truth(0, 1))],
+                            "/fcs/actuators/command": [(0.0, command(0, 0))],
+                            gate.STEP_TOPIC: [(0.0, truth(0, 0))]}
+
+    def reset() -> None:
+        got["/fcs/plant/truth"] += [(0.2, truth(0, 2)), (0.3, truth(1, 0))]
+        got["/fcs/actuators/command"].append((0.2, command(0, 1)))
+        got[gate.STEP_TOPIC].append((0.2, truth(0, 1)))
+
+    marks = gate._mark_and_reset(SimpleNamespace(got=got, reset=reset))
+    # After the answer of the reset: the command and the tick of step 0 of epoch 1.
+    got["/fcs/actuators/command"].append((0.4, command(1, 0)))
+    got[gate.STEP_TOPIC].append((0.4, truth(1, 0)))
+    truths, commands, ticks = gate._epoch1_messages(got, marks, steps=10)
+    assert [(t, m.epoch, m.step) for t, m in truths] == [(0.3, 1, 0)]
+    assert [(m.epoch, m.answers_step) for m in commands] == [(1, 0)]
+    assert [(m.epoch, m.step) for m in ticks] == [(1, 0)]
