@@ -53,6 +53,15 @@ answer of the node (`successful`, `reason`), or `answered` false. A stated limit
 and the ticks of the node go on different paths, so the tick that first uses the new value is
 not fixed; in lockstep two flights with a set can differ after T.
 
+The verdict (`verdict`). The last lines of a flown gate and of `realtime-again` give the
+verdict: `holds` (first-loop: the band, the pitch and the whole epoch) or `in_flight`
+(realtime), and, for the direct loop, `sets_done` (true only when each set was sent, answered
+and successful; true with no set). `sets_done` does not change `holds` or `in_flight`: they keep
+their meaning. Before the verdict line, one line for each set that is not done: the set, then
+"refused: <reason of the node>", "no answer" or "not sent (T after the end of the run)". When
+`sets_done` is false the exit code is 1: the flight did not have the step that the command asked
+for. Else the exit code is 0 (also when `holds` is false: read the verdict).
+
 The contract loop (`--loop contract`, the default; the SiFly only). The gate runs the plant and
 the M7 stand-in of hydrosandbox3 (`loop.launch.py controller:=none`) with the contract node of
 fcs-sandbox2 (FS2), `fcs_sifly_contract`. It needs the FS2 checkout
@@ -484,6 +493,39 @@ def _sets_up(a: argparse.Namespace, probe: Probe, node: subprocess.Popen[bytes],
     probe.spin_until(_guarded(client.service_is_ready, node, log), SERVICE_WAIT_S,
                      f"the service {set_service(a.vessel)}")
     return Sets(a.set, client)
+
+
+def sets_done(records: list[dict[str, Any]]) -> tuple[bool, list[str]]:
+    """True when each set was sent, answered and successful (true with no set), and one line
+    for each set that is not done (module docstring, "The verdict")."""
+    lines = []
+    for row in records:
+        what = f"set {row['name']}={row['value']:g}@{row['at_s']:g}"
+        if row["sent_sim_s"] is None:
+            lines.append(f"{what}: not sent (T after the end of the run)")
+        elif not row["answered"]:
+            lines.append(f"{what}: no answer")
+        elif not row["successful"]:
+            lines.append(f"{what}: refused: {row['reason']}")
+    return not lines, lines
+
+
+def _sets_keys(records: list[dict[str, Any]]) -> dict[str, Any]:
+    """The keys `sets` and `sets_done` of a result of the direct loop."""
+    return {"sets": records, "sets_done": sets_done(records)[0]}
+
+
+def verdict(result: dict[str, Any]) -> tuple[list[str], int]:
+    """The last lines of a gate and its exit code (module docstring, "The verdict")."""
+    parts = [f"{key} {result[key]}" for key in ("holds", "in_flight") if key in result]
+    lines: list[str] = []
+    code = 0
+    if "sets_done" in result:
+        parts.append(f"sets_done {result['sets_done']}")
+        if not result["sets_done"]:
+            lines += sets_done(result.get("sets", []))[1]
+            code = 1
+    return [*lines, "verdict: " + "; ".join(parts)], code
 
 
 def _epoch1_sim_s(truths: list[tuple[float, Any]]) -> float | None:
@@ -1354,6 +1396,15 @@ def gate_realtime(a: argparse.Namespace) -> dict[str, Any]:
     return result
 
 
+def _vessel_of_raw(raw: dict[str, Any], given: str) -> str:
+    """The vessel of a raw file: its own, which must be `given` (`--vessel`); `given` for a raw
+    file from before the vessels (no key `vessel`: the SiFly files)."""
+    vessel = raw["args"].get("vessel", given)
+    if vessel != given:
+        raise ValueError(f"the raw file is of the vessel {vessel}, not of --vessel {given}")
+    return vessel
+
+
 def gate_realtime_again(a: argparse.Namespace) -> dict[str, Any]:
     """The analysis of `realtime` again from its raw file (`realtime_<label>.raw.json`), with no
     flight; the CPU, the machine and the environment are not in the raw file. A raw file of
@@ -1363,7 +1414,7 @@ def gate_realtime_again(a: argparse.Namespace) -> dict[str, Any]:
     and no sets: the vessel is `--vessel`, the point is the body origin (the SiFly), the origin
     height is the trim height, and there is no set."""
     raw = json.loads(a.results[0].read_text())
-    raw["args"].setdefault("vessel", a.vessel)
+    raw["args"]["vessel"] = _vessel_of_raw(raw, a.vessel)
     raw["facts"].setdefault("controller_point_m", [0.0, 0.0, 0.0])
     raw["facts"].setdefault("origin_height_m", raw["facts"]["height_m"])
     args = argparse.Namespace(**{**raw["args"], "run": Path(raw["args"]["run"])})
@@ -1889,7 +1940,7 @@ def gate_direct_first_loop(a: argparse.Namespace) -> dict[str, Any]:
         "setpoint": {"height": facts["height_m"], "speed": facts["surge_ms"], "turn_rate": 0.0},
         "controller_point_m": facts["controller_point_m"],
         "origin_height_m": facts["origin_height_m"],
-        "sets": [] if sets is None else sets.records(),
+        **_sets_keys([] if sets is None else sets.records()),
         "start": {"ready_after_s": info["ready_after_s"],
                   "launch_to_first_step_s": started_s, "first_step_wait_s": first_step_s,
                   "epoch0": epoch0, "plant_refused_lines": _refused_lines(launch_log)},
@@ -2103,7 +2154,7 @@ def _direct_realtime_result(a: argparse.Namespace, raw: dict[str, Any], probe: P
     return {
         **base, "vessel": a.vessel, "loop": "direct", "strategy": a.strategy,
         "controller_point_m": facts["controller_point_m"],
-        "origin_height_m": facts["origin_height_m"], "sets": raw.get("sets", []),
+        "origin_height_m": facts["origin_height_m"], **_sets_keys(raw.get("sets", [])),
         "run": str(a.run), "seconds": a.seconds, "settle_s": a.settle, "dt_s": dt_s,
         "stale_limit_s": stale_s, "ended_by": raw["ended_by"],
         "launch_to_step_s": raw.get("launch_to_step_s"),
@@ -2286,11 +2337,16 @@ def main() -> int:
     if a.gate == "realtime-again":
         if len(a.results) != 1:
             ap.error("realtime-again takes one raw file")
-        result = gate_realtime_again(a)
+        try:
+            result = gate_realtime_again(a)
+        except ValueError as error:
+            ap.error(str(error))
         out = a.folder / f"realtime_again_{a.label}.json"
         out.write_text(json.dumps(result))
         print(json.dumps({k: v for k, v in result.items() if k not in HIDDEN}, indent=1))
-        return 0
+        lines, code = verdict(result)
+        print("\n".join(lines))
+        return code
     a.run = a.run.resolve()
     a.fcs = Path(os.environ.get("FCS_SANDBOX2", str(FCS_SANDBOX2))).resolve()
     if a.cache_dir is not None:
@@ -2310,7 +2366,9 @@ def main() -> int:
     out.write_text(json.dumps(result))
     print(json.dumps({k: v for k, v in result.items() if k not in HIDDEN}, indent=1))
     print(f"wrote {out}")
-    return 0
+    lines, code = verdict(result)
+    print("\n".join(lines))
+    return code
 
 
 if __name__ == "__main__":

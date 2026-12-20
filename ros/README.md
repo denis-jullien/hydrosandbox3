@@ -487,7 +487,9 @@ With `--loop direct` the gates `first-loop` and `realtime` fly the direct loop: 
 or `fcs_minipoc_controller`) with `--strategy tracking` (default) or `lqi`, and the setpoint of
 the trim as its parameters (`height` at the controller point). `--set NAME=VALUE@T`
 (repeatable) sets the double parameter NAME of the node to VALUE at sim time T of epoch 1,
-through its service `/<node>/set_parameters`; the result keeps each set with its answer. The
+through its service `/<node>/set_parameters`; the result keeps each set with its answer, and
+`sets_done` is true only if each set was sent, answered and successful (else the gate prints one
+line for each such set and its exit code is 1; `holds` keeps its meaning). The
 tick that first uses the new value is not fixed, so in lockstep two flights with a set can
 differ after T. The node
 has no status on `/diagnostics`: the gate reads `PlantTruth`, `ActuatorCommand` and

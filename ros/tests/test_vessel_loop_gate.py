@@ -302,7 +302,7 @@ def test_the_rows_and_digests_of_a_sifly_flight_are_those_of_the_old_gate():
     assert [gate._digest(row) for row in old["series"]["command"]] == old["digests"]["command"]
 
 
-def test_compare_of_a_new_result_against_an_old_file_reads_the_truth_and_the_commands(tmp_path):
+def test_compare_ignores_added_keys_finds_bit_equality_and_a_one_bit_change(tmp_path):
     old = json.loads((DATA / "sifly_lock_lqi_before_cut.json").read_text())
     new = copy.deepcopy(old)
     new.update({"vessel": "sifly", "controller_point_m": [0.0, 0.0, 0.0],
@@ -334,3 +334,46 @@ def test_the_flight_band_of_the_minipoc_is_at_the_controller_point():
     assert out["height_m"][2] == pytest.approx(0.2, abs=1e-15)
     assert out["origin_height_m"][2] == 0.065
     assert out["trim_origin_height_m"] == 0.065
+
+
+def _set(sent: bool = True, answered: bool = True, successful: bool | None = True,
+         reason: str | None = "") -> dict[str, Any]:
+    return {"name": "height", "value": 0.25, "at_s": 20.0,
+            "sent_sim_s": 20.0 if sent else None, "sent_wall_after_reset_s": 2.0 if sent else None,
+            "answered": answered, "successful": successful, "reason": reason}
+
+
+def test_the_sets_are_done_only_if_each_was_sent_answered_and_successful():
+    assert gate.sets_done([]) == (True, [])
+    assert gate.sets_done([_set()]) == (True, [])
+    done, lines = gate.sets_done([
+        _set(successful=False, reason="parameter 'hieght' does not exist"),
+        _set(answered=False, successful=None, reason=None),
+        _set(sent=False, answered=False, successful=None, reason=None)])
+    assert not done
+    assert lines == [
+        "set height=0.25@20: refused: parameter 'hieght' does not exist",
+        "set height=0.25@20: no answer",
+        "set height=0.25@20: not sent (T after the end of the run)"]
+
+
+def test_the_verdict_states_the_band_and_the_sets_and_a_failed_set_is_not_code_0():
+    lines, code = gate.verdict({"holds": True, "sets": [_set()], "sets_done": True})
+    assert (lines, code) == (["verdict: holds True; sets_done True"], 0)
+    lines, code = gate.verdict({"holds": True, "sets": [_set(answered=False, successful=None,
+                                                              reason=None)],
+                                "sets_done": False})
+    assert code != 0
+    assert lines == ["set height=0.25@20: no answer", "verdict: holds True; sets_done False"]
+    # The realtime gate: in flight in place of holds; a result with no set key: the band only.
+    assert gate.verdict({"in_flight": "unknown", "sets": [], "sets_done": True})[0] == [
+        "verdict: in_flight unknown; sets_done True"]
+    assert gate.verdict({"holds": False}) == (["verdict: holds False"], 0)
+
+
+def test_a_raw_file_of_another_vessel_is_refused():
+    assert gate._vessel_of_raw({"args": {"vessel": "minipoc"}}, "minipoc") == "minipoc"
+    # A raw file from before the vessels: the vessel of the command line.
+    assert gate._vessel_of_raw({"args": {}}, "sifly") == "sifly"
+    with pytest.raises(ValueError, match="minipoc.*sifly"):
+        gate._vessel_of_raw({"args": {"vessel": "minipoc"}}, "sifly")
