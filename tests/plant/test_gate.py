@@ -3,6 +3,7 @@
 A real `Command` comes from the frozen typed MiniPOC and one trim of it, built one time.
 """
 
+import dataclasses
 import math
 
 import pytest
@@ -30,7 +31,7 @@ def _names(base: hs.Command) -> tuple[str, ...]:
 def _message(base: hs.Command, **fields: object) -> CommandMessage:
     names = _names(base)
     data: dict[str, object] = {
-        "stamp_s": 10.0, "epoch": EPOCH, "sequence": 5, "answers_step": -1,
+        "stamp_s": 10.0, "epoch": EPOCH, "answers_step": -1,
         "names": names, "values": tuple(0.01 * (i + 1) for i in range(len(names))),
     }
     data.update(fields)
@@ -38,7 +39,7 @@ def _message(base: hs.Command, **fields: object) -> CommandMessage:
 
 
 def _gate(base: hs.Command, message: CommandMessage, **fields: object):
-    args: dict[str, object] = {"epoch": EPOCH, "last_sequence": 4, "now_s": 10.1,
+    args: dict[str, object] = {"epoch": EPOCH, "now_s": 10.1,
                                "timeout_s": TIMEOUT_S, "base": base}
     args.update(fields)
     return checked(message, **args)  # type: ignore[arg-type]
@@ -71,15 +72,26 @@ def test_the_order_of_names_in_the_message_does_not_matter(base):
 
 
 def test_a_command_of_the_old_epoch_after_a_reset_is_refused(base):
-    # a reset makes the epoch larger; a late command of the old run has the old epoch and a
-    # sequence that is larger than the new last sequence
-    assert _gate(base, _message(base, epoch=EPOCH - 1, sequence=99)) is Refusal.OLD_EPOCH
+    # a reset makes the epoch larger; a late command of the old run has the old epoch
+    assert _gate(base, _message(base, epoch=EPOCH - 1)) is Refusal.OLD_EPOCH
     assert _gate(base, _message(base, epoch=EPOCH + 1)) is Refusal.OLD_EPOCH
 
 
-def test_a_sequence_not_larger_than_the_last_is_refused(base):
-    assert _gate(base, _message(base, sequence=4)) is Refusal.OLD_SEQUENCE
-    assert _gate(base, _message(base, sequence=3)) is Refusal.OLD_SEQUENCE
+def test_the_command_message_has_no_sequence():
+    # command order design (2026-12-20): a controller keeps no number between two commands
+    assert [f.name for f in dataclasses.fields(CommandMessage)] == [
+        "stamp_s", "epoch", "answers_step", "names", "values"]
+
+
+def test_the_refusals_are_epoch_names_finite_age():
+    assert [r.name for r in Refusal] == ["OLD_EPOCH", "NAMES", "NOT_FINITE", "TOO_OLD"]
+
+
+def test_the_same_command_two_times_is_accepted_two_times(base):
+    message = _message(base)
+    first, second = _gate(base, message), _gate(base, message)
+    assert isinstance(first, hs.Command) and isinstance(second, hs.Command)
+    assert first.values == second.values
 
 
 def test_names_that_are_not_the_controls_are_refused(base):
@@ -112,9 +124,8 @@ def test_a_command_older_than_the_timeout_is_refused(base):
 def test_the_first_refusal_in_the_order_of_the_enum_wins(base):
     values = list(_message(base).values)
     values[0] = math.nan
-    bad = _message(base, epoch=EPOCH - 1, sequence=1, names=("x",), values=tuple(values),
+    bad = _message(base, epoch=EPOCH - 1, names=("x",), values=tuple(values),
                    stamp_s=0.0)
     assert _gate(base, bad) is Refusal.OLD_EPOCH
-    assert _gate(base, _message(base, sequence=1, names=("x",), stamp_s=0.0)) is Refusal.OLD_SEQUENCE
     assert _gate(base, _message(base, names=("x",), stamp_s=0.0)) is Refusal.NAMES
     assert _gate(base, _message(base, values=tuple(values), stamp_s=0.0)) is Refusal.NOT_FINITE

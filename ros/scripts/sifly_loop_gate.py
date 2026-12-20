@@ -1443,8 +1443,8 @@ def _direct_probe(depth: int, truth_every: int | None = None) -> Probe:
 
 
 def _refused_lines(log: Path) -> int:
-    """The count of the lines "command refused" of the plant in the log of the launch (the
-    plant refuses a copy of a command that it has, by its sequence)."""
+    """The count of the lines "command refused" of the plant in the log of the launch (each
+    reason: an old epoch, wrong names, a value that is not finite, a stamp that is too old)."""
     return sum("command refused" in line for line in log.read_text().splitlines())
 
 
@@ -1481,13 +1481,10 @@ def _commands(commands: list[Any], last_step: int, period_steps: int) -> dict[st
     first, copies = _first_by([m for m in commands if int(m.answers_step) <= last_step],
                               lambda m: int(m.answers_step))
     instants = range(0, last_step + 1, period_steps)
-    sequences = [int(first[s].sequence) for s in sorted(first)]
     return {"commands": len(first), "copies": copies,
             "instants_with_no_command": [s for s in instants if s not in first][:20],
             "instants_with_no_command_count": sum(s not in first for s in instants),
-            "not_at_an_instant": sorted(s for s in first if s % period_steps)[:20],
-            "sequence_grows_by_1": all(b == a_ + 1 for a_, b in itertools.pairwise(sequences)),
-            "first_sequence": sequences[0] if sequences else None}
+            "not_at_an_instant": sorted(s for s in first if s % period_steps)[:20]}
 
 
 def _flight(truths: dict[int, Any], facts: dict[str, Any], first_step: int, last_step: int,
@@ -1605,7 +1602,7 @@ def gate_direct_first_loop(a: argparse.Namespace) -> dict[str, Any]:
             "command_is_the_last_command"] and raised["plant_reached_the_end"]
             and not raised["other_ticks_with_no_command"] else "fail")
     series = {"truth": [_truth_row(s, m) for s, m in sorted(truth_by_step.items())],
-              "command": [[s, int(m.sequence), list(m.names), [float(v) for v in m.values]]
+              "command": [[s, list(m.names), [float(v) for v in m.values]]
                           for s, m in sorted(command_by_step.items())]}
     digests = {kind: [_digest(row) for row in rows] for kind, rows in series.items()}
     sim_s = (steps - 1) * dt_s
@@ -1853,7 +1850,7 @@ COMPARED = {
     "truth": ("position_m", "quaternion", "velocity_ms", "rate_rads", "command", "stamp_ns",
               "epoch", "command_active", "command_names"),
     "setpoint": ("status", "solve_time_us", "u", "t_ns", "n_u"),
-    "command": ("sequence", "names", "values"),
+    "command": ("names", "values"),
 }
 """The fields after the key of each row of `series`, for each kind that `compare` reads: the
 setpoints of the contract loop, the commands of the direct loop, the true states of both."""

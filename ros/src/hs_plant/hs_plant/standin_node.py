@@ -24,10 +24,11 @@ Steps:
   does not go back (one publisher keeps its order, a reset makes the epoch larger, a repeat of
   step 0 has the same key). So a truth or an actuator state with a key below that of the last
   record used comes from a new plant process (it starts at epoch 0, time 0). Then the node
-  starts again: a new `StandIn` (no state sent, no setpoint, fallback, command sequence from 0),
+  starts again: a new `StandIn` (no state sent, no setpoint, fallback),
   and it forgets the messages and the last state of the old process. It writes a warning in the
   log. A restart of the stand-in or of the controller is not found by this rule. After a
-  restart of the stand-in, call `/fcs/plant/reset`. A controller in real time that starts again
+  restart of the stand-in, call `/fcs/plant/reset` (the new stand-in has no state sent; the
+  plant has no count of the commands, so it does not refuse them). A controller in real time that starts again
   needs no reset for the sequence (the sequence comes from the step); a reset then only starts
   the craft again from the trim. The restart rules of `ros/README.md` give each case.
 - For each `MpcSetpoint`: `StandIn.setpoint`, then one `ActuatorCommand` for the last record. So
@@ -177,7 +178,7 @@ class StandInNode(Node):
         self.get_logger().warning(
             f"a plant message of epoch {key[0]} at {key[1] / 1e9:.3f} s came after the record of "
             f"epoch {used[0]} at {used[1] / 1e9:.3f} s: a new plant process; the stand-in starts "
-            "again (fallback, command sequence from 0)")
+            "again (fallback)")
         self._standin = StandIn(self._run)
         self._truths = deque(t for t in self._truths
                              if (t.epoch, nanoseconds(t.stamp)) <= key)

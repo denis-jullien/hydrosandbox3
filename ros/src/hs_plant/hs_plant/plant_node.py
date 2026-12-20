@@ -293,8 +293,8 @@ class PlantNode(Node):
         refusal = self._plant.offer(command_of(message))
         if refusal is not None:
             self.get_logger().warning(
-                f"command refused ({refusal.value}): epoch {message.epoch}, sequence "
-                f"{message.sequence}", throttle_duration_sec=1.0)
+                f"command refused ({refusal.value}): epoch {message.epoch}, answers step "
+                f"{message.answers_step}", throttle_duration_sec=1.0)
         self._diagnostics_on_change(self._plant.record)
         if self._lockstep and not self._paused:
             self._run_lockstep()

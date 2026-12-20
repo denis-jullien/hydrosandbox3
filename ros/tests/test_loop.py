@@ -410,8 +410,7 @@ def test_a_reset_in_the_closed_loop_starts_a_new_epoch_and_the_loop_goes_on(loop
 
     lp.spin_until(lambda: lp.at(1, 30) and new_epoch_answered(4))
     new_commands = [c for c in lp.commands if c.epoch == 1]
-    assert new_commands[0].sequence == 0
-    assert [c.sequence for c in new_commands] == list(range(len(new_commands)))
+    assert new_commands, "no command of the new epoch"
     # The stand-in starts its states again (t_ns 0 is step 0 of the new epoch, sequence 0), and
     # the controller gives the sequence from `t_ns`: its first setpoint of the new epoch answers
     # state 0.
@@ -430,7 +429,7 @@ def _no_repeats(values: list[int]) -> list[int]:
 def test_a_new_plant_process_clears_the_stand_in_and_the_loop_goes_on(loop, capfd):
     # Ruling P15 (final review I4): a new plant process starts again at epoch 0 and time 0, so the
     # key (epoch, stamp) of its records goes back. The stand-in clears itself (a new state of the
-    # rule, the command sequence from 0) and the lockstep loop goes on. Before, the stand-in kept
+    # rule) and the lockstep loop goes on. Before, the stand-in kept
     # the answer of the old run and the new plant waited at step 0 with no end.
     lp = loop(mode="lockstep")
     lp.spin_until(lambda: lp.at(0, 30))
@@ -449,13 +448,12 @@ def test_a_new_plant_process_clears_the_stand_in_and_the_loop_goes_on(loop, capf
     steps = [t.step for t in new_plant() if t.step > 0]
     assert steps == list(range(1, steps[-1] + 1))
     assert {t.epoch for t in new_plant()} == {0}
-    # The commands of the new state of the stand-in: the sequence from 0, and the first answer
-    # is step 0 of the new plant.
+    # The commands of the new state of the stand-in: it has no answered state at first
+    # (`answers_step` -1), and the first answer is step 0 of the new plant.
     after = lp.commands[commands:]
-    start = next((i for i, c in enumerate(after) if c.sequence == 0), None)
-    assert start is not None, "no command of sequence 0 after the restart of the plant"
+    start = next((i for i, c in enumerate(after) if c.answers_step == -1), None)
+    assert start is not None, "no command with no answered state after the restart of the plant"
     new = after[start:]
-    assert [c.sequence for c in new] == list(range(len(new)))
     assert min(c.answers_step for c in new if c.answers_step >= 0) == 0
     assert "a new plant process; the stand-in starts again" in capfd.readouterr().err
 

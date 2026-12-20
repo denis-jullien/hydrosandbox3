@@ -76,7 +76,6 @@ class Loop:
         self.commands = self.node.create_publisher(ActuatorCommand, "/fcs/actuators/command",
                                                    QoSProfile(depth=10))
         self.seas = self.node.create_publisher(SeaTable, "/fcs/sea", LATCHED)
-        self.sequence = 0
 
     def _listen(self, kind: type, topic: str, qos: QoSProfile) -> None:
         self.got[topic] = []
@@ -114,9 +113,8 @@ class Loop:
         values = trim_values if values is None else values
         stamp_s = seconds(self.truths[-1].stamp) if self.truths else 0.0
         self.commands.publish(ActuatorCommand(
-            stamp=stamp(stamp_s), epoch=epoch, sequence=self.sequence, answers_step=answers_step,
+            stamp=stamp(stamp_s), epoch=epoch, answers_step=answers_step,
             names=list(names), values=list(values)))
-        self.sequence += 1
 
     def call(self, kind: type, name: str, request: Any) -> Any:
         client = self.node.create_client(kind, name)

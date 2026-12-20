@@ -167,7 +167,7 @@ def mpc_state_msg(state: StateOut) -> MpcState:
 def command_msg(command: CommandMessage) -> ActuatorCommand:
     """The `ActuatorCommand` of a command of the stand-in (the inverse of `command_of`)."""
     return ActuatorCommand(
-        stamp=stamp(command.stamp_s), epoch=command.epoch, sequence=command.sequence,
+        stamp=stamp(command.stamp_s), epoch=command.epoch,
         answers_step=command.answers_step, names=list(command.names),
         values=list(command.values))
 
@@ -281,7 +281,7 @@ def plant_run_msg(run: Run, run_file: Path, mode: str, realtime_factor: float, e
 def command_of(message: ActuatorCommand) -> CommandMessage:
     """The command for the gate of the core from an `ActuatorCommand`."""
     return CommandMessage(
-        stamp_s=seconds(message.stamp), epoch=int(message.epoch), sequence=int(message.sequence),
+        stamp_s=seconds(message.stamp), epoch=int(message.epoch),
         answers_step=int(message.answers_step), names=tuple(message.names),
         values=tuple(float(v) for v in message.values))
 

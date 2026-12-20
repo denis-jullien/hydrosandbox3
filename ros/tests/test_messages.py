@@ -27,7 +27,7 @@ OPTIONAL_VEC3 = "sequence<double, 3>"  # empty: the value is None
 
 EXPECTED = {
     ActuatorCommand: {
-        "stamp": TIME, "epoch": "uint32", "sequence": "uint32", "answers_step": "int64",
+        "stamp": TIME, "epoch": "uint32", "answers_step": "int64",
         "names": "sequence<string>", "values": "sequence<double>",
     },
     ActuatorState: {

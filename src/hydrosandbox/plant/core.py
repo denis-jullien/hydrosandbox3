@@ -8,8 +8,8 @@ trim with no step.
 The rules:
 
 - Start: the plant waits at step 0 until one command is accepted (`offer`); `ready()` is False.
-- A command goes through the gate (`checked`) with the present time, the epoch, the last accepted
-  sequence (-1 at the start and after a reset) and the command of the trim as its base. A step
+- A command goes through the gate (`checked`) with the present time, the epoch and the
+  command of the trim as its base. A step
   uses the last accepted command.
 - `realtime` (`lockstep=False`): after the first command `ready()` is True. When the age of the
   command (`time_s - stamp_s`, `time_s` of the record) is more than `command_timeout_s`, the step
@@ -157,7 +157,6 @@ class Plant:
         self._command: Command | None = None
         self._stamp_s = 0.0
         self._answers_step = -1
-        self._last_sequence = -1
         self._faulted = False
         self._events: tuple[str, ...] = ()
         self._record = self._made((), (), self._base)
@@ -179,14 +178,13 @@ class Plant:
 
     def offer(self, message: CommandMessage) -> Refusal | None:
         """Give a command to the plant: None when the gate accepts it, else the refusal."""
-        got = checked(message, epoch=self._epoch, last_sequence=self._last_sequence,
+        got = checked(message, epoch=self._epoch,
                       now_s=self._state.time_s, timeout_s=self._timeout_s, base=self._base)
         if isinstance(got, Refusal):
             return got
         self._command = got
         self._stamp_s = message.stamp_s
         self._answers_step = message.answers_step
-        self._last_sequence = message.sequence
         self._record = self._remade()
         return None
 

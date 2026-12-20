@@ -22,7 +22,7 @@ const SAMPLES: [string, string, unknown][] = [
         stamp, epoch: 1, names: ['elevator.angle', 'propeller.speed'], values: [0.05, 38],
     }],
     ['/fcs/actuators/command', 'hs_interfaces/ActuatorCommand', {
-        stamp, epoch: 1, sequence: 4, answers_step: -1n, names: ['elevator_p_cmd'], values: [0.05],
+        stamp, epoch: 1, answers_step: -1n, names: ['elevator_p_cmd'], values: [0.05],
     }],
     ['/fcs/plant/run', 'hs_interfaces/PlantRun', {
         run_file: '/r.py', craft_name: 'MiniPOC', shape_id: 'a', mechanism_id: 'b', mode: 'realtime', realtime_factor: 1,

@@ -53,7 +53,7 @@ The rules:
   newest state that a setpoint answered in this epoch, fresh or not (a `state_seq` that names
   no state of this epoch does not count); -1 before the first one (ruling P1). So in lockstep
   the plant goes on only after the controller answered the instant. `epoch` is the epoch of
-  the record; `sequence` starts at 0 in each epoch and goes up by one for each call.
+  the record.
 - A record of a new epoch clears the stand-in: no state sent, no setpoint, fallback.
 
 Limits: the ROS `MpcSetpoint` has no epoch, so a late setpoint of the old epoch whose
@@ -146,7 +146,6 @@ class StandIn:
         self._last_fresh_ns: int | None = None
         self._row = 0
         self._recovers = True
-        self._sequence = 0
 
     @property
     def stale_s(self) -> float:
@@ -211,12 +210,10 @@ class StandIn:
         message = CommandMessage(
             stamp_s=stamp_s,
             epoch=record.epoch,
-            sequence=self._sequence,
             answers_step=-1 if answered is None else answered.step,
             names=self._names,
             values=values,
         )
-        self._sequence += 1
         return message
 
     def _follow(self, epoch: int) -> None:

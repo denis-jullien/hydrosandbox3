@@ -126,10 +126,10 @@ def test_tf_rotation_turns_flu_axes_as_the_attitude_turns_frd_axes():
 
 
 def test_the_round_trip_of_a_command():
-    msg = ActuatorCommand(stamp=Time(sec=1, nanosec=500_000_000), epoch=3, sequence=17,
+    msg = ActuatorCommand(stamp=Time(sec=1, nanosec=500_000_000), epoch=3,
                           answers_step=40, names=["flap_port_cmd", "prop_port_cmd"],
                           values=[0.05, 40.0])
-    assert command_of(msg) == CommandMessage(1.5, 3, 17, 40, ("flap_port_cmd", "prop_port_cmd"),
+    assert command_of(msg) == CommandMessage(1.5, 3, 40, ("flap_port_cmd", "prop_port_cmd"),
                                              (0.05, 40.0))
 
 

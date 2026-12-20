@@ -66,11 +66,11 @@ def made() -> tuple[hs.Simulator, hs.Trim]:
     return sim, solve(TrimSetup(sim, craft, pins, ties, rake)).trim
 
 
-def _message(base: hs.Command, sequence: int, *, stamp_s: float = 0.0, epoch: int = 0,
+def _message(base: hs.Command, *, stamp_s: float = 0.0, epoch: int = 0,
              answers_step: int = -1, values: tuple[float, ...] | None = None) -> CommandMessage:
     names = tuple(control.name for control in base.values)
     given = tuple(base.values.values()) if values is None else values
-    return CommandMessage(stamp_s, epoch, sequence, answers_step, names, given)
+    return CommandMessage(stamp_s, epoch, answers_step, names, given)
 
 
 def _values(command: hs.Command) -> tuple[float, ...]:
@@ -113,7 +113,7 @@ def test_the_plant_waits_at_step_0_until_the_first_valid_command(made):
     assert plant.dt_s == sim.solve.dt_s
     assert not plant.ready()
     assert plant.step() == record  # no step: the present record with its note
-    assert plant.offer(_message(sim.command(trim), 0)) is None
+    assert plant.offer(_message(sim.command(trim))) is None
     assert plant.ready() and plant.record.command_active and plant.record.notes == ()
     after = plant.step()
     assert (after.step, after.time_s) == (1, sim.solve.dt_s)
@@ -125,9 +125,9 @@ def test_a_refused_command_does_not_start_the_plant(made):
     plant = Plant(Run(sim, trim))
     base = sim.command(trim)
     bad = (math.nan, *_values(base)[1:])
-    assert plant.offer(_message(base, 0, values=bad)) is Refusal.NOT_FINITE
-    assert plant.offer(_message(base, 0, epoch=1)) is Refusal.OLD_EPOCH
-    assert plant.offer(_message(base, 0, stamp_s=-1.0)) is Refusal.TOO_OLD
+    assert plant.offer(_message(base, values=bad)) is Refusal.NOT_FINITE
+    assert plant.offer(_message(base, epoch=1)) is Refusal.OLD_EPOCH
+    assert plant.offer(_message(base, stamp_s=-1.0)) is Refusal.TOO_OLD
     assert not plant.ready()
     assert plant.step().step == 0
 
@@ -139,11 +139,11 @@ def test_a_flight_through_the_core_equals_advance_with_the_same_commands(made):
     rake = sim.craft.thing("rake_port", hs.Joint).command
     second = first.with_(rake, first[rake] + 0.01)
     reference = sim.state(trim)
-    assert plant.offer(_message(first, 0, values=_values(first))) is None
+    assert plant.offer(_message(first, values=_values(first))) is None
     for i in range(40):
         command = first if i < 10 else second
         if i == 10:
-            assert plant.offer(_message(first, 1, stamp_s=plant.record.time_s,
+            assert plant.offer(_message(first, stamp_s=plant.record.time_s,
                                         values=_values(second))) is None
         record = plant.step()
         out = sim.advance(reference, command)
@@ -166,14 +166,14 @@ def test_a_stale_command_is_held_and_noted_after_the_timeout(made):
     sim, trim = made
     plant = Plant(Run(sim, trim))
     base = sim.command(trim)
-    assert plant.offer(_message(base, 0, stamp_s=0.0)) is None
+    assert plant.offer(_message(base, stamp_s=0.0)) is None
     records = [plant.step() for _ in range(41)]
     assert all(r.command_active and r.notes == () for r in records[:40])
     assert records[39].time_s == 0.2
     assert not records[40].command_active and records[40].notes == ("command stale",)
     assert plant.ready()
     assert plant.step().step == 42  # the stale command is held: the plant goes on
-    assert plant.offer(_message(base, 1, stamp_s=plant.record.time_s)) is None
+    assert plant.offer(_message(base, stamp_s=plant.record.time_s)) is None
     assert plant.record.command_active and plant.record.notes == ()
 
 
@@ -181,7 +181,7 @@ def test_reset_raises_the_epoch_keeps_the_sea_and_waits(made, monkeypatch):
     sim, trim = made
     plant = Plant(Run(sim, trim), sea_fade_s=1.0)
     base = sim.command(trim)
-    assert plant.offer(_message(base, 0)) is None
+    assert plant.offer(_message(base)) is None
     for _ in range(3):
         plant.step()
     assert plant.set_sea(A) is None  # a fade of 1 s starts at 0.015 s
@@ -192,7 +192,7 @@ def test_reset_raises_the_epoch_keeps_the_sea_and_waits(made, monkeypatch):
     assert record.truth == Plant(Run(sim, trim)).record.truth
     assert not plant.ready() and record.notes == ("waits for the first command",)
     seas = _spy(monkeypatch, sim)
-    assert plant.offer(_message(base, 0, epoch=1)) is None
+    assert plant.offer(_message(base, epoch=1)) is None
     for _ in range(2):
         plant.step()
     # the sea of the last set_sea, at once: time starts again at 0, so the fade does not go on
@@ -203,12 +203,12 @@ def test_a_command_of_the_old_epoch_after_reset_is_refused(made):
     sim, trim = made
     plant = Plant(Run(sim, trim))
     base = sim.command(trim)
-    assert plant.offer(_message(base, 5)) is None
+    assert plant.offer(_message(base)) is None
     plant.step()
     plant.reset()
-    assert plant.offer(_message(base, 99, epoch=0)) is Refusal.OLD_EPOCH
+    assert plant.offer(_message(base, epoch=0)) is Refusal.OLD_EPOCH
     assert not plant.ready()
-    assert plant.offer(_message(base, 0, epoch=1)) is None  # the sequence starts again
+    assert plant.offer(_message(base, epoch=1)) is None
     assert plant.ready()
 
 
@@ -218,7 +218,7 @@ def test_two_runs_after_reset_give_the_same_samples(made):
     base = sim.command(trim)
 
     def flight(epoch: int) -> list[Any]:
-        assert plant.offer(_message(base, 0, epoch=epoch)) is None
+        assert plant.offer(_message(base, epoch=epoch)) is None
         return [plant.step() for _ in range(20)]
 
     first = flight(0)
@@ -234,10 +234,9 @@ def test_lockstep_waits_at_each_controller_instant_for_its_answer(made):
     run = Run(sim, trim, controller_period_s=0.05)  # 10 steps of 5 ms
     plant = Plant(run, lockstep=True)
     base = sim.command(trim)
-    sequence = iter(range(100))
 
     def answer(step: int) -> Refusal | None:
-        return plant.offer(_message(base, next(sequence), stamp_s=plant.record.time_s,
+        return plant.offer(_message(base, stamp_s=plant.record.time_s,
                                     answers_step=step))
 
     assert answer(-1) is None  # accepted, but step 0 is a controller instant
@@ -264,7 +263,7 @@ def test_a_sea_change_fades_and_a_too_large_sea_is_refused_with_the_reason(made,
     sim, trim = made
     plant = Plant(Run(sim, trim))  # sea_fade_s 5.0
     base = sim.command(trim)
-    assert plant.offer(_message(base, 0)) is None
+    assert plant.offer(_message(base)) is None
     plant.step()
     start_s = plant.record.time_s
     assert plant.set_sea(A) is None
@@ -307,7 +306,7 @@ def test_a_fault_of_the_step_stops_the_plant_until_reset(made, monkeypatch):
     rake = sim.craft.thing("rake_port", hs.Joint).command
     seas = _spy(monkeypatch, sim,
                 lambda call, command: command.with_(rake, math.nan) if call == 3 else command)
-    assert plant.offer(_message(base, 0)) is None
+    assert plant.offer(_message(base)) is None
     plant.step()
     plant.step()
     record = plant.step()  # the third call has a nan command value: no step
@@ -315,10 +314,10 @@ def test_a_fault_of_the_step_stops_the_plant_until_reset(made, monkeypatch):
     assert record.health_lines and record.samples == ()
     assert not plant.ready()
     assert plant.step() == record and len(seas) == 3  # no call of advance
-    assert plant.offer(_message(base, 1, stamp_s=record.time_s)) is None
+    assert plant.offer(_message(base, stamp_s=record.time_s)) is None
     assert not plant.ready()
     plant.reset()
-    assert plant.offer(_message(base, 0, epoch=1)) is None and plant.ready()
+    assert plant.offer(_message(base, epoch=1)) is None and plant.ready()
     assert plant.step().step == 1
 
 
@@ -346,7 +345,7 @@ def test_the_command_of_step_0_and_after_a_reset_is_the_command_of_the_trim(made
     with pytest.raises(TypeError):
         plant.record.command["rake_port_cmd"] = 0.0  # pyright: ignore[reportIndexIssue]
     a, _ = _two_commands(sim, trim)
-    assert plant.offer(_message(a, 0)) is None
+    assert plant.offer(_message(a)) is None
     assert plant.step().command == _named(a)
     assert dict(plant.reset().command) == trim_named
 
@@ -355,9 +354,9 @@ def test_realtime_each_record_has_the_command_of_its_step_also_when_stale(made):
     sim, trim = made
     plant = Plant(Run(sim, trim))
     a, b = _two_commands(sim, trim)
-    assert plant.offer(_message(a, 0)) is None
+    assert plant.offer(_message(a)) is None
     assert dict(plant.step().command) == _named(a)
-    assert plant.offer(_message(b, 1, stamp_s=plant.record.time_s)) is None
+    assert plant.offer(_message(b, stamp_s=plant.record.time_s)) is None
     # A command accepted after the step has not flown yet: the record keeps A.
     assert dict(plant.record.command) == _named(a)
     assert dict(plant.step().command) == _named(b)
@@ -372,11 +371,11 @@ def test_lockstep_the_command_waits_for_its_step_while_the_plant_waits(made):
     sim, trim = made
     plant = Plant(Run(sim, trim, controller_period_s=2 * sim.solve.dt_s), lockstep=True)
     a, b = _two_commands(sim, trim)
-    assert plant.offer(_message(a, 0, answers_step=0)) is None
+    assert plant.offer(_message(a, answers_step=0)) is None
     assert dict(plant.record.command) == _named(sim.command(trim))
     assert [dict(plant.step().command) for _ in range(2)] == [_named(a)] * 2
     assert not plant.ready()
-    assert plant.offer(_message(b, 1, stamp_s=plant.record.time_s, answers_step=2)) is None
+    assert plant.offer(_message(b, stamp_s=plant.record.time_s, answers_step=2)) is None
     assert plant.ready() and dict(plant.record.command) == _named(a)
     assert dict(plant.step().command) == _named(b)
 
@@ -388,24 +387,22 @@ def test_the_warm_step_does_not_change_the_command_of_the_record(made):
     plant.warm()
     assert plant.record.command == before
     a, b = _two_commands(sim, trim)
-    assert plant.offer(_message(a, 0)) is None
+    assert plant.offer(_message(a)) is None
     plant.step()
-    assert plant.offer(_message(b, 1, stamp_s=plant.record.time_s)) is None
+    assert plant.offer(_message(b, stamp_s=plant.record.time_s)) is None
     plant.warm()  # with the accepted command B, which has not flown
     assert dict(plant.record.command) == _named(a)
 
 
 def _lockstep_flight(plant: Plant, base: hs.Command, steps: int) -> list[StepRecord]:
     """`steps` steps of `plant` in lockstep: at each controller instant the command of the trim
-    that answers it (a new sequence, stamped with the time of the record)."""
+    that answers it (stamped with the time of the record)."""
     records: list[StepRecord] = []
-    sequence = 0
     while len(records) < steps:
         if not plant.ready():
             record = plant.record
-            assert plant.offer(_message(base, sequence, stamp_s=record.time_s,
+            assert plant.offer(_message(base, stamp_s=record.time_s,
                                         answers_step=record.step)) is None
-            sequence += 1
         records.append(plant.step())
     return records
 
@@ -462,3 +459,19 @@ def test_the_warm_step_changes_no_value_of_the_minipoc_run_file(monkeypatch):
     # 0.1 s) and the VN-300, in the small sea A.
     run = load_run(Path(__file__).parents[2] / "vessels" / "minipoc" / "plant.py")
     _warm_and_compare(dataclasses.replace(run, sea=A), monkeypatch, 100)
+
+
+def test_the_same_command_two_times_does_not_change_the_run(made):
+    # command order design (2026-12-20): the gate has no order check; a node can send a command
+    # two times (a repeat of a waiting record) and the plant accepts both
+    sim, trim = made
+    base = sim.command(trim)
+
+    def flight(copies: int) -> list[Any]:
+        plant = Plant(Run(sim, trim))
+        for _ in range(copies):
+            assert plant.offer(_message(base)) is None
+        return [plant.step() for _ in range(5)]
+
+    one, two = flight(1), flight(2)
+    assert [r.truth for r in one] == [r.truth for r in two]

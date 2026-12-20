@@ -360,7 +360,7 @@ def test_a_run_with_no_controls_gives_the_trim_command_also_out_of_fallback(made
     assert command.values == _trim_values(run)
 
 
-def test_a_new_epoch_clears_the_sequence_and_the_fallback_state(made, start):
+def test_a_new_epoch_clears_the_fallback_state(made, start):
     run = _run(made)
     stand = StandIn(run)
     u = _u(run)
@@ -368,7 +368,7 @@ def test_a_new_epoch_clears_the_sequence_and_the_fallback_state(made, start):
     stand.state_due(_record(start, 50))  # seq 5 of epoch 0
     first = stand.command(_record(start, 0, epoch=1))
     assert stand.in_fallback
-    assert (first.epoch, first.sequence, first.answers_step, first.stamp_s) == (1, 0, -1, 0.0)
+    assert (first.epoch, first.answers_step, first.stamp_s) == (1, -1, 0.0)
     assert first.values == _trim_values(run)
     # The setpoint of a state of epoch 0 names no state of epoch 1.
     stand.setpoint(state_seq=5, u=u, n_u=len(u), status=0, now_s=0.0)
@@ -385,19 +385,19 @@ def test_in_fallback_the_command_does_not_answer_a_state_that_no_setpoint_answer
     stand = StandIn(run)
     u = _u(run)
     before = stand.command(_record(start, 3))
-    assert (before.answers_step, before.stamp_s, before.sequence) == (-1, 3 * DT_S, 0)
+    assert (before.answers_step, before.stamp_s) == (-1, 3 * DT_S)
     assert before.values == _trim_values(run)
     answered = _answer(stand, _record(start, 0), u)
-    assert (answered.answers_step, answered.stamp_s, answered.sequence) == (0, 0.0, 1)
+    assert (answered.answers_step, answered.stamp_s) == (0, 0.0)
     out = stand.state_due(_record(start, 10))  # sent, no setpoint yet
     assert out is not None
     waiting = stand.command(_record(start, 10))
-    assert (waiting.answers_step, waiting.stamp_s, waiting.sequence) == (0, 10 * DT_S, 2)
+    assert (waiting.answers_step, waiting.stamp_s) == (0, 10 * DT_S)
     assert stand.in_fallback and waiting.values == _trim_values(run)
     # A setpoint that is not fresh still answers its state; the values stay the trim command.
     stand.setpoint(state_seq=out.seq, u=(math.nan, *u[1:]), n_u=len(u), status=0, now_s=0.05)
     bad = stand.command(_record(start, 10))
-    assert (bad.answers_step, bad.stamp_s, bad.sequence) == (10, 10 * DT_S, 3)
+    assert (bad.answers_step, bad.stamp_s) == (10, 10 * DT_S)
     assert bad.values == _trim_values(run)
     # A fresh setpoint of an older state, after a newer state was answered, does not move the
     # answer back.
