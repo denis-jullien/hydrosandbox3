@@ -441,7 +441,9 @@ vessel) with a controller node of fcs-sandbox2 (branch `hs3-contract`; ROS contr
 6.3, 8.3 and 9; MiniPOC loop design 5.5). The height setpoint and the height band are at the
 controller point of the run file (`Run.controller_point_m`; the MiniPOC: the FS2 model origin,
 0.20 m above the water at the trim); the results also give the height of the body origin (the
-hull bottom of the MiniPOC). The touch of the water stays on the body origin. For the SiFly the
+HS body origin of the MiniPOC: transom, base line; not the lowest point of the hull when the
+pitch is not 0). The touch of the water stays on the body origin: with the bow down, the bow
+touches the water first and the gate does not see it. For the SiFly the
 point is the body origin, and the numbers are the same as before. The contract loop (the
 default `--loop contract`) is for the SiFly only (`fcs_sifly_contract`). It starts
 everything itself: a zenoh router, the setpoint (the trim of the run file) on

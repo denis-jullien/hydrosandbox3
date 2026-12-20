@@ -38,10 +38,12 @@ For a point at the body origin (the SiFly) it gives `-down` with no other arithm
 heights of the SiFly have the bits of the gate before this change. The trim height of the point
 (`height_m` of the facts) comes from the trim height of the body origin and the trim roll and
 pitch through the same function. The results also give the height of the body origin
-(`origin_height_m`; for the MiniPOC the body origin is on the base line of the hull, so this is
-the height of the hull bottom). The touch of the water stays on the body origin (the body origin
-at or below the calm water level). The contract loop takes a point at the body origin only (its
-`MpcState` is the state of the model of the contract node at the body origin; the SiFly).
+(`origin_height_m`; for the MiniPOC this is the HS body origin (transom, base line), not the
+lowest point of the hull when the pitch is not 0). The touch of the water stays on the body
+origin (the body origin at or below the calm water level): with the bow down, the bow of the
+MiniPOC touches the water first, and this rule does not see it. The contract loop takes a point
+at the body origin only (its `MpcState` is the state of the model of the contract node at the
+body origin; the SiFly).
 
 The sets (`--set NAME=VALUE@T`, repeatable, the direct loop only): at sim time T of epoch 1 (the
 stamp of the last true state of epoch 1 at the probe) the gate sends the request
@@ -1822,7 +1824,7 @@ def _flight(truths: dict[int, Any], facts: dict[str, Any], first_step: int, last
     trim height, and the pitch within `PITCH_BAND_DEG` of its mean (the rule of
     `docs/validation/sifly_loop.md` 5.3, the verdict) and of the trim pitch (the words of the
     brief of the controller desk plan, task 7: recorded beside it). Beside them, no rule: the
-    height of the body origin (`-position_ned_m[2]`; the hull bottom of the MiniPOC) and its
+    height of the body origin (`-position_ned_m[2]`; the MiniPOC: transom, base line) and its
     largest offset from the trim height of the body origin."""
     instants = range(first_step, last_step + 1, period_steps)
     rows = [truths[s] for s in instants if s in truths]
