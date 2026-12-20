@@ -563,6 +563,7 @@ and `hs.write_params`).
   - `def at(self, time_s: float) -> Sea | None`
   - `def done(self, time_s: float) -> bool`
   - `def changed(self, new: Sea | None, time_s: float) -> Fade`
+- `class Findings(notes: tuple[HealthLine, ...], stops: tuple[str, ...])`
 - `class Plant(run: Run, *, command_timeout_s: float = 0.2, sea_fade_s: float = 5.0, lockstep: bool = False)`
   - `property record: StepRecord`
   - `property control_names: tuple[str, ...]`
@@ -575,7 +576,7 @@ and `hs.write_params`).
   - `def reset(self) -> StepRecord`
   - `def waits_for(self) -> int | None`
 - `class Refusal(*values)`
-- `class Run(simulator: Simulator, trim: Trim, sea: Sea | None = None, controller_period_s: float = 0.02, stale_periods: int = 2, states: tuple[StateEntry, ...] = (), controls: tuple[ControlEntry, ...] = ())`
+- `class Run(simulator: Simulator, trim: Trim, sea: Sea | None = None, controller_period_s: float = 0.02, stale_periods: int = 2, states: tuple[StateEntry, ...] = (), controls: tuple[ControlEntry, ...] = (), controller_point_m: tuple[float, float, float] = (0.0, 0.0, 0.0))`
 - `class StandIn(run: Run)`
   - `property stale_s: float`
   - `property in_fallback: bool`
@@ -588,6 +589,7 @@ and `hs.write_params`).
 - `class Truth(position_ned_m: tuple[float, float, float], quaternion_wxyz: tuple[float, float, float, float], velocity_body_ms: tuple[float, float, float], rate_body_rads: tuple[float, float, float])`
   - `def named(self) -> Mapping[str, float]`
 - `def checked(message: CommandMessage, *, epoch: int, now_s: float, timeout_s: float, base: Command) -> Command | Refusal`
+- `def findings_of(found: Trim | Jacobian) -> Findings`
 - `def joined(parts: Sequence[tuple[Sea | None, float]]) -> Sea | None`
 - `def load_run(path: str | os.PathLike[str]) -> Run`
 
