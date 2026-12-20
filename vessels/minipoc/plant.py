@@ -132,8 +132,9 @@ sim = hs.build(craft, hs.mesh(craft, solve), solve, store=hs.Store(Path(store_fo
 # +0.214 N m and moment_z -0.064 N m, above their tolerances (0.0054 N, 0.0056 N m); cause not
 # measured. The trim has a "not symmetric" health line for each of them, and 9 "viscous:" build
 # notes of the kept section tables. The trim of this file before (height 0.15 m, flap 0, pitch
-# free) had the same 12 kinds of lines. These two kinds are accepted (controller ruling of
-# 2026-12-20; `minipoc_trim_stops` in tests/plant/test_run.py); another line is a stop.
+# free) had the same 12 kinds of lines. These two kinds are accepted, and the two wake lines
+# that the trims at other speeds have (controller rulings of 2026-12-20;
+# `hs.plant.findings_of`); another line is a stop.
 flap, yaw = craft.thing("flap_port", hs.Flap), craft.thing("yaw_port", hs.Joint)
 ties = {
     craft.thing("flap_stbd", hs.Flap).command: flap.command,

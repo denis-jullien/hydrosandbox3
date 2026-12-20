@@ -11,8 +11,10 @@ from hydrosandbox.plant.run import (
     MAX_STATES,
     TRUTH_NAMES,
     ControlEntry,
+    Findings,
     Run,
     StateEntry,
+    findings_of,
     load_run,
 )
 from hydrosandbox.plant.standin import RECOVER_COUNT, StandIn, StateOut
@@ -25,6 +27,7 @@ __all__ = [
     "CommandMessage",
     "ControlEntry",
     "Fade",
+    "Findings",
     "Plant",
     "Refusal",
     "Run",
@@ -34,6 +37,7 @@ __all__ = [
     "StepRecord",
     "Truth",
     "checked",
+    "findings_of",
     "joined",
     "load_run",
 ]

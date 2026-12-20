@@ -23,14 +23,15 @@ from trim_craft import minipoc_craft, solve
 
 import hydrosandbox as hs
 from hydrosandbox.errors import InvalidDefinition
-from hydrosandbox.plant import TRUTH_NAMES, ControlEntry, Run, StateEntry, load_run
-from hydrosandbox.sensors.element import Status
-from hydrosandbox.sim.simulator import VISCOUS_SETTING_KIND
-from hydrosandbox.sim.trim import TRIM_NOT_SYMMETRIC_KIND, TRIM_OUTSIDE_LIMITS_KIND
-from hydrosandbox.solver.drag_tables import (
-    DRAG_TABLE_LOW_CONFIDENCE_KIND,
-    DRAG_TABLE_OPEN_SWEEP_KIND,
+from hydrosandbox.plant import (
+    TRUTH_NAMES,
+    ControlEntry,
+    Run,
+    StateEntry,
+    findings_of,
+    load_run,
 )
+from hydrosandbox.sensors.element import Status
 
 pytestmark = pytest.mark.gpu
 
@@ -244,74 +245,6 @@ def test_the_minipoc_run_file_refuses_with_no_store(monkeypatch):
     assert str(RUN_FILE) in caught.value.message
 
 
-ACCEPTED_BUILD_NOTE_KINDS = (VISCOUS_SETTING_KIND, DRAG_TABLE_LOW_CONFIDENCE_KIND,
-                             DRAG_TABLE_OPEN_SWEEP_KIND)
-"""The kinds of the "viscous:" build notes of the kept section tables of the MiniPOC."""
-LATERAL_ROWS = (hs.rows.force_y, hs.rows.moment_x, hs.rows.moment_z)
-"""The rows that the straight motion does not solve (`sim/trim.py`, `TRIM_NOT_SYMMETRIC_KIND`)."""
-LONGITUDINAL_ROWS = (hs.rows.force_x, hs.rows.force_z, hs.rows.moment_y)
-"""The rows that the straight motion solves."""
-
-
-def minipoc_trim_stops(trim: hs.Trim) -> list[str]:
-    """The findings that stop a MiniPOC trim (controller ruling of 2026-12-20, ledger, Task 5),
-    as texts; an empty list: the trim is accepted.
-
-    Why: the trim of the run file of `main` (height 0.15 m, flap 0, pitch free) has 12 health
-    lines (measured 2026-12-20, `~/claude-scratch/2026-12-20/minipoc-loop/task5-stop-record.md`):
-    9 "viscous:" build notes of the kept section tables and 3 "not symmetric" lines of the
-    lateral rows. The trim of the run file of the FS2 controller (height 0.065 m, pitch 0, the
-    flaps free) has the same 12 kinds of lines. So the stop is a line that the trim of `main`
-    does not have. These two kinds are accepted:
-
-    (a) a build note (origin "build") of the kinds of `ACCEPTED_BUILD_NOTE_KINDS`;
-    (b) a line of `TRIM_NOT_SYMMETRIC_KIND` whose subject is a lateral row (force_y, moment_x,
-        moment_z).
-
-    A line of another kind (a command at its travel limit, a strut or flow line, a run line) is
-    a stop, and so is a longitudinal row (force_x, force_z, moment_y) outside its tolerance. The
-    rule reads the fields of the records (`HealthLine.kind`, `origin`, `subject`), not the text.
-    Task 6 of the plan applies the same rule in the record script."""
-    lateral = tuple((str(row),) for row in LATERAL_ROWS)  # the subject of such a line: its row
-    stops = [
-        line.text for line in trim.health_lines
-        if not ((line.origin == "build" and line.kind in ACCEPTED_BUILD_NOTE_KINDS)
-                or (line.kind == TRIM_NOT_SYMMETRIC_KIND and line.subject in lateral))
-    ]
-    stops.extend(
-        f"{row} is {trim.row_left(row):g}, above its tolerance {trim.tolerance_of(row):g}"
-        for row in LONGITUDINAL_ROWS if abs(trim.row_left(row)) > trim.tolerance_of(row))
-    return stops
-
-
-class _StubTrim:
-    """The fields of a `Trim` that `minipoc_trim_stops` reads: lines, rows left, tolerances."""
-
-    def __init__(self, lines, left=None):
-        self.health_lines = tuple(lines)
-        self._left = left or {}
-
-    def row_left(self, row):
-        return self._left.get(row, 0.0)
-
-    def tolerance_of(self, row):
-        return 0.005
-
-
-def test_the_minipoc_trim_stop_rule_accepts_only_the_two_kinds():
-    note =DRAG_TABLE_OPEN_SWEEP_KIND.line("viscous: open sweep", subject=("front_foil",))
-    note = dataclasses.replace(note, origin="build")
-    roll = TRIM_NOT_SYMMETRIC_KIND.line("moment_x is 0.2", subject=("moment_x",), number=0.2)
-    assert minipoc_trim_stops(_StubTrim([note, roll])) == []
-    pitch = TRIM_NOT_SYMMETRIC_KIND.line("moment_y is 0.2", subject=("moment_y",), number=0.2)
-    run_note = DRAG_TABLE_OPEN_SWEEP_KIND.line("viscous: open sweep", subject=("front_foil",))
-    limit = TRIM_OUTSIDE_LIMITS_KIND.line("flap_port at its limit", subject=("flap_port",))
-    assert minipoc_trim_stops(_StubTrim([pitch, run_note, limit])) == [
-        "moment_y is 0.2", "viscous: open sweep", "flap_port at its limit"]
-    assert minipoc_trim_stops(_StubTrim([], {hs.rows.force_z: -0.01})) == [
-        "force_z is -0.01, above its tolerance 0.005"]
-
-
 def golden_echo_width_m() -> float:
     """The echo width of the A121 model that `tests/sensors/test_a121.py` computes; each run
     file computes it again (`echo_width_m`)."""
@@ -347,7 +280,7 @@ def test_the_minipoc_run_file_loads_and_its_trim_holds_100_steps():
     assert run.trim.role(hs.flight.pitch) == "pinned"
     assert run.trim[flap_stbd.command] == run.trim[flap_port.command]
     assert run.trim[sim.craft.thing("yaw_port", hs.Joint).command] == 0.0
-    assert minipoc_trim_stops(run.trim) == []
+    assert findings_of(run.trim).stops == ()  # the rule of `hydrosandbox.plant.run`
     state, command = sim.state(run.trim), sim.command(run.trim)
     names: set[str] = set()
     measured: dict[str, list[float]] = {"radar_port": [], "radar_stbd": []}

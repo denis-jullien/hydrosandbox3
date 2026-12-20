@@ -23,7 +23,8 @@ free surface.)
 - `M` is the mass matrix at the joint and flap angles of the trim. `Ma` is the added mass that
   `measure_inertia` gives at the settled state of the trim.
 - `D` is the derivative of `rotating_axes_term(M nu, nu)` over `nu` at the trim, by central
-  differences of step 1e-6. The term is quadratic in `nu`: the difference is exact to rounding.
+  differences of step 1e-6 (`rotating_axes_derivative`). The term is quadratic in `nu`: the
+  difference is exact to rounding.
 - With an `OpenWater` record the thrust is in `J` (the velocity columns and the columns of the
   propeller speeds).
   With no record the wrench from outside (the stand-in thrust) is constant: it has no column and
@@ -196,14 +197,14 @@ def _handle_text(handle: object) -> str:
     return str(handle)
 
 
-def linear_model(trim: Trim, jacobian: Jacobian) -> LinearModel:
-    """The `LinearModel` of `trim` from its `Jacobian` (module docstring). The caller checked
-    that the trim is its own and that `jacobian` is the `Jacobian` of `trim`."""
-    context = context_of(problem_of(trim))
-    craft = context.craft
-    mass = body.mass_matrix(craft, trim.angles)
-    added = make_state(trim, ()).mass_added.matrix
-    nu = np.asarray(trim.nu, dtype=np.float64)
+def rotating_axes_derivative(
+    mass: NDArray[np.float64], nu: NDArray[np.float64]
+) -> NDArray[np.float64]:
+    """`D` (6, 6): the derivative of `body.rotating_axes_term(mass @ nu, nu)` (`C(nu) nu` of
+    `fossen2011` Eq. 3.46) over `nu` at `nu`, by central differences of step `D_STEP`. The term
+    is quadratic in `nu`, so the difference is exact to rounding. `linear_model` uses it, and the
+    identification record (`scripts/identification_record.py`) writes it."""
+    nu = np.asarray(nu, dtype=np.float64)
     d_matrix = np.zeros((6, 6))
     for j in range(6):
         step = np.zeros(6)
@@ -212,6 +213,18 @@ def linear_model(trim: Trim, jacobian: Jacobian) -> LinearModel:
             body.rotating_axes_term(mass @ (nu + step), nu + step)
             - body.rotating_axes_term(mass @ (nu - step), nu - step)
         ) / (2.0 * D_STEP)
+    return d_matrix
+
+
+def linear_model(trim: Trim, jacobian: Jacobian) -> LinearModel:
+    """The `LinearModel` of `trim` from its `Jacobian` (module docstring). The caller checked
+    that the trim is its own and that `jacobian` is the `Jacobian` of `trim`."""
+    context = context_of(problem_of(trim))
+    craft = context.craft
+    mass = body.mass_matrix(craft, trim.angles)
+    added = make_state(trim, ()).mass_added.matrix
+    nu = np.asarray(trim.nu, dtype=np.float64)
+    d_matrix = rotating_axes_derivative(mass, nu)
     # The input of a command column: the angle of a joint or a flap, the speed of a propeller.
     # A command of several things gives the tuple of their signals.
     input_of: dict[Handle, Signal | tuple[Signal, ...]] = {}

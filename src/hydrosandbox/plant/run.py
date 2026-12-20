@@ -38,17 +38,27 @@ from hydrosandbox._python_file import compiled, located, module_while_running
 from hydrosandbox._site import caller_site
 from hydrosandbox.definition.parts import Propeller
 from hydrosandbox.errors import InvalidDefinition
+from hydrosandbox.health import HealthLine, Kind
 from hydrosandbox.sea import Sea
-from hydrosandbox.sim.simulator import Simulator
-from hydrosandbox.sim.trim import Trim
+from hydrosandbox.sim.linearize import JACOBIAN_SPREAD_KIND, Jacobian
+from hydrosandbox.sim.simulator import VISCOUS_SETTING_KIND, Simulator
+from hydrosandbox.sim.trim import TRIM_NOT_SYMMETRIC_KIND, Trim, rows
+from hydrosandbox.solver.device.step import WAKE_BUFFER_FULL_KIND
+from hydrosandbox.solver.drag_tables import (
+    DRAG_TABLE_LOW_CONFIDENCE_KIND,
+    DRAG_TABLE_OPEN_SWEEP_KIND,
+)
+from hydrosandbox.solver.surface import WAKE_ON_PLANE_KIND
 
 __all__ = [
     "MAX_CONTROLS",
     "MAX_STATES",
     "TRUTH_NAMES",
     "ControlEntry",
+    "Findings",
     "Run",
     "StateEntry",
+    "findings_of",
     "load_run",
 ]
 
@@ -268,3 +278,73 @@ def load_run(path: str | os.PathLike[str]) -> Run:
 def _refused(file: Path, problem: str) -> InvalidDefinition:
     return InvalidDefinition(f"run file {file}: {problem}",
                              data={"owner": "load_run", "file": str(file)})
+
+
+ACCEPTED_BUILD_NOTE_KINDS: Final = (VISCOUS_SETTING_KIND, DRAG_TABLE_LOW_CONFIDENCE_KIND,
+                                    DRAG_TABLE_OPEN_SWEEP_KIND)
+"""The kinds of the "viscous:" build notes of the kept section tables (origin "build")."""
+
+ACCEPTED_WAKE_KINDS: Final = (WAKE_BUFFER_FULL_KIND, WAKE_ON_PLANE_KIND)
+"""The kinds of the two wake lines that are notes of a trim and of a linearization."""
+
+LATERAL_ROWS: Final = (rows.force_y, rows.moment_x, rows.moment_z)
+"""The rows that the straight motion does not solve (`sim/trim.py`, `TRIM_NOT_SYMMETRIC_KIND`)."""
+
+LONGITUDINAL_ROWS: Final = (rows.force_x, rows.force_z, rows.moment_y)
+"""The rows that the straight motion solves."""
+
+
+@dataclass(frozen=True)
+class Findings:
+    """The health lines of a trim or of a linearization, sorted by `findings_of`.
+
+    - `notes`: the lines that are accepted, as records (`HealthLine`), in their order.
+    - `stops`: the texts of the lines that stop, in their order, then for a trim the text of
+      each longitudinal row outside its tolerance. An empty tuple: the trim or the
+      linearization is accepted."""
+
+    notes: tuple[HealthLine, ...]
+    stops: tuple[str, ...]
+
+
+def findings_of(found: Trim | Jacobian) -> Findings:
+    """The notes and the stops of a trim of a run file (`Trim`) or of its linearization
+    (`Jacobian`). The rule reads the fields of the records (`HealthLine.kind`, `origin`,
+    `subject`) and the rows of a trim, not the texts.
+
+    Notes of a trim:
+    (a) a build note (origin "build") of a kind of `ACCEPTED_BUILD_NOTE_KINDS`;
+    (b) a line of `TRIM_NOT_SYMMETRIC_KIND` whose subject is a lateral row (force_y, moment_x,
+        moment_z);
+    (c) a line of a kind of `ACCEPTED_WAKE_KINDS` (`wake_buffer_full`, `wake_on_plane`).
+    Notes of a linearization: the same, and the lines of `JACOBIAN_SPREAD_KIND`.
+
+    Each other line is a stop (for example a command at its travel limit, a strut or flow line,
+    a fault), and so is a longitudinal row (force_x, force_z, moment_y) of a trim outside its
+    tolerance.
+
+    Why: the trims of the MiniPOC at 4.5 to 8 m/s, with the pins of the run file and with the
+    pins of `main` before (height 0.15 m, flap 0), have these lines and only these (measured
+    2026-12-20; rulings of the controller of 2026-12-20). So a stop is a line that those trims
+    do not have.
+
+    Users: the test of the MiniPOC run file (`tests/plant/test_run.py`) and the identification
+    record (`scripts/identification_record.py`)."""
+    linearization = isinstance(found, Jacobian)
+    lateral = tuple((str(row),) for row in LATERAL_ROWS)  # the subject of such a line: its row
+    accepted: tuple[Kind, ...] = (*ACCEPTED_WAKE_KINDS,
+                                  *((JACOBIAN_SPREAD_KIND,) if linearization else ()))
+
+    def is_note(line: HealthLine) -> bool:
+        return ((line.origin == "build" and line.kind in ACCEPTED_BUILD_NOTE_KINDS)
+                or (line.kind == TRIM_NOT_SYMMETRIC_KIND and line.subject in lateral)
+                or line.kind in accepted)
+
+    notes = tuple(line for line in found.health_lines if is_note(line))
+    stops = [line.text for line in found.health_lines if not is_note(line)]
+    if not isinstance(found, Jacobian):
+        stops.extend(
+            f"{row} is {found.row_left(row):g}, above its tolerance {found.tolerance_of(row):g}"
+            for row in LONGITUDINAL_ROWS
+            if abs(found.row_left(row)) > found.tolerance_of(row))
+    return Findings(notes, tuple(stops))
