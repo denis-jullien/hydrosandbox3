@@ -230,6 +230,10 @@ cannot be put in the same form.
 - `origin_m` (0.85, 0, -0.135); `scale` -1 for the two yaw controls;
 - `strategies`: `("lqi", "tracking")`; `trim`: the level trim command of the model.
 
+Note of the plan (2026-12-20): one plan has one subject, so a strategy on the second model
+of 5.2 is a plan of its own: `Plan.hs`, the same strategy on `HsPlant.model`. The node takes
+`plan.hs or plan`.
+
 A strategy of `hs.strategies` with no `Plan.applied` uses its normal build (`plan.applied or
 plan.build` at `ros/controller.py:110` and `:139`); the node does not refuse it for that. The
 scale acts on each command that goes out, the trim fallback too. The SiFly keeps its two `applied` builds.
