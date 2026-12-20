@@ -28,6 +28,11 @@ Pacing:
   about each `POSE_REPEAT_S` (same stamp as the newest record), so a page that connects during a
   pause draws the boat. After a reset while paused, it is the pose of the new record. The timer
   sends nothing when the plant is not paused.
+- A plant in lockstep that waits for the answer of a step above 0 sends the record of that step
+  again (no sensor sample), so a controller node that starts then gets it (command order design 6
+  item 4). The repeat comes from the same wall timer, when the plant waited at that step at the
+  call before too: a run with a controller that answers has no repeat, and a new node gets the
+  record in at most two periods of the timer. At step 0 the repeat is at each tick, as before.
 - `/diagnostics`: when the health kinds or the notes of the record change, at most 10 messages
   per second (`DiagnosticsPace`, ruling P20): a change inside 0.1 s of the message before is
   held and goes out with the newest record when the 0.1 s are done (a change that lasts less
@@ -181,6 +186,7 @@ class PlantNode(Node):
         self.create_service(Step, "/fcs/plant/step", self._on_step)
 
         self._paused = False
+        self._waited: tuple[int, int] | None = None  # by `_on_pose_repeat`
         self._steps = 0
         self._late_steps = 0
         self._step_ns = 0
@@ -220,8 +226,12 @@ class PlantNode(Node):
             self._publish_diagnostics(plant.record)
 
     def _on_pose_repeat(self) -> None:
-        if self._paused:
-            self._tf.publish(TFMessage(transforms=[tf_of(self._plant.record)]))
+        plant = self._plant
+        waited, self._waited = self._waited, _waits_above_step_0(plant)
+        if self._waited is not None and self._waited == waited:
+            self._publish(plant.record, samples=False)  # the pose on `/tf` is a part of it
+        elif self._paused:
+            self._tf.publish(TFMessage(transforms=[tf_of(plant.record)]))
 
     def _step_and_publish(self, deadline_ns: int | None = None) -> bool:
         """One step and its publication when `Plant.ready()`; False when the plant makes no step.
@@ -368,6 +378,16 @@ def _waits_at_step_0(plant: Plant) -> bool:
     """True while the plant waits at step 0 with no fault (the record of step 0 is repeated)."""
     record = plant.record
     return record.step == 0 and not plant.ready() and not _has_fault(record)
+
+
+def _waits_above_step_0(plant: Plant) -> tuple[int, int] | None:
+    """The (epoch, step) of the record whose answer a lockstep plant waits for, when the step is
+    above 0 and the record has no fault; else None (step 0 has the repeat of `_waits_at_step_0`)."""
+    record = plant.record
+    step = plant.waits_for()
+    if step is None or step == 0 or _has_fault(record):
+        return None
+    return record.epoch, step
 
 
 def _diagnostics_key(record: StepRecord) -> object:

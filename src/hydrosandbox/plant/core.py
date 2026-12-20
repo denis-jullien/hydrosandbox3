@@ -201,7 +201,7 @@ class Plant:
 
     def ready(self) -> bool:
         """True when `step()` makes a step."""
-        return self._command is not None and not self._faulted and self._waits_for() is None
+        return self._command is not None and not self._faulted and self.waits_for() is None
 
     def step(self) -> StepRecord:
         """One step when `ready()`, else the present record with its note. A call with no step
@@ -242,7 +242,7 @@ class Plant:
         start_s = self._state.time_s
         return self._fade.new if self._fade.done(start_s) else self._fade.at(start_s)
 
-    def _waits_for(self) -> int | None:
+    def waits_for(self) -> int | None:
         """In lockstep, the step whose answer the plant waits for; else None."""
         step = self._state.steps
         if self._lockstep and step % self._period_steps == 0 and self._answers_step != step:
@@ -255,7 +255,7 @@ class Plant:
             return False, (_FAULTED, *self._events)
         if self._command is None:
             return False, (_WAITS, *self._events)
-        waits = self._waits_for()
+        waits = self.waits_for()
         if waits is not None:
             return False, (f"waits for the answer of step {waits}", *self._events)
         if not self._state.time_s - self._stamp_s <= self._timeout_s:

@@ -28,7 +28,7 @@ from hs_interfaces.msg import (
 from hs_interfaces.srv import Step
 from hs_plant.convert import seconds, stamp
 from hs_plant.diagnostics import DIAGNOSTICS_MIN_INTERVAL_NS, DIAGNOSTICS_PERIOD_NS, DiagnosticsPace
-from hs_plant.plant_node import MAX_STEPS_PER_CALL, PlantNode, StartFailure
+from hs_plant.plant_node import MAX_STEPS_PER_CALL, POSE_REPEAT_S, PlantNode, StartFailure
 from rclpy.executors import SingleThreadedExecutor
 from rclpy.node import Node
 from rclpy.parameter import Parameter
@@ -187,6 +187,43 @@ def test_it_publishes_step_0_until_a_command_arrives_then_the_clock_runs(loop):
     assert clocks == sorted(clocks)
 
 
+def test_a_lockstep_plant_repeats_the_record_it_waits_on_at_a_later_step(loop):
+    # Command order design 6 item 4: a controller node that starts while the plant waits at a
+    # step above 0 gets the record of that step. The repeat comes on the wall timer of the pose
+    # repeat, after the plant waited for one whole period of it, so a run with a controller that
+    # answers has no repeat.
+    lp = loop(mode="lockstep", realtime_factor=2.0)
+    lp.spin_until(lambda: len(lp.truths) >= 1)
+    lp.command(answers_step=0)
+    lp.spin_until(lambda: "waits for the answer of step 10" in lp.notes())
+    lp.spin_for(0.2)
+    assert sum(t.step == 10 for t in lp.truths) == 1  # no repeat in a short wait
+    lp.spin_until(lambda: sum(t.step == 10 for t in lp.truths) >= 2, 3 * POSE_REPEAT_S)
+    first, *repeats = [t for t in lp.truths if t.step == 10]
+    def fields(t: PlantTruth) -> tuple[Any, ...]:
+        return (t.epoch, t.stamp, list(t.position_ned_m), list(t.quaternion_wxyz),
+                list(t.command_values))
+
+    assert repeats and all(fields(t) == fields(first) for t in repeats)
+    count = len(lp.got["/fcs/sensors/imu"])
+    lp.spin_for(1.5 * POSE_REPEAT_S)
+    assert len(lp.got["/fcs/sensors/imu"]) == count  # a repeat sends no sensor sample
+    lp.command(answers_step=10)  # the answer of the repeated step: the plant goes on
+    lp.spin_until(lambda: lp.truths[-1].step == 20)
+
+
+def test_a_paused_real_time_plant_at_a_later_step_repeats_no_record(loop):
+    lp = loop(realtime_factor=2.0)
+    lp.spin_until(lambda: "waits for the first command" in lp.notes())
+    lp.command()
+    lp.spin_until(lambda: lp.truths[-1].step >= 5)
+    _pause(lp, True)
+    lp.spin_for(0.1)
+    count = len(lp.truths)
+    lp.spin_for(2.5 * POSE_REPEAT_S)
+    assert len(lp.truths) == count
+
+
 def test_lockstep_publishes_exactly_one_controller_period_per_answer(loop):
     lp = loop(mode="lockstep", realtime_factor=2.0)
     lp.spin_until(lambda: len(lp.truths) >= 2)
@@ -198,6 +235,7 @@ def test_lockstep_publishes_exactly_one_controller_period_per_answer(loop):
     lp.spin_for(0.2)
     # The repeats of step 0 that were on the way when the command came are left out.
     assert [t.step for t in lp.truths[waiting:] if t.step > 0] == list(range(1, 11))
+
     first = len(lp.truths)
     lp.command(answers_step=10)
     lp.spin_until(lambda: lp.truths[-1].step == 20)
@@ -540,4 +578,7 @@ def test_repeat_stops_when_the_pause_ends(loop):
     seen = _listen_tf(lp)
     steps = len(lp.truths)
     lp.spin_for(2.5)
-    assert len(seen) == len(lp.truths) - steps == 0
+    # The pose repeat of the pause stopped. The plant waits in lockstep at a step above 0, so it
+    # sends that record again (command order design 6 item 4): one `/tf` for each, no new step.
+    assert {t.step for t in lp.truths[steps:]} <= {10}
+    assert len(seen) == len(lp.truths) - steps
