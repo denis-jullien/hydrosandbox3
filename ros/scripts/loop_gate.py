@@ -371,7 +371,9 @@ def gate_realtime(a: argparse.Namespace) -> dict[str, Any]:
             # first state at t_ns 0 after the count is usually the start of the measured epoch.
             # This waits only for a step > 0, so a late state of epoch 0 at t_ns 0 can still come
             # after the count (the SiFly gate saw such states and uses `_epoch1_start`); that
-            # changes only the void check and `left_s`, which gave 7.08 s in each run.
+            # changes only the void check and `left_s`, which gave 7.08 s in each run with the
+            # trim of 2026-12-15 (body origin at 0.15 m) and 6.0 s in one run with the trim of
+            # the run file of 2026-12-20 (body origin at 0.065 m).
             reset_state_index = len(probe.got["/fcs/mpc/state"])
             probe.reset()
             reset_index = len(probe.got["/diagnostics"])

@@ -276,9 +276,13 @@ pixi run -e ros ros2 topic pub --qos-reliability reliable --qos-durability trans
   controller periods, 5 fresh setpoints to leave the fallback, the command of the trim as the
   fallback. With no controller it sends the fallback command after each record, so a plant in
   real time steps on the command of the trim. That command does not hold the craft: the trim
-  controller and the fallback have no feedback, and the MiniPOC leaves its trim height (by more than 0.05 m) after about 7 s in calm
-  water and at once in the gate sea, then dives (measured 2026-12-15,
-  `docs/validation/plant_node.md`). While the plant waits at
+  controller and the fallback have no feedback. With the trim of 2026-12-15 (body origin at
+  0.15 m, pitch -0.05 rad) the MiniPOC left its trim height (by more than 0.05 m) after about 7 s
+  in calm water and at once in the gate sea, then dived (measured 2026-12-15,
+  `docs/validation/plant_node.md`). With the trim of the run file of 2026-12-20 (body origin at
+  0.065 m, pitch 0, controller period 0.05 s) it leaves the band of its body origin at 6.0 s in
+  calm water (one `loop_gate.py realtime` flight, 2026-12-20, `docs/validation/minipoc_loop.md`
+  section 8). While the plant waits at
   step 0 with no answer, the stand-in sends the same state again for each repeat of step 0, so a
   controller that starts later still gets the first state. A state entry `"<control>.applied"`
   is the command of the step that made the record (`StepRecord.command`; the command of the
