@@ -1,6 +1,6 @@
 # The command has no sequence: design
 
-Date: 2026-12-20. Status: NOT APPROVED.
+Date: 2026-12-20. Status: APPROVED by Denis 2026-12-20 ("ok").
 
 Source: open point 9.4 item 7 of `2026-12-19-controller-desk-design.md` and the question of
 Denis, 2026-12-20: "do we really need to count sequence?"
