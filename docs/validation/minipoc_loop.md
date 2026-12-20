@@ -331,7 +331,7 @@ the fit does not read it. Record value +58.13; model value 55.55 before the fit 
 it; normalised miss -0.82 before and -4.09 after. The cause of the spread is not measured.
 The cost of the hold-out, as numbers (`hs_comparison.json`, `before` and `after`, `held_out`):
 the miss of this entry goes from -0.82 to -4.09 tolerances, and -4.09 is 2.3 times the spread
-bound 1.78. So the spread does not explain the miss after the fit.
+bound 1.78.
 
 ### 6.2 The known gaps
 
@@ -510,9 +510,9 @@ and `test-ros` and FS2 `apps` one time again, on HS `ab3a8b85` and FS2 `1c054b7c
 | --- | --- | --- | --- | --- |
 | HS 234a9e63 | test-all | `pixi run test-all` | 5 failed, 4612 passed, 1 skipped, 24 xfailed | 727.6 s |
 | HS 234a9e63 | test-ros | `pixi run -e ros test-ros` | 2 failed, 167 passed | 88.2 s |
-| HS ab3a8b85 (final head) | test-all | `pixi run test-all` (under the 16 GB scope) | 4617 passed, 1 skipped, 24 xfailed | 760.8 s |
-| HS ab3a8b85 (final head) | test-ros | `pixi run -e ros test-ros` | 170 passed | 86.0 s |
-| FS2 1c054b7c (final head) | apps | `pixi run -e ros test apps` | CPU 463 passed, 11 skipped; GPU 9 passed | 233.6 s |
+| HS ab3a8b85 (final head) | test-all | `pixi run test-all` (under the 16 GB scope) | 4617 passed, 1 skipped, 24 xfailed; run on ab3a8b85, the commits after it change this document only | 760.8 s |
+| HS ab3a8b85 (final head) | test-ros | `pixi run -e ros test-ros` | 170 passed; run on ab3a8b85, the commits after it change this document only | 86.0 s |
+| FS2 1c054b7c (final head) | apps | `pixi run -e ros test apps` | CPU 463 passed, 11 skipped; GPU 9 passed; run on 1c054b7c, the FS2 head | 233.6 s |
 | FS2 950e8d24 | apps | `pixi run -e ros test apps` | CPU 461 passed, 11 skipped; GPU 9 passed | 392.8 s |
 | FS2 950e8d24 | vessels | `pixi run -e ros test vessels` | CPU 1042 passed, 3 skipped, 7 xfailed; GPU no test | 351.9 s |
 | FS2 950e8d24 | vessels, `slow` | `test vessels -m slow` on the two MiniPOC identify files | 3 passed | 202.6 s |
@@ -524,10 +524,12 @@ ran apart.
 
 The rows "final head": run on HS `ab3a8b85` and FS2 `1c054b7c`; the commit after them changes
 this document only. The FS2 `apps` GPU pool gave 9 warnings "Error reading persistent
-compilation cache entry ... ZstdError" of JAX (the simulator composition tests, which this
-work did not change); the same warning is in the FS2 logs of the morning of 2026-12-20, so it
-is a fact of the JAX cache of the environment, not of this work. The other warnings are those
-of the run on `950e8d24` (acados and websockets).
+compilation cache entry ... ZstdError" of JAX, in the simulator composition tests
+(`test_minipoc_simulator.py`, `test_poc_simulator.py`). The whole `apps` GPU logs of 2026-12-20
+in FS2 `.cache/test/` have 8 such warnings at 00:13, 08:30, 09:34 and 10:45, 0 at 20:31 (the run
+on `950e8d24`) and 9 now. The diff after `950e8d24` has 4 files of fcs-apps (above). Cause not
+measured. The other warnings are those of the
+run on `950e8d24` (acados and websockets).
 
 FS2 `sim` did not run whole under the 16 GB scope. Three whole runs stopped at 16 GB (the kernel
 OOM in the scope): 4 CPU and 2 GPU workers at 31 %, 2 CPU workers at 89 %, 1 CPU worker at 80 %.
