@@ -134,7 +134,7 @@ def test_the_round_trip_of_a_command():
 
 
 def test_a_command_of_the_stand_in_goes_on_the_wire_and_back():
-    command = CommandMessage(0.035, 2, 9, 30, ("prop_port_cmd", "flap_port_cmd"), (40.0, 0.05))
+    command = CommandMessage(0.035, 2, 30, ("prop_port_cmd", "flap_port_cmd"), (40.0, 0.05))
     msg = command_msg(command)
     assert (msg.stamp.sec, msg.stamp.nanosec) == (0, 35_000_000)
     assert command_of(msg) == command

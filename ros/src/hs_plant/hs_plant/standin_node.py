@@ -28,9 +28,9 @@ Steps:
   and it forgets the messages and the last state of the old process. It writes a warning in the
   log. A restart of the stand-in or of the controller is not found by this rule. After a
   restart of the stand-in, call `/fcs/plant/reset` (the new stand-in has no state sent; the
-  plant has no count of the commands, so it does not refuse them). A controller in real time that starts again
-  needs no reset for the sequence (the sequence comes from the step); a reset then only starts
-  the craft again from the trim. The restart rules of `ros/README.md` give each case.
+  plant has no count of the commands, so it does not refuse them). A controller in real time
+  that starts again needs no reset for the sequence of the states (it comes from the step); a
+  reset then only starts the craft again from the trim. The restart rules of `ros/README.md` give each case.
 - For each `MpcSetpoint`: `StandIn.setpoint`, then one `ActuatorCommand` for the last record. So
   in lockstep the plant gets the command that answers its controller instant as soon as the
   controller answers.
