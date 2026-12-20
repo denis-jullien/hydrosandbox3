@@ -147,7 +147,7 @@ def _trim_message(sim: Any, trim: Any) -> Any:
     from hydrosandbox.plant import CommandMessage
 
     command = sim.command(trim)
-    return CommandMessage(0.0, 0, 0, -1, tuple(c.name for c in command.values),
+    return CommandMessage(0.0, 0, -1, tuple(c.name for c in command.values),
                           tuple(float(v) for v in command.values.values()))
 
 

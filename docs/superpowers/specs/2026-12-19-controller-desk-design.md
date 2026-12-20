@@ -202,6 +202,8 @@ From the ledger (tasks 1 to 6):
   node). Cost if wrong: one more member on `Plan`. This differs from the text of 4.1 item 4.
 - R3 (task 3): the node sends its command again on a repeated answered step only while that
   command went out with no subscription matched (`get_subscription_count() == 0`).
+  Note 2026-12-20: this rule is gone (command order design item 5): the node sends its last
+  command again on each repeat of the step that it answered last.
 - R4 (task 3): the FS2 simulator ROS surface that cannot run with this node is not deleted
   (README note); open point 1 below.
 - R5 (task 3): a later `PlantRun` keeps the link (a reset or a pause also sends it); different
@@ -270,6 +272,8 @@ Task 7:
    saved by the copy is not shown. The copy is off whenever another node subscribes to
    `/fcs/actuators/command` (the desk page and the gate probe do): the count is of all
    subscriptions, not of the plant.
+   Note 2026-12-20: closed by the command order design (item 5, record 7.5): the copy does
+   not read the subscriptions now, so it is also active with the desk open.
 5. The Stats pane shows TARGET "-" with the controller up (it does not read the height setpoint
    of the node).
 6. Deferred minors of the ledger: task 1 (a wrong-length vector gives no tick with no error; two

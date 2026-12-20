@@ -1205,12 +1205,12 @@ The guards:
 
 | Check | Result |
 | --- | --- |
-| Lockstep `tracking`, 65 s, 2 runs (`lock_tracking_A`, `lock_tracking_B`, `compare_tracking`) | The 2 runs are bit equal. The digests of the 13001 true states are equal to those of run A of 2026-12-19 (7.1); the 1301 command values are equal; height largest offset 0.0007743 m; 0.5027 s of wall time per sim second |
+| Lockstep `tracking`, 65 s, 2 runs (`lock_tracking_A`, `lock_tracking_B`, `compare_tracking`) | The 2 runs are bit equal. The digests of the 13001 true states are equal to those of run A of 2026-12-19 (7.1); the 1301 command values are equal; height largest offset 0.0007743 m; 0.5027 (A) and 0.5004 (B) s of wall time per sim second. The compare with run A of 2026-12-19 has no result file: it was made from the two kept files (the final review made it again) |
 | The copies in that run | 10 commands more than steps answered, all at step 0: the plant sends the record of step 0 again at each timer tick while the node makes its first solve, and the node answers each repeat with the same command. The plant accepts each; the run does not change (the bit equal result above). No copy at a later step |
-| Real time `tracking`, 60 s (`rt_tracking_1`) | 0 late steps of 12094; mean step 1.85 ms, worst 3.0 ms; height 0.1804 to 0.2001 m in the epoch; verdict pass |
-| The line "command refused" | 1 line in the launch log of each guard run, "(old epoch)": the command in flight at the reset that the gate script makes after the settle. 0 lines in the 4 restart runs |
+| Real time `tracking`, 60 s (`rt_tracking_1`) | 0 late steps of 12094; mean step 1.85 ms, worst 3.0 ms; largest command interval 55.6 ms; height 0.1804 to 0.2001 m in the epoch; verdict pass |
+| The line "command refused" | 1 line in the launch log of each of the 3 direct guard runs (0 in `wire_contract`), "(old epoch)": the command in flight at the reset that the gate script makes after the settle. 0 lines in the 4 restart runs |
 | The contract loop `first-loop` (`wire_contract`) | Items 1 to 4 pass (5 s settle, 10 s). Item 5 only repeats a result that the caller gives on the command line (`--agreement`); none was given, so the gate wrote "fail" for it. The agreement test itself is in the FS2 tier (block "Built" of the command order design) |
 
 Not shown: a new stand-in process and a controller that starts at a later step in the loop with
 the stand-in (from the code only, `ros/README.md`); two nodes at one time; a command lost at a
-step above 0 in real time (the next command of the node replaces it 50 ms later).
+step above 0 in real time (the next command of the node replaces it 50 ms later); a count of record copies in real time (the result file has none; from the code a real time plant sends no repeat while it steps).

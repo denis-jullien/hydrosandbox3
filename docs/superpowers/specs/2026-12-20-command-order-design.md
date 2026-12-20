@@ -122,3 +122,85 @@ D. **Keep all, reset by hand** (today).
 - Two publishers at one time are not refused.
 - A repeat can arrive while the answer of the node is on its way; the node then sends the same
   command a second time. The plant accepts it; the values and `answers_step` are the same.
+
+## 9. Built (2026-12-20)
+
+Branch `command-order` of hydrosandbox3 and branch `hs3-contract` of FS2 (local). Executed in
+one session (plan `2026-12-20-command-order.md`), one fresh review at the end. The results of
+the flights are in record 7.5 of `docs/validation/live_desk.md`.
+
+Results against the goals:
+
+- A new node in real time: its first command is accepted (0.00 s after it, 2 runs; before:
+  19.95 to 20.05 s of refused commands).
+- A new node in lockstep: the run goes on from the step of the wait with no reset (first
+  command 0.87 and 0.89 s after the node was ready, 2 runs; before: 0 commands).
+- The guards: lockstep 2 runs bit equal and equal to run A of 2026-12-19 (13001 states); real
+  time 0 late steps of 12094; the contract loop `first-loop` passes its 5 items
+  (`wire_contract_2`, agreement `6a8a5449: 15 passed`; the first run `wire_contract` had no
+  `--agreement` and wrote "fail" for item 5).
+
+Rulings (decisions made in the build that differ from this text or the plan):
+
+1. Design 6 item 4 says "at each tick of its timer". Built: at a step above 0 the repeat comes
+   on the wall timer of 1.0 s (`POSE_REPEAT_S`, the timer of the pause pose) and only when the
+   plant waited at the same step at the timer call before. Reason: a repeat at each 5 ms tick
+   makes a copy of the record and of the command at most controller instants of a normal run.
+   With this rule a run whose answers come in less than about 1 s has no copy. Cost: a new
+   lockstep node waits 1 to 2 s of wall time. Step 0 keeps its repeat at each tick (10 command
+   copies at step 0 in the guard run, while the node made its first solve). The value 1.0 s has
+   no source of its own.
+2. The plan test "a repeat of an older step gets no command" (FS2) is not written: for the link
+   a record with an older stamp is a new plant process (it forgets and ticks), by the rule that
+   was there. This holds for one plant publisher.
+3. The plan test "a real time plant sends no repeat while it steps" is not written: it timed
+   out as written and an older test covers the single record for each step. The real time
+   result file has no count of record copies.
+4. A paused lockstep plant that waits above step 0 also sends the record each second (the
+   review, M1). The state does not change; left as it is.
+5. A new plant process when the last answer of the node was (epoch 0, step 0): the key of the
+   record does not go back, so the node sends its old command of step 0 again and the plant
+   goes on (before: the plant waited with no end). An edge of the key rule that was there; left
+   as it is.
+
+The final review (report `~/claude-scratch/2026-12-20/command-order/review/final-review.md`):
+0 critical, 5 important, 11 minor; no fault found in the gate, the plant repeat or the node
+resend. Fixed: two script callers of `CommandMessage` (`scripts/plant_gate.py`,
+`scripts/sifly_report.py`), `docs/interface.md` made again, this block, the contract gate run
+again with its agreement result, the tier steps below, the text faults of record 7.5 and two
+dated notes.
+
+The tiers (logs `~/claude-scratch/2026-12-20/command-order/tier/`; the whole run was on HS
+6a8a5449 and FS2 6970f937 with the docstring wrap and before the fixes of the review):
+
+| Tier | Result |
+| --- | --- |
+| FS2 `test apps` | 496 passed, 11 skipped (CPU); 9 passed (GPU) |
+| FS2 boundary test (`-m slow`) | 1 passed |
+| FS2 `test_contract_export.py` | 7 passed |
+| `pixi run lint` | passed |
+| `pixi run typecheck` | 2 errors (the two script callers); after the fix 0 errors |
+| `typecheck-ros` | 0 errors |
+| `test-ros` | 147 passed, 1 failed; the 1 test passes with the right store (below) |
+| `test-desk` | 1213 passed |
+| `lint-desk` | 501 warning lines, the same count as on `main` (2026-12-19) |
+| `test-all` | 4582 passed, 3 failed, 1 skipped, 24 xfailed (13 min 36 s); the 3 pass with the right store (below) |
+| The 4 failures | All are MiniPOC tests that read `HS_STORE`. The tier script set `HS_STORE` to the SiFly store (a fault of the script, not of the change). Run again with the MiniPOC store: `tests/plant/test_core.py`, `test_run.py`, `tests/solver/test_drag_tables.py` 81 passed; `ros/tests/test_scene_node.py` 19 passed |
+| `tests/plant/test_sifly_agreement.py` | 15 passed |
+
+Not run again after the fixes of the review (2 script lines, texts): the whole tiers. Run
+again: lint, typecheck, `tests/test_readme.py` with the plant tests (83 passed, 3 skipped).
+
+Open points:
+
+1. The stand-in loop: a new stand-in process and a controller that starts at a later step are
+   from the code only (`ros/README.md`), not flown.
+2. A copy of a command at a step above 0 (a node that takes more than about 1 s for an answer
+   in lockstep) is harmless from the code (`Plant.offer`); no test and no flight shows it.
+3. Minor points of the review, not changed: two old docstring lines in `plant_node.py`
+   (M2); three tests whose name says more than they catch, and no test for the epoch part of
+   the resend rule (M5); a small flake risk in two exact step lists of `test_plant_node.py`
+   (M8); one README sentence (M9).
+4. The two branches must merge together. After the merge the FS2 overlay of `hs_interfaces`
+   must be built again from `main` (the FS2 README does not say so yet).
+5. Two nodes at one time are not refused (stated limit of section 8).

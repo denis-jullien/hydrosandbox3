@@ -598,7 +598,7 @@ def report_step_time() -> dict[str, Any]:
             sim, trim = run.simulator, run.trim
             command = sim.command(trim)
             plant = Plant(run)
-            message = CommandMessage(0.0, 0, 0, -1, tuple(c.name for c in command.values),
+            message = CommandMessage(0.0, 0, -1, tuple(c.name for c in command.values),
                                      tuple(float(v) for v in command.values.values()))
             refusal = plant.offer(message)
             if refusal is not None:
