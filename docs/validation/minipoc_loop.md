@@ -13,7 +13,9 @@ calm water, with `lqi` and `tracking` in lockstep, and with `lqi` in real time; 
 
 Task 0 records the lockstep gates of the SiFly in the direct loop before any code change. Later
 tasks fly the same two gates again. The true states and the commands of epoch 1 must stay bit
-equal. That proves the SiFly did not change.
+equal. That proves that the true states and the commands of the SiFly direct lockstep loop did
+not change; it says nothing on the contract loop or on real time (section 5 gives the heads of
+each SiFly flight).
 
 Code:
 - HS: `9fd4399c` (the worktree head `2a84adb2` adds only the plan document).
@@ -61,6 +63,8 @@ Checks:
 Code:
 - HS: worktree branch `minipoc-loop`, head `234a9e63`.
 - FS2: branch `hs3-contract`, head `950e8d24`.
+- The fix wave of the final review (after the flights of Task 10): HS `7544ba58`, FS2 `1c054b7c`
+  for the flights `sf_lqi_F`, `mp_lqi_F` and `mp_loop_rt`.
 - Both sides built with `pixi run -e ros build-ros` before the flights.
 
 Stores:
@@ -84,48 +88,73 @@ FCS_SANDBOX2=~/claude-scratch/2026-12-17/controller/fcs-sandbox2 HS_STORE=<store
 ```
 
 The results are under `~/claude-scratch/2026-12-20/minipoc-loop/runs/<label>/`. Before each
-flight and after it, no router, plant or controller node ran. GPU memory before each flight:
-1068 MiB used, 14780 MiB free (no other program held GPU memory).
+flight and after it, no router, plant or controller node ran. GPU memory before each flight
+(`runs/<label>.head`, `nvidia-smi`): 1068 MiB used, 14780 MiB free for the flights on HS
+`234a9e63`; 1089 MiB used, 14759 MiB free for `mp_lqi_C`, `sf_lqi_C`, `sf_lqi_F`, `mp_lqi_F` and
+`mp_loop_rt`.
 
-The flights flew HS `234a9e63`, except `mp_lqi_C` and `sf_lqi_C` (HS `fd2f6a22`, after the
-repair of the gate, below). After the flights, item 7 found a fault of the import and repaired
-it in `src/hydrosandbox/plant/run.py` (section 7): the repair moves one import into a function
-and changes no value. The flights were not flown again for that repair.
+The flights flew HS `234a9e63` and FS2 `950e8d24`, except:
+- `mp_lqi_C` and `sf_lqi_C`: HS `fd2f6a22` (after the repair of the gate, below), FS2 `950e8d24`;
+- `sf_lqi_F`, `mp_lqi_F` and `mp_loop_rt`: HS `7544ba58`, FS2 `1c054b7c` (the code heads of the
+  fix wave).
+After the flights on `234a9e63`, item 7 found a fault of the import and repaired it in
+`src/hydrosandbox/plant/run.py` (section 7): the repair moves one import into a function and
+changes no value. `sf_lqi_F` and `mp_lqi_F` fly the code with that repair.
 
 Heights: "FS2 origin" is the height of the controller point (`Run.controller_point_m`) above calm
-water. "Hull bottom" is the height of the HS body origin, which is on the base line of the hull.
-The band is `BAND_M` 0.05 m (no source) about the trim height 0.20 m of the FS2 origin.
+water. "HS body origin" is the height of the HS body origin (transom, base line). It is not the
+lowest point of the hull when the pitch is not 0 (section 3 gives the lowest point of the hull
+reference mesh). The band is `BAND_M` 0.05 m (no source) about the trim height 0.20 m of the
+FS2 origin.
 
 ## 3. Lockstep flights (spec 5.6 items 1 and 2)
 
 Calm water, 60 s after a settle of 5 s. Span: the controller instants from 5 s to 65 s.
 
-| | `mp_lqi_A` | `mp_lqi_B` | `mp_lqi_C` | `mp_tracking` |
-| --- | --- | --- | --- | --- |
-| HS head | 234a9e63 | 234a9e63 | fd2f6a22 (gate repaired) | 234a9e63 |
-| Strategy | lqi | lqi | lqi | tracking |
-| Gate verdict | holds False (gate defect) | holds False (gate defect) | holds True | holds True |
-| Flight verdict (band and pitch) | pass | pass | pass | pass |
-| FS2 origin height, m (min, max) | 0.19999989, 0.20000093 | 0.19999989, 0.20000093 | 0.19999989, 0.20000093 | 0.19999999, 0.20033873 |
-| Largest offset from 0.20 m | 9.3e-7 m | 9.3e-7 m | 9.3e-7 m | 3.39e-4 m |
-| Hull bottom height, m (min, max) | 0.06499984, 0.06500054 | 0.06499984, 0.06500054 | 0.06499984, 0.06500054 | 0.10798920, 0.10802173 |
-| Pitch, deg (min, max) | -3.5e-6, +2.6e-5 | -3.5e-6, +2.6e-5 | -3.5e-6, +2.6e-5 | -2.8896, -2.8648 |
-| Ticks / commands of epoch 1 | 1301 / 1301 | 1301 / 1301 | 1301 / 1301 | 1301 / 1301 |
-| True states of epoch 1 | 13000 (step 0 missing) | 13000 (step 0 missing) | 13001 (1 copy of step 0) | 13001 |
-| Tick sources / statuses | "" 1301 / 0 | "" 1301 / 0 | "" 1301 / 0 | plan 1301 / 0 |
-| Solve time, ms (min, max, median) | 0 | 0 | 0 | 7.59, 16.28, 13.55 |
-| "command refused" lines | 1 | 1 | 1 | 1 |
-| Node log errors / warnings | 0 / 0 | 0 / 0 | 0 / 0 | 0 / 0 |
-| Node start to document, s | 9.34 | 9.32 | 9.58 | 47.22 |
-| Document id | fe4d999fb799c6a4 | fe4d999fb799c6a4 | fe4d999fb799c6a4 | 25d0a861a43d785f |
+| | `mp_lqi_A` | `mp_lqi_B` | `mp_lqi_C` | `mp_lqi_F` | `mp_tracking` |
+| --- | --- | --- | --- | --- | --- |
+| HS head / FS2 head | 234a9e63 / 950e8d24 | 234a9e63 / 950e8d24 | fd2f6a22 (gate repaired) / 950e8d24 | 7544ba58 / 1c054b7c (fix wave) | 234a9e63 / 950e8d24 |
+| Strategy | lqi | lqi | lqi | lqi | tracking |
+| Gate verdict | holds False (gate defect) | holds False (gate defect) | holds True | holds True | holds True |
+| Flight verdict (band and pitch) | pass | pass | pass | pass | pass |
+| FS2 origin height, m (min, max) | 0.19999989, 0.20000093 | 0.19999989, 0.20000093 | 0.19999989, 0.20000093 | 0.19999989, 0.20000093 | 0.19999999, 0.20033873 |
+| Largest offset from 0.20 m | 9.3e-7 m | 9.3e-7 m | 9.3e-7 m | 9.3e-7 m | 3.39e-4 m |
+| HS body origin (transom, base line) height, m (min, max) | 0.06499984, 0.06500054 | 0.06499984, 0.06500054 | 0.06499984, 0.06500054 | 0.06499984, 0.06500054 | 0.10798920, 0.10802173 |
+| Lowest point of the hull reference mesh, m (all true states of epoch 1) | 0.0674 | 0.0674 | 0.0674 | 0.0674 | 0.0537 (at x = 1.62 m from the transom) |
+| Pitch, deg (min, max) | -3.5e-6, +2.6e-5 | -3.5e-6, +2.6e-5 | -3.5e-6, +2.6e-5 | -3.5e-6, +2.6e-5 | -2.8896, -2.8648 |
+| Ticks / commands of epoch 1 | 1301 / 1301 | 1301 / 1301 | 1301 / 1301 | 1301 / 1301 | 1301 / 1301 |
+| True states of epoch 1 | 13000 (step 0 missing) | 13000 (step 0 missing) | 13001 (1 copy of step 0) | 13001 (1 copy of step 0) | 13001 |
+| Tick sources / statuses | "" 1301 / 0 | "" 1301 / 0 | "" 1301 / 0 | "" 1301 / 0 | plan 1301 / 0 |
+| Solve time, ms (min, max, median) | 0 | 0 | 0 | 0 | 7.59, 16.28, 13.55 |
+| "command refused" lines | 1 | 1 | 1 | 1 | 1 |
+| Node log errors / warnings | 0 / 0 | 0 / 0 | 0 / 0 | 0 / 0 | 0 / 0 |
+| Node start to document, s | 9.34 | 9.32 | 9.58 | 9.33 | 47.22 |
+| Document id | fe4d999fb799c6a4 | fe4d999fb799c6a4 | fe4d999fb799c6a4 | fe4d999fb799c6a4 | 25d0a861a43d785f |
 
 Results: `runs/mp_lqi_A/first_loop_mp_lqi_A.json`, `runs/mp_lqi_B/first_loop_mp_lqi_B.json`,
-`runs/mp_lqi_C/first_loop_mp_lqi_C.json`, `runs/mp_tracking/first_loop_mp_tracking.json`. The document ids are the ids of the HS plans of
+`runs/mp_lqi_C/first_loop_mp_lqi_C.json`, `runs/mp_lqi_F/first_loop_mp_lqi_F.json`,
+`runs/mp_tracking/first_loop_mp_tracking.json`. The document ids are the ids of the HS plans of
 FS2 Task 8 (`inspection minipoc <strategy> --hs`), so the node flew the plans on the model of the
 HS craft.
 
+The lowest point of the hull: I put each point of the hull reference mesh
+(`vessels/minipoc/assets/MINIPOC_2m_cut.stl`, 4627 points; the craft file places it with no
+placement, in its own axes: x forward from the transom, y to port, z up from the base line) at
+each true state of epoch 1, with the formula of `point_height_m` (`vessel_loop_gate.py`), and
+took the lowest height. Script `~/claude-scratch/2026-12-20/minipoc-loop/tmp/fixwave/hull_low.py`,
+output `runs/doc/hull_low.log`. My values: 0.06738 m for each `lqi` flight (the keel at
+x = 0.846 m, 0.0024 m above the base line) and 0.05367 m for `tracking` (at step 6312, x = 1.618 m,
+bow down). They agree with the values of the final HS review (0.0674 m and 0.0537 m at
+x = 1.62 m). The limits of this number:
+- the mesh is a reference (`measure=False`), not a part that HS measures or flies;
+- HS has no hull force, so a touch of the hull gives no force and no health line;
+- the y position of the mesh (y within +-0.1347 m) is not checked against the real hulls;
+- the real-time flights of section 4 have no such value (not computed).
+
 Checks:
-- The craft stays foilborne and the FS2 origin stays in the band with each strategy.
+- The HS body origin and the lowest point of the hull reference mesh stay above calm water, and
+  the FS2 origin stays in the band, with each strategy. HS has no hull force, so this is a
+  statement on heights, not on the forces of a touch.
 - The refused line of each flight is `command refused (old epoch): epoch 0, answers step 20`. It
   comes at the reset: an answer of epoch 0 after the reset. The SiFly "before" set (section 1)
   has the same line. Epoch 1 has 0 refused commands.
@@ -157,7 +186,8 @@ Checks:
 `tracking` on the HS model has pitch -0.0485784 rad (-2.783 deg). In the first second the pitch
 goes from 0 to -2.642 deg (pitch rate down to -6.772 deg/s) and the flap commands go from -3.941
 to -0.35 deg. The pitch then settles at -2.890 deg (0.107 deg below the design pitch). The FS2
-origin stays at 0.200 to 0.202 m. The hull bottom goes up from 0.065 m to 0.108 m.
+origin stays at 0.200 to 0.202 m. The HS body origin goes up from 0.065 m to 0.108 m; the bow
+goes down, and the lowest point of the hull mesh is 0.0537 m (above).
 `pitch_within_band_of_trim` is False because of this start; the pitch band of the verdict is
 about the mean.
 
@@ -167,7 +197,7 @@ the lateral position -0.027 m.
 
 ## 4. Real-time flights (spec 5.6 items 3 and 4)
 
-Real time, calm water, `lqi`, 60 s. During these flights no other command ran on the machine.
+Real time, calm water, `lqi`, 60 s. During these flights I ran no command.
 "Late steps" are steps of the plant later than their time (`loop_gate._realtime_result`).
 
 | | `mp_rt_lqi` | `mp_rt_height` | `mp_rt_speed` |
@@ -200,7 +230,7 @@ source. There is no pass limit.
 
 Height step, 0.20 to 0.25 m at 20 s (true state):
 
-| Window, s | FS2 origin height, m (min / max / mean) | Hull bottom, m (mean) | Pitch, deg (min / max) |
+| Window, s | FS2 origin height, m (min / max / mean) | HS body origin (transom, base line), m (mean) | Pitch, deg (min / max) |
 | --- | --- | --- | --- |
 | 15-20 | 0.20000 / 0.20000 / 0.20000 | 0.06500 | 0.00000 / 0.00000 |
 | 20-25 | 0.20000 / 0.26073 / 0.24991 | 0.11408 | -0.01175 / +0.33932 |
@@ -230,27 +260,35 @@ deg. No control reached a stop in the two step flights.
 
 ## 5. The SiFly against the before set (spec 5.6 item 5)
 
-The two lockstep gates of section 1 were flown again on the final trees, with the same
-arguments, and compared with the "before" files (`compare ... --vessel sifly`, output
-`runs/cmp_sf_tracking.out` and `runs/cmp_sf_lqi.out`; also the check by step).
+The two lockstep gates of section 1 (the direct loop) were flown again with the same arguments
+and compared with the "before" files (`compare ... --vessel sifly`, output
+`runs/cmp_<label>.out`; also the check by step, `tmp/task10_compare_by_step.py`). The heads of
+each flight:
 
-| | `sf_tracking` | `sf_lqi` |
-| --- | --- | --- |
-| Gate verdict | holds True | holds True |
-| True states, before / after | 13001 / 13001, bit equal | 13001 / 13001, bit equal |
-| Commands, before / after | 1301 / 1301, bit equal | 1301 / 1301, bit equal |
-| Largest difference of each field | 0.0 | 0.0 |
-| Height, m (min, max) | 0.199226, 0.200000 | 0.200000, 0.200001 |
-| Document id (the same as before) | 582066a299e10f1c | bacfb5055927df56 |
+| | `sf_tracking` | `sf_lqi` | `sf_lqi_C` | `sf_lqi_F` |
+| --- | --- | --- | --- | --- |
+| HS head / FS2 head | 234a9e63 / 950e8d24 | 234a9e63 / 950e8d24 | fd2f6a22 / 950e8d24 | 7544ba58 / 1c054b7c (fix wave) |
+| Strategy | tracking | lqi | lqi | lqi |
+| Gate verdict | holds True | holds True | holds True | holds True |
+| True states, before / after | 13001 / 13001, bit equal | 13001 / 13001, bit equal | 13001 / 13001, bit equal | 13001 / 13001, bit equal |
+| Commands, before / after | 1301 / 1301, bit equal | 1301 / 1301, bit equal | 1301 / 1301, bit equal | 1301 / 1301, bit equal |
+| Largest difference of each field | 0.0 | 0.0 | 0.0 | 0.0 |
+| Height, m (min, max) | 0.199226, 0.200000 | 0.200000, 0.200001 | 0.200000, 0.200001 | 0.200000, 0.200001 |
+| Document id (the same as before) | 582066a299e10f1c | bacfb5055927df56 | bacfb5055927df56 | bacfb5055927df56 |
 
-The SiFly did not change.
+Results: `runs/<label>/first_loop_<label>.json`; the check by step of `sf_lqi_F`:
+`runs/cmp_sf_lqi_F.bystep.txt`.
 
-The repair of the gate (HS `fd2f6a22`, section 3) is in the code of the direct lockstep gate
-that the SiFly also uses. So `sf_lqi` was flown again one time on `fd2f6a22` (`sf_lqi_C`, the
-same arguments): `holds` True, 13001 true states (1 copy of step 0, as before) and 1301
-commands, document id bacfb5055927df56. Against the "before" file (`compare ... --vessel sifly`,
-`runs/cmp_sf_lqi_C.out`, and the check by step): bit equal, largest difference 0.0. The SiFly
-file had step 0 also with the old gate, so the repair adds no row there.
+The true states and the commands of the SiFly direct lockstep loop are bit equal to the before
+set. This is the statement of these flights, and no more:
+- `sf_tracking` flew only on HS `234a9e63` (before the repair of the gate and the fix wave).
+- The repair of the gate (HS `fd2f6a22`, section 3) is in the code of the direct lockstep gate
+  that the SiFly also uses, so `sf_lqi` was flown again on `fd2f6a22` (`sf_lqi_C`). The SiFly
+  file had step 0 also with the old gate, so the repair adds no row there.
+- `sf_lqi_F` is the only SiFly flight on the plant link of the fix wave (FS2 `1c054b7c`: the
+  refusal of a model state with no source, at start only).
+- The contract loop, `desk_gate.py --sifly` and the SiFly in real time were not flown again
+  (section 8).
 
 ## 6. The model of the HS craft in FS2 (spec 5.6 item 6)
 
@@ -291,6 +329,9 @@ By row after the fit: X 4, Z 6, M 4, Y 9, K 9, N 8.
 The held-out entry: M over w at 4.5 m/s. Its spread bound is 1.78 fit tolerances, above 1, so
 the fit does not read it. Record value +58.13; model value 55.55 before the fit and 45.29 after
 it; normalised miss -0.82 before and -4.09 after. The cause of the spread is not measured.
+The cost of the hold-out, as numbers (`hs_comparison.json`, `before` and `after`, `held_out`):
+the miss of this entry goes from -0.82 to -4.09 tolerances, and -4.09 is 2.3 times the spread
+bound 1.78. So the spread does not explain the miss after the fit.
 
 ### 6.2 The known gaps
 
@@ -326,14 +367,31 @@ in rad, shaft in rev/s):
 | 6.0 | -0.074140 / +0.012940 / 52.061 | -0.074724 / +0.012930 / 52.001 |
 | 8.0 | -0.102627 / -0.009541 / 67.711 | -0.102297 / -0.009446 / 67.744 |
 
-### 6.4 What the model is good for
+### 6.4 Where the model agrees with the record and where it does not
 
-- Good: the level trim at the three speeds (table 6.3) and the yaw control (N over yaw is
-  beyond tolerance only at 8 m/s, +1.40, after the fit).
-- Usable: pitch and heave up to 6 m/s (the reading of the Task 7 review). The Z and M rows over
-  w, flap and rake have 2 entries beyond tolerance at 4.5 m/s (and the held-out M over w), 3 at
-  6 m/s and 5 at 8 m/s (`HS_KNOWN_GAPS`).
-- Weak: 8 m/s (17 of the 40 entries beyond tolerance); the lateral rows (26 of the 40).
+Entries within and beyond 1 tolerance after the fit, by speed and by row group
+(`hs_comparison.json`, `after.trims[].beyond`; the totals are the 26 targets of
+`hs_identify_record.json` at each speed, 11 longitudinal and 15 lateral, less the held-out entry;
+script `~/claude-scratch/2026-12-20/minipoc-loop/tmp/fixwave/docdata.py`):
+
+| Speed, m/s | Longitudinal (X, Z, M): within / beyond | Lateral (Y, K, N): within / beyond | All: within / beyond |
+| --- | --- | --- | --- |
+| 4.5 | 8 / 2 (of 10; M over w held out) | 6 / 9 (of 15) | 14 / 11 (of 25) |
+| 6.0 | 6 / 5 (of 11) | 8 / 7 (of 15) | 14 / 12 (of 26) |
+| 8.0 | 4 / 7 (of 11) | 5 / 10 (of 15) | 9 / 17 (of 26) |
+| All | 18 / 14 (of 32) | 19 / 26 (of 45) | 37 / 40 (of 77) |
+
+Before the fit (the coefficients of 2026-11-22), the same table: 4.5 m/s 5 / 5 and 3 / 12;
+6 m/s 5 / 6 and 4 / 11; 8 m/s 5 / 6 and 2 / 13; all 24 / 53 of 77.
+
+Other values of this comparison:
+- The level trims at the three speeds (table 6.3): the model flap is within 0.0014 rad, the
+  rake within 0.0010 rad and the shaft within 0.13 rev/s of HS. No tolerance for the trim is
+  stated.
+- The balance rows after the fit: 5 of 9 beyond 1 tolerance (6.2): Z at 4.5 m/s -4.48, Z at 6 m/s
+  -2.72, M at 6 m/s +3.53, Z at 8 m/s +3.07, M at 8 m/s -1.86.
+- N over yaw is beyond tolerance only at 8 m/s (+1.40) after the fit. No turn and no yaw command
+  was flown.
 - M over pitch: the model has +27.69, +25.31, +20.81 N m/rad at 4.5, 6, 8 m/s; the record has
   +4.09, +2.38, -2.34 (`hs_comparison.json`, `after`, the Jacobians). At 8 m/s the sign is
   opposite.
@@ -344,6 +402,11 @@ in rad, shaft in rev/s):
   (`hs_comparison.json`, `stated.not_fitted`): `SIDE_SLOPE`, `CONTROL_SLOPE`, `WASH`,
   `STRIP_WASH`, `ANTISYMMETRIC`, the added mass of the model, `FLAP_THEODORSEN`, `REAR_DRAG`,
   `SECTION_CD0`. The buoyancy is that of the record.
+
+The only proof of use of this model is the flights of sections 3 and 4: straight flight at
+6 m/s in calm water, one height step (0.20 to 0.25 m) and one speed step (6 to 7 m/s). No
+flight at 4.5 m/s or 8 m/s, no turn and no lateral manoeuvre was flown. Opinion, with no
+measurement: the Task 7 review read the model as usable for pitch and heave up to 6 m/s.
 
 ### 6.5 The tracking grid on the HS craft
 
@@ -404,6 +467,30 @@ The HS record (`record/minipoc_hs_record.json`, `trims[].steps.note` and `solve`
   all marches are inside the range.
 - The flights of this document are at 6 m/s (and 7 m/s after the speed step).
 
+### 6.8 The fitted coefficients
+
+The 12 fitted coefficients against their start values (`hs_identify_record.json`, `fit.start`
+and `fit.coefficients`; the start values are the fcs-sim identification of 2026-11-22):
+
+| Coefficient | Start | Fitted |
+| --- | --- | --- |
+| `front_cla` | 0.092084 | 0.083768 |
+| `front_k_flap` | 0.062837 | 0.057289 |
+| `front_k_flap2` | -0.000434484 | -0.000331284 |
+| `front_cm_flap` | -0.010018 | -0.004431 |
+| `rear_cla` | 0.086714 | 0.087053 |
+| `front_cl0` | 0.48458 | 0.464069 |
+| `rear_cl0` | 0.205417 | 0.210883 |
+| `front_k_polar` | 0.072316 | 0.020385 |
+| `front_cl_md` | 0.043283 | -0.525318 |
+| `front_step` | 0.831928 | 0.891601 |
+| `strut_wake` | 1.200493 | 1.568523 |
+| `rudder_slope` | 0.981562 | 0.835108 |
+
+The singular values of the fit (`fit.singular_values`) go from 1495.86 to 0.482; the two
+smallest are 2.018 and 0.482. `front_cl_md` changes sign (+0.043 to -0.525) and `front_k_polar`
+goes from 0.072 to 0.020. The cause is not measured.
+
 ## 7. The test tiers (spec 5.6 item 7)
 
 Each tier ran one time, one at a time, under the 16 GB memory scope, with `HS_STORE`,
@@ -418,7 +505,8 @@ only focused tests ran. FS2 `sim` ran in parts (below). Script and logs:
 | --- | --- | --- | --- | --- |
 | HS 234a9e63 | test-all | `pixi run test-all` | 5 failed, 4612 passed, 1 skipped, 24 xfailed | 727.6 s |
 | HS 234a9e63 | test-ros | `pixi run -e ros test-ros` | 2 failed, 167 passed | 88.2 s |
-| HS final head | test-all and test-ros | whole HS tiers on the final head: to be added | | |
+| HS final head | test-all and test-ros | to be added after the whole run of the fix wave | | |
+| FS2 final head | apps | to be added after the whole run of the fix wave | | |
 | FS2 950e8d24 | apps | `pixi run -e ros test apps` | CPU 461 passed, 11 skipped; GPU 9 passed | 392.8 s |
 | FS2 950e8d24 | vessels | `pixi run -e ros test vessels` | CPU 1042 passed, 3 skipped, 7 xfailed; GPU no test | 351.9 s |
 | FS2 950e8d24 | vessels, `slow` | `test vessels -m slow` on the two MiniPOC identify files | 3 passed | 202.6 s |
@@ -461,9 +549,14 @@ Stated gaps (spec 5.2 and 7):
 - The model has the Coriolis term of the added mass of the pods; the HS record has none
   (`hs_comparison.json`, `stated.added_mass_coriolis`).
 - Gravity: the record has 9.80665 m/s2, the model 9.81 m/s2 (0.186 N of weight).
-- HS has no hull force. The hull bottom of the MiniPOC is 0.065 m above calm water at the run-file
-  trim; a touch gives no force and no health line. In the flights the hull bottom was 0.0650 m
-  (`lqi`), 0.108 m (`tracking`) and at least 0.0626 m (the speed step).
+- HS has no hull force. The HS body origin of the MiniPOC (transom, base line) is 0.065 m above
+  calm water at the run-file trim; a touch gives no force and no health line. In the flights the
+  HS body origin was 0.0650 m (`lqi`), 0.108 m (`tracking`) and at least 0.0626 m (the speed
+  step). The lowest point of the hull reference mesh was 0.0674 m (`lqi`) and 0.0537 m
+  (`tracking`, at x = 1.62 m from the transom, bow down), section 3; it was not computed for the
+  real-time flights.
+- The touch rule of the gate reads the HS body origin only (the body origin at or below calm
+  water). With the bow down, the bow touches the water first, and the gate does not see it.
 - The 40 entries beyond tolerance, the held-out entry and the 5 balance rows have no measured
   cause (6.2).
 - The values tuned on fcs-sim are used on HS as they are (6.6).
@@ -471,7 +564,21 @@ Stated gaps (spec 5.2 and 7):
   epoch 1 (section 3), so `holds` was False for `mp_lqi_A` and `mp_lqi_B` with a passed flight.
   Repaired in `fd2f6a22`; `mp_lqi_C` holds.
 - One "command refused (old epoch)" line comes at each lockstep reset (section 3).
-- Not flown: turns, 8 m/s, the lateral dynamics, a sea, the sensors path.
+- The contract gate `gate_first_loop` (`vessel_loop_gate.py`) keeps the order "reset, then
+  marks". This is the same race as the defect that `fd2f6a22` repaired in the direct lockstep
+  gate. It is not repaired; the contract loop is parked.
+- Not flown: turns, 8 m/s, the lateral dynamics, a sea, the sensors path; the SiFly contract
+  loop, `desk_gate.py --sifly` and the SiFly in real time (on the code of this work).
+- The loop with the trim controller (`ros/scripts/loop_gate.py realtime`, the stand-in and the
+  trim controller of HS, no FS2 node) on the run file of this work: one flight, `mp_loop_rt`
+  (HS `7544ba58`; defaults: 60 s, the controller period 0.05 s of the run file, calm water;
+  result `runs/mp_loop_rt/realtime_mp_loop_rt.json`). It starts (the three nodes are up after
+  4.45 s; the stand-in uses the setpoints of the controller from step 40). The HS body origin
+  leaves the band (0.05 m about its trim height 0.065 m) at 6.0 s (`in_band_until_s`). Late
+  steps 0 of 12000; step time mean 3.294 ms, worst 4.111 ms; publication time mean 0.187 ms,
+  worst 0.350 ms. No verdict and no repair: the trim controller has no feedback. The values of
+  `ros/README.md` ("after about 7 s") and of the comment of `loop_gate.py` ("7.08 s") are of the
+  trim of 2026-12-15 (body origin at 0.15 m); the text now says so.
 
 Open after this work (spec 8):
 - `mpc` and `pid` on the HS plant.
