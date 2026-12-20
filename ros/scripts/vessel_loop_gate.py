@@ -1,25 +1,61 @@
-"""The gates of the SiFly with the real controller (ROS controller design 6.3, 8.3 and 9; plan
-`2026-12-17-controller-node.md`, Tasks 9 and 10).
+"""The gates of a named vessel with the real controller of fcs-sandbox2 (ROS controller design
+6.3, 8.3 and 9; plan `2026-12-17-controller-node.md`, Tasks 9 and 10; MiniPOC loop design 5.5,
+plan `2026-12-20-minipoc-loop.md`, Task 9). Before Task 9 the gate was for the SiFly only.
 
-    FCS_SANDBOX2=<FS2 checkout> HS_STORE=<SiFly store> \
+    FCS_SANDBOX2=<FS2 checkout> HS_STORE=<store of the vessel> \
         systemd-run --user --scope -q -p MemoryMax=16G -p MemorySwapMax=0 \
-        pixi run -e ros python ros/scripts/vessel_loop_gate.py first-loop --folder <folder> \
-        --agreement "<commit>: <count> passed" [--label L] [--settle 5] [--seconds 60]
-    (the same prefix) ... vessel_loop_gate.py realtime --folder <folder> [--label L] \
-        [--seconds 60] [--sea gate450] [--change-at 20]
-    (the same prefix) ... vessel_loop_gate.py start --folder <folder> [--label L] \
+        pixi run -e ros python ros/scripts/vessel_loop_gate.py first-loop --vessel sifly \
+        --folder <folder> --agreement "<commit>: <count> passed" [--label L] [--settle 5] \
+        [--seconds 60]
+    (the same prefix) ... vessel_loop_gate.py realtime --vessel sifly --folder <folder> \
+        [--label L] [--seconds 60] [--sea gate450] [--change-at 20]
+    (the same prefix) ... vessel_loop_gate.py start --vessel sifly --folder <folder> [--label L] \
         [--cache-dir <empty folder>]
     pixi run -e ros python ros/scripts/vessel_loop_gate.py compare <a.json> <b.json> \
-        --folder <folder>
+        --vessel <vessel> --folder <folder>
     pixi run -e ros python ros/scripts/vessel_loop_gate.py realtime-again <raw.json> \
-        --folder <folder>
-    (the same prefix) ... vessel_loop_gate.py first-loop --loop direct --folder <folder> \
-        [--strategy tracking|lqi] [--raise-at-step N] [--label L] [--settle 5] [--seconds 60]
-    (the same prefix) ... vessel_loop_gate.py realtime --loop direct --folder <folder> \
-        [--strategy tracking|lqi] [--label L] [--seconds 60] [--sea gate450] [--change-at 20]
+        --vessel <vessel> --folder <folder>
+    (the same prefix) ... vessel_loop_gate.py first-loop --vessel sifly|minipoc --loop direct \
+        --folder <folder> [--strategy tracking|lqi] [--raise-at-step N] [--set NAME=VALUE@T] \
+        [--label L] [--settle 5] [--seconds 60]
+    (the same prefix) ... vessel_loop_gate.py realtime --vessel sifly|minipoc --loop direct \
+        --folder <folder> [--strategy tracking|lqi] [--set NAME=VALUE@T] [--label L] \
+        [--seconds 60] [--sea gate450] [--change-at 20]
 
-The gate runs the plant and the M7 stand-in of hydrosandbox3 (`loop.launch.py controller:=none`)
-with the controller node of fcs-sandbox2 (FS2), `fcs_sifly_contract`. It needs the FS2 checkout
+The vessel (`--vessel`, necessary; `VESSELS`). Each vessel has its run file (the default of
+`--run`), the console script and the name of its FS2 full node (the direct loop), and, if it has
+one, the console script of its contract node and the name of its status (the contract loop). The
+SiFly has the two loops and the FS2 test entry point `RAISE_ENTRY`. The MiniPOC has the direct
+loop only and no test entry point. The parser refuses `--loop contract` for a gate that flies a
+vessel with no contract node, and `--raise-at-step` for a vessel with no test entry point.
+
+The height of the controller. The height setpoint and the height band are at the controller
+point of the run file (`Run.controller_point_m`, in body axes from the body origin; the origin of
+the model of the controller), not at the body origin. The gate reads the point from the run file
+only (`_facts`). `point_height_m` gives the height above calm water of the point from a true
+state: `-(down + (R r)[2])`, with R the rotation body to NED of the quaternion and r the point.
+For a point at the body origin (the SiFly) it gives `-down` with no other arithmetic, so the
+heights of the SiFly have the bits of the gate before this change. The trim height of the point
+(`height_m` of the facts) comes from the trim height of the body origin and the trim roll and
+pitch through the same function. The results also give the height of the body origin
+(`origin_height_m`; for the MiniPOC the body origin is on the base line of the hull, so this is
+the height of the hull bottom). The touch of the water stays on the body origin (the body origin
+at or below the calm water level). The contract loop takes a point at the body origin only (its
+`MpcState` is the state of the model of the contract node at the body origin; the SiFly).
+
+The sets (`--set NAME=VALUE@T`, repeatable, the direct loop only): at sim time T of epoch 1 (the
+stamp of the last true state of epoch 1 at the probe) the gate sends the request
+`rcl_interfaces/srv/SetParameters` with the double parameter NAME = VALUE to the service
+`/<name of the full node>/set_parameters` (the service of `ros2 param set`). The node reads its
+setpoint parameters (`height`, `speed`, `turn_rate`) at each tick. The result keeps each set
+(`sets`): the time T, the sim time and the wall time after the reset of the send, and the
+answer of the node (`successful`, `reason`), or `answered` false. A stated limit: the request
+and the ticks of the node go on different paths, so the tick that first uses the new value is
+not fixed; in lockstep two flights with a set can differ after T.
+
+The contract loop (`--loop contract`, the default; the SiFly only). The gate runs the plant and
+the M7 stand-in of hydrosandbox3 (`loop.launch.py controller:=none`) with the contract node of
+fcs-sandbox2 (FS2), `fcs_sifly_contract`. It needs the FS2 checkout
 with the branch `hs3-contract` and its `ros` environment (`FCS_SANDBOX2`, default
 `/home/denis/chGit/fcs-sandbox2`, the path of the design), so it is not in `test-ros`. It runs one
 heavy job at a time. The folder of the results must be outside the repository: the result holds
@@ -29,15 +65,15 @@ under the key `model_values` of the JSON only; the summary that the gate prints 
 
 The gate `first-loop` (design 8.3), in this order:
 
-1. The trim of the run file (default `vessels/sifly/plant.py`, it needs `HS_STORE`), read in a new
+1. The trim of the run file (default: the run of the vessel, it needs `HS_STORE`), read in a new
    process of this environment (`_facts`; the gate process imports no `hydrosandbox`, so it holds
    no GPU memory).
 2. A zenoh router on a free port (`loop_gate.router`).
 3. The setpoint on `/fcs/controller/setpoint` (`hs_interfaces/TrackingSetpoint`, RELIABLE, depth
    1, transient local; design 5.4): the values of the trim of the run file, `height_m` = the trim
-   height, `turn_rate_rads` = 0 (the trim is straight flight), `surge_ms` = the surge of the trim (U
-   cos(trim pitch); decision of the owner 2026-12-17, design 8.3 corrected). The publisher stays
-   for the whole run.
+   height of the controller point, `turn_rate_rads` = 0 (the trim is straight flight),
+   `surge_ms` = the surge of the trim (U cos(trim pitch); decision of the owner 2026-12-17,
+   design 8.3 corrected). The publisher stays for the whole run.
 4. The controller node as a subprocess in a new process group, in the folder `FCS_SANDBOX2` (the
    default `cache_dir` of the node is below the folder of the process):
    `pixi run --manifest-path $FCS_SANDBOX2/pixi.toml --locked -e ros ros2 run
@@ -170,11 +206,13 @@ of `loop_gate.gate_start`).
 
 The direct loop (`--loop direct`; controller desk design 4.2 item 3 and 5): no stand-in and no
 contract node. `loop.launch.py controller:=direct` starts the plant node only, and the FS2 full
-node `fcs_sifly_controller` (`ros2 run fcs_controller_node sifly`, `node_command`) reads the plant
+node of the vessel (`fcs_sifly_controller`: `ros2 run fcs_controller_node sifly`;
+`fcs_minipoc_controller`: `ros2 run fcs_controller_node minipoc`; `node_command`) reads the plant
 topics and writes `/fcs/actuators/command` itself. The node gets the strategy `--strategy` and the
-setpoint of the trim of the run file as parameters (`height`, `speed` = the trim surge,
-`turn_rate` 0). Its "ready" is its latched document on `/fcs/controller/document` (it sends it
-after the build of the strategy, before it subscribes to the plant). The node has no status on
+setpoint of the trim of the run file as parameters (`height` = the trim height of the controller
+point, `speed` = the trim surge, `turn_rate` 0). Its "ready" is its latched document on
+`/fcs/controller/document` (it sends it after the build of the strategy, before it subscribes to
+the plant). The node has no status on
 `/diagnostics`, so items 2 to 5 of design 8.3 and the stand-in modes are not taken. The measures
 come from `PlantTruth`, `ActuatorCommand` and `ControllerStep` (each has its epoch):
 
@@ -182,8 +220,9 @@ come from `PlantTruth`, `ActuatorCommand` and `ControllerStep` (each has its epo
   epoch 0 (the time from the launch: the plant waits at step 0 for the first command), the copies
   of the command of step 0 and the lines "command refused" of the plant, the reset after step
   `period + 1`, then `--settle` + `--seconds` of epoch 1. Measured: height and pitch at the
-  controller instants of the span (`_flight`: height within `BAND_M` of the trim height, pitch
-  within `PITCH_BAND_DEG` of its mean, the verdict; the offset from the trim pitch beside it), the
+  controller instants of the span (`_flight`: height of the controller point within `BAND_M` of
+  its trim height, pitch within `PITCH_BAND_DEG` of its mean, the verdict; the offset from the trim
+  pitch and the height of the body origin beside it), the sets (`--set`), the
   instants with no command or no tick, the ticks with `no_command`, the sources and statuses of
   the ticks, `solve_time`, the copies. `holds`: the flight passes, each step has its truth, each
   instant has its command and its tick, and no tick has `no_command`. With `--raise-at-step N`
@@ -199,13 +238,16 @@ come from `PlantTruth`, `ActuatorCommand` and `ControllerStep` (each has its epo
   command, so its counts start at the first accepted command), the intervals between two fresh
   commands at the probe from the first command (largest, above one period, above the stale
   limit), the answer of each instant (the arrival of its command minus that of its true state),
-  the ticks, the health of the plant, height and pitch, and "in flight" (`in_flight_of`).
+  the ticks, the health of the plant, height and pitch, the sets, and "in flight"
+  (`in_flight_of`). The band of the late steps (`loop_gate._realtime_result`) is on the height of
+  the controller point; the touch is on the body origin.
 """
 
 from __future__ import annotations
 
 import argparse
 import ast
+import dataclasses
 import hashlib
 import itertools
 import json
@@ -250,10 +292,8 @@ from loop_gate import (
 )
 
 ROOT = Path(__file__).resolve().parents[2]
-RUN_FILE = ROOT / "vessels" / "sifly" / "plant.py"
 FCS_SANDBOX2 = Path("/home/denis/chGit/fcs-sandbox2")
 """The default of the variable `FCS_SANDBOX2`: the FS2 checkout of the design (6.3)."""
-STATUS_NAME = "fcs_sifly_contract: mpc"  # the status of the node (design 5.3 item 10)
 MODE_NAME = "hs_m7_standin: mode"  # the status of the stand-in (hs_plant/standin_node.py)
 SETTLE_S = 5.0  # design 8.3 item 1: 5 observer time constants of 1 s (8.2)
 SECONDS = 60.0  # design 8.3 item 1: the length of the realtime gates of the ROS design (11.2 a)
@@ -276,13 +316,182 @@ RATIO_WARN = re.compile(r"the [A-Z] estimate is at ")
 CONTROLLER = {"contract": "controller:=none", "direct": "controller:=direct"}
 """The argument `controller` of `loop.launch.py` for each loop: the contract loop has the
 stand-in, the direct loop has the plant node only (controller desk design 4.2 item 1)."""
-DIRECT_NAME = "fcs_sifly_controller"
-"""The name of the FS2 full node of the SiFly (`fcs_apps.ros.controller`)."""
 RAISE_ENTRY = Path("packages/fcs-apps/tests/ros/raise_once.py")
 """The test entry point of the FS2 test tree (from the root of `FCS_SANDBOX2`): the full node,
 whose strategy raises at the first tick of one step (`--raise-at-step`)."""
 DOCUMENT_TOPIC = "/fcs/controller/document"  # latched: the full node sends it after its build
 STEP_TOPIC = "/fcs/controller/step"  # one `fcs_interfaces/ControllerStep` for each tick
+
+
+@dataclasses.dataclass(frozen=True)
+class Vessel:
+    """A vessel of the gate (module docstring, "The vessel").
+
+    - `run`: the default run file (`--run`).
+    - `direct_script`, `direct_name`: the console script of `fcs_controller_node` and the node
+      name of the FS2 full node (the direct loop).
+    - `contract_script`, `status_name`: the console script of the FS2 contract node and the name
+      of its status on `/diagnostics` (design 5.3 item 10); None: no contract loop.
+    - `raise_entry`: True when the FS2 test entry point `RAISE_ENTRY` flies this vessel."""
+
+    run: Path
+    direct_script: str
+    direct_name: str
+    contract_script: str | None
+    status_name: str | None
+    raise_entry: bool
+
+
+VESSELS: dict[str, Vessel] = {
+    "sifly": Vessel(ROOT / "vessels/sifly/plant.py", "sifly", "fcs_sifly_controller",
+                    "sifly_contract", "fcs_sifly_contract: mpc", True),
+    "minipoc": Vessel(ROOT / "vessels/minipoc/plant.py", "minipoc", "fcs_minipoc_controller",
+                      None, None, False),
+}
+"""The vessels of `--vessel` (the FS2 names: `fcs_apps.ros.controller`, the console scripts of
+`fcs_controller_node`; `raise_once.py` flies the SiFly only)."""
+FLOWN = ("first-loop", "realtime", "start")
+"""The gates that fly (the others read kept files)."""
+
+
+def point_height_m(position_ned_m: Any, quaternion_wxyz: Any, point_m: Any) -> float:
+    """The height above calm water of the body point `point_m` (forward, starboard, down from the
+    body origin), for the NED position of the body origin and the body-to-NED quaternion:
+    `-(down + (R r)[2])`. The last row of R is `(2(xz - wy), 2(yz + wx), 1 - 2(x^2 + y^2))` for
+    the unit quaternion (w, x, y, z) (`fossen2011` Eq. 2.58; the quaternion is made unit first,
+    as the FS2 plant link). For a point at the body origin: `-down` with no other arithmetic
+    (the bits of the SiFly heights do not change)."""
+    rx, ry, rz = (float(v) for v in point_m)
+    if rx == 0.0 and ry == 0.0 and rz == 0.0:
+        return -float(position_ned_m[2])
+    w, x, y, z = (float(v) for v in quaternion_wxyz)
+    norm = math.sqrt(w * w + x * x + y * y + z * z)
+    w, x, y, z = w / norm, x / norm, y / norm, z / norm
+    moved = (2.0 * (x * z - w * y) * rx + 2.0 * (y * z + w * x) * ry
+             + (1.0 - 2.0 * (x * x + y * y)) * rz)
+    return -(float(position_ned_m[2]) + moved)
+
+
+def _attitude(roll_rad: float, pitch_rad: float) -> tuple[float, float, float, float]:
+    """The body-to-NED quaternion (w, x, y, z) of a roll and a pitch with yaw 0 (zyx Euler
+    angles, the half-angle form; with Eq. 2.58 it gives the last row `(-sin pitch, cos pitch sin
+    roll, cos pitch cos roll)` of Eq. 2.77 of `fossen2011`; the yaw does not move the down
+    position of a body point)."""
+    cr, sr = math.cos(roll_rad / 2.0), math.sin(roll_rad / 2.0)
+    cp, sp = math.cos(pitch_rad / 2.0), math.sin(pitch_rad / 2.0)
+    return (cr * cp, sr * cp, cr * sp, -sr * sp)
+
+
+def _trim_heights(facts: dict[str, Any]) -> dict[str, Any]:
+    """`facts` with `height_m`: the trim height of the controller point, from the trim height
+    of the body origin (`origin_height_m`), the trim roll and pitch and `controller_point_m`
+    (`point_height_m`)."""
+    return {**facts, "height_m": point_height_m(
+        (0.0, 0.0, -facts["origin_height_m"]),
+        _attitude(facts["roll_rad"], facts["pitch_rad"]), facts["controller_point_m"])}
+
+
+def _truth_height(m: Any, facts: dict[str, Any]) -> float:
+    """The height of the controller point of a `PlantTruth`."""
+    return point_height_m(m.position_ned_m, m.quaternion_wxyz, facts["controller_point_m"])
+
+
+def _state_height(m: Any, facts: dict[str, Any]) -> float:
+    """The height of the controller point of an `MpcState` of the contract loop (`x[0:3]` the
+    NED position, `x[3:7]` the quaternion)."""
+    return point_height_m(m.x[0:3], m.x[3:7], facts["controller_point_m"])
+
+
+def parse_set(text: str) -> tuple[str, float, float]:
+    """`NAME=VALUE@T` as (name, value, sim time in s). The value and T are finite numbers, T is
+    0 or more. A name can have dots (`tuning.weight.height`)."""
+    left, at, when = text.rpartition("@")
+    name, equal, value = left.partition("=")
+    if not at or not equal or not name:
+        raise ValueError(f"{text!r} is not NAME=VALUE@T")
+    number, time_s = float(value), float(when)
+    if not (math.isfinite(number) and math.isfinite(time_s)) or time_s < 0.0:
+        raise ValueError(f"{text!r}: VALUE and T must be finite numbers, T 0 or more")
+    return name, number, time_s
+
+
+def _set_argument(text: str) -> tuple[str, float, float]:
+    try:
+        return parse_set(text)
+    except ValueError as error:
+        raise argparse.ArgumentTypeError(str(error)) from None
+
+
+def set_service(vessel: str) -> str:
+    """The parameter service of the FS2 full node of `vessel` (the service of `ros2 param
+    set`)."""
+    return f"/{VESSELS[vessel].direct_name}/set_parameters"
+
+
+def set_request(name: str, value: float) -> Any:
+    """The `rcl_interfaces/srv/SetParameters` request that sets the double parameter `name`."""
+    from rcl_interfaces.msg import Parameter, ParameterType, ParameterValue
+    from rcl_interfaces.srv import SetParameters
+
+    return SetParameters.Request(parameters=[Parameter(name=name, value=ParameterValue(
+        type=ParameterType.PARAMETER_DOUBLE, double_value=float(value)))])
+
+
+class Sets:
+    """The sets of `--set` (module docstring, "The sets"), through `client` (an rclpy client of
+    `SetParameters`). `poll` sends each set whose time came; it does not wait for the answer
+    (the probe gets it while it spins). `records` gives each set with its answer."""
+
+    def __init__(self, wanted: list[tuple[str, float, float]], client: Any) -> None:
+        self.wanted = list(wanted)
+        self.client = client
+        self._sent: list[tuple[float, float] | None] = [None] * len(self.wanted)
+        self._futures: list[Any] = [None] * len(self.wanted)
+
+    def poll(self, sim_s: float, wall_after_reset_s: float) -> None:
+        for i, (name, value, at_s) in enumerate(self.wanted):
+            if self._sent[i] is None and sim_s >= at_s:
+                self._futures[i] = self.client.call_async(set_request(name, value))
+                self._sent[i] = (sim_s, wall_after_reset_s)
+
+    def records(self) -> list[dict[str, Any]]:
+        out = []
+        for (name, value, at_s), sent, future in zip(self.wanted, self._sent, self._futures,
+                                                      strict=True):
+            row: dict[str, Any] = {"name": name, "value": value, "at_s": at_s,
+                                   "sent_sim_s": None if sent is None else sent[0],
+                                   "sent_wall_after_reset_s": None if sent is None else sent[1],
+                                   "answered": False, "successful": None, "reason": None}
+            if future is not None and future.done():
+                answer = future.result()
+                results = list(answer.results) if answer is not None else []
+                row["answered"] = answer is not None
+                row["successful"] = bool(results) and all(bool(r.successful) for r in results)
+                row["reason"] = "; ".join(str(r.reason) for r in results)
+            out.append(row)
+        return out
+
+
+def _sets_up(a: argparse.Namespace, probe: Probe, node: subprocess.Popen[bytes], log: Path
+             ) -> Sets | None:
+    """The client of the sets of `a.set` and the wait for its service (at most
+    `SERVICE_WAIT_S`), or None with no set."""
+    if not a.set:
+        return None
+    from rcl_interfaces.srv import SetParameters
+
+    client = probe.node.create_client(SetParameters, set_service(a.vessel))
+    probe.spin_until(_guarded(client.service_is_ready, node, log), SERVICE_WAIT_S,
+                     f"the service {set_service(a.vessel)}")
+    return Sets(a.set, client)
+
+
+def _epoch1_sim_s(truths: list[tuple[float, Any]]) -> float | None:
+    """The stamp (s) of the last true state at the probe if it is of epoch 1, else None (just
+    after the reset the last true state is of epoch 0)."""
+    if not truths or int(truths[-1][1].epoch) != 1:
+        return None
+    return _seconds(truths[-1][1].stamp)
 
 _FACTS = """
 import json, sys
@@ -297,8 +506,10 @@ fade = plant_gate.seas()["other450"]
 print("FACTS " + json.dumps({
     "dt_s": run.simulator.solve.dt_s, "period_s": run.controller_period_s,
     "stale_periods": run.stale_periods, "n_x": len(run.states),
-    "height_m": float(trim[hs.flight.height]), "surge_ms": float(trim[hs.flight.surge]),
+    "controller_point_m": [float(v) for v in run.controller_point_m],
+    "origin_height_m": float(trim[hs.flight.height]), "surge_ms": float(trim[hs.flight.surge]),
     "pitch_rad": float(trim[hs.flight.pitch]),
+    "roll_rad": float(trim[hs.flight.roll]) if hs.flight.roll in trim.values else 0.0,
     "speed_ms": float(trim[hs.flight.speed]), "recover_count": RECOVER_COUNT,
     "fade_sea": {key: getattr(fade, key).tolist()
                  for key in ("amplitude_m", "omega_rads", "toward_rad", "phase_rad")}}))
@@ -307,11 +518,20 @@ print("FACTS " + json.dumps({
 
 
 def _facts(run: Path) -> dict[str, Any]:
-    """The step, the controller period, the count of states, the trim (height, surge, pitch,
-    speed U) and `RECOVER_COUNT` of the stand-in, for the run file `run`; and the arrays of the
-    sea `other450` of `scripts/plant_gate.py` (`fade_sea`, the sea of the fade of the gate
-    `realtime`), so that the gate process imports no `hydrosandbox`."""
-    return _in_new_process(_FACTS, "FACTS", str(run), str(ROOT / "scripts"))
+    """The step, the controller period, the count of states, the controller point, the trim
+    (height of the body origin, surge, pitch, roll, speed U) and `RECOVER_COUNT` of the stand-in,
+    for the run file `run`; and the arrays of the sea `other450` of `scripts/plant_gate.py`
+    (`fade_sea`, the sea of the fade of the gate `realtime`), so that the gate process imports
+    no `hydrosandbox`. `height_m` is the trim height of the controller point (`_trim_heights`)."""
+    return _trim_heights(_in_new_process(_FACTS, "FACTS", str(run), str(ROOT / "scripts")))
+
+
+def _origin_only(facts: dict[str, Any]) -> None:
+    """The contract loop takes a controller point at the body origin only (module docstring,
+    "The height of the controller")."""
+    if any(float(v) != 0.0 for v in facts["controller_point_m"]):
+        raise RuntimeError(f"the contract loop takes a controller point at the body origin "
+                           f"only, not {facts['controller_point_m']}")
 
 
 def adapter_environment() -> tuple[dict[str, str], dict[str, list[str]]]:
@@ -341,23 +561,30 @@ def launch_arguments(loop: str, run: Path, mode: str, *more: str) -> list[str]:
 def node_command(a: argparse.Namespace, facts: dict[str, Any]) -> list[str]:
     """The command of the FS2 node in its environment.
 
-    - The contract loop: `fcs_sifly_contract` (its setpoint comes on its topic).
-    - The direct loop: the full node `sifly` with the parameter `strategy` (`--strategy`) and
-      the setpoint of the trim of the run file as parameters: `height` = the trim height,
-      `speed` = the trim surge (as the setpoint of the contract loop, section 5.1 of
-      `docs/validation/sifly_loop.md`), `turn_rate` = 0. With `--raise-at-step N`: the test
-      entry point `RAISE_ENTRY` of FS2 with the same parameters.
+    - The contract loop: the contract node of the vessel (`fcs_sifly_contract`; its setpoint
+      comes on its topic).
+    - The direct loop: the full node of the vessel (`Vessel.direct_script`) with the parameter
+      `strategy` (`--strategy`) and the setpoint of the trim of the run file as parameters:
+      `height` = the trim height of the controller point, `speed` = the trim surge (as the
+      setpoint of the contract loop, section 5.1 of `docs/validation/sifly_loop.md`),
+      `turn_rate` = 0. With `--raise-at-step N`: the test entry point `RAISE_ENTRY` of FS2 with
+      the same parameters (a vessel with `raise_entry` only).
     - With `--cache-dir`: the parameter `cache_dir` of the node."""
+    vessel = VESSELS[a.vessel]
     cache = [] if a.cache_dir is None else ["-p", f"cache_dir:={a.cache_dir}"]
     if a.loop == "contract":
-        return ["ros2", "run", "fcs_controller_node", "sifly_contract",
+        if vessel.contract_script is None:
+            raise ValueError(f"the vessel {a.vessel} has no contract node")
+        return ["ros2", "run", "fcs_controller_node", vessel.contract_script,
                 *(["--ros-args", *cache] if cache else [])]
     ros_args = ["--ros-args", "-p", f"strategy:={a.strategy}", "-p",
                 f"height:={facts['height_m']!r}", "-p", f"speed:={facts['surge_ms']!r}",
                 "-p", "turn_rate:=0.0", *cache]
     if a.raise_at_step is not None:
+        if not vessel.raise_entry:
+            raise ValueError(f"the FS2 test entry point does not fly the vessel {a.vessel}")
         return ["python", str(RAISE_ENTRY), str(a.raise_at_step), *ros_args]
-    return ["ros2", "run", "fcs_controller_node", "sifly", *ros_args]
+    return ["ros2", "run", "fcs_controller_node", vessel.direct_script, *ros_args]
 
 
 def _node_environment(a: argparse.Namespace, facts: dict[str, Any], node_log: Path
@@ -610,9 +837,9 @@ def _node_items(windows: list[dict[str, Any]], first_seq: int, last_seq: int, se
     return item3, item4
 
 
-def _ready(got: dict[str, list[tuple[float, Any]]]) -> bool:
-    """True when a status `STATUS_NAME` with the message "ready" arrived on `/diagnostics`."""
-    return any(st.name == STATUS_NAME and st.message == "ready"
+def _ready(got: dict[str, list[tuple[float, Any]]], status_name: str) -> bool:
+    """True when a status `status_name` with the message "ready" arrived on `/diagnostics`."""
+    return any(st.name == status_name and st.message == "ready"
                for _, array in got["/diagnostics"] for st in array.status)
 
 
@@ -627,6 +854,9 @@ def controller_up(a: argparse.Namespace, probe: Probe, node_log: Path, facts: di
     from hs_interfaces.msg import TrackingSetpoint
     from rclpy.qos import DurabilityPolicy, QoSProfile, ReliabilityPolicy
 
+    status_name = VESSELS[a.vessel].status_name
+    if status_name is None:
+        raise ValueError(f"the vessel {a.vessel} has no contract node")
     env, names, command = _node_environment(a, facts, node_log)
     publisher = probe.node.create_publisher(  # it stays for the whole run (module docstring)
         TrackingSetpoint, "/fcs/controller/setpoint",
@@ -641,8 +871,9 @@ def controller_up(a: argparse.Namespace, probe: Probe, node_log: Path, facts: di
     started = time.monotonic()
     try:
         with adapter(node_log, a.fcs, env, command) as node:
-            ready_s = probe.spin_until(_guarded(lambda: _ready(probe.got), node, node_log),
-                                       READY_LIMIT_S, f"'{STATUS_NAME}' ready")
+            ready_s = probe.spin_until(
+                _guarded(lambda: _ready(probe.got, status_name), node, node_log),
+                READY_LIMIT_S, f"'{status_name}' ready")
             probe.spin_until(_guarded(lambda: _taken(node_log) is not None, node, node_log),
                              SERVICE_WAIT_S, "the log line of the setpoint of the node")
             taken = _taken(node_log)
@@ -661,6 +892,7 @@ def gate_first_loop(a: argparse.Namespace) -> dict[str, Any]:
     from rclpy.qos import QoSProfile, ReliabilityPolicy
 
     facts = _facts(a.run)
+    _origin_only(facts)
     dt_s, period_s = facts["dt_s"], facts["period_s"]
     period_steps = round(period_s / dt_s)
     total_s = a.settle + a.seconds
@@ -764,13 +996,14 @@ def _first_loop_result(a: argparse.Namespace, facts: dict[str, Any],
     after = [array for _, array in got["/diagnostics"][marks["/diagnostics"]:]]
     modes = [(int(_values(st)["step"]), st.message) for array in after for st in array.status
              if st.name == MODE_NAME and _values(st).get("epoch") == "1"]
+    status_name = VESSELS[a.vessel].status_name
     node_messages = [(_level(st), st.message, _values(st)) for array in after
-                     for st in array.status if st.name == STATUS_NAME]
+                     for st in array.status if st.name == status_name]
 
     # --- item 1: height and pitch in the measured span ----------------------------------------
     span = [state_by_seq[s] for s in range(first_seq, last_seq + 1) if s in state_by_seq]
     span_missing = (last_seq - first_seq + 1) - len(span)
-    heights = [-float(m.x[2]) for m in span]
+    heights = [_state_height(m, facts) for m in span]
     pitches = [math.degrees(_pitch_rad(m.x[3:7])) for m in span]
     pitch_mean = sum(pitches) / len(pitches) if pitches else math.nan
     height_off = max((abs(h - facts["height_m"]) for h in heights), default=math.nan)
@@ -837,7 +1070,7 @@ def _first_loop_result(a: argparse.Namespace, facts: dict[str, Any],
     for lo in range(0, round(a.settle + a.seconds), round(SUMMARY_S)):
         rows = [m for seq, m in sorted(state_by_seq.items())
                 if lo <= seq * period_s < lo + SUMMARY_S]
-        hs_ = [-float(m.x[2]) for m in rows]
+        hs_ = [_state_height(m, facts) for m in rows]
         ps_ = [math.degrees(_pitch_rad(m.x[3:7])) for m in rows]
         if rows:
             summary.append({"from_s": lo, "to_s": lo + SUMMARY_S, "states": len(rows),
@@ -860,9 +1093,12 @@ def _first_loop_result(a: argparse.Namespace, facts: dict[str, Any],
                "setpoint": [_digest([*row[:2], *row[3:]]) for row in series["setpoint"]]}
 
     return {
+        "vessel": a.vessel,
         "run": str(a.run), "label": a.label, "settle_s": a.settle, "seconds": a.seconds,
         "dt_s": dt_s, "period_s": period_s, "steps": steps,
         "measured_seqs": [first_seq, last_seq],
+        "controller_point_m": facts["controller_point_m"],
+        "origin_height_m": facts["origin_height_m"],
         "setpoint": {"height_m": facts["height_m"], "turn_rate_rads": 0.0,
                      "surge_ms": facts["surge_ms"]},
         "trim": {"pitch_deg": math.degrees(facts["pitch_rad"]), "speed_ms": facts["speed_ms"]},
@@ -907,9 +1143,11 @@ def _role(argv: list[bytes], ppid: int, pgrp: int, launch: int, node: int) -> st
     if ppid == os.getpid() and argv[0].endswith(b"rmw_zenohd"):
         return "router"
     names = {b"/lib/hs_plant/plant": "plant", b"/lib/hs_plant/standin": "stand-in",
-             b"/lib/fcs_controller_node/sifly_contract": "controller",
-             b"/lib/fcs_controller_node/sifly": "controller",
              str(RAISE_ENTRY).encode(): "controller"}
+    for vessel in VESSELS.values():
+        for script in (vessel.contract_script, vessel.direct_script):
+            if script is not None:
+                names[f"/lib/fcs_controller_node/{script}".encode()] = "controller"
     for arg in argv[:2]:
         for tail, role in names.items():
             if arg.endswith(tail):
@@ -1009,6 +1247,7 @@ def gate_realtime(a: argparse.Namespace) -> dict[str, Any]:
 
     machine_before = _machine()
     facts = _facts(a.run)
+    _origin_only(facts)
     period_steps = round(facts["period_s"] / facts["dt_s"])
     path = run_file(a.folder, f"run_{a.label}", a.run, sea=a.sea)
     node_log = a.folder / f"realtime_{a.label}.node.log"
@@ -1090,8 +1329,9 @@ def gate_realtime(a: argparse.Namespace) -> dict[str, Any]:
         probe.close()
     log_errors, log_warnings = _log_counts(node_log)
     # The raw messages first, so that a fault of the analysis loses no run (`realtime-again`).
-    raw = {"args": {"label": a.label, "run": str(a.run), "seconds": a.seconds,
-                    "settle": a.settle, "sea": a.sea, "change_at": a.change_at},
+    raw = {"args": {"vessel": a.vessel, "label": a.label, "run": str(a.run),
+                    "seconds": a.seconds, "settle": a.settle, "sea": a.sea,
+                    "change_at": a.change_at},
            "facts": facts, "marks": marks, "reset_index": reset_index, "end_index": end_index,
            "first_step_s": first_step_s, "wall_s": wall_s, "gpu": processes["gpu"],
            "log_errors": log_errors, "ended_by": run["ended_by"],
@@ -1099,8 +1339,8 @@ def gate_realtime(a: argparse.Namespace) -> dict[str, Any]:
     (a.folder / f"realtime_{a.label}.raw.json").write_text(json.dumps(raw))
     probe.got = {topic: [(t, _object(m)) for t, m in items]
                  for topic, items in raw["got"].items()}
-    result = _realtime_sifly_result(a, facts, probe, reset_index, end_index, first_step_s,
-                                    wall_s, processes["gpu"], log_errors, run["ended_by"])
+    result = _contract_realtime_result(a, facts, probe, reset_index, end_index, first_step_s,
+                                       wall_s, processes["gpu"], log_errors, run["ended_by"])
     result.update({
         "fcs_sandbox2": info["fcs_sandbox2"], "environment": info["environment"],
         "setpoint_taken": info["setpoint_taken"], "ready_after_s": info["ready_after_s"],
@@ -1118,8 +1358,14 @@ def gate_realtime_again(a: argparse.Namespace) -> dict[str, Any]:
     """The analysis of `realtime` again from its raw file (`realtime_<label>.raw.json`), with no
     flight; the CPU, the machine and the environment are not in the raw file. A raw file of
     9d743c33 has no `ended_by`: then the end is "sim time" when the plant time of the kept
-    timing statuses reached `--seconds`, else "unknown" (each with the words "older raw file")."""
+    timing statuses reached `--seconds`, else "unknown" (each with the words "older raw file").
+    A raw file from before the vessels (9fd4399c or older) has no vessel, no controller point
+    and no sets: the vessel is `--vessel`, the point is the body origin (the SiFly), the origin
+    height is the trim height, and there is no set."""
     raw = json.loads(a.results[0].read_text())
+    raw["args"].setdefault("vessel", a.vessel)
+    raw["facts"].setdefault("controller_point_m", [0.0, 0.0, 0.0])
+    raw["facts"].setdefault("origin_height_m", raw["facts"]["height_m"])
     args = argparse.Namespace(**{**raw["args"], "run": Path(raw["args"]["run"])})
     probe = Probe.__new__(Probe)  # no ROS node: the analysis reads `got` only
     probe.got = {topic: [(t, _object(m)) for t, m in items] for topic, items in raw["got"].items()}
@@ -1130,9 +1376,9 @@ def gate_realtime_again(a: argparse.Namespace) -> dict[str, Any]:
         reached = plant_time(probe.got["/diagnostics"][raw["reset_index"]:raw["end_index"]])
         ended_by = ("sim time (older raw file: the plant time reached --seconds)"
                     if reached >= args.seconds else "unknown (older raw file)")
-    return _realtime_sifly_result(args, raw["facts"], probe, raw["reset_index"],
-                                  raw["end_index"], raw["first_step_s"], raw["wall_s"],
-                                  raw["gpu"], raw["log_errors"], ended_by)
+    return _contract_realtime_result(args, raw["facts"], probe, raw["reset_index"],
+                                     raw["end_index"], raw["first_step_s"], raw["wall_s"],
+                                     raw["gpu"], raw["log_errors"], ended_by)
 
 
 def in_flight_of(ended_by: str, touch_s: float | None, missing: list[int], faults: list[str]
@@ -1146,10 +1392,10 @@ def in_flight_of(ended_by: str, touch_s: float | None, missing: list[int], fault
     return "unknown"
 
 
-def _realtime_sifly_result(a: argparse.Namespace, facts: dict[str, Any], probe: Probe,
-                           reset_index: int, end_index: int, first_step_s: float,
-                           wall_s: float, gpu: str, log_errors: int, ended_by: str
-                           ) -> dict[str, Any]:
+def _contract_realtime_result(a: argparse.Namespace, facts: dict[str, Any], probe: Probe,
+                              reset_index: int, end_index: int, first_step_s: float,
+                              wall_s: float, gpu: str, log_errors: int, ended_by: str
+                              ) -> dict[str, Any]:
     got = probe.got
     period_s = facts["period_s"]
     period_ns = round(period_s * 1e9)
@@ -1239,9 +1485,10 @@ def _realtime_sifly_result(a: argparse.Namespace, facts: dict[str, Any], probe: 
 
     # The node: its windows after the reset, items 3 and 4 of design 8.3 over the span from
     # `--settle` to the end (the verdict only in the record; the ratios are model values).
+    status_name = VESSELS[a.vessel].status_name
     node_messages = [(_level(st), st.message, _values(st))
                      for _, array in got["/diagnostics"][reset_index:]
-                     for st in array.status if st.name == STATUS_NAME]
+                     for st in array.status if st.name == status_name]
     node_windows = _windows(node_messages)
     first_seq, last_seq = round(a.settle / period_s), round(a.seconds / period_s)
     answers_span = sum(int(m.status) == 0 for seq, (_, m) in first_setpoint.items()
@@ -1254,7 +1501,7 @@ def _realtime_sifly_result(a: argparse.Namespace, facts: dict[str, Any], probe: 
     def heights_pitches(lo: float, hi: float) -> dict[str, Any]:
         rows = [m for seq, (_, m) in sorted(first_state.items()) if lo <= seq * period_s <= hi]
         return {"from_s": lo, "to_s": hi, "states": len(rows),
-                "height_m": _stats([-float(m.x[2]) for m in rows]),
+                "height_m": _stats([_state_height(m, facts) for m in rows]),
                 "pitch_deg": _stats([math.degrees(_pitch_rad(m.x[3:7])) for m in rows])}
 
     held = base.get("in_band_until_s") is None and touch_s is None
@@ -1263,6 +1510,8 @@ def _realtime_sifly_result(a: argparse.Namespace, facts: dict[str, Any], probe: 
     in_flight = in_flight_of(ended_by, touch_s, missing, faults)
     return {
         **base,
+        "vessel": a.vessel, "controller_point_m": facts["controller_point_m"],
+        "origin_height_m": facts["origin_height_m"],
         "run": str(a.run), "seconds": a.seconds, "settle_s": a.settle,
         "dt_s": facts["dt_s"], "stale_limit_s": stale_s,
         "ended_by": ended_by,
@@ -1334,6 +1583,7 @@ def gate_start(a: argparse.Namespace) -> dict[str, Any]:
 
     machine_before = _machine()
     facts = _facts(a.run)
+    _origin_only(facts)
     entries_before = None
     if a.cache_dir is not None:
         a.cache_dir.mkdir(parents=True, exist_ok=True)
@@ -1367,7 +1617,8 @@ def gate_start(a: argparse.Namespace) -> dict[str, Any]:
         probe.close()
     log_errors, log_warnings = _log_counts(node_log)
     return {
-        "label": a.label, "run": str(a.run), "cache_dir": str(a.cache_dir) if a.cache_dir
+        "vessel": a.vessel, "label": a.label, "run": str(a.run),
+        "cache_dir": str(a.cache_dir) if a.cache_dir
         else "the default of the node (the kept terminal set of FCS_SANDBOX2)",
         "cache_entries_before": entries_before,
         "cache_entries_after": len(list(a.cache_dir.iterdir())) if a.cache_dir else None,
@@ -1402,7 +1653,8 @@ def direct_up(a: argparse.Namespace, probe: Probe, node_log: Path, facts: dict[s
     started = time.monotonic()
     with adapter(node_log, a.fcs, env, command) as node:
         ready_s = probe.spin_until(_guarded(lambda: _document(probe.got), node, node_log),
-                                   READY_LIMIT_S, f"the document of {DIRECT_NAME}")
+                                   READY_LIMIT_S,
+                                   f"the document of {VESSELS[a.vessel].direct_name}")
         document = probe.got[DOCUMENT_TOPIC][-1][1].data
         yield node, {"fcs_sandbox2": str(a.fcs), "environment": names, "command": command,
                      "ready_after_s": ready_s, "started": started,
@@ -1490,13 +1742,16 @@ def _commands(commands: list[Any], last_step: int, period_steps: int) -> dict[st
 def _flight(truths: dict[int, Any], facts: dict[str, Any], first_step: int, last_step: int,
             period_steps: int) -> dict[str, Any]:
     """Height and pitch of the true states at the controller instants from `first_step` to
-    `last_step`: the height (`-position_ned_m[2]`) within `BAND_M` of the trim height, and the
-    pitch within `PITCH_BAND_DEG` of its mean (the rule of `docs/validation/sifly_loop.md`
-    5.3, the verdict) and of the trim pitch (the words of the brief of the controller desk plan,
-    task 7: recorded beside it)."""
+    `last_step`: the height of the controller point (`point_height_m`) within `BAND_M` of its
+    trim height, and the pitch within `PITCH_BAND_DEG` of its mean (the rule of
+    `docs/validation/sifly_loop.md` 5.3, the verdict) and of the trim pitch (the words of the
+    brief of the controller desk plan, task 7: recorded beside it). Beside them, no rule: the
+    height of the body origin (`-position_ned_m[2]`; the hull bottom of the MiniPOC) and its
+    largest offset from the trim height of the body origin."""
     instants = range(first_step, last_step + 1, period_steps)
     rows = [truths[s] for s in instants if s in truths]
-    heights = [-float(m.position_ned_m[2]) for m in rows]
+    heights = [_truth_height(m, facts) for m in rows]
+    origins = [-float(m.position_ned_m[2]) for m in rows]
     pitches = [math.degrees(_pitch_rad(m.quaternion_wxyz)) for m in rows]
     mean = sum(pitches) / len(pitches) if pitches else math.nan
     trim_deg = math.degrees(facts["pitch_rad"])
@@ -1512,6 +1767,10 @@ def _flight(truths: dict[int, Any], facts: dict[str, Any], first_step: int, last
         "first_out_of_band_s": next((round(_seconds(m.stamp), 6) for m, h in
                                      zip(rows, heights, strict=True)
                                      if abs(h - facts["height_m"]) > BAND_M), None),
+        "trim_height_m": facts["height_m"], "controller_point_m": facts["controller_point_m"],
+        "origin_height_m": _stats(origins), "trim_origin_height_m": facts["origin_height_m"],
+        "origin_height_largest_offset_m": max(
+            (abs(h - facts["origin_height_m"]) for h in origins), default=math.nan),
     }
     out["verdict"] = ("pass" if rows and len(rows) == len(instants) and height_off <= BAND_M
                       and pitch_off <= PITCH_BAND_DEG else "fail")
@@ -1553,12 +1812,23 @@ def gate_direct_first_loop(a: argparse.Namespace) -> dict[str, Any]:
                         for _, m in got["/fcs/actuators/command"]),
                     "truths_of_step0": sum(int(m.epoch) == 0 and int(m.step) == 0
                                            for _, m in truths)}
+                sets = _sets_up(a, probe, node, node_log)
                 probe.reset()
+                reset_at = time.monotonic()
                 marks = {topic: len(items) for topic, items in got.items()}
-                probe.spin_until(_guarded(lambda: at(1, 1), node, node_log),
+
+                def reached(step: int) -> Callable[[], bool]:
+                    def check() -> bool:  # each set at its sim time (module docstring)
+                        sim_s = _epoch1_sim_s(truths)
+                        if sets is not None and sim_s is not None:
+                            sets.poll(sim_s, time.monotonic() - reset_at)
+                        return at(1, step)
+                    return check
+
+                probe.spin_until(_guarded(reached(1), node, node_log),
                                  2 * SERVICE_WAIT_S, "step 1 of epoch 1", process, launch_log)
                 # No source: ten times the sim time and one minute (as `loop_gate`).
-                wall_s = probe.spin_until(_guarded(lambda: at(1, steps), node, node_log),
+                wall_s = probe.spin_until(_guarded(reached(steps), node, node_log),
                                           total_s * 10 + 60, f"{steps} steps of epoch 1",
                                           process, launch_log)
                 end = time.monotonic() + 2.0  # the messages of the last steps (no source)
@@ -1612,10 +1882,14 @@ def gate_direct_first_loop(a: argparse.Namespace) -> dict[str, Any]:
     holds = flight["verdict"] == "pass" and whole and (
         tick_info["no_command_count"] == 0 if raised is None else raised["verdict"] == "pass")
     return {
+        "vessel": a.vessel,
         "loop": "direct", "strategy": a.strategy, "run": str(a.run), "label": a.label,
         "settle_s": a.settle, "seconds": a.seconds, "dt_s": dt_s, "period_s": period_s,
         "steps": steps,
         "setpoint": {"height": facts["height_m"], "speed": facts["surge_ms"], "turn_rate": 0.0},
+        "controller_point_m": facts["controller_point_m"],
+        "origin_height_m": facts["origin_height_m"],
+        "sets": [] if sets is None else sets.records(),
         "start": {"ready_after_s": info["ready_after_s"],
                   "launch_to_first_step_s": started_s, "first_step_wait_s": first_step_s,
                   "epoch0": epoch0, "plant_refused_lines": _refused_lines(launch_log)},
@@ -1667,6 +1941,7 @@ def gate_direct_realtime(a: argparse.Namespace) -> dict[str, Any]:
                     START_LIMIT_S, f"a step of epoch 0 after step {2 * period_steps}", process,
                     launch_log)
                 started_s = time.monotonic() - launch_at
+                sets = _sets_up(a, probe, node, node_log)
                 marks = {topic: len(items) for topic, items in got.items()}
                 probe.reset()
                 reset_index = len(got["/diagnostics"])
@@ -1674,7 +1949,10 @@ def gate_direct_realtime(a: argparse.Namespace) -> dict[str, Any]:
                 cpu_before = _cpu(process.pid, node.pid)
                 seen = [reset_index, 0.0, time.monotonic()]
 
-                def done() -> bool:  # as `gate_realtime`
+                def done() -> bool:  # as `gate_realtime`, and the sets
+                    sim_s = _epoch1_sim_s(truths)
+                    if sets is not None and sim_s is not None:
+                        sets.poll(sim_s, time.monotonic() - run["reset_at"])
                     arrays = got["/diagnostics"]
                     for _, array in arrays[seen[0]:]:
                         for st in array.status:
@@ -1709,9 +1987,10 @@ def gate_direct_realtime(a: argparse.Namespace) -> dict[str, Any]:
         probe.close()
     log_errors, log_warnings = _log_counts(node_log)
     kept = {topic: items for topic, items in got.items() if topic != DOCUMENT_TOPIC}
-    raw = {"args": {"loop": "direct", "strategy": a.strategy, "label": a.label,
-                    "run": str(a.run), "seconds": a.seconds, "settle": a.settle, "sea": a.sea,
-                    "change_at": a.change_at},
+    raw = {"args": {"vessel": a.vessel, "loop": "direct", "strategy": a.strategy,
+                    "label": a.label, "run": str(a.run), "seconds": a.seconds,
+                    "settle": a.settle, "sea": a.sea, "change_at": a.change_at},
+           "sets": [] if sets is None else sets.records(),
            "facts": facts, "marks": marks, "reset_index": reset_index, "end_index": end_index,
            "first_step_s": first_step_s, "wall_s": wall_s, "gpu": processes["gpu"],
            "log_errors": log_errors, "ended_by": run["ended_by"],
@@ -1740,8 +2019,9 @@ def _direct_realtime_result(a: argparse.Namespace, raw: dict[str, Any], probe: P
     """The analysis of a realtime run of the direct loop from its raw messages (`probe.got`).
 
     - The steps of the plant: `loop_gate._realtime_result` on `/diagnostics` from the reset,
-      with the true states at the controller instants of epoch 1 as its states (the down
-      position of the body origin is `x[2]`, as in `MpcState`). The plant waits at step 0 of
+      with the true states at the controller instants of epoch 1 as its states (`x[2]` is the
+      down position of the controller point, so the band is on the controller point; the touch
+      is on the body origin). The plant waits at step 0 of
       epoch 1 for the first command (lockstep start), so its counts start at the first
       accepted command.
     - The commands of epoch 1 at the probe: the interval between two fresh commands (a newer
@@ -1762,9 +2042,12 @@ def _direct_realtime_result(a: argparse.Namespace, raw: dict[str, Any], probe: P
     for t, m in truths:
         first_truth.setdefault(int(m.step), (t, m))
     states = [(t, SimpleNamespace(t_ns=int(m.stamp.sec) * 10**9 + int(m.stamp.nanosec),
-                                  x=[0.0, 0.0, float(m.position_ned_m[2])]))
+                                  x=[0.0, 0.0, -_truth_height(m, facts)]))
               for s, (t, m) in sorted(first_truth.items())]
-    touch_s = next((s.t_ns / 1e9 for _, s in states if -s.x[2] <= 0.0), None)
+    # The touch: the body origin at or below the calm water level.
+    touch_s = next(((int(m.stamp.sec) * 10**9 + int(m.stamp.nanosec)) / 1e9
+                    for s, (t, m) in sorted(first_truth.items())
+                    if -float(m.position_ned_m[2]) <= 0.0), None)
     timing_probe = Probe.__new__(Probe)  # no ROS node: `_realtime_result` reads `got` only
     timing_probe.got = {"/diagnostics": got["/diagnostics"][:end_index], "/fcs/mpc/state": states}
     timing_end = plant_time(got["/diagnostics"][reset_index:end_index])
@@ -1818,7 +2101,9 @@ def _direct_realtime_result(a: argparse.Namespace, raw: dict[str, Any], probe: P
     missing = [s for s in range(0, last_step + 1, period_steps) if s not in first_truth]
     by_step = {s: m for s, (_, m) in first_truth.items()}
     return {
-        **base, "loop": "direct", "strategy": a.strategy,
+        **base, "vessel": a.vessel, "loop": "direct", "strategy": a.strategy,
+        "controller_point_m": facts["controller_point_m"],
+        "origin_height_m": facts["origin_height_m"], "sets": raw.get("sets", []),
         "run": str(a.run), "seconds": a.seconds, "settle_s": a.settle, "dt_s": dt_s,
         "stale_limit_s": stale_s, "ended_by": raw["ended_by"],
         "launch_to_step_s": raw.get("launch_to_step_s"),
@@ -1917,9 +2202,12 @@ def parser() -> argparse.ArgumentParser:
                                      "realtime-again"))
     ap.add_argument("results", nargs="*", type=Path,
                     help="compare: the two result files; reevaluate: one result file")
+    ap.add_argument("--vessel", choices=tuple(VESSELS), required=True,
+                    help="the vessel (module docstring, \"The vessel\")")
     ap.add_argument("--folder", type=Path, required=True,
                     help="the folder of the results, outside the repository")
-    ap.add_argument("--run", type=Path, default=RUN_FILE)
+    ap.add_argument("--run", type=Path, default=None,
+                    help="the run file (default: the run file of the vessel)")
     ap.add_argument("--label", default="run")
     ap.add_argument("--settle", type=float, default=SETTLE_S)
     ap.add_argument("--seconds", type=float, default=SECONDS)
@@ -1932,20 +2220,26 @@ def parser() -> argparse.ArgumentParser:
     ap.add_argument("--cache-dir", type=Path, default=None,
                     help="the cache_dir of the node (start: an empty folder: no terminal set)")
     ap.add_argument("--loop", choices=tuple(CONTROLLER), default="contract",
-                    help="contract: the stand-in and fcs_sifly_contract; direct: the plant only "
-                         "and the FS2 full node (first-loop and realtime)")
+                    help="contract: the stand-in and the FS2 contract node; direct: the plant "
+                         "only and the FS2 full node (first-loop and realtime)")
     ap.add_argument("--strategy", default="tracking",
                     help="direct: the strategy of the full node (tracking or lqi)")
     ap.add_argument("--raise-at-step", type=int, default=None,
                     help="direct, first-loop: the strategy raises at the first tick of this "
                          "step (the FS2 test entry point)")
+    ap.add_argument("--set", type=_set_argument, action="append", default=[],
+                    metavar="NAME=VALUE@T",
+                    help="direct, first-loop and realtime: set the double parameter NAME of the "
+                         "node to VALUE at sim time T of epoch 1 (repeatable)")
     return ap
 
 
-def main() -> int:
-    signal.signal(signal.SIGTERM, _stop)
+def parse(argv: list[str] | None = None) -> argparse.Namespace:
+    """The command line (`parser`) and its checks: each refusal stops with the usage and
+    code 2."""
     ap = parser()
-    a = ap.parse_args()
+    a = ap.parse_args(argv)
+    vessel = VESSELS[a.vessel]
     if a.loop == "contract" and (a.strategy != "tracking" or a.raise_at_step is not None):
         ap.error("--strategy and --raise-at-step are for --loop direct")
     if a.loop == "direct" and a.gate not in ("first-loop", "realtime", "realtime-again",
@@ -1953,6 +2247,21 @@ def main() -> int:
         ap.error("--loop direct has the gates first-loop, realtime, realtime-again, compare")
     if a.raise_at_step is not None and a.gate != "first-loop":
         ap.error("--raise-at-step is for first-loop")
+    if a.gate in FLOWN and a.loop == "contract" and vessel.contract_script is None:
+        ap.error(f"the vessel {a.vessel} has no contract node: use --loop direct")
+    if a.raise_at_step is not None and not vessel.raise_entry:
+        ap.error(f"the FS2 test entry point does not fly the vessel {a.vessel}")
+    if a.set and (a.loop != "direct" or a.gate not in ("first-loop", "realtime")):
+        ap.error("--set is for --loop direct, first-loop and realtime")
+    if a.run is None:
+        a.run = vessel.run
+    return a
+
+
+def main() -> int:
+    signal.signal(signal.SIGTERM, _stop)
+    a = parse()
+    ap = parser()  # the usage of the refusals below
     a.folder = a.folder.resolve()
     if a.folder.is_relative_to(ROOT):
         ap.error("the folder of the results must be outside the repository (values of the "

@@ -737,10 +737,12 @@ def run(a: argparse.Namespace) -> dict[str, Any]:
         import vessel_loop_gate
 
         vessel_loop_gate._realtime_result = sifly_windowed
+        # The contract loop of the SiFly, as `vessel_loop_gate.py realtime --vessel sifly`.
         gate = argparse.Namespace(
             folder=a.folder, label=a.label, seconds=a.seconds, settle=vessel_loop_gate.SETTLE_S,
-            sea=None, change_at=None, run=vessel_loop_gate.RUN_FILE.resolve(), cache_dir=None,
-            agreement=None, fcs=Path(os.environ.get(
+            sea=None, change_at=None, run=vessel_loop_gate.VESSELS["sifly"].run.resolve(),
+            cache_dir=None, agreement=None, vessel="sifly", loop="contract",
+            strategy="tracking", raise_at_step=None, set=[], fcs=Path(os.environ.get(
                 "FCS_SANDBOX2", str(vessel_loop_gate.FCS_SANDBOX2))).resolve())
         realtime = vessel_loop_gate.gate_realtime
     else:

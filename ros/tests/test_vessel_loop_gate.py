@@ -1,18 +1,25 @@
 """The analysis helpers of the gate scripts on plain data (no flight, no FS2): the start of
-epoch 1 by content, a window of the plant steps with no timing message, the raw-file round trip
-and the in-flight rule of `ros/scripts/vessel_loop_gate.py` (plan Task 10, review fix round 1)."""
+epoch 1 by content, a window of the plant steps with no timing message, the raw-file round trip,
+the in-flight rule, the command line of the vessels, the height of the controller point, the
+parameter sets and `compare` of a new result against an old one, of
+`ros/scripts/vessel_loop_gate.py` (MiniPOC loop plan, Task 9)."""
 
 import argparse
+import copy
+import json
 import math
 import sys
 from pathlib import Path
 from types import SimpleNamespace
+from typing import Any
 
 import pytest
 
 sys.path.insert(0, str(Path(__file__).resolve().parents[1] / "scripts"))
 import loop_gate
 import vessel_loop_gate as gate
+
+DATA = Path(__file__).resolve().parent / "data"
 
 
 def _items(*t_ns: int) -> list[tuple[float, SimpleNamespace]]:
@@ -72,10 +79,10 @@ def test_a_message_goes_to_plain_data_and_back():
 
 
 def test_the_parser_takes_the_direct_loop_and_a_strategy():
-    a = gate.parser().parse_args(["first-loop", "--folder", "/x", "--loop", "direct",
-                                  "--strategy", "lqi"])
+    a = gate.parse(["first-loop", "--vessel", "sifly", "--folder", "/x", "--loop", "direct",
+                    "--strategy", "lqi"])
     assert (a.loop, a.strategy) == ("direct", "lqi")
-    a = gate.parser().parse_args(["first-loop", "--folder", "/x"])
+    a = gate.parse(["first-loop", "--vessel", "sifly", "--folder", "/x"])
     assert (a.loop, a.strategy, a.raise_at_step) == ("contract", "tracking", None)
 
 
@@ -88,7 +95,8 @@ def test_the_launch_of_the_direct_loop_starts_the_plant_only():
 
 
 def test_the_direct_node_gets_the_strategy_and_the_setpoint_of_the_trim():
-    a = argparse.Namespace(loop="direct", strategy="lqi", raise_at_step=None, cache_dir=None)
+    a = argparse.Namespace(vessel="sifly", loop="direct", strategy="lqi", raise_at_step=None,
+                           cache_dir=None, set=[])
     command = gate.node_command(a, {"height_m": 0.2, "surge_ms": 5.99})
     assert command[:4] == ["ros2", "run", "fcs_controller_node", "sifly"]
     assert command[4:] == ["--ros-args", "-p", "strategy:=lqi", "-p", "height:=0.2",
@@ -96,16 +104,16 @@ def test_the_direct_node_gets_the_strategy_and_the_setpoint_of_the_trim():
 
 
 def test_the_contract_node_gets_its_cache_dir_only():
-    a = argparse.Namespace(loop="contract", strategy="tracking", raise_at_step=None,
-                           cache_dir=None)
+    a = argparse.Namespace(vessel="sifly", loop="contract", strategy="tracking",
+                           raise_at_step=None, cache_dir=None, set=[])
     assert gate.node_command(a, {}) == ["ros2", "run", "fcs_controller_node", "sifly_contract"]
     a.cache_dir = Path("/c")
     assert gate.node_command(a, {})[4:] == ["--ros-args", "-p", "cache_dir:=/c"]
 
 
 def test_a_raise_runs_the_test_entry_point_of_fs2():
-    a = argparse.Namespace(loop="direct", strategy="tracking", raise_at_step=400,
-                           cache_dir=None)
+    a = argparse.Namespace(vessel="sifly", loop="direct", strategy="tracking", raise_at_step=400,
+                           cache_dir=None, set=[])
     command = gate.node_command(a, {"height_m": 0.2, "surge_ms": 5.99})
     assert command[:3] == ["python", str(gate.RAISE_ENTRY), "400"]
     assert "strategy:=tracking" in command
@@ -120,3 +128,209 @@ def test_a_raise_runs_the_test_entry_point_of_fs2():
 ])
 def test_in_flight_is_true_only_for_a_whole_epoch(ended_by, touch, missing, faults, expected):
     assert gate.in_flight_of(ended_by, touch, missing, faults) == expected
+
+
+# --- the vessels, the controller point, the sets (MiniPOC loop plan, Task 9) ------------------
+
+
+def _q(pitch_rad: float) -> tuple[float, float, float, float]:
+    """The body-to-NED quaternion (w, x, y, z) of a pitch with no roll and no yaw."""
+    return (math.cos(pitch_rad / 2), 0.0, math.sin(pitch_rad / 2), 0.0)
+
+
+def test_the_minipoc_direct_node_gets_the_height_of_the_controller_point():
+    a = argparse.Namespace(vessel="minipoc", loop="direct", strategy="lqi", raise_at_step=None,
+                           cache_dir=None, set=[])
+    command = gate.node_command(a, {"height_m": 0.2, "surge_ms": 6.0})
+    assert command[:4] == ["ros2", "run", "fcs_controller_node", "minipoc"]
+    assert "height:=0.2" in command and "speed:=6.0" in command
+
+
+def test_the_point_height_of_the_sifly_is_its_origin_height():
+    assert gate.point_height_m((0, 0, -0.2), (1, 0, 0, 0), (0, 0, 0)) == 0.2
+
+
+def test_the_point_height_at_the_origin_has_the_bits_of_the_down_position():
+    # No arithmetic on the SiFly heights: the bits of -down, also at a pitch.
+    down = -0.19999999552610662
+    assert gate.point_height_m((1.0, 2.0, down), _q(0.3), (0.0, 0.0, 0.0)).hex() == (-down).hex()
+
+
+def test_the_point_height_of_the_minipoc_at_pitch():
+    th = 0.05
+    assert gate.point_height_m((0, 0, -0.065), _q(th), (0.85, 0, -0.135)) == pytest.approx(
+        0.065 + math.sin(th) * 0.85 - math.cos(th) * -0.135, abs=1e-15)
+
+
+def test_the_point_height_at_roll_moves_with_the_starboard_arm():
+    # A roll phi to starboard puts a starboard point (y > 0) lower: down + sin(phi) y.
+    phi = 0.1
+    q = (math.cos(phi / 2), math.sin(phi / 2), 0.0, 0.0)
+    assert gate.point_height_m((0, 0, -0.5), q, (0.0, 0.3, 0.0)) == pytest.approx(
+        0.5 - math.sin(phi) * 0.3, abs=1e-15)
+
+
+def test_the_trim_height_is_the_height_of_the_controller_point():
+    facts = gate._trim_heights({"origin_height_m": 0.065, "roll_rad": 0.0, "pitch_rad": 0.0,
+                                "controller_point_m": [0.85, 0.0, -0.135]})
+    assert facts["height_m"] == pytest.approx(0.2, abs=1e-15)
+    assert facts["origin_height_m"] == 0.065
+    sifly = gate._trim_heights({"origin_height_m": 0.2, "roll_rad": 0.0, "pitch_rad": 0.0236,
+                                "controller_point_m": [0.0, 0.0, 0.0]})
+    assert sifly["height_m"] == 0.2
+
+
+def test_the_vessel_is_necessary():
+    with pytest.raises(SystemExit):
+        gate.parse(["first-loop", "--folder", "/x"])
+
+
+def test_the_run_is_the_run_of_the_vessel_by_default():
+    a = gate.parse(["first-loop", "--vessel", "minipoc", "--loop", "direct", "--folder", "/x"])
+    assert a.run == gate.VESSELS["minipoc"].run
+    a = gate.parse(["first-loop", "--vessel", "sifly", "--folder", "/x", "--run", "/r/p.py"])
+    assert a.run == Path("/r/p.py")
+
+
+def test_the_parser_refuses_the_contract_loop_for_the_minipoc():
+    for flown in ("first-loop", "realtime", "start"):
+        with pytest.raises(SystemExit):
+            gate.parse([flown, "--vessel", "minipoc", "--folder", "/x"])
+    # A gate with no flight takes the vessel with no contract node.
+    a = gate.parse(["compare", "a.json", "b.json", "--vessel", "minipoc", "--folder", "/x"])
+    assert a.vessel == "minipoc"
+
+
+def test_the_parser_refuses_a_raise_for_the_minipoc():
+    with pytest.raises(SystemExit):
+        gate.parse(["first-loop", "--vessel", "minipoc", "--loop", "direct", "--folder", "/x",
+                    "--raise-at-step", "400"])
+    a = gate.parse(["first-loop", "--vessel", "sifly", "--loop", "direct", "--folder", "/x",
+                    "--raise-at-step", "400"])
+    assert a.raise_at_step == 400
+
+
+def test_a_set_is_parsed_to_name_value_and_time():
+    assert gate.parse_set("height=0.25@20") == ("height", 0.25, 20.0)
+    assert gate.parse_set("tuning.weight.height=200@7.5") == ("tuning.weight.height", 200.0, 7.5)
+    for bad in ("height=0.25", "height@20", "=0.25@20", "height=x@20", "height=0.25@-1",
+                "height=nan@20"):
+        with pytest.raises(ValueError):
+            gate.parse_set(bad)
+
+
+def test_the_parser_takes_sets_for_the_direct_loop_only():
+    a = gate.parse(["realtime", "--vessel", "minipoc", "--loop", "direct", "--folder", "/x",
+                    "--set", "height=0.25@20", "--set", "speed=7@30"])
+    assert a.set == [("height", 0.25, 20.0), ("speed", 7.0, 30.0)]
+    assert gate.parse(["realtime", "--vessel", "minipoc", "--loop", "direct",
+                       "--folder", "/x"]).set == []
+    with pytest.raises(SystemExit):
+        gate.parse(["realtime", "--vessel", "sifly", "--folder", "/x", "--set", "height=0.25@20"])
+    with pytest.raises(SystemExit):
+        gate.parse(["first-loop", "--vessel", "sifly", "--loop", "direct", "--folder", "/x",
+                    "--set", "height=bad@20"])
+
+
+def test_a_set_request_holds_one_double_parameter():
+    from rcl_interfaces.msg import ParameterType
+
+    request = gate.set_request("height", 0.25)
+    (parameter,) = request.parameters
+    assert parameter.name == "height"
+    assert parameter.value.type == ParameterType.PARAMETER_DOUBLE
+    assert parameter.value.double_value == 0.25
+
+
+def test_the_set_service_is_that_of_the_direct_node():
+    assert gate.set_service("minipoc") == "/fcs_minipoc_controller/set_parameters"
+    assert gate.set_service("sifly") == "/fcs_sifly_controller/set_parameters"
+
+
+class _Future:
+    def __init__(self) -> None:
+        self.result_value: object = None
+
+    def done(self) -> bool:
+        return self.result_value is not None
+
+    def result(self) -> object:
+        return self.result_value
+
+
+class _Client:
+    def __init__(self) -> None:
+        self.sent: list[Any] = []
+
+    def call_async(self, request: object) -> _Future:
+        self.sent.append(request)
+        return _Future()
+
+
+def test_the_sets_are_sent_at_their_sim_time_and_keep_their_answers():
+    client = _Client()
+    sets = gate.Sets([("height", 0.25, 20.0), ("speed", 7.0, 30.0)], client)
+    sets.poll(19.95, 1.0)
+    assert client.sent == []
+    sets.poll(20.0, 2.0)
+    sets.poll(20.05, 2.1)  # the set of 20 s goes one time only
+    assert [r.parameters[0].name for r in client.sent] == ["height"]
+    sets._futures[0].result_value = SimpleNamespace(
+        results=[SimpleNamespace(successful=True, reason="")])
+    out = sets.records()
+    assert out[0] == {"name": "height", "value": 0.25, "at_s": 20.0, "sent_sim_s": 20.0,
+                      "sent_wall_after_reset_s": 2.0, "answered": True, "successful": True,
+                      "reason": ""}
+    assert out[1]["sent_sim_s"] is None and out[1]["answered"] is False
+
+
+def _truth(row: list) -> SimpleNamespace:
+    """A `PlantTruth` again from a row of `series["truth"]` (`_truth_row`)."""
+    step, position, q, v, w, command, stamp_ns, epoch, active, names = row
+    return SimpleNamespace(
+        step=step, position_ned_m=position, quaternion_wxyz=q, velocity_body_ms=v,
+        rate_body_rads=w, command_values=command,
+        stamp=SimpleNamespace(sec=stamp_ns // 10**9, nanosec=stamp_ns % 10**9), epoch=epoch,
+        command_active=active, command_names=names)
+
+
+def test_the_rows_and_digests_of_a_sifly_flight_are_those_of_the_old_gate():
+    old = json.loads((DATA / "sifly_lock_lqi_before_cut.json").read_text())
+    rows = [gate._truth_row(row[0], _truth(row)) for row in old["series"]["truth"]]
+    assert rows == old["series"]["truth"]
+    assert [gate._digest(row) for row in rows] == old["digests"]["truth"]
+    assert [gate._digest(row) for row in old["series"]["command"]] == old["digests"]["command"]
+
+
+def test_compare_of_a_new_result_against_an_old_file_reads_the_truth_and_the_commands(tmp_path):
+    old = json.loads((DATA / "sifly_lock_lqi_before_cut.json").read_text())
+    new = copy.deepcopy(old)
+    new.update({"vessel": "sifly", "controller_point_m": [0.0, 0.0, 0.0],
+                "origin_height_m": 0.2, "sets": []})
+    paths = [tmp_path / "old.json", tmp_path / "new.json"]
+    for path, data in zip(paths, (old, new), strict=True):
+        path.write_text(json.dumps(data))
+    out = gate.gate_compare(argparse.Namespace(results=paths))
+    assert out["truth"]["bit_equal"] and out["command"]["bit_equal"]
+    assert out["truth"]["messages"] == [21, 21] and out["command"]["messages"] == [3, 3]
+    # One bit of one height: the compare sees it.
+    row = new["series"]["truth"][7]
+    row[1][2] = math.nextafter(row[1][2], 0.0)
+    new["digests"]["truth"][7] = gate._digest(row)
+    paths[1].write_text(json.dumps(new))
+    out = gate.gate_compare(argparse.Namespace(results=paths))
+    assert not out["truth"]["bit_equal"] and out["truth"]["first_differ_key"] == 7
+    assert out["command"]["bit_equal"]
+
+
+def test_the_flight_band_of_the_minipoc_is_at_the_controller_point():
+    facts = {"pitch_rad": 0.0, "height_m": 0.2, "origin_height_m": 0.065,
+             "controller_point_m": [0.85, 0.0, -0.135]}
+    truths = {s: SimpleNamespace(position_ned_m=[0.0, 0.0, -0.065], quaternion_wxyz=_q(0.0),
+                                 stamp=SimpleNamespace(sec=0, nanosec=s * 5_000_000))
+              for s in range(0, 21, 10)}
+    out = gate._flight(truths, facts, 0, 20, 10)
+    assert out["verdict"] == "pass"
+    assert out["height_m"][2] == pytest.approx(0.2, abs=1e-15)
+    assert out["origin_height_m"][2] == 0.065
+    assert out["trim_origin_height_m"] == 0.065

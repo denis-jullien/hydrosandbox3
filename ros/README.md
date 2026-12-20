@@ -95,7 +95,8 @@ The parameters are `run` (the path of a run file; necessary), `mode` (`realtime`
 valid stops the node at start with the reason. The docstring of `hs_plant/plant_node.py` gives the
 topics, the services and the pacing rules. The run file of the MiniPOC needs `HS_STORE`
 (`vessels/minipoc/plant.py`). The controller period of a run file is 20 ms when the file gives
-none (`Run.controller_period_s`, the MPC period of the firmware; the MiniPOC run file uses it).
+none (`Run.controller_period_s`, the MPC period of the firmware). The MiniPOC run file gives
+0.05 s (10 steps of 0.005 s), the period of the FS2 controller (`SAMPLE` of FS2 `control.py`).
 
 The topics and their QoS, for a node that subscribes (`hs_plant/plant_node.py`):
 
@@ -434,8 +435,15 @@ of a step, the cost of a sea fade, a reset, the flight of the two environments, 
 the start). The docstrings give the commands; the results of 2026-12-15 are in
 `docs/validation/plant_node.md`.
 
-`ros/scripts/vessel_loop_gate.py` flies the SiFly plant with the controller node of fcs-sandbox2
-(`fcs_sifly_contract`, branch `hs3-contract`; ROS controller design 6.3, 8.3 and 9). It starts
+`ros/scripts/vessel_loop_gate.py` flies the plant of a named vessel
+(`--vessel sifly` or `--vessel minipoc`, necessary; `--run` defaults to the run file of the
+vessel) with a controller node of fcs-sandbox2 (branch `hs3-contract`; ROS controller design
+6.3, 8.3 and 9; MiniPOC loop design 5.5). The height setpoint and the height band are at the
+controller point of the run file (`Run.controller_point_m`; the MiniPOC: the FS2 model origin,
+0.20 m above the water at the trim); the results also give the height of the body origin (the
+hull bottom of the MiniPOC). The touch of the water stays on the body origin. For the SiFly the
+point is the body origin, and the numbers are the same as before. The contract loop (the
+default `--loop contract`) is for the SiFly only (`fcs_sifly_contract`). It starts
 everything itself: a zenoh router, the setpoint (the trim of the run file) on
 `/fcs/controller/setpoint`, the node as a subprocess of the FS2 environment `ros` (an
 environment with no HS pixi activation; the log gives the removed names), the wait for "ready"
@@ -461,22 +469,30 @@ is not in `test-ros`:
 ```sh
 FCS_SANDBOX2=<FS2 checkout> HS_STORE=<SiFly store> \
   systemd-run --user --scope -q -p MemoryMax=16G -p MemorySwapMax=0 \
-  pixi run -e ros python ros/scripts/vessel_loop_gate.py first-loop --folder <folder> \
-  --agreement "<commit>: <count> passed"
+  pixi run -e ros python ros/scripts/vessel_loop_gate.py first-loop --vessel sifly \
+  --folder <folder> --agreement "<commit>: <count> passed"
 # the same prefix, then one of:
-  ... vessel_loop_gate.py realtime --folder <folder> --label <label> [--sea gate450] \
-      [--change-at 20]
-  ... vessel_loop_gate.py start --folder <folder> --label <label> [--cache-dir <empty folder>]
-pixi run -e ros python ros/scripts/vessel_loop_gate.py compare <a.json> <b.json> --folder <folder>
-pixi run -e ros python ros/scripts/vessel_loop_gate.py realtime-again <raw.json> --folder <folder>
+  ... vessel_loop_gate.py realtime --vessel sifly --folder <folder> --label <label> \
+      [--sea gate450] [--change-at 20]
+  ... vessel_loop_gate.py start --vessel sifly --folder <folder> --label <label> \
+      [--cache-dir <empty folder>]
+pixi run -e ros python ros/scripts/vessel_loop_gate.py compare <a.json> <b.json> \
+  --vessel <vessel> --folder <folder>
+pixi run -e ros python ros/scripts/vessel_loop_gate.py realtime-again <raw.json> \
+  --vessel <vessel> --folder <folder>
 ```
 
 With `--loop direct` the gates `first-loop` and `realtime` fly the direct loop: no stand-in,
-`loop.launch.py controller:=direct`, and the FS2 full node `fcs_sifly_controller` with
-`--strategy tracking` (default) or `lqi`, and the setpoint of the trim as its parameters. The node
+`loop.launch.py controller:=direct`, and the FS2 full node of the vessel (`fcs_sifly_controller`
+or `fcs_minipoc_controller`) with `--strategy tracking` (default) or `lqi`, and the setpoint of
+the trim as its parameters (`height` at the controller point). `--set NAME=VALUE@T`
+(repeatable) sets the double parameter NAME of the node to VALUE at sim time T of epoch 1,
+through its service `/<node>/set_parameters`; the result keeps each set with its answer. The
+tick that first uses the new value is not fixed, so in lockstep two flights with a set can
+differ after T. The node
 has no status on `/diagnostics`: the gate reads `PlantTruth`, `ActuatorCommand` and
 `ControllerStep` (the module docstring has the rules). `first-loop --loop direct --raise-at-step N`
-starts the FS2 test entry point `packages/fcs-apps/tests/ros/raise_once.py` in place of the node:
+(the SiFly only) starts the FS2 test entry point `packages/fcs-apps/tests/ros/raise_once.py` in place of the node:
 its strategy raises at the first tick of step N. The results of 2026-12-19 are in
 `docs/validation/live_desk.md` section 7.
 
