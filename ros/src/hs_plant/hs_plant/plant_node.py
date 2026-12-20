@@ -26,8 +26,8 @@ Pacing:
   True before the call: the record of a fault keeps the step number of the record before it.
 - While the plant is paused, a wall timer sends the newest `map` to `base_link` again on `/tf`
   about each `POSE_REPEAT_S` (same stamp as the newest record), so a page that connects during a
-  pause draws the boat. After a reset while paused, it is the pose of the new record. The timer
-  sends nothing when the plant is not paused.
+  pause draws the boat. After a reset while paused, it is the pose of the new record. A plant
+  that is not paused gets no pose from the timer.
 - A plant in lockstep that waits for the answer of a step above 0 sends the record of that step
   again (no sensor sample), so a controller node that starts then gets it (command order design 6
   item 4). The repeat comes from the same wall timer, when the plant waited at that step at the
@@ -119,7 +119,8 @@ last message."""
 _MODES = ("realtime", "lockstep")
 POSE_REPEAT_S = 1.0
 """The wall time between two repeats of the pose on `/tf` while the plant is paused (no source;
-the value of R-T8 of `hs_scene`)."""
+the value of R-T8 of `hs_scene`). Also the wall time between two repeats of the record of a
+lockstep plant that waits at a step above 0 (command order design, section 9 ruling 1)."""
 
 
 class StartFailure(Exception):

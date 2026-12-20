@@ -96,6 +96,10 @@ Anti-goals:
    by name. The interval of the tick goes only to a strategy whose `step` takes it
    (`TrackingStrategy` does; `LqiStrategy` takes `applied` and no interval). If `lqi` needs
    more than this to take the applied `u`, that work is in the scope of the slice.
+   Note 2026-12-20: built as R2 (9.2), accepted by Denis: `tracking` and `lqi` keep their
+   `build`, and a plan has a second member `Plan.applied`, the build for the applied
+   command, because the change of `build` broke each in-process fcs-sim SiFly flight. The
+   name `tracking_contract` is gone as written.
 5. `RadarAdapter` (`compositions/radar.py`) stays in the tree, unused by the node: it is the
    base of the later sensor step. My call.
 
@@ -259,6 +263,7 @@ Task 7:
    `reference`, `minipoc`, `poc`, `poc_hull`, `minipoc_hull`; pixi tasks `ros-controller`,
    `ros-view`, `ros-check`; `view.launch.py`, `check_loop.py`, `run_check.sh`, `view_check.py`;
    README sections): delete it, or keep it until the merge of the branch?
+   Decided by Denis 2026-12-20: delete it on `hs3-contract`.
 2. Done 2026-12-20 (final review I2): the default of `FCS_APPS_INTERFACES_SRC` is now the FS2
    checkout `${FCS_SANDBOX2:-/home/denis/chGit/fcs-sandbox2}`, not the scratch worktree. One
    `build-ros` (5 packages; the stale `fcs_interfaces` build folder removed first) and
@@ -266,7 +271,8 @@ Task 7:
    is the same before and after. Limit: HS builds the messages from the branch of that checkout
    (`ros-sim` on 2026-12-20) and the node runs from `hs3-contract`; they agree only while
    `fcs_interfaces` is the same on the two (`diff -rq` prints nothing on 2026-12-20).
-3. R2 (`Plan.applied`) differs from the text of 4.1 item 4.
+3. R2 (`Plan.applied`) differs from the text of 4.1 item 4. Accepted by Denis 2026-12-20
+   (the note in 4.1 item 4).
 4. The copy of the first command (R3): the plant started in 15 of 15 starts (5 of them with no
    other subscriber, so with the rule active); a lost first command was never seen, so a start
    saved by the copy is not shown. The copy is off whenever another node subscribes to
@@ -274,7 +280,9 @@ Task 7:
    subscriptions, not of the plant.
    Note 2026-12-20: closed by the command order design (item 5, record 7.5): the copy does
    not read the subscriptions now, so it is also active with the desk open.
-5. The Stats pane shows TARGET "-" with the controller up (it does not read the height setpoint
+5. Done 2026-12-20 (decided by Denis): the Target card with no field picked shows the height
+   setpoint of the controller node. Before:
+   The Stats pane shows TARGET "-" with the controller up (it does not read the height setpoint
    of the node).
 6. Deferred minors of the ledger: task 1 (a wrong-length vector gives no tick with no error; two
    blank lines in the test file; the `feed` helper hides the tick order); task 2 (the

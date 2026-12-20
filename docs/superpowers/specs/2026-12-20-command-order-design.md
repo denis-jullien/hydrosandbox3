@@ -94,6 +94,8 @@ D. **Keep all, reset by hand** (today).
    it has answered, so a node that is alive is not changed. A new node gets the record, makes
    its first tick and answers. The state of the plant does not change while it waits, so the
    truth of a run stays bit equal.
+   Note 2026-12-20: built with a wall timer of 1.0 s at a step above 0, not at each tick
+   (section 9, ruling 1). Accepted by Denis 2026-12-20.
 5. The copy of the first command of the FS2 node (controller desk 9.4 item 4) changes: the
    node sends its last command again when it gets a repeat of a step that it has answered, in
    each case. The rule "only while no subscription matched" goes, so the rule also works with
@@ -200,7 +202,10 @@ Open points:
    from the code only (`ros/README.md`), not flown.
 2. A copy of a command at a step above 0 (a node that takes more than about 1 s for an answer
    in lockstep) is harmless from the code (`Plant.offer`); no test and no flight shows it.
-3. Minor points of the review, not changed: two old docstring lines in `plant_node.py`
+3. Minor points of the review (note 2026-12-20: Denis asked for them; the docstrings, the
+   step lists of the test and the README sentence are done; the lists of
+   `test_plant_node.py` were the cause of a test that failed one time on `main`: they failed
+   when the plant waited more than the 1.0 s of the repeat). As found by the review: two old docstring lines in `plant_node.py`
    (M2); three tests whose name says more than they catch, and no test for the epoch part of
    the resend rule (M5); a small flake risk in two exact step lists of `test_plant_node.py`
    (M8); one README sentence (M9).

@@ -309,7 +309,8 @@ pixi run -e ros ros2 topic pub --qos-reliability reliable --qos-durability trans
     with no end; design 11.5). Then restart the stand-in, or call `/fcs/plant/reset`.
   - A new stand-in process (from the code, not flown): a command has no sequence number
     (2026-12-20), so the plant does not refuse its commands. In real time the plant takes its
-    first command, the fallback (the command of the trim) until 5 answers of the controller.
+    commands at once. They are the fallback (the command of the trim) until the controller gave
+    5 answers.
     In lockstep the plant sends the record that it waits on again each second, the new stand-in
     sends the state of that record, and the plant goes on when the controller answered it. The
     fallback has no feedback and does not hold the craft (above): call `/fcs/plant/reset` to
