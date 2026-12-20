@@ -43,7 +43,6 @@ from hydrosandbox.sea import Sea
 from hydrosandbox.sim.linearize import JACOBIAN_SPREAD_KIND, Jacobian
 from hydrosandbox.sim.simulator import VISCOUS_SETTING_KIND, Simulator
 from hydrosandbox.sim.trim import TRIM_NOT_SYMMETRIC_KIND, Trim, rows
-from hydrosandbox.solver.device.step import WAKE_BUFFER_FULL_KIND
 from hydrosandbox.solver.drag_tables import (
     DRAG_TABLE_LOW_CONFIDENCE_KIND,
     DRAG_TABLE_OPEN_SWEEP_KIND,
@@ -284,9 +283,6 @@ ACCEPTED_BUILD_NOTE_KINDS: Final = (VISCOUS_SETTING_KIND, DRAG_TABLE_LOW_CONFIDE
                                     DRAG_TABLE_OPEN_SWEEP_KIND)
 """The kinds of the "viscous:" build notes of the kept section tables (origin "build")."""
 
-ACCEPTED_WAKE_KINDS: Final = (WAKE_BUFFER_FULL_KIND, WAKE_ON_PLANE_KIND)
-"""The kinds of the two wake lines that are notes of a trim and of a linearization."""
-
 LATERAL_ROWS: Final = (rows.force_y, rows.moment_x, rows.moment_z)
 """The rows that the straight motion does not solve (`sim/trim.py`, `TRIM_NOT_SYMMETRIC_KIND`)."""
 
@@ -316,7 +312,7 @@ def findings_of(found: Trim | Jacobian) -> Findings:
     (a) a build note (origin "build") of a kind of `ACCEPTED_BUILD_NOTE_KINDS`;
     (b) a line of `TRIM_NOT_SYMMETRIC_KIND` whose subject is a lateral row (force_y, moment_x,
         moment_z);
-    (c) a line of a kind of `ACCEPTED_WAKE_KINDS` (`wake_buffer_full`, `wake_on_plane`).
+    (c) a line of one of the two wake kinds (`wake_buffer_full`, `wake_on_plane`).
     Notes of a linearization: the same, and the lines of `JACOBIAN_SPREAD_KIND`.
 
     Each other line is a stop (for example a command at its travel limit, a strut or flow line,
@@ -330,9 +326,14 @@ def findings_of(found: Trim | Jacobian) -> Findings:
 
     Users: the test of the MiniPOC run file (`tests/plant/test_run.py`) and the identification
     record (`scripts/identification_record.py`)."""
+    # The module of the Warp step defines `wake_buffer_full` and imports Warp: it is read here,
+    # not at the import of this module (`import hydrosandbox` imports no Warp,
+    # tests/test_import_boundary.py).
+    from hydrosandbox.solver.device.step import WAKE_BUFFER_FULL_KIND
+
     linearization = isinstance(found, Jacobian)
     lateral = tuple((str(row),) for row in LATERAL_ROWS)  # the subject of such a line: its row
-    accepted: tuple[Kind, ...] = (*ACCEPTED_WAKE_KINDS,
+    accepted: tuple[Kind, ...] = (WAKE_BUFFER_FULL_KIND, WAKE_ON_PLANE_KIND,
                                   *((JACOBIAN_SPREAD_KIND,) if linearization else ()))
 
     def is_note(line: HealthLine) -> bool:
