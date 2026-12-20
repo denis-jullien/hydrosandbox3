@@ -63,8 +63,9 @@ Checks:
 Code:
 - HS: worktree branch `minipoc-loop`, head `234a9e63`.
 - FS2: branch `hs3-contract`, head `950e8d24`.
-- The fix wave of the final review (after the flights of Task 10): HS `7544ba58`, FS2 `1c054b7c`
-  for the flights `sf_lqi_F`, `mp_lqi_F` and `mp_loop_rt`.
+- The fix wave of the final review (after the flights of Task 10): HS `7544ba58` and FS2
+  `1c054b7c` for the flights `sf_lqi_F` and `mp_lqi_F`; HS `7544ba58` for `mp_loop_rt` (it has
+  no FS2 node).
 - Both sides built with `pixi run -e ros build-ros` before the flights.
 
 Stores:
@@ -95,8 +96,11 @@ flight and after it, no router, plant or controller node ran. GPU memory before 
 
 The flights flew HS `234a9e63` and FS2 `950e8d24`, except:
 - `mp_lqi_C` and `sf_lqi_C`: HS `fd2f6a22` (after the repair of the gate, below), FS2 `950e8d24`;
-- `sf_lqi_F`, `mp_lqi_F` and `mp_loop_rt`: HS `7544ba58`, FS2 `1c054b7c` (the code heads of the
-  fix wave).
+- `sf_lqi_F` and `mp_lqi_F`: HS `7544ba58`, FS2 `1c054b7c`; `mp_loop_rt`: HS `7544ba58` only (no
+  FS2 node). HS `7544ba58` is the code that the proof flights flew. The tier head HS `ab3a8b85`
+  differs from it in 3 comment lines of `ros/scripts/loop_gate.py`, `ros/README.md` text and this
+  document only (`d21794b6`, `ab3a8b85`). The commits after `ab3a8b85` (`f75897b4`, `b2655298` and
+  the commit of this correction) change this document only.
 After the flights on `234a9e63`, item 7 found a fault of the import and repaired it in
 `src/hydrosandbox/plant/run.py` (section 7): the repair moves one import into a function and
 changes no value. `sf_lqi_F` and `mp_lqi_F` fly the code with that repair.
@@ -390,8 +394,9 @@ Other values of this comparison:
   stated.
 - The balance rows after the fit: 5 of 9 beyond 1 tolerance (6.2): Z at 4.5 m/s -4.48, Z at 6 m/s
   -2.72, M at 6 m/s +3.53, Z at 8 m/s +3.07, M at 8 m/s -1.86.
-- N over yaw is beyond tolerance only at 8 m/s (+1.40) after the fit. No turn and no yaw command
-  was flown.
+- N over yaw is beyond tolerance only at 8 m/s (+1.40) after the fit. No turn and no yaw
+  manoeuvre was flown: the largest yaw command of the lockstep flights is 0.00507 deg (`lqi`) and
+  0.01096 deg (`tracking`) (`tmp/fixwave/yaw_commands.py`, log `runs/doc/yaw_commands.log`).
 - M over pitch: the model has +27.69, +25.31, +20.81 N m/rad at 4.5, 6, 8 m/s; the record has
   +4.09, +2.38, -2.34 (`hs_comparison.json`, `after`, the Jacobians). At 8 m/s the sign is
   opposite.
@@ -498,7 +503,7 @@ Each tier ran one time, one at a time, under the 16 GB memory scope, with `HS_ST
 and 2 failures. The two repairs below (`8f55001b`, `6a9a05a1`) and the repair of the gate
 (`fd2f6a22`) came after that run. The fix wave of the final review ran the whole HS `test-all`
 and `test-ros` and FS2 `apps` one time again, on HS `ab3a8b85` and FS2 `1c054b7c`: all green
-(rows "final head"; logs `runs/tiers-fix/`, script `runs/tiers-fix/run.sh`). FS2 `vessels` and
+(the rows of HS `ab3a8b85` and FS2 `1c054b7c`; logs `runs/tiers-fix/`, script `runs/tiers-fix/run.sh`). FS2 `vessels` and
 `sim` did not run again: their rows are the runs on `950e8d24`, and `git diff --stat
 950e8d24..1c054b7c` has no line in `packages/fcs-vessels` or `packages/fcs-sim` (4 files, all in
 `packages/fcs-apps`: `ros/README.md`, `compositions/plant_link.py`, `ros/controller.py`,
@@ -510,9 +515,9 @@ and `test-ros` and FS2 `apps` one time again, on HS `ab3a8b85` and FS2 `1c054b7c
 | --- | --- | --- | --- | --- |
 | HS 234a9e63 | test-all | `pixi run test-all` | 5 failed, 4612 passed, 1 skipped, 24 xfailed | 727.6 s |
 | HS 234a9e63 | test-ros | `pixi run -e ros test-ros` | 2 failed, 167 passed | 88.2 s |
-| HS ab3a8b85 (final head) | test-all | `pixi run test-all` (under the 16 GB scope) | 4617 passed, 1 skipped, 24 xfailed; run on ab3a8b85, the commits after it change this document only | 760.8 s |
-| HS ab3a8b85 (final head) | test-ros | `pixi run -e ros test-ros` | 170 passed; run on ab3a8b85, the commits after it change this document only | 86.0 s |
-| FS2 1c054b7c (final head) | apps | `pixi run -e ros test apps` | CPU 463 passed, 11 skipped; GPU 9 passed; run on 1c054b7c, the FS2 head | 233.6 s |
+| HS ab3a8b85 (the head that the tiers ran on) | test-all | `pixi run test-all` (under the 16 GB scope) | 4617 passed, 1 skipped, 24 xfailed; run on ab3a8b85, the commits after it change this document only | 760.8 s |
+| HS ab3a8b85 (the head that the tiers ran on) | test-ros | `pixi run -e ros test-ros` | 170 passed; run on ab3a8b85, the commits after it change this document only | 86.0 s |
+| FS2 1c054b7c (the head that the tier ran on) | apps | `pixi run -e ros test apps` | CPU 463 passed, 11 skipped; GPU 9 passed; run on 1c054b7c, the FS2 commit after it (`8b0356e8`) changes a test docstring and README text only | 233.6 s |
 | FS2 950e8d24 | apps | `pixi run -e ros test apps` | CPU 461 passed, 11 skipped; GPU 9 passed | 392.8 s |
 | FS2 950e8d24 | vessels | `pixi run -e ros test vessels` | CPU 1042 passed, 3 skipped, 7 xfailed; GPU no test | 351.9 s |
 | FS2 950e8d24 | vessels, `slow` | `test vessels -m slow` on the two MiniPOC identify files | 3 passed | 202.6 s |
@@ -522,8 +527,10 @@ and `test-ros` and FS2 `apps` one time again, on HS `ab3a8b85` and FS2 `1c054b7c
 `test vessels` leaves out the tests marked `slow`, so the 3 `slow` tests of the last FS2 commit
 ran apart.
 
-The rows "final head": run on HS `ab3a8b85` and FS2 `1c054b7c`; the commit after them changes
-this document only. The FS2 `apps` GPU pool gave 9 warnings "Error reading persistent
+The tier rows of the fix wave: run on HS `ab3a8b85` and FS2 `1c054b7c`. The HS commits after
+`ab3a8b85` (`f75897b4`, `b2655298` and the commit of this correction) change this document only;
+the FS2 commit after `1c054b7c` (`8b0356e8`) changes the docstring of one test and README text
+only (the parsed code is the same but for the docstring; `tests/test_plant_link.py` 44 passed). The FS2 `apps` GPU pool gave 9 warnings "Error reading persistent
 compilation cache entry ... ZstdError" of JAX, in the simulator composition tests
 (`test_minipoc_simulator.py`, `test_poc_simulator.py`). The whole `apps` GPU logs of 2026-12-20
 in FS2 `.cache/test/` have 8 such warnings at 00:13, 08:30, 09:34 and 10:45, 0 at 20:31 (the run
