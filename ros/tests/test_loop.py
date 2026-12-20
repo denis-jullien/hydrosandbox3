@@ -871,7 +871,7 @@ def test_run_node_gives_0_with_no_traceback_for_an_interrupt_while_the_node_is_m
     assert shutdowns == [True, True]
 
 
-def _launch_node_names(controller: str) -> list[str]:
+def _launch_executables(controller: str) -> list[str]:
     """The executables of the nodes `loop.launch.py` makes for `controller` (no process is
     started)."""
     import importlib.util
@@ -891,8 +891,8 @@ def _launch_node_names(controller: str) -> list[str]:
 
 
 def test_direct_starts_the_plant_only():
-    assert _launch_node_names("direct") == ["plant"]
-    assert _launch_node_names("none") == ["plant", "standin"]
-    assert _launch_node_names("trim") == ["plant", "standin", "trim_controller"]
+    assert _launch_executables("direct") == ["plant"]
+    assert _launch_executables("none") == ["plant", "standin"]
+    assert _launch_executables("trim") == ["plant", "standin", "trim_controller"]
     with pytest.raises(ValueError, match="trim.*none.*direct"):
-        _launch_node_names("other")
+        _launch_executables("other")
