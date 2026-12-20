@@ -220,6 +220,11 @@ def craft(p: hs.Params) -> hs.Craft:
                hs.HeightRadar("a121_left", A121_LEFT_AT_M),
                hs.HeightRadar("a121_right", A121_RIGHT_AT_M),
                hs.Vn300("vn300", VN300_AT_M)],
+        # The board that the web desk shows (display only; no physics reads it, and the craft
+        # still has no hull force). `hull.glb` has the points of `assets/sifly/board_hull.stl` of
+        # fcs-sandbox2 (a rough model, not measured; `assets/SOURCES.md`): the axes and the
+        # origin of this file, metres, so the placement is the identity.
+        display=[hs.DisplayMesh("hull.glb", hs.Placement())],
         actuators=[hs.FirstOrder("servo_p", drives=moves_p, time_constant_s=SERVO_TAU_S),
                    hs.FirstOrder("servo_s", drives=moves_s, time_constant_s=SERVO_TAU_S),
                    hs.FirstOrder("esc", drives=propeller, time_constant_s=ESC_TAU_S)],

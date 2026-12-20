@@ -71,7 +71,18 @@ the literals of the craft file and compares the digest with the line above.
   The scan gives t/c 0.159 for the main foil (`meta.toc.main` of `planform.json`). So the main
   foil gets its lift at zero pitch from its twist (about 2.2 degrees) only.
 
-## Not copied
+## The board for the web desk (`../hull.glb`, 2026-12-20)
 
-- `assets/sifly/board_hull.stl` of `fcs-sandbox2`: no copy and no `hs.Reference` until the
-  owner approves the copy (design open point O7).
+- `vessels/sifly/hull.glb` is the display mesh of the craft file (`hs.DisplayMesh`): the web desk
+  shows it, no physics reads it. Denis asked for the board on the desk on 2026-12-20 ("sifly had
+  a hull, not showing anymore"); this closes design open point O7 for the display only.
+- Source: `packages/fcs-vessels/src/fcs_vessels/assets/sifly/board_hull.stl` of `fcs-sandbox2`
+  (commit d94365a0), sha256
+  `3e914b36b4b2a77390b1531abac0cbf8df4704653dc6030a808aafdb7fbabf88`. It is a rough model, not
+  measured: the cached render mesh of the layer `Final_Design::Board` of the owner's
+  `EFoil_V1.3dm`, made symmetric (the README of that folder).
+- Made with `trimesh` in the `ros` environment of `fcs-sandbox2`: load the STL, export a `.glb`.
+  The points do not change: body axes (+x forward, +y starboard, +z down), metres, the origin at
+  the SiFly datum (the board underside; x = 0 at the main root leading edge). 12408 triangles,
+  watertight; x -0.7738 to 0.8314 m, y -0.2843 to 0.2843 m (beam 568.55 mm), z -0.1271 to 0 m.
+- Not copied: the STL itself. The craft has no `hs.Reference` to the board and no hull force.
