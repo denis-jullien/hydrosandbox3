@@ -1,6 +1,7 @@
 import { readFileSync } from 'node:fs';
 import { describe, expect, it } from 'vitest';
 import { NotADocument, parse, parseText } from './parse';
+import { decodeStep, type Step } from './stepStore';
 
 const text = (name: string) => readFileSync(`src/lib/inspect/fixtures/${name}.json`, 'utf8');
 const FIXTURES = [
@@ -8,7 +9,8 @@ const FIXTURES = [
 	'document-regulating',
 	'document-tracking',
 	'sifly-tracking',
-	'sifly-mpc'
+	'sifly-mpc',
+	'sifly-lqi'
 ];
 const craft = () => JSON.parse(text('document-craft'));
 
@@ -69,6 +71,24 @@ describe('a controller document', () => {
 		expect(roles.every((r) => ['pinned', 'solved', 'derived'].includes(r))).toBe(true);
 		const breakdown = found.points[0].breakdown;
 		expect('closure' in breakdown && breakdown.closure.length).toBe(6);
+	});
+
+	// The latched document of the FS2 node `fcs_sifly_controller` with `strategy:=lqi` and two of
+	// its ControllerStep messages (the fields of `message_to_ordereddict`), kept 2026-12-20 from a
+	// lockstep plant of the direct loop. The LQI has no MPC block, so its document is a craft.
+	it('of the lqi node is read, and its steps decode against it', () => {
+		const found = parseText(text('sifly-lqi'));
+		expect(found.kind).toBe('craft');
+		expect(found.origin).toMatchObject({ vessel: 'sifly', strategy: 'lqi' });
+		const states = found.model.states.reduce((n, s) => n + s.size, 0);
+		const steps = JSON.parse(text('sifly-lqi-steps')).map(decodeStep);
+		expect(steps.map((s: Step) => s.step)).toEqual([0, 10]);
+		for (const step of steps) {
+			expect(step.document).toBe(found.id);
+			expect(step.x.length).toBe(states);
+			expect(step.u.length).toBe(found.model.controls.length);
+			expect(step.x.every(Number.isFinite)).toBe(true);
+		}
 	});
 
 	it('with a missing or mistyped value says where', () => {

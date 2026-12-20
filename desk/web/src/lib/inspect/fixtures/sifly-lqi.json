@@ -1,0 +1,3783 @@
+{
+ "version": 9,
+ "id": "bacfb5055927df56",
+ "name": "sifly/lqi",
+ "kind": "craft",
+ "origin": {
+  "vessel": "sifly",
+  "strategy": "lqi",
+  "created": "2026-12-20T00:09:02+00:00"
+ },
+ "model": {
+  "states": [
+   {
+    "name": "position",
+    "size": 3,
+    "unit": "m",
+    "part": null
+   },
+   {
+    "name": "q",
+    "size": 4,
+    "unit": null,
+    "part": null
+   },
+   {
+    "name": "nu",
+    "size": 6,
+    "unit": null,
+    "part": null
+   },
+   {
+    "name": "elevator_P.angle",
+    "size": 1,
+    "unit": "rad",
+    "part": "elevator_P"
+   },
+   {
+    "name": "elevator_S.angle",
+    "size": 1,
+    "unit": "rad",
+    "part": "elevator_S"
+   },
+   {
+    "name": "shaft.speed",
+    "size": 1,
+    "unit": "rev/s",
+    "part": "shaft"
+   }
+  ],
+  "controls": [
+   {
+    "name": "elevator_P_cmd",
+    "unit": "rad"
+   },
+   {
+    "name": "elevator_S_cmd",
+    "unit": "rad"
+   },
+   {
+    "name": "shaft_cmd",
+    "unit": "rev/s"
+   }
+  ],
+  "parameters": [
+   {
+    "name": "body.mass",
+    "scope": "global",
+    "nominal": [
+     37.0
+    ],
+    "unit": "kg",
+    "part": "body"
+   },
+   {
+    "name": "disturbance.wrench",
+    "scope": "global",
+    "nominal": [
+     0.0,
+     0.0,
+     0.0,
+     0.0,
+     0.0,
+     0.0
+    ],
+    "unit": null,
+    "part": "disturbance"
+   }
+  ],
+  "limits": [
+   {
+    "name": "elevator_P.angle",
+    "part": "elevator_P",
+    "low": -0.3490658503988659,
+    "high": 0.3490658503988659,
+    "unit": "rad"
+   },
+   {
+    "name": "elevator_S.angle",
+    "part": "elevator_S",
+    "low": -0.3490658503988659,
+    "high": 0.3490658503988659,
+    "unit": "rad"
+   },
+   {
+    "name": "shaft.speed",
+    "part": "shaft",
+    "low": 0.0,
+    "high": 90.0,
+    "unit": "rev/s"
+   },
+   {
+    "name": "shaft.rate",
+    "part": "shaft",
+    "low": -100.0,
+    "high": 100.0,
+    "unit": "rev/s\u00b2"
+   }
+  ],
+  "environment": {
+   "rho": 1025.0,
+   "g": 9.81,
+   "wave": "CalmWater"
+  }
+ },
+ "diagram": {
+  "blocks": [
+   {
+    "name": "sifly ROM",
+    "role": "craft",
+    "type": "Craft",
+    "parent": null,
+    "inputs": [],
+    "outputs": [],
+    "fields": []
+   },
+   {
+    "name": "body",
+    "role": "part",
+    "type": "RigidBody",
+    "parent": "sifly ROM",
+    "inputs": [],
+    "outputs": [],
+    "fields": [
+     {
+      "name": "mass",
+      "value": 37.0,
+      "unit": "kg"
+     },
+     {
+      "name": "cg",
+      "value": [
+       0.009594594594594582,
+       0.0,
+       0.07757567567567568
+      ],
+      "unit": "m"
+     },
+     {
+      "name": "inertia_cg",
+      "value": [
+       [
+        2.896803408108108,
+        0.0,
+        1.3391793648648647
+       ],
+       [
+        0.0,
+        11.881964827027026,
+        0.0
+       ],
+       [
+        1.3391793648648647,
+        0.0,
+        10.27916141891892
+       ]
+      ],
+      "unit": "kg\u00b7m\u00b2"
+     }
+    ]
+   },
+   {
+    "name": "hydrostatics",
+    "role": "part",
+    "type": "Hydrostatics",
+    "parent": "sifly ROM",
+    "inputs": [],
+    "outputs": [],
+    "fields": [
+     {
+      "name": "volume",
+      "value": 0.00472238651238132,
+      "unit": "m\u00b3"
+     },
+     {
+      "name": "centre",
+      "value": [
+       -0.46502172675231385,
+       -2.7162695908937147e-09,
+       0.7478647567320619
+      ],
+      "unit": "m"
+     },
+     {
+      "name": "struts",
+      "value": "1 StrutWaterline",
+      "unit": null,
+      "fields": [
+       {
+        "name": "0",
+        "value": "StrutWaterline",
+        "unit": null,
+        "fields": [
+         {
+          "name": "point",
+          "value": [
+           -0.363559551872952,
+           0.0,
+           0.19442407738627288
+          ],
+          "unit": "m"
+         },
+         {
+          "name": "area",
+          "value": 0.0016731129107938614,
+          "unit": "m\u00b2"
+         },
+         {
+          "name": "depth",
+          "value": 0.001554089931894126,
+          "unit": "m"
+         }
+        ]
+       }
+      ]
+     }
+    ]
+   },
+   {
+    "name": "disturbance",
+    "role": "part",
+    "type": "Disturbance",
+    "parent": "sifly ROM",
+    "inputs": [],
+    "outputs": [],
+    "fields": []
+   },
+   {
+    "name": "Main",
+    "role": "part",
+    "type": "LiftingSurface",
+    "parent": "sifly ROM",
+    "inputs": [],
+    "outputs": [
+     {
+      "name": "alpha",
+      "flow": "signal",
+      "carries": "Main.alpha",
+      "size": 1,
+      "unit": "rad"
+     },
+     {
+      "name": "alpha_strips",
+      "flow": "signal",
+      "carries": "Main.alpha_strips",
+      "size": 4,
+      "unit": "rad"
+     },
+     {
+      "name": "circulation",
+      "flow": "signal",
+      "carries": "Main.circulation",
+      "size": 1,
+      "unit": "m\u00b2/s"
+     },
+     {
+      "name": "circulation_wetted",
+      "flow": "signal",
+      "carries": "Main.circulation_wetted",
+      "size": 1,
+      "unit": "m\u00b2/s"
+     },
+     {
+      "name": "circulation_unwashed",
+      "flow": "signal",
+      "carries": "Main.circulation_unwashed",
+      "size": 1,
+      "unit": "m\u00b2/s"
+     },
+     {
+      "name": "circulation_unwashed_wetted",
+      "flow": "signal",
+      "carries": "Main.circulation_unwashed_wetted",
+      "size": 1,
+      "unit": "m\u00b2/s"
+     },
+     {
+      "name": "wet",
+      "flow": "signal",
+      "carries": "Main.wet",
+      "size": 1,
+      "unit": "1"
+     },
+     {
+      "name": "keeps_lift",
+      "flow": "signal",
+      "carries": "Main.keeps_lift",
+      "size": 1,
+      "unit": "1"
+     },
+     {
+      "name": "depth",
+      "flow": "signal",
+      "carries": "Main.depth",
+      "size": 1,
+      "unit": "m"
+     }
+    ],
+    "fields": [
+     {
+      "name": "mount",
+      "value": "Mount",
+      "unit": null,
+      "fields": [
+       {
+        "name": "position",
+        "value": [
+         -0.17116368766663986,
+         -3.716884753913501e-18,
+         0.7877276081181871
+        ],
+        "unit": "m"
+       },
+       {
+        "name": "orientation",
+        "value": [
+         0.9998142456570789,
+         0.0,
+         0.019273665483408496,
+         0.0
+        ],
+        "unit": null
+       },
+       {
+        "name": "hinges",
+        "value": [],
+        "unit": null
+       }
+      ]
+     },
+     {
+      "name": "planform",
+      "value": "Planform",
+      "unit": null,
+      "fields": [
+       {
+        "name": "span",
+        "value": 0.7760445281982422,
+        "unit": "m"
+       },
+       {
+        "name": "chords",
+        "value": [
+         0.11276278442466875,
+         0.11276278442466875
+        ],
+        "unit": "m"
+       },
+       {
+        "name": "body_share",
+        "value": 0.0,
+        "unit": null
+       }
+      ]
+     },
+     {
+      "name": "polar",
+      "value": "Polar",
+      "unit": null,
+      "fields": [
+       {
+        "name": "cl0",
+        "value": 0.0,
+        "unit": null
+       },
+       {
+        "name": "cla",
+        "value": 4.717176601770221,
+        "unit": "1/rad"
+       },
+       {
+        "name": "cd0",
+        "value": 0.012456745952,
+        "unit": null
+       },
+       {
+        "name": "k_polar",
+        "value": 0.046251867994376944,
+        "unit": null
+       },
+       {
+        "name": "cl_md",
+        "value": 0.0,
+        "unit": null
+       },
+       {
+        "name": "cm0",
+        "value": 0.0,
+        "unit": null
+       }
+      ]
+     },
+     {
+      "name": "flap",
+      "value": null,
+      "unit": null
+     },
+     {
+      "name": "lift_factor",
+      "value": "MeanImmersion",
+      "unit": null,
+      "fields": [
+       {
+        "name": "law",
+        "value": "Handbook",
+        "unit": null
+       }
+      ]
+     },
+     {
+      "name": "gate",
+      "value": "PointGate",
+      "unit": null
+     },
+     {
+      "name": "wake",
+      "value": "Wake",
+      "unit": null,
+      "fields": [
+       {
+        "name": "wash_per_circulation",
+        "value": [],
+        "unit": null
+       }
+      ]
+     },
+     {
+      "name": "added_mass",
+      "value": "AddedMassFactors",
+      "unit": null,
+      "fields": [
+       {
+        "name": "heave",
+        "value": 0.9106,
+        "unit": null
+       },
+       {
+        "name": "pitch",
+        "value": 0.9339,
+        "unit": null
+       },
+       {
+        "name": "roll",
+        "value": 0.822,
+        "unit": null
+       },
+       {
+        "name": "centre",
+        "value": null,
+        "unit": null
+       }
+      ]
+     },
+     {
+      "name": "antisymmetric",
+      "value": "Antisymmetric",
+      "unit": null,
+      "fields": [
+       {
+        "name": "step",
+        "value": 0.7532,
+        "unit": null
+       },
+       {
+        "name": "linear",
+        "value": 0.5983754,
+        "unit": null
+       },
+       {
+        "name": "pieces",
+        "value": [
+         "Main.alpha_strips"
+        ],
+        "unit": null
+       },
+       {
+        "name": "induced",
+        "value": null,
+        "unit": null
+       }
+      ]
+     },
+     {
+      "name": "rate_slope",
+      "value": null,
+      "unit": null
+     },
+     {
+      "name": "lever",
+      "value": null,
+      "unit": null
+     },
+     {
+      "name": "strip_wash",
+      "value": null,
+      "unit": null
+     }
+    ]
+   },
+   {
+    "name": "Mast",
+    "role": "part",
+    "type": "LiftingSurface",
+    "parent": "sifly ROM",
+    "inputs": [],
+    "outputs": [
+     {
+      "name": "alpha",
+      "flow": "signal",
+      "carries": "Mast.alpha",
+      "size": 1,
+      "unit": "rad"
+     },
+     {
+      "name": "alpha_strips",
+      "flow": "signal",
+      "carries": "Mast.alpha_strips",
+      "size": 12,
+      "unit": "rad"
+     },
+     {
+      "name": "circulation",
+      "flow": "signal",
+      "carries": "Mast.circulation",
+      "size": 1,
+      "unit": "m\u00b2/s"
+     },
+     {
+      "name": "circulation_wetted",
+      "flow": "signal",
+      "carries": "Mast.circulation_wetted",
+      "size": 1,
+      "unit": "m\u00b2/s"
+     },
+     {
+      "name": "circulation_unwashed",
+      "flow": "signal",
+      "carries": "Mast.circulation_unwashed",
+      "size": 1,
+      "unit": "m\u00b2/s"
+     },
+     {
+      "name": "circulation_unwashed_wetted",
+      "flow": "signal",
+      "carries": "Mast.circulation_unwashed_wetted",
+      "size": 1,
+      "unit": "m\u00b2/s"
+     },
+     {
+      "name": "wet",
+      "flow": "signal",
+      "carries": "Mast.wet",
+      "size": 1,
+      "unit": "1"
+     },
+     {
+      "name": "keeps_lift",
+      "flow": "signal",
+      "carries": "Mast.keeps_lift",
+      "size": 1,
+      "unit": "1"
+     },
+     {
+      "name": "depth",
+      "flow": "signal",
+      "carries": "Mast.depth",
+      "size": 1,
+      "unit": "m"
+     }
+    ],
+    "fields": [
+     {
+      "name": "mount",
+      "value": "Mount",
+      "unit": null,
+      "fields": [
+       {
+        "name": "position",
+        "value": [
+         -0.34252184625505694,
+         0.0,
+         0.3913109420931706
+        ],
+        "unit": "m"
+       },
+       {
+        "name": "orientation",
+        "value": [
+         0.7071067811865476,
+         0.7071067811865475,
+         0.0,
+         0.0
+        ],
+        "unit": null
+       },
+       {
+        "name": "hinges",
+        "value": [],
+        "unit": null
+       }
+      ]
+     },
+     {
+      "name": "planform",
+      "value": "Planform",
+      "unit": null,
+      "fields": [
+       {
+        "name": "span",
+        "value": 0.7554904291082161,
+        "unit": "m"
+       },
+       {
+        "name": "chords",
+        "value": [
+         0.12343152064928666,
+         0.12343152064928666,
+         0.12343152064928666,
+         0.12343152064928666,
+         0.12343152064928666,
+         0.12343152064928666
+        ],
+        "unit": "m"
+       },
+       {
+        "name": "body_share",
+        "value": [
+         0.0,
+         0.0,
+         0.0,
+         0.0,
+         0.0,
+         0.2749530085879764
+        ],
+        "unit": null
+       }
+      ]
+     },
+     {
+      "name": "polar",
+      "value": "Polar",
+      "unit": null,
+      "fields": [
+       {
+        "name": "cl0",
+        "value": 0.0,
+        "unit": null
+       },
+       {
+        "name": "cla",
+        "value": "SlopeFit",
+        "unit": "1/rad",
+        "fields": [
+         {
+          "name": "coefficients",
+          "value": "126 numbers",
+          "unit": null
+         },
+         {
+          "name": "h_range",
+          "value": [
+           -0.169,
+           0.371
+          ],
+          "unit": null
+         },
+         {
+          "name": "V_range",
+          "value": [
+           3.99,
+           15.01
+          ],
+          "unit": null
+         }
+        ]
+       },
+       {
+        "name": "cd0",
+        "value": 0.013151341462000001,
+        "unit": null
+       },
+       {
+        "name": "k_polar",
+        "value": 0.1287,
+        "unit": null
+       },
+       {
+        "name": "cl_md",
+        "value": 0.0,
+        "unit": null
+       },
+       {
+        "name": "cm0",
+        "value": 0.0,
+        "unit": null
+       }
+      ]
+     },
+     {
+      "name": "flap",
+      "value": null,
+      "unit": null
+     },
+     {
+      "name": "lift_factor",
+      "value": "PerStrip",
+      "unit": null,
+      "fields": [
+       {
+        "name": "law",
+        "value": "DamleyStrnad",
+        "unit": null
+       }
+      ]
+     },
+     {
+      "name": "gate",
+      "value": "SpanGate",
+      "unit": null
+     },
+     {
+      "name": "wake",
+      "value": "Wake",
+      "unit": null,
+      "fields": [
+       {
+        "name": "wash_per_circulation",
+        "value": [],
+        "unit": null
+       }
+      ]
+     },
+     {
+      "name": "added_mass",
+      "value": "AddedMassFactors",
+      "unit": null,
+      "fields": [
+       {
+        "name": "heave",
+        "value": 0.8595,
+        "unit": null
+       },
+       {
+        "name": "pitch",
+        "value": 0.9175,
+        "unit": null
+       },
+       {
+        "name": "roll",
+        "value": 0.6836,
+        "unit": null
+       },
+       {
+        "name": "centre",
+        "value": null,
+        "unit": null
+       }
+      ]
+     },
+     {
+      "name": "antisymmetric",
+      "value": null,
+      "unit": null
+     },
+     {
+      "name": "rate_slope",
+      "value": "RateSlope",
+      "unit": null,
+      "fields": [
+       {
+        "name": "roll",
+        "value": 1.035871,
+        "unit": null
+       },
+       {
+        "name": "yaw",
+        "value": 1.004483,
+        "unit": null
+       }
+      ]
+     },
+     {
+      "name": "lever",
+      "value": "Lever",
+      "unit": null,
+      "fields": [
+       {
+        "name": "offset",
+        "value": 0.0,
+        "unit": "m"
+       },
+       {
+        "name": "per_depth",
+        "value": 0.007767917,
+        "unit": null
+       }
+      ]
+     },
+     {
+      "name": "strip_wash",
+      "value": null,
+      "unit": null
+     }
+    ]
+   },
+   {
+    "name": "ElevC",
+    "role": "part",
+    "type": "LiftingSurface",
+    "parent": "sifly ROM",
+    "inputs": [
+     {
+      "name": "Main.circulation",
+      "flow": "signal",
+      "carries": "Main.circulation",
+      "size": 1,
+      "unit": "m\u00b2/s"
+     },
+     {
+      "name": "ElevP.alpha_strips",
+      "flow": "signal",
+      "carries": "ElevP.alpha_strips",
+      "size": 2,
+      "unit": "rad"
+     },
+     {
+      "name": "ElevS.alpha_strips",
+      "flow": "signal",
+      "carries": "ElevS.alpha_strips",
+      "size": 2,
+      "unit": "rad"
+     }
+    ],
+    "outputs": [
+     {
+      "name": "alpha",
+      "flow": "signal",
+      "carries": "ElevC.alpha",
+      "size": 1,
+      "unit": "rad"
+     },
+     {
+      "name": "alpha_strips",
+      "flow": "signal",
+      "carries": "ElevC.alpha_strips",
+      "size": 2,
+      "unit": "rad"
+     },
+     {
+      "name": "circulation",
+      "flow": "signal",
+      "carries": "ElevC.circulation",
+      "size": 1,
+      "unit": "m\u00b2/s"
+     },
+     {
+      "name": "circulation_wetted",
+      "flow": "signal",
+      "carries": "ElevC.circulation_wetted",
+      "size": 1,
+      "unit": "m\u00b2/s"
+     },
+     {
+      "name": "circulation_unwashed",
+      "flow": "signal",
+      "carries": "ElevC.circulation_unwashed",
+      "size": 1,
+      "unit": "m\u00b2/s"
+     },
+     {
+      "name": "circulation_unwashed_wetted",
+      "flow": "signal",
+      "carries": "ElevC.circulation_unwashed_wetted",
+      "size": 1,
+      "unit": "m\u00b2/s"
+     },
+     {
+      "name": "wet",
+      "flow": "signal",
+      "carries": "ElevC.wet",
+      "size": 1,
+      "unit": "1"
+     },
+     {
+      "name": "keeps_lift",
+      "flow": "signal",
+      "carries": "ElevC.keeps_lift",
+      "size": 1,
+      "unit": "1"
+     },
+     {
+      "name": "depth",
+      "flow": "signal",
+      "carries": "ElevC.depth",
+      "size": 1,
+      "unit": "m"
+     }
+    ],
+    "fields": [
+     {
+      "name": "mount",
+      "value": "Mount",
+      "unit": null,
+      "fields": [
+       {
+        "name": "position",
+        "value": [
+         -0.7508,
+         0.0,
+         0.884
+        ],
+        "unit": "m"
+       },
+       {
+        "name": "orientation",
+        "value": [
+         0.9999999729230316,
+         0.0,
+         -0.00023270998305579963,
+         0.0
+        ],
+        "unit": null
+       },
+       {
+        "name": "hinges",
+        "value": [],
+        "unit": null
+       }
+      ]
+     },
+     {
+      "name": "planform",
+      "value": "Planform",
+      "unit": null,
+      "fields": [
+       {
+        "name": "span",
+        "value": 0.287,
+        "unit": "m"
+       },
+       {
+        "name": "chords",
+        "value": 0.16185,
+        "unit": "m"
+       },
+       {
+        "name": "body_share",
+        "value": 0.0,
+        "unit": null
+       }
+      ]
+     },
+     {
+      "name": "polar",
+      "value": "Polar",
+      "unit": null,
+      "fields": [
+       {
+        "name": "cl0",
+        "value": 0.0,
+        "unit": null
+       },
+       {
+        "name": "cla",
+        "value": 4.1315,
+        "unit": "1/rad"
+       },
+       {
+        "name": "cd0",
+        "value": 0.013753990516,
+        "unit": null
+       },
+       {
+        "name": "k_polar",
+        "value": 0.06986778214556244,
+        "unit": null
+       },
+       {
+        "name": "cl_md",
+        "value": 0.0,
+        "unit": null
+       },
+       {
+        "name": "cm0",
+        "value": 0.0,
+        "unit": null
+       }
+      ]
+     },
+     {
+      "name": "flap",
+      "value": null,
+      "unit": null
+     },
+     {
+      "name": "lift_factor",
+      "value": "PerStrip",
+      "unit": null,
+      "fields": [
+       {
+        "name": "law",
+        "value": "DamleyStrnad",
+        "unit": null
+       }
+      ]
+     },
+     {
+      "name": "gate",
+      "value": "PointGate",
+      "unit": null
+     },
+     {
+      "name": "wake",
+      "value": "Wake",
+      "unit": null,
+      "fields": [
+       {
+        "name": "wash_per_circulation",
+        "value": "tuple",
+        "unit": null
+       }
+      ]
+     },
+     {
+      "name": "added_mass",
+      "value": "AddedMassFactors",
+      "unit": null,
+      "fields": [
+       {
+        "name": "heave",
+        "value": 0.8906,
+        "unit": null
+       },
+       {
+        "name": "pitch",
+        "value": 0.9094,
+        "unit": null
+       },
+       {
+        "name": "roll",
+        "value": 0.782,
+        "unit": null
+       },
+       {
+        "name": "centre",
+        "value": [
+         -0.7508,
+         0.0,
+         0.884
+        ],
+        "unit": null
+       }
+      ]
+     },
+     {
+      "name": "antisymmetric",
+      "value": "Antisymmetric",
+      "unit": null,
+      "fields": [
+       {
+        "name": "step",
+        "value": 0.7448983,
+        "unit": null
+       },
+       {
+        "name": "linear",
+        "value": 0.8904,
+        "unit": null
+       },
+       {
+        "name": "pieces",
+        "value": [
+         "ElevP.alpha_strips",
+         "ElevC.alpha_strips",
+         "ElevS.alpha_strips"
+        ],
+        "unit": null
+       },
+       {
+        "name": "induced",
+        "value": 0.09972107,
+        "unit": null
+       }
+      ]
+     },
+     {
+      "name": "rate_slope",
+      "value": null,
+      "unit": null
+     },
+     {
+      "name": "lever",
+      "value": null,
+      "unit": null
+     },
+     {
+      "name": "strip_wash",
+      "value": null,
+      "unit": null
+     }
+    ]
+   },
+   {
+    "name": "ElevP",
+    "role": "part",
+    "type": "LiftingSurface",
+    "parent": "sifly ROM",
+    "inputs": [
+     {
+      "name": "elevator_P.angle",
+      "flow": "signal",
+      "carries": "elevator_P.angle",
+      "size": 1,
+      "unit": "rad"
+     },
+     {
+      "name": "elevator_P.rate",
+      "flow": "signal",
+      "carries": "elevator_P.rate",
+      "size": 1,
+      "unit": "rad/s"
+     },
+     {
+      "name": "Main.circulation",
+      "flow": "signal",
+      "carries": "Main.circulation",
+      "size": 1,
+      "unit": "m\u00b2/s"
+     },
+     {
+      "name": "Mast.circulation_wetted",
+      "flow": "signal",
+      "carries": "Mast.circulation_wetted",
+      "size": 1,
+      "unit": "m\u00b2/s"
+     },
+     {
+      "name": "ElevC.alpha_strips",
+      "flow": "signal",
+      "carries": "ElevC.alpha_strips",
+      "size": 2,
+      "unit": "rad"
+     },
+     {
+      "name": "ElevS.alpha_strips",
+      "flow": "signal",
+      "carries": "ElevS.alpha_strips",
+      "size": 2,
+      "unit": "rad"
+     }
+    ],
+    "outputs": [
+     {
+      "name": "alpha",
+      "flow": "signal",
+      "carries": "ElevP.alpha",
+      "size": 1,
+      "unit": "rad"
+     },
+     {
+      "name": "alpha_strips",
+      "flow": "signal",
+      "carries": "ElevP.alpha_strips",
+      "size": 2,
+      "unit": "rad"
+     },
+     {
+      "name": "circulation",
+      "flow": "signal",
+      "carries": "ElevP.circulation",
+      "size": 1,
+      "unit": "m\u00b2/s"
+     },
+     {
+      "name": "circulation_wetted",
+      "flow": "signal",
+      "carries": "ElevP.circulation_wetted",
+      "size": 1,
+      "unit": "m\u00b2/s"
+     },
+     {
+      "name": "circulation_unwashed",
+      "flow": "signal",
+      "carries": "ElevP.circulation_unwashed",
+      "size": 1,
+      "unit": "m\u00b2/s"
+     },
+     {
+      "name": "circulation_unwashed_wetted",
+      "flow": "signal",
+      "carries": "ElevP.circulation_unwashed_wetted",
+      "size": 1,
+      "unit": "m\u00b2/s"
+     },
+     {
+      "name": "wet",
+      "flow": "signal",
+      "carries": "ElevP.wet",
+      "size": 1,
+      "unit": "1"
+     },
+     {
+      "name": "keeps_lift",
+      "flow": "signal",
+      "carries": "ElevP.keeps_lift",
+      "size": 1,
+      "unit": "1"
+     },
+     {
+      "name": "depth",
+      "flow": "signal",
+      "carries": "ElevP.depth",
+      "size": 1,
+      "unit": "m"
+     }
+    ],
+    "fields": [
+     {
+      "name": "mount",
+      "value": "Mount",
+      "unit": null,
+      "fields": [
+       {
+        "name": "position",
+        "value": [
+         -0.7508,
+         -0.22175,
+         0.884
+        ],
+        "unit": "m"
+       },
+       {
+        "name": "orientation",
+        "value": [
+         0.9999999729230316,
+         0.0,
+         -0.00023270998305579963,
+         0.0
+        ],
+        "unit": null
+       },
+       {
+        "name": "hinges",
+        "value": "1 Hinge",
+        "unit": null,
+        "fields": [
+         {
+          "name": "0",
+          "value": "Hinge",
+          "unit": null,
+          "fields": [
+           {
+            "name": "axis",
+            "value": [
+             0.0,
+             1.0,
+             0.0
+            ],
+            "unit": null
+           },
+           {
+            "name": "angle",
+            "value": "elevator_P.angle",
+            "unit": null
+           },
+           {
+            "name": "rate",
+            "value": "elevator_P.rate",
+            "unit": null
+           },
+           {
+            "name": "point",
+            "value": null,
+            "unit": "m"
+           }
+          ]
+         }
+        ]
+       }
+      ]
+     },
+     {
+      "name": "planform",
+      "value": "Planform",
+      "unit": null,
+      "fields": [
+       {
+        "name": "span",
+        "value": 0.1565,
+        "unit": "m"
+       },
+       {
+        "name": "chords",
+        "value": 0.10405,
+        "unit": "m"
+       },
+       {
+        "name": "body_share",
+        "value": 0.0,
+        "unit": null
+       }
+      ]
+     },
+     {
+      "name": "polar",
+      "value": "Polar",
+      "unit": null,
+      "fields": [
+       {
+        "name": "cl0",
+        "value": 0.0,
+        "unit": null
+       },
+       {
+        "name": "cla",
+        "value": 4.2048,
+        "unit": "1/rad"
+       },
+       {
+        "name": "cd0",
+        "value": 0.013753990516,
+        "unit": null
+       },
+       {
+        "name": "k_polar",
+        "value": 0.06986778214556244,
+        "unit": null
+       },
+       {
+        "name": "cl_md",
+        "value": 0.0,
+        "unit": null
+       },
+       {
+        "name": "cm0",
+        "value": 0.0,
+        "unit": null
+       }
+      ]
+     },
+     {
+      "name": "flap",
+      "value": null,
+      "unit": null
+     },
+     {
+      "name": "lift_factor",
+      "value": "PerStrip",
+      "unit": null,
+      "fields": [
+       {
+        "name": "law",
+        "value": "DamleyStrnad",
+        "unit": null
+       }
+      ]
+     },
+     {
+      "name": "gate",
+      "value": "PointGate",
+      "unit": null
+     },
+     {
+      "name": "wake",
+      "value": "Wake",
+      "unit": null,
+      "fields": [
+       {
+        "name": "wash_per_circulation",
+        "value": "tuple",
+        "unit": null
+       }
+      ]
+     },
+     {
+      "name": "added_mass",
+      "value": "AddedMassFactors",
+      "unit": null,
+      "fields": [
+       {
+        "name": "heave",
+        "value": 0.8906,
+        "unit": null
+       },
+       {
+        "name": "pitch",
+        "value": 0.9094,
+        "unit": null
+       },
+       {
+        "name": "roll",
+        "value": 0.782,
+        "unit": null
+       },
+       {
+        "name": "centre",
+        "value": [
+         -0.7508,
+         0.0,
+         0.884
+        ],
+        "unit": null
+       }
+      ]
+     },
+     {
+      "name": "antisymmetric",
+      "value": "Antisymmetric",
+      "unit": null,
+      "fields": [
+       {
+        "name": "step",
+        "value": 0.7448983,
+        "unit": null
+       },
+       {
+        "name": "linear",
+        "value": 0.8904,
+        "unit": null
+       },
+       {
+        "name": "pieces",
+        "value": [
+         "ElevP.alpha_strips",
+         "ElevC.alpha_strips",
+         "ElevS.alpha_strips"
+        ],
+        "unit": null
+       },
+       {
+        "name": "induced",
+        "value": 0.09972107,
+        "unit": null
+       }
+      ]
+     },
+     {
+      "name": "rate_slope",
+      "value": null,
+      "unit": null
+     },
+     {
+      "name": "lever",
+      "value": null,
+      "unit": null
+     },
+     {
+      "name": "strip_wash",
+      "value": null,
+      "unit": null
+     }
+    ]
+   },
+   {
+    "name": "ElevS",
+    "role": "part",
+    "type": "LiftingSurface",
+    "parent": "sifly ROM",
+    "inputs": [
+     {
+      "name": "elevator_S.angle",
+      "flow": "signal",
+      "carries": "elevator_S.angle",
+      "size": 1,
+      "unit": "rad"
+     },
+     {
+      "name": "elevator_S.rate",
+      "flow": "signal",
+      "carries": "elevator_S.rate",
+      "size": 1,
+      "unit": "rad/s"
+     },
+     {
+      "name": "Main.circulation",
+      "flow": "signal",
+      "carries": "Main.circulation",
+      "size": 1,
+      "unit": "m\u00b2/s"
+     },
+     {
+      "name": "Mast.circulation_wetted",
+      "flow": "signal",
+      "carries": "Mast.circulation_wetted",
+      "size": 1,
+      "unit": "m\u00b2/s"
+     },
+     {
+      "name": "ElevP.alpha_strips",
+      "flow": "signal",
+      "carries": "ElevP.alpha_strips",
+      "size": 2,
+      "unit": "rad"
+     },
+     {
+      "name": "ElevC.alpha_strips",
+      "flow": "signal",
+      "carries": "ElevC.alpha_strips",
+      "size": 2,
+      "unit": "rad"
+     }
+    ],
+    "outputs": [
+     {
+      "name": "alpha",
+      "flow": "signal",
+      "carries": "ElevS.alpha",
+      "size": 1,
+      "unit": "rad"
+     },
+     {
+      "name": "alpha_strips",
+      "flow": "signal",
+      "carries": "ElevS.alpha_strips",
+      "size": 2,
+      "unit": "rad"
+     },
+     {
+      "name": "circulation",
+      "flow": "signal",
+      "carries": "ElevS.circulation",
+      "size": 1,
+      "unit": "m\u00b2/s"
+     },
+     {
+      "name": "circulation_wetted",
+      "flow": "signal",
+      "carries": "ElevS.circulation_wetted",
+      "size": 1,
+      "unit": "m\u00b2/s"
+     },
+     {
+      "name": "circulation_unwashed",
+      "flow": "signal",
+      "carries": "ElevS.circulation_unwashed",
+      "size": 1,
+      "unit": "m\u00b2/s"
+     },
+     {
+      "name": "circulation_unwashed_wetted",
+      "flow": "signal",
+      "carries": "ElevS.circulation_unwashed_wetted",
+      "size": 1,
+      "unit": "m\u00b2/s"
+     },
+     {
+      "name": "wet",
+      "flow": "signal",
+      "carries": "ElevS.wet",
+      "size": 1,
+      "unit": "1"
+     },
+     {
+      "name": "keeps_lift",
+      "flow": "signal",
+      "carries": "ElevS.keeps_lift",
+      "size": 1,
+      "unit": "1"
+     },
+     {
+      "name": "depth",
+      "flow": "signal",
+      "carries": "ElevS.depth",
+      "size": 1,
+      "unit": "m"
+     }
+    ],
+    "fields": [
+     {
+      "name": "mount",
+      "value": "Mount",
+      "unit": null,
+      "fields": [
+       {
+        "name": "position",
+        "value": [
+         -0.7508,
+         0.22175,
+         0.884
+        ],
+        "unit": "m"
+       },
+       {
+        "name": "orientation",
+        "value": [
+         0.9999999729230316,
+         0.0,
+         -0.00023270998305579963,
+         0.0
+        ],
+        "unit": null
+       },
+       {
+        "name": "hinges",
+        "value": "1 Hinge",
+        "unit": null,
+        "fields": [
+         {
+          "name": "0",
+          "value": "Hinge",
+          "unit": null,
+          "fields": [
+           {
+            "name": "axis",
+            "value": [
+             0.0,
+             1.0,
+             0.0
+            ],
+            "unit": null
+           },
+           {
+            "name": "angle",
+            "value": "elevator_S.angle",
+            "unit": null
+           },
+           {
+            "name": "rate",
+            "value": "elevator_S.rate",
+            "unit": null
+           },
+           {
+            "name": "point",
+            "value": null,
+            "unit": "m"
+           }
+          ]
+         }
+        ]
+       }
+      ]
+     },
+     {
+      "name": "planform",
+      "value": "Planform",
+      "unit": null,
+      "fields": [
+       {
+        "name": "span",
+        "value": 0.1565,
+        "unit": "m"
+       },
+       {
+        "name": "chords",
+        "value": 0.10405,
+        "unit": "m"
+       },
+       {
+        "name": "body_share",
+        "value": 0.0,
+        "unit": null
+       }
+      ]
+     },
+     {
+      "name": "polar",
+      "value": "Polar",
+      "unit": null,
+      "fields": [
+       {
+        "name": "cl0",
+        "value": 0.0,
+        "unit": null
+       },
+       {
+        "name": "cla",
+        "value": 4.2048,
+        "unit": "1/rad"
+       },
+       {
+        "name": "cd0",
+        "value": 0.013753990516,
+        "unit": null
+       },
+       {
+        "name": "k_polar",
+        "value": 0.06986778214556244,
+        "unit": null
+       },
+       {
+        "name": "cl_md",
+        "value": 0.0,
+        "unit": null
+       },
+       {
+        "name": "cm0",
+        "value": 0.0,
+        "unit": null
+       }
+      ]
+     },
+     {
+      "name": "flap",
+      "value": null,
+      "unit": null
+     },
+     {
+      "name": "lift_factor",
+      "value": "PerStrip",
+      "unit": null,
+      "fields": [
+       {
+        "name": "law",
+        "value": "DamleyStrnad",
+        "unit": null
+       }
+      ]
+     },
+     {
+      "name": "gate",
+      "value": "PointGate",
+      "unit": null
+     },
+     {
+      "name": "wake",
+      "value": "Wake",
+      "unit": null,
+      "fields": [
+       {
+        "name": "wash_per_circulation",
+        "value": "tuple",
+        "unit": null
+       }
+      ]
+     },
+     {
+      "name": "added_mass",
+      "value": "AddedMassFactors",
+      "unit": null,
+      "fields": [
+       {
+        "name": "heave",
+        "value": 0.8906,
+        "unit": null
+       },
+       {
+        "name": "pitch",
+        "value": 0.9094,
+        "unit": null
+       },
+       {
+        "name": "roll",
+        "value": 0.782,
+        "unit": null
+       },
+       {
+        "name": "centre",
+        "value": [
+         -0.7508,
+         0.0,
+         0.884
+        ],
+        "unit": null
+       }
+      ]
+     },
+     {
+      "name": "antisymmetric",
+      "value": "Antisymmetric",
+      "unit": null,
+      "fields": [
+       {
+        "name": "step",
+        "value": 0.7448983,
+        "unit": null
+       },
+       {
+        "name": "linear",
+        "value": 0.8904,
+        "unit": null
+       },
+       {
+        "name": "pieces",
+        "value": [
+         "ElevP.alpha_strips",
+         "ElevC.alpha_strips",
+         "ElevS.alpha_strips"
+        ],
+        "unit": null
+       },
+       {
+        "name": "induced",
+        "value": 0.09972107,
+        "unit": null
+       }
+      ]
+     },
+     {
+      "name": "rate_slope",
+      "value": null,
+      "unit": null
+     },
+     {
+      "name": "lever",
+      "value": null,
+      "unit": null
+     },
+     {
+      "name": "strip_wash",
+      "value": null,
+      "unit": null
+     }
+    ]
+   },
+   {
+    "name": "Pod",
+    "role": "part",
+    "type": "SlenderBody",
+    "parent": "sifly ROM",
+    "inputs": [],
+    "outputs": [],
+    "fields": [
+     {
+      "name": "mount",
+      "value": "Mount",
+      "unit": null,
+      "fields": [
+       {
+        "name": "position",
+        "value": [
+         -0.6162,
+         0.0,
+         0.7711
+        ],
+        "unit": "m"
+       },
+       {
+        "name": "orientation",
+        "value": [
+         0.9999974259839071,
+         0.0,
+         0.0022689260808398757,
+         0.0
+        ],
+        "unit": null
+       },
+       {
+        "name": "hinges",
+        "value": [],
+        "unit": null
+       }
+      ]
+     },
+     {
+      "name": "stations",
+      "value": [
+       0.0,
+       0.0045,
+       0.0271,
+       0.0498,
+       0.1064,
+       0.2195,
+       0.2648,
+       0.2988,
+       0.3214,
+       0.344,
+       0.3667,
+       0.3893,
+       0.412,
+       0.4346,
+       0.4504
+      ],
+      "unit": "m"
+     },
+     {
+      "name": "radii",
+      "value": [
+       0.0,
+       0.035,
+       0.037,
+       0.0371,
+       0.0361,
+       0.0362,
+       0.0353,
+       0.0327,
+       0.0283,
+       0.027,
+       0.0203,
+       0.0164,
+       0.0137,
+       0.0094,
+       0.0
+      ],
+      "unit": "m"
+     },
+     {
+      "name": "strips",
+      "value": 6,
+      "unit": null
+     },
+     {
+      "name": "cd_axial",
+      "value": 0.0042974974,
+      "unit": null
+     },
+     {
+      "name": "cd_crossflow",
+      "value": 0.71,
+      "unit": null
+     }
+    ]
+   },
+   {
+    "name": "elevator_P",
+    "role": "part",
+    "type": "Servo",
+    "parent": "sifly ROM",
+    "inputs": [
+     {
+      "name": "elevator_P_cmd",
+      "flow": "command",
+      "carries": "elevator_P_cmd",
+      "size": 1,
+      "unit": "rad"
+     }
+    ],
+    "outputs": [
+     {
+      "name": "angle",
+      "flow": "signal",
+      "carries": "elevator_P.angle",
+      "size": 1,
+      "unit": "rad"
+     },
+     {
+      "name": "rate",
+      "flow": "signal",
+      "carries": "elevator_P.rate",
+      "size": 1,
+      "unit": "rad/s"
+     }
+    ],
+    "fields": [
+     {
+      "name": "time_constant",
+      "value": 0.02,
+      "unit": "s"
+     },
+     {
+      "name": "angle_limits",
+      "value": [
+       -0.3490658503988659,
+       0.3490658503988659
+      ],
+      "unit": "rad"
+     },
+     {
+      "name": "rate_limit",
+      "value": null,
+      "unit": "rad/s"
+     }
+    ]
+   },
+   {
+    "name": "elevator_S",
+    "role": "part",
+    "type": "Servo",
+    "parent": "sifly ROM",
+    "inputs": [
+     {
+      "name": "elevator_S_cmd",
+      "flow": "command",
+      "carries": "elevator_S_cmd",
+      "size": 1,
+      "unit": "rad"
+     }
+    ],
+    "outputs": [
+     {
+      "name": "angle",
+      "flow": "signal",
+      "carries": "elevator_S.angle",
+      "size": 1,
+      "unit": "rad"
+     },
+     {
+      "name": "rate",
+      "flow": "signal",
+      "carries": "elevator_S.rate",
+      "size": 1,
+      "unit": "rad/s"
+     }
+    ],
+    "fields": [
+     {
+      "name": "time_constant",
+      "value": 0.02,
+      "unit": "s"
+     },
+     {
+      "name": "angle_limits",
+      "value": [
+       -0.3490658503988659,
+       0.3490658503988659
+      ],
+      "unit": "rad"
+     },
+     {
+      "name": "rate_limit",
+      "value": null,
+      "unit": "rad/s"
+     }
+    ]
+   },
+   {
+    "name": "shaft",
+    "role": "part",
+    "type": "Shaft",
+    "parent": "sifly ROM",
+    "inputs": [
+     {
+      "name": "shaft_cmd",
+      "flow": "command",
+      "carries": "shaft_cmd",
+      "size": 1,
+      "unit": "rev/s"
+     }
+    ],
+    "outputs": [
+     {
+      "name": "speed",
+      "flow": "signal",
+      "carries": "shaft.speed",
+      "size": 1,
+      "unit": "rev/s"
+     },
+     {
+      "name": "rate",
+      "flow": "signal",
+      "carries": "shaft.rate",
+      "size": 1,
+      "unit": "rev/s\u00b2"
+     }
+    ],
+    "fields": [
+     {
+      "name": "time_constant",
+      "value": 0.1,
+      "unit": "s"
+     },
+     {
+      "name": "ramp",
+      "value": 100.0,
+      "unit": "rev/s\u00b2"
+     },
+     {
+      "name": "limits",
+      "value": [
+       0.0,
+       90.0
+      ],
+      "unit": "rev/s"
+     }
+    ]
+   },
+   {
+    "name": "prop",
+    "role": "part",
+    "type": "Propeller",
+    "parent": "sifly ROM",
+    "inputs": [
+     {
+      "name": "shaft.speed",
+      "flow": "signal",
+      "carries": "shaft.speed",
+      "size": 1,
+      "unit": "rev/s"
+     }
+    ],
+    "outputs": [
+     {
+      "name": "thrust",
+      "flow": "signal",
+      "carries": "prop.thrust",
+      "size": 1,
+      "unit": "N"
+     },
+     {
+      "name": "advance",
+      "flow": "signal",
+      "carries": "prop.advance",
+      "size": 1,
+      "unit": "m/s"
+     }
+    ],
+    "fields": [
+     {
+      "name": "mount",
+      "value": "Mount",
+      "unit": null,
+      "fields": [
+       {
+        "name": "position",
+        "value": [
+         -0.6587,
+         0.0,
+         0.7682
+        ],
+        "unit": "m"
+       },
+       {
+        "name": "orientation",
+        "value": [
+         1.0,
+         0.0,
+         0.0,
+         0.0
+        ],
+        "unit": null
+       },
+       {
+        "name": "hinges",
+        "value": [],
+        "unit": null
+       }
+      ]
+     },
+     {
+      "name": "diameter",
+      "value": 0.14,
+      "unit": "m"
+     },
+     {
+      "name": "shaft_speed",
+      "value": "shaft.speed",
+      "unit": null
+     },
+     {
+      "name": "kt",
+      "value": [
+       0.5717622581045355,
+       -0.306521762324328,
+       -0.053647510316766685
+      ],
+      "unit": null
+     },
+     {
+      "name": "wake_fraction",
+      "value": 0.0,
+      "unit": null
+     }
+    ]
+   }
+  ],
+  "connections": [
+   {
+    "source": {
+     "block": "Main",
+     "port": "circulation"
+    },
+    "target": {
+     "block": "ElevC",
+     "port": "Main.circulation"
+    },
+    "feedback": false
+   },
+   {
+    "source": {
+     "block": "ElevP",
+     "port": "alpha_strips"
+    },
+    "target": {
+     "block": "ElevC",
+     "port": "ElevP.alpha_strips"
+    },
+    "feedback": false
+   },
+   {
+    "source": {
+     "block": "ElevS",
+     "port": "alpha_strips"
+    },
+    "target": {
+     "block": "ElevC",
+     "port": "ElevS.alpha_strips"
+    },
+    "feedback": false
+   },
+   {
+    "source": {
+     "block": "elevator_P",
+     "port": "angle"
+    },
+    "target": {
+     "block": "ElevP",
+     "port": "elevator_P.angle"
+    },
+    "feedback": false
+   },
+   {
+    "source": {
+     "block": "elevator_P",
+     "port": "rate"
+    },
+    "target": {
+     "block": "ElevP",
+     "port": "elevator_P.rate"
+    },
+    "feedback": false
+   },
+   {
+    "source": {
+     "block": "Main",
+     "port": "circulation"
+    },
+    "target": {
+     "block": "ElevP",
+     "port": "Main.circulation"
+    },
+    "feedback": false
+   },
+   {
+    "source": {
+     "block": "Mast",
+     "port": "circulation_wetted"
+    },
+    "target": {
+     "block": "ElevP",
+     "port": "Mast.circulation_wetted"
+    },
+    "feedback": false
+   },
+   {
+    "source": {
+     "block": "ElevC",
+     "port": "alpha_strips"
+    },
+    "target": {
+     "block": "ElevP",
+     "port": "ElevC.alpha_strips"
+    },
+    "feedback": false
+   },
+   {
+    "source": {
+     "block": "ElevS",
+     "port": "alpha_strips"
+    },
+    "target": {
+     "block": "ElevP",
+     "port": "ElevS.alpha_strips"
+    },
+    "feedback": false
+   },
+   {
+    "source": {
+     "block": "elevator_S",
+     "port": "angle"
+    },
+    "target": {
+     "block": "ElevS",
+     "port": "elevator_S.angle"
+    },
+    "feedback": false
+   },
+   {
+    "source": {
+     "block": "elevator_S",
+     "port": "rate"
+    },
+    "target": {
+     "block": "ElevS",
+     "port": "elevator_S.rate"
+    },
+    "feedback": false
+   },
+   {
+    "source": {
+     "block": "Main",
+     "port": "circulation"
+    },
+    "target": {
+     "block": "ElevS",
+     "port": "Main.circulation"
+    },
+    "feedback": false
+   },
+   {
+    "source": {
+     "block": "Mast",
+     "port": "circulation_wetted"
+    },
+    "target": {
+     "block": "ElevS",
+     "port": "Mast.circulation_wetted"
+    },
+    "feedback": false
+   },
+   {
+    "source": {
+     "block": "ElevP",
+     "port": "alpha_strips"
+    },
+    "target": {
+     "block": "ElevS",
+     "port": "ElevP.alpha_strips"
+    },
+    "feedback": false
+   },
+   {
+    "source": {
+     "block": "ElevC",
+     "port": "alpha_strips"
+    },
+    "target": {
+     "block": "ElevS",
+     "port": "ElevC.alpha_strips"
+    },
+    "feedback": false
+   },
+   {
+    "source": {
+     "block": "shaft",
+     "port": "speed"
+    },
+    "target": {
+     "block": "prop",
+     "port": "shaft.speed"
+    },
+    "feedback": false
+   }
+  ]
+ },
+ "digests": {
+  "equations": "298ff1fbdde34ea5370dab3c6031b5810b71024f309387aac497b3004acef129",
+  "parts": {
+   "body": "c227e49922b4d97d0fd0f0ca66c33ca4a3a9b322ae41c1354701f940cbc9d169",
+   "hydrostatics": "90f6315d5df08160757c5cbb9493ad2611391c3a520f65ca3d7498d27fa51877",
+   "disturbance": "c72eea92c57131007de922d2dafafcddafef832920bc8cae6e4f6ab25a533072",
+   "Main": "c0a04378f5e98dddfcc7aed831a3fb8cac777f7934864c060978fd3a0a79c32b",
+   "Mast": "77a7dd3bf66bbf1c7f45d759c88e45622eca1b703cc2a0e1d2aac4d0e40b44c4",
+   "ElevC": "19daaa5ef3a4c52ca82a12731820fe54e16babdd405feb386da8e47eca1f8dde",
+   "ElevP": "1e6f3654d509384f60a1bcb918ad28d406af64dd53145bee5b364d5a5b036dc8",
+   "ElevS": "7546313b55c630cb97975ae7c10684c40f1b05bfc06f3aec8eafbdb36a40faa5",
+   "Pod": "592038e685fce492f51a886f6b36eda617dfdc01b09208d0c95795e76776e47e",
+   "elevator_P": "a004deaa4f7f6c4ae330b80dc69b14e8d959a8d77ac7afc582e4f43b18993001",
+   "elevator_S": "fefc4063419cc13bbd7b7567b0f7d78ed23ca1af8cec883d95b21c364c3c7ffb",
+   "shaft": "fbd2940a53550ca0d362e7e22d1d545c53cf456a1d54af382b7f6a553e781731",
+   "prop": "dc12a7029ef22572c51c9f85d1188272d8ca9a3c7dd96532df03ed6b2ad0df26"
+  }
+ },
+ "points": [
+  {
+   "label": "design trim",
+   "x": [
+    0.0,
+    0.0,
+    -0.2,
+    0.9999515455600261,
+    0.0,
+    0.009844111545243645,
+    0.0,
+    5.998837121614618,
+    0.0,
+    0.11812361465198015,
+    0.0,
+    0.0,
+    0.0,
+    -0.050748413483863115,
+    -0.050748413483863115,
+    36.169529199103785
+   ],
+   "u": [
+    -0.050748413483863115,
+    -0.050748413483863115,
+    36.169529199103785
+   ],
+   "parameters": "nominal",
+   "flight": [
+    {
+     "name": "surge",
+     "value": 5.998837121614618,
+     "unit": "m/s"
+    },
+    {
+     "name": "height",
+     "value": 0.2,
+     "unit": "m"
+    },
+    {
+     "name": "roll",
+     "value": 0.0,
+     "unit": "rad"
+    },
+    {
+     "name": "pitch",
+     "value": 0.019688541090592013,
+     "unit": "rad"
+    },
+    {
+     "name": "sway",
+     "value": 0.0,
+     "unit": "m/s"
+    },
+    {
+     "name": "turn_rate",
+     "value": 0.0,
+     "unit": "rad/s"
+    },
+    {
+     "name": "climb_rate",
+     "value": 0.0,
+     "unit": "m/s"
+    }
+   ],
+   "trim": {
+    "values": [
+     {
+      "name": "height",
+      "value": 0.2,
+      "unit": "m",
+      "role": "pinned"
+     },
+     {
+      "name": "surge",
+      "value": 5.998837121614618,
+      "unit": "m/s",
+      "role": "solved"
+     },
+     {
+      "name": "pitch",
+      "value": 0.019688541090592013,
+      "unit": "rad",
+      "role": "solved"
+     },
+     {
+      "name": "elevator_P_cmd",
+      "value": -0.050748413483863115,
+      "unit": "rad",
+      "role": "solved"
+     },
+     {
+      "name": "shaft_cmd",
+      "value": 36.169529199103785,
+      "unit": "rev/s",
+      "role": "solved"
+     },
+     {
+      "name": "speed",
+      "value": 6.0,
+      "unit": "m/s",
+      "role": "pinned"
+     }
+    ],
+    "residual": 6.7801018519564905e-15
+   },
+   "breakdown": {
+    "axes": [
+     "surge",
+     "sway",
+     "heave",
+     "roll",
+     "pitch",
+     "yaw"
+    ],
+    "units": [
+     "N",
+     "N",
+     "N",
+     "N\u00b7m",
+     "N\u00b7m",
+     "N\u00b7m"
+    ],
+    "parts": [
+     {
+      "name": "body",
+      "wrench": [
+       -7.145888068371539,
+       0.0,
+       362.89965167207635,
+       0.0,
+       -4.036222131519831,
+       0.0
+      ],
+      "signals": [],
+      "rigid_mass": [
+       [
+        37.0,
+        0.0,
+        0.0,
+        0.0,
+        2.8703000000000003,
+        0.0
+       ],
+       [
+        0.0,
+        37.0,
+        0.0,
+        -2.8703000000000003,
+        0.0,
+        0.35499999999999954
+       ],
+       [
+        0.0,
+        0.0,
+        37.0,
+        0.0,
+        -0.35499999999999954,
+        0.0
+       ],
+       [
+        0.0,
+        -2.8703000000000003,
+        0.0,
+        3.11946887,
+        0.0,
+        1.31164
+       ],
+       [
+        2.8703000000000003,
+        0.0,
+        -0.35499999999999954,
+        0.0,
+        12.108036369999999,
+        0.0
+       ],
+       [
+        0.0,
+        0.35499999999999954,
+        0.0,
+        1.31164,
+        0.0,
+        10.2825675
+       ]
+      ]
+     },
+     {
+      "name": "hydrostatics",
+      "wrench": [
+       0.9348422046868358,
+       0.0,
+       -47.47540224577299,
+       1.289564574462362e-07,
+       -21.377973530061237,
+       2.539292629129376e-09
+      ],
+      "signals": []
+     },
+     {
+      "name": "disturbance",
+      "wrench": [
+       0.0,
+       0.0,
+       0.0,
+       0.0,
+       0.0,
+       0.0
+      ],
+      "signals": []
+     },
+     {
+      "name": "Main",
+      "wrench": [
+       -17.119568190839146,
+       0.0,
+       -438.43105294481995,
+       0.0,
+       -88.52903231258912,
+       0.0
+      ],
+      "signals": [
+       {
+        "name": "alpha",
+        "values": [
+         0.05823825901280952
+        ],
+        "unit": "rad"
+       },
+       {
+        "name": "alpha_strips",
+        "values": [
+         0.05823825901280952,
+         0.05823825901280952,
+         0.0,
+         0.0
+        ],
+        "unit": "rad"
+       },
+       {
+        "name": "circulation",
+        "values": [
+         0.09177435032101568
+        ],
+        "unit": "m\u00b2/s"
+       },
+       {
+        "name": "circulation_wetted",
+        "values": [
+         0.09176517387586834
+        ],
+        "unit": "m\u00b2/s"
+       },
+       {
+        "name": "circulation_unwashed",
+        "values": [
+         0.09177435032101568
+        ],
+        "unit": "m\u00b2/s"
+       },
+       {
+        "name": "circulation_unwashed_wetted",
+        "values": [
+         0.09176517387586834
+        ],
+        "unit": "m\u00b2/s"
+       },
+       {
+        "name": "wet",
+        "values": [
+         0.9999999992126917
+        ],
+        "unit": "1"
+       },
+       {
+        "name": "keeps_lift",
+        "values": [
+         0.987515119116436
+        ],
+        "unit": "1"
+       },
+       {
+        "name": "depth",
+        "values": [
+         0.5909446817974031
+        ],
+        "unit": "m"
+       }
+      ],
+      "added_mass": [
+       [
+        0.010744516626215417,
+        0.0,
+        0.27858034432466633,
+        0.0,
+        0.06400580424570686,
+        0.0
+       ],
+       [
+        0.0,
+        0.0,
+        0.0,
+        0.0,
+        0.0,
+        0.0
+       ],
+       [
+        0.2785803443246664,
+        0.0,
+        7.222940867781547,
+        0.0,
+        1.6595217454493163,
+        0.0
+       ],
+       [
+        0.0,
+        0.0,
+        0.0,
+        0.24542089216112123,
+        0.0,
+        -0.009465595509396844
+       ],
+       [
+        0.06400580424570687,
+        0.0,
+        1.6595217454493163,
+        0.0,
+        0.38423476541818496,
+        0.0
+       ],
+       [
+        0.0,
+        0.0,
+        0.0,
+        -0.009465595509396844,
+        0.0,
+        0.00036507689935660437
+       ]
+      ]
+     },
+     {
+      "name": "Mast",
+      "wrench": [
+       -16.201149537318088,
+       2.223425039476857e-14,
+       -0.3190182207097791,
+       -1.0980106013552925e-14,
+       -7.6099247513616435,
+       -7.35793004690904e-15
+      ],
+      "signals": [
+       {
+        "name": "alpha",
+        "values": [
+         4.372299300010966e-18
+        ],
+        "unit": "rad"
+       },
+       {
+        "name": "alpha_strips",
+        "values": [
+         4.372299300010966e-18,
+         4.372299300010966e-18,
+         4.372299300010966e-18,
+         4.372299300010966e-18,
+         4.372299300010966e-18,
+         4.372299300010966e-18,
+         0.0,
+         0.0,
+         0.0,
+         0.0,
+         0.0,
+         0.0
+        ],
+        "unit": "rad"
+       },
+       {
+        "name": "circulation",
+        "values": [
+         4.785401810725425e-18
+        ],
+        "unit": "m\u00b2/s"
+       },
+       {
+        "name": "circulation_wetted",
+        "values": [
+         6.2791136179410265e-18
+        ],
+        "unit": "m\u00b2/s"
+       },
+       {
+        "name": "circulation_unwashed",
+        "values": [
+         4.785401810725425e-18
+        ],
+        "unit": "m\u00b2/s"
+       },
+       {
+        "name": "circulation_unwashed_wetted",
+        "values": [
+         6.2791136179410265e-18
+        ],
+        "unit": "m\u00b2/s"
+       },
+       {
+        "name": "wet",
+        "values": [
+         0.7619829888090808
+        ],
+        "unit": "1"
+       },
+       {
+        "name": "keeps_lift",
+        "values": [
+         0.7059864805572681
+        ],
+        "unit": "1"
+       },
+       {
+        "name": "depth",
+        "values": [
+         0.1979784206832361
+        ],
+        "unit": "m"
+       }
+      ],
+      "added_mass": [
+       [
+        0.0,
+        0.0,
+        0.0,
+        0.0,
+        0.0,
+        0.0
+       ],
+       [
+        0.0,
+        5.7036030615998214,
+        -1.2664542884621314e-15,
+        -2.631828412806324,
+        -4.7286835574610645e-16,
+        -2.129609750733464
+       ],
+       [
+        0.0,
+        -1.2664542884621314e-15,
+        2.812093421371856e-31,
+        5.843833001520524e-16,
+        1.0499786723319336e-31,
+        4.7286835574610645e-16
+       ],
+       [
+        0.0,
+        -2.631828412806324,
+        5.843833001520524e-16,
+        1.3388754918996697,
+        2.1819687673365816e-16,
+        0.9826713727511089
+       ],
+       [
+        0.0,
+        -4.7286835574610645e-16,
+        1.0499786723319336e-31,
+        2.1819687673365816e-16,
+        3.9346994648834034e-32,
+        1.7720311043863786e-16
+       ],
+       [
+        0.0,
+        -2.129609750733464,
+        4.7286835574610645e-16,
+        0.9826713727511089,
+        1.7720311043863786e-16,
+        0.7980518621403423
+       ]
+      ]
+     },
+     {
+      "name": "ElevC",
+      "wrench": [
+       -11.781355122094379,
+       0.0,
+       -2.0097485567827453,
+       0.0,
+       -11.923637144363916,
+       0.0
+      ],
+      "signals": [
+       {
+        "name": "alpha",
+        "values": [
+         0.0005648291874220774
+        ],
+        "unit": "rad"
+       },
+       {
+        "name": "alpha_strips",
+        "values": [
+         0.0005648291874220774,
+         0.0
+        ],
+        "unit": "rad"
+       },
+       {
+        "name": "circulation",
+        "values": [
+         0.0010070062222046448
+        ],
+        "unit": "m\u00b2/s"
+       },
+       {
+        "name": "circulation_wetted",
+        "values": [
+         0.0010069055636066665
+        ],
+        "unit": "m\u00b2/s"
+       },
+       {
+        "name": "circulation_unwashed",
+        "values": [
+         0.0010070062222046448
+        ],
+        "unit": "m\u00b2/s"
+       },
+       {
+        "name": "circulation_unwashed_wetted",
+        "values": [
+         0.0010069055636066665
+        ],
+        "unit": "m\u00b2/s"
+       },
+       {
+        "name": "wet",
+        "values": [
+         0.9999999682576204
+        ],
+        "unit": "1"
+       },
+       {
+        "name": "keeps_lift",
+        "values": [
+         0.9992062645781858
+        ],
+        "unit": "1"
+       },
+       {
+        "name": "depth",
+        "values": [
+         0.6986098708980049
+        ],
+        "unit": "m"
+       }
+      ],
+      "added_mass": [
+       [
+        1.1675990282576216e-06,
+        0.0,
+        -0.00250869970871109,
+        0.0,
+        -0.001984007856717174,
+        0.0
+       ],
+       [
+        0.0,
+        0.0,
+        0.0,
+        0.0,
+        0.0,
+        0.0
+       ],
+       [
+        -0.0025086997087110903,
+        0.0,
+        5.390184537819331,
+        0.0,
+        4.262833225935754,
+        0.0
+       ],
+       [
+        0.0,
+        0.0,
+        0.0,
+        0.0,
+        0.0,
+        0.0
+       ],
+       [
+        -0.0019840078567171745,
+        0.0,
+        4.262833225935755,
+        0.0,
+        3.3757718185482153,
+        0.0
+       ],
+       [
+        0.0,
+        0.0,
+        0.0,
+        0.0,
+        0.0,
+        0.0
+       ]
+      ]
+     },
+     {
+      "name": "ElevP",
+      "wrench": [
+       -5.153610299434209,
+       0.0,
+       62.756367521714154,
+       -13.916224497940116,
+       42.56168923060315,
+       -1.1428130838995358
+      ],
+      "signals": [
+       {
+        "name": "alpha",
+        "values": [
+         -0.04961226552466199
+        ],
+        "unit": "rad"
+       },
+       {
+        "name": "alpha_strips",
+        "values": [
+         -0.04961226552466199,
+         0.0
+        ],
+        "unit": "rad"
+       },
+       {
+        "name": "circulation",
+        "values": [
+         -0.06529589343166176
+        ],
+        "unit": "m\u00b2/s"
+       },
+       {
+        "name": "circulation_wetted",
+        "values": [
+         -0.06528936449535383
+        ],
+        "unit": "m\u00b2/s"
+       },
+       {
+        "name": "circulation_unwashed",
+        "values": [
+         -0.06529589343166176
+        ],
+        "unit": "m\u00b2/s"
+       },
+       {
+        "name": "circulation_unwashed_wetted",
+        "values": [
+         -0.06528936449535383
+        ],
+        "unit": "m\u00b2/s"
+       },
+       {
+        "name": "wet",
+        "values": [
+         0.9999999999978308
+        ],
+        "unit": "1"
+       },
+       {
+        "name": "keeps_lift",
+        "values": [
+         0.9999757030516236
+        ],
+        "unit": "1"
+       },
+       {
+        "name": "depth",
+        "values": [
+         0.6986098708980049
+        ],
+        "unit": "m"
+       }
+      ],
+      "added_mass": [
+       [
+        0.0031833895594246394,
+        0.0,
+        -0.06210442895089812,
+        0.013771657119861657,
+        -0.045431501263015886,
+        0.0007059166348024138
+       ],
+       [
+        0.0,
+        0.0,
+        0.0,
+        0.0,
+        0.0,
+        0.0
+       ],
+       [
+        -0.06210442895089812,
+        0.0,
+        1.21158910127677,
+        -0.2686698832081238,
+        0.8863186203423878,
+        -0.013771657119861657
+       ],
+       [
+        0.013771657119861658,
+        0.0,
+        -0.2686698832081238,
+        0.05231264478137879,
+        -0.19654115406092454,
+        0.0026814758630917704
+       ],
+       [
+        -0.04543150126301589,
+        0.0,
+        0.8863186203423878,
+        -0.19654115406092454,
+        0.6487918683770665,
+        -0.010074435405073775
+       ],
+       [
+        0.0007059166348024138,
+        0.0,
+        -0.013771657119861657,
+        0.00268147586309177,
+        -0.010074435405073773,
+        0.00013744884882790746
+       ]
+      ]
+     },
+     {
+      "name": "ElevS",
+      "wrench": [
+       -5.153610299434209,
+       0.0,
+       62.756367521714154,
+       13.916224497940116,
+       42.56168923060315,
+       1.1428130838995358
+      ],
+      "signals": [
+       {
+        "name": "alpha",
+        "values": [
+         -0.04961226552466199
+        ],
+        "unit": "rad"
+       },
+       {
+        "name": "alpha_strips",
+        "values": [
+         -0.04961226552466199,
+         0.0
+        ],
+        "unit": "rad"
+       },
+       {
+        "name": "circulation",
+        "values": [
+         -0.06529589343166176
+        ],
+        "unit": "m\u00b2/s"
+       },
+       {
+        "name": "circulation_wetted",
+        "values": [
+         -0.06528936449535383
+        ],
+        "unit": "m\u00b2/s"
+       },
+       {
+        "name": "circulation_unwashed",
+        "values": [
+         -0.06529589343166176
+        ],
+        "unit": "m\u00b2/s"
+       },
+       {
+        "name": "circulation_unwashed_wetted",
+        "values": [
+         -0.06528936449535383
+        ],
+        "unit": "m\u00b2/s"
+       },
+       {
+        "name": "wet",
+        "values": [
+         0.9999999999978308
+        ],
+        "unit": "1"
+       },
+       {
+        "name": "keeps_lift",
+        "values": [
+         0.9999757030516236
+        ],
+        "unit": "1"
+       },
+       {
+        "name": "depth",
+        "values": [
+         0.6986098708980049
+        ],
+        "unit": "m"
+       }
+      ],
+      "added_mass": [
+       [
+        0.0031833895594246394,
+        0.0,
+        -0.06210442895089812,
+        -0.013771657119861657,
+        -0.045431501263015886,
+        -0.0007059166348024138
+       ],
+       [
+        0.0,
+        0.0,
+        0.0,
+        0.0,
+        0.0,
+        0.0
+       ],
+       [
+        -0.06210442895089812,
+        0.0,
+        1.21158910127677,
+        0.2686698832081238,
+        0.8863186203423878,
+        0.013771657119861657
+       ],
+       [
+        -0.013771657119861658,
+        0.0,
+        0.2686698832081238,
+        0.05231264478137879,
+        0.19654115406092454,
+        0.0026814758630917704
+       ],
+       [
+        -0.04543150126301589,
+        0.0,
+        0.8863186203423878,
+        0.19654115406092454,
+        0.6487918683770665,
+        0.010074435405073775
+       ],
+       [
+        -0.0007059166348024138,
+        0.0,
+        0.013771657119861657,
+        0.00268147586309177,
+        0.010074435405073773,
+        0.00013744884882790746
+       ]
+      ]
+     },
+     {
+      "name": "Pod",
+      "wrench": [
+       -7.0706129906562944,
+       0.0,
+       -0.1771647474191637,
+       0.0,
+       -4.414978150829166,
+       0.0
+      ],
+      "signals": [],
+      "added_mass": [
+       [
+        0.06445950557413047,
+        0.0,
+        0.005754645213157481,
+        0.0,
+        0.05217207784968929,
+        0.0
+       ],
+       [
+        0.0,
+        1.3325926598594036,
+        0.0,
+        -1.0264835407387158,
+        0.0,
+        -0.5834428277927999
+       ],
+       [
+        0.0057546452131574805,
+        0.0,
+        1.33256654592853,
+        0.0,
+        0.5878641433124613,
+        0.0
+       ],
+       [
+        0.0,
+        -1.0264835407387158,
+        0.0,
+        0.7906908854316529,
+        0.0,
+        0.4494884224135126
+       ],
+       [
+        0.05217207784968929,
+        0.0,
+        0.5878641433124613,
+        0.0,
+        0.3125375990190862,
+        0.0
+       ],
+       [
+        0.0,
+        -0.5834428277927999,
+        0.0,
+        0.4494884224135126,
+        0.0,
+        0.27041386799794626
+       ]
+      ]
+     },
+     {
+      "name": "elevator_P",
+      "wrench": [
+       0.0,
+       0.0,
+       0.0,
+       0.0,
+       0.0,
+       0.0
+      ],
+      "signals": [
+       {
+        "name": "angle",
+        "values": [
+         -0.050748413483863115
+        ],
+        "unit": "rad"
+       },
+       {
+        "name": "rate",
+        "values": [
+         0.0
+        ],
+        "unit": "rad/s"
+       }
+      ]
+     },
+     {
+      "name": "elevator_S",
+      "wrench": [
+       0.0,
+       0.0,
+       0.0,
+       0.0,
+       0.0,
+       0.0
+      ],
+      "signals": [
+       {
+        "name": "angle",
+        "values": [
+         -0.050748413483863115
+        ],
+        "unit": "rad"
+       },
+       {
+        "name": "rate",
+        "values": [
+         0.0
+        ],
+        "unit": "rad/s"
+       }
+      ]
+     },
+     {
+      "name": "shaft",
+      "wrench": [
+       0.0,
+       0.0,
+       0.0,
+       0.0,
+       0.0,
+       0.0
+      ],
+      "signals": [
+       {
+        "name": "speed",
+        "values": [
+         36.169529199103785
+        ],
+        "unit": "rev/s"
+       },
+       {
+        "name": "rate",
+        "values": [
+         0.0
+        ],
+        "unit": "rev/s\u00b2"
+       }
+      ]
+     },
+     {
+      "name": "prop",
+      "wrench": [
+       68.69095230346099,
+       0.0,
+       0.0,
+       0.0,
+       52.768389559518724,
+       0.0
+      ],
+      "signals": [
+       {
+        "name": "thrust",
+        "values": [
+         68.69095230346099
+        ],
+        "unit": "N"
+       },
+       {
+        "name": "advance",
+        "values": [
+         5.998837121614618
+        ],
+        "unit": "m/s"
+       }
+      ]
+     }
+    ],
+    "coriolis": [
+     0.0,
+     0.0,
+     0.0,
+     0.0,
+     0.0,
+     0.0
+    ],
+    "total": [
+     -4.263256414560601e-14,
+     2.223425039476857e-14,
+     5.856426454897701e-15,
+     1.289564472983784e-07,
+     1.0658141036401503e-13,
+     2.5392852265326837e-09
+    ],
+    "nu_dot": [
+     -1.674983036795765e-15,
+     4.27534618856862e-09,
+     -8.924910804847294e-16,
+     3.11516429691977e-08,
+     6.7801018519564905e-15,
+     -6.406570191136687e-09
+    ],
+    "closure": [
+     6.310887241768095e-30,
+     -2.1496368159407566e-23,
+     1.1044052673094165e-29,
+     5.293955920339377e-23,
+     -2.524354896707238e-29,
+     -1.3234889800848443e-23
+    ]
+   },
+   "linear": {
+    "states": [
+     {
+      "name": "down",
+      "unit": "m"
+     },
+     {
+      "name": "roll",
+      "unit": "rad"
+     },
+     {
+      "name": "pitch",
+      "unit": "rad"
+     },
+     {
+      "name": "surge",
+      "unit": "m/s"
+     },
+     {
+      "name": "sway",
+      "unit": "m/s"
+     },
+     {
+      "name": "heave",
+      "unit": "m/s"
+     },
+     {
+      "name": "roll_rate",
+      "unit": "rad/s"
+     },
+     {
+      "name": "pitch_rate",
+      "unit": "rad/s"
+     },
+     {
+      "name": "yaw_rate",
+      "unit": "rad/s"
+     },
+     {
+      "name": "elevator_P.angle",
+      "unit": "rad"
+     },
+     {
+      "name": "elevator_S.angle",
+      "unit": "rad"
+     },
+     {
+      "name": "shaft.speed",
+      "unit": "rev/s"
+     }
+    ],
+    "inputs": [
+     {
+      "name": "elevator_P_cmd",
+      "unit": "rad"
+     },
+     {
+      "name": "elevator_S_cmd",
+      "unit": "rad"
+     },
+     {
+      "name": "shaft_cmd",
+      "unit": "rev/s"
+     }
+    ],
+    "a": [
+     [
+      0.0,
+      0.0,
+      -6.000000000000001,
+      -0.019687269108663356,
+      0.0,
+      0.9998061869357696,
+      0.0,
+      0.0,
+      0.0,
+      0.0,
+      0.0,
+      0.0
+     ],
+     [
+      0.0,
+      0.0,
+      0.0,
+      0.0,
+      0.0,
+      0.0,
+      1.0,
+      0.0,
+      0.019691085498281802,
+      0.0,
+      0.0,
+      0.0
+     ],
+     [
+      0.0,
+      0.0,
+      0.0,
+      0.0,
+      0.0,
+      0.0,
+      0.0,
+      1.0000000000000002,
+      0.0,
+      0.0,
+      0.0,
+      0.0
+     ],
+     [
+      -0.7606820946745873,
+      2.966279424453547e-17,
+      -8.922476632617958,
+      -1.7101605183482438,
+      -2.0807822878854337e-16,
+      3.802196854593517,
+      8.168682831387538e-17,
+      1.1483357321524468,
+      8.844731499404355e-17,
+      2.6107127000937322,
+      2.610712699732363,
+      0.26277558506737353
+     ],
+     [
+      -8.8118775718142e-12,
+      8.861941091110099,
+      -3.840123474984177e-10,
+      1.8995956852015525e-17,
+      -9.919858754440789,
+      1.5762282375887846e-15,
+      2.9504677390067693,
+      4.239302731134569e-16,
+      -1.408501841691884,
+      3.9340366872299377,
+      -3.934036687270538,
+      1.7629305418592405e-18
+     ],
+     [
+      -0.5112303395007783,
+      5.844049183390078e-17,
+      -0.5295406902403393,
+      -1.1023163875563318,
+      2.30311767470237e-15,
+      -33.5273782042554,
+      -1.1763708933536785e-15,
+      -11.509824782030332,
+      -1.0130239247418314e-15,
+      -9.728801266781852,
+      -9.728801266725796,
+      -0.07171294540120633
+     ],
+     [
+      8.810256056382823e-10,
+      10.935772953754404,
+      -6.9780415083232846e-09,
+      -1.3999876189037976e-16,
+      61.76116749447694,
+      -9.330434101761259e-15,
+      -48.04064692167882,
+      -4.537146689427983e-15,
+      -27.369798412888404,
+      28.566052016304564,
+      -28.56605201671214,
+      -8.00789225917432e-18
+     ],
+     [
+      -0.30539150891848077,
+      6.574615149927552e-17,
+      1.9288504289119055,
+      -0.8743082668127488,
+      1.4091978489352826e-15,
+      -26.186343656612014,
+      -4.072132760299313e-16,
+      -30.697796342424116,
+      -6.754009608341404e-16,
+      -25.22681067226959,
+      -25.226810673289346,
+      0.4775339876109217
+     ],
+     [
+      -1.029221523774501e-11,
+      1.4531079323383198,
+      1.3034219314318328e-08,
+      -4.52728255235291e-19,
+      8.370504096250784,
+      -1.2961284852243123e-15,
+      -0.8606878999098767,
+      -2.2505925549202935e-16,
+      -4.328829229367412,
+      -5.621867487476421,
+      5.621867487846664,
+      -2.1527801493825844e-18
+     ],
+     [
+      0.0,
+      0.0,
+      0.0,
+      0.0,
+      0.0,
+      0.0,
+      0.0,
+      0.0,
+      0.0,
+      -50.0,
+      0.0,
+      0.0
+     ],
+     [
+      0.0,
+      0.0,
+      0.0,
+      0.0,
+      0.0,
+      0.0,
+      0.0,
+      0.0,
+      0.0,
+      0.0,
+      -50.0,
+      0.0
+     ],
+     [
+      0.0,
+      0.0,
+      0.0,
+      0.0,
+      0.0,
+      0.0,
+      0.0,
+      0.0,
+      0.0,
+      0.0,
+      0.0,
+      -10.0
+     ]
+    ],
+    "b": [
+     [
+      0.0,
+      0.0,
+      0.0
+     ],
+     [
+      0.0,
+      0.0,
+      0.0
+     ],
+     [
+      0.0,
+      0.0,
+      0.0
+     ],
+     [
+      2.0654887142051703,
+      2.0654887142051703,
+      0.0
+     ],
+     [
+      2.9926308911462214,
+      -2.992630891146222,
+      0.0
+     ],
+     [
+      -7.253419020380704,
+      -7.253419020380704,
+      0.0
+     ],
+     [
+      21.731116261223395,
+      -21.731116261223388,
+      0.0
+     ],
+     [
+      -20.256388392295598,
+      -20.256388392295598,
+      0.0
+     ],
+     [
+      -4.278931621026913,
+      4.278931621026913,
+      0.0
+     ],
+     [
+      50.0,
+      0.0,
+      0.0
+     ],
+     [
+      0.0,
+      50.0,
+      0.0
+     ],
+     [
+      0.0,
+      0.0,
+      10.0
+     ]
+    ],
+    "poles": [
+     {
+      "re": 0.28831711916892866,
+      "im": 0.0,
+      "unit": "1/s"
+     },
+     {
+      "re": 0.05952825809889852,
+      "im": 0.15320315507551807,
+      "unit": "1/s"
+     },
+     {
+      "re": 0.05952825809889852,
+      "im": -0.15320315507551807,
+      "unit": "1/s"
+     },
+     {
+      "re": -1.855338407079011,
+      "im": 0.0,
+      "unit": "1/s"
+     },
+     {
+      "re": -4.799066087034774,
+      "im": 3.0014329469106427,
+      "unit": "1/s"
+     },
+     {
+      "re": -4.799066087034774,
+      "im": -3.0014329469106427,
+      "unit": "1/s"
+     },
+     {
+      "re": -10.0,
+      "im": 0.0,
+      "unit": "1/s"
+     },
+     {
+      "re": -14.772117715232143,
+      "im": 0.0,
+      "unit": "1/s"
+     },
+     {
+      "re": -49.42693545891446,
+      "im": 0.0,
+      "unit": "1/s"
+     },
+     {
+      "re": -50.0,
+      "im": 0.0,
+      "unit": "1/s"
+     },
+     {
+      "re": -50.0,
+      "im": 0.0,
+      "unit": "1/s"
+     },
+     {
+      "re": -52.9795198505863,
+      "im": 0.0,
+      "unit": "1/s"
+     }
+    ]
+   }
+  }
+ ]
+}
