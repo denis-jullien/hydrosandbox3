@@ -496,8 +496,13 @@ goes from 0.072 to 0.020. The cause is not measured.
 Each tier ran one time, one at a time, under the 16 GB memory scope, with `HS_STORE`,
 `HS_STORE_SIFLY` and `FCS_SANDBOX2` set. The whole HS tiers ran one time, on `234a9e63`, with 5
 and 2 failures. The two repairs below (`8f55001b`, `6a9a05a1`) and the repair of the gate
-(`fd2f6a22`) came after that run. No whole HS run is green on the head yet; after the repairs
-only focused tests ran. FS2 `sim` ran in parts (below). Script and logs:
+(`fd2f6a22`) came after that run. The fix wave of the final review ran the whole HS `test-all`
+and `test-ros` and FS2 `apps` one time again, on HS `ab3a8b85` and FS2 `1c054b7c`: all green
+(rows "final head"; logs `runs/tiers-fix/`, script `runs/tiers-fix/run.sh`). FS2 `vessels` and
+`sim` did not run again: their rows are the runs on `950e8d24`, and `git diff --stat
+950e8d24..1c054b7c` has no line in `packages/fcs-vessels` or `packages/fcs-sim` (4 files, all in
+`packages/fcs-apps`: `ros/README.md`, `compositions/plant_link.py`, `ros/controller.py`,
+`tests/test_plant_link.py`). FS2 `sim` ran in parts (below). Script and logs:
 `~/claude-scratch/2026-12-20/minipoc-loop/runs/tiers/` (`run.sh`, `sim_final.sh`, `<tier>.log`,
 `summary.txt`).
 
@@ -505,8 +510,9 @@ only focused tests ran. FS2 `sim` ran in parts (below). Script and logs:
 | --- | --- | --- | --- | --- |
 | HS 234a9e63 | test-all | `pixi run test-all` | 5 failed, 4612 passed, 1 skipped, 24 xfailed | 727.6 s |
 | HS 234a9e63 | test-ros | `pixi run -e ros test-ros` | 2 failed, 167 passed | 88.2 s |
-| HS final head | test-all and test-ros | to be added after the whole run of the fix wave | | |
-| FS2 final head | apps | to be added after the whole run of the fix wave | | |
+| HS ab3a8b85 (final head) | test-all | `pixi run test-all` (under the 16 GB scope) | 4617 passed, 1 skipped, 24 xfailed | 760.8 s |
+| HS ab3a8b85 (final head) | test-ros | `pixi run -e ros test-ros` | 170 passed | 86.0 s |
+| FS2 1c054b7c (final head) | apps | `pixi run -e ros test apps` | CPU 463 passed, 11 skipped; GPU 9 passed | 233.6 s |
 | FS2 950e8d24 | apps | `pixi run -e ros test apps` | CPU 461 passed, 11 skipped; GPU 9 passed | 392.8 s |
 | FS2 950e8d24 | vessels | `pixi run -e ros test vessels` | CPU 1042 passed, 3 skipped, 7 xfailed; GPU no test | 351.9 s |
 | FS2 950e8d24 | vessels, `slow` | `test vessels -m slow` on the two MiniPOC identify files | 3 passed | 202.6 s |
@@ -515,6 +521,13 @@ only focused tests ran. FS2 `sim` ran in parts (below). Script and logs:
 
 `test vessels` leaves out the tests marked `slow`, so the 3 `slow` tests of the last FS2 commit
 ran apart.
+
+The rows "final head": run on HS `ab3a8b85` and FS2 `1c054b7c`; the commit after them changes
+this document only. The FS2 `apps` GPU pool gave 9 warnings "Error reading persistent
+compilation cache entry ... ZstdError" of JAX (the simulator composition tests, which this
+work did not change); the same warning is in the FS2 logs of the morning of 2026-12-20, so it
+is a fact of the JAX cache of the environment, not of this work. The other warnings are those
+of the run on `950e8d24` (acados and websockets).
 
 FS2 `sim` did not run whole under the 16 GB scope. Three whole runs stopped at 16 GB (the kernel
 OOM in the scope): 4 CPU and 2 GPU workers at 31 %, 2 CPU workers at 89 %, 1 CPU worker at 80 %.
