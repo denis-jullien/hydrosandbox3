@@ -3,9 +3,13 @@
     run = hs.plant.load_run("vessels/minipoc/plant.py")   # needs HS_STORE
 
 It loads the craft file `minipoc.py` beside it, adds a VN-300 part, builds the simulator
-with a sensor suite and the kept drag tables, and trims the craft in straight flight at 6 m/s
-and a height of 0.15 m. The environment variable `HS_STORE` gives the folder of the store with
-the kept drag tables of the MiniPOC (the solve of the craft file has `tables="kept"`).
+with a sensor suite and the kept drag tables, and trims the craft in straight flight at the
+design trim of the FS2 controller (MiniPOC loop design 5.5,
+`docs/superpowers/specs/2026-12-20-minipoc-poc-loop-design.md`): 6 m/s, pitch 0, the flaps free
+and tied, yaw 0, and the body origin at a height of 0.065 m, so that the origin of the FS2 model
+is 0.20 m above calm water. The controller period is 0.05 s (10 steps of 0.005 s), the period of
+the FS2 controller. The environment variable `HS_STORE` gives the folder of the store with the
+kept drag tables of the MiniPOC (the solve of the craft file has `tables="kept"`).
 
 This is a test craft only: no target craft flies today (design 9, "Still open"). The A121 and
 VN-300 values of the real boat are open (sensors design, section 9). Each value below has its
@@ -22,7 +26,16 @@ import hydrosandbox as hs
 
 HERE = Path(__file__).resolve().parent
 SPEED_MS = 6.0  # the reference speed of the solve of minipoc.py (physical.py:43, the design speed)
-HEIGHT_M = 0.15  # the ride height of stage 5 plan task 11 (scripts/measure_step.py); no source
+# The origin of the FS2 MiniPOC model: the Gomboc point (0.85, 0, 0.135) (FS2
+# fcs_vessels/minipoc/physical.py, GOMBOC_ORIGIN; Gomboc axes z up), in body axes (forward,
+# starboard, down) from the body origin (the Gomboc origin) (MiniPOC loop design 3).
+CONTROLLER_POINT_M = (0.85, 0.0, -0.135)
+# The height of the FS2 model origin above calm water at the design trim of the controller (FS2
+# fcs_vessels/minipoc/rom_definition.py, TRIM_HEIGHT, "chosen, 2026-10-18").
+CONTROLLER_HEIGHT_M = 0.20
+# The height of the body origin at pitch 0: a body point at down z is h - z above calm water, so
+# h = 0.20 + (-0.135) = 0.065 m.
+HEIGHT_M = CONTROLLER_HEIGHT_M + CONTROLLER_POINT_M[2]
 
 
 def echo_width_m() -> float:
@@ -94,10 +107,13 @@ if not store_folder:
 craft = loaded.craft.with_parts(hs.Vn300("imu", (1.7901, 0.0, -0.3)))
 # The two A121 radars are those of minipoc.py, radar_port and radar_stbd. minipoc.py writes
 # z = +0.2019 m in its own axes (z up), so the radars are at body z = -0.2019 m (x 1.7901 m),
-# 0.2019 m above the body origin. At the trim (height 0.15 m, pitch -0.0500 rad) a radar is
-# 0.15 + 1.7901 sin(-0.05) + 0.2019 cos(-0.05) = 0.262 m above calm water: in the range window
-# (from 0.2 m). Checked 2026-12-15 (tests/plant/test_run.py): after 0.5 s each radar gives
-# MEASURED samples with a mean distance of 0.264 m (151 samples, 39 ACQUIRING before them).
+# 0.2019 m above the body origin. At the trim (height 0.065 m, pitch 0) a radar is
+# 0.065 + 1.7901 sin(0) + 0.2019 cos(0) = 0.2669 m above calm water: in the range window (from
+# 0.2 m to 0.2 + 120 x 0.01 = 1.4 m), 0.067 m above its start. Checked 2026-12-20
+# (tests/plant/test_run.py): after 0.5 s each radar gives 151 MEASURED samples (39 others before
+# them), mean 0.2675 m (port) and 0.2684 m (starboard), smallest 0.223 m: in the window.
+# (Before, at the trim of 2026-12-15, height 0.15 m and pitch -0.0500 rad, a radar was
+# 0.15 + 1.7901 sin(-0.05) + 0.2019 cos(-0.05) = 0.262 m above calm water.)
 # The VN-300 settings are the defaults of hs.Vn300Model: the VN-300 datasheet and user manual
 # UM005, section 3 (sensors design, section 4); the defaults with no source are listed in
 # tests/data/sensors/SOURCE.md.
@@ -107,8 +123,17 @@ suite = hs.SensorSuite(
 sim = hs.build(craft, hs.mesh(craft, solve), solve, store=hs.Store(Path(store_folder)),
                sensors=suite)
 
-# The trim: the recipe of tests/trim_craft.py (the two sides tied, the port flap and yaw at 0),
-# with the height pin that the free surface "wave" of the solve needs.
+# The trim: the design trim of the FS2 controller (module docstring). The two sides are tied
+# (the recipe of tests/trim_craft.py); the pins are the speed, the height (the free surface
+# "wave" of the solve needs a height pin), the pitch 0 and the port yaw 0. The flaps, the rakes
+# and the propellers are free.
+# The trim solves the rows force_x, force_z and moment_y. Measured 2026-12-20: the three lateral
+# rows (the straight motion does not solve them) are left at force_y -0.075 N, moment_x
+# +0.214 N m and moment_z -0.064 N m, above their tolerances (0.0054 N, 0.0056 N m); cause not
+# measured. The trim has a "not symmetric" health line for each of them, and 9 "viscous:" build
+# notes of the kept section tables. The trim of this file before (height 0.15 m, flap 0, pitch
+# free) had the same 12 kinds of lines. These two kinds are accepted (controller ruling of
+# 2026-12-20; `minipoc_trim_stops` in tests/plant/test_run.py); another line is a stop.
 flap, yaw = craft.thing("flap_port", hs.Flap), craft.thing("yaw_port", hs.Joint)
 ties = {
     craft.thing("flap_stbd", hs.Flap).command: flap.command,
@@ -118,12 +143,14 @@ ties = {
         craft.thing("prop_port", hs.Propeller).command,
 }
 trim = sim.trim_problem(motion=hs.STRAIGHT, ties=ties).solve(
-    {hs.flight.speed: SPEED_MS, hs.flight.height: HEIGHT_M, flap.command: 0.0, yaw.command: 0.0})
+    {hs.flight.speed: SPEED_MS, hs.flight.height: HEIGHT_M, hs.flight.pitch: 0.0,
+     yaw.command: 0.0})
 
 # The controller contract (design 9, decisions 2 and 4): the true state, then the angle of each
 # joint and flap and the speed of each propeller; each control of the craft with scale 1 (rad and
-# rev/s); the default controller period of a run, 0.02 s, the period of the MPC task of the
-# firmware (`fw/a55-mpc/Kconfig`, FCS_MPC_PERIOD_MS, at 86d15a9; ruling P18).
+# rev/s). The controller period 0.05 s is the sample period of the FS2 MiniPOC controller (FS2
+# fcs_vessels/minipoc/control.py:93, SAMPLE; MiniPOC loop design 5.5), 10 steps of 0.005 s. The
+# controller point is the origin of the FS2 model (CONTROLLER_POINT_M).
 things = tuple(
     hs.plant.StateEntry(str(t.speed if isinstance(t, hs.Propeller) else t.angle))
     for t in craft.things()
@@ -132,4 +159,6 @@ run = hs.plant.Run(
     sim, trim,
     states=(*(hs.plant.StateEntry(name) for name in hs.plant.TRUTH_NAMES), *things),
     controls=tuple(hs.plant.ControlEntry(control.name, 1.0) for control in craft.controls()),
+    controller_period_s=0.05,
+    controller_point_m=CONTROLLER_POINT_M,
 )

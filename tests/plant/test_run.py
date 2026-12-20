@@ -25,6 +25,12 @@ import hydrosandbox as hs
 from hydrosandbox.errors import InvalidDefinition
 from hydrosandbox.plant import TRUTH_NAMES, ControlEntry, Run, StateEntry, load_run
 from hydrosandbox.sensors.element import Status
+from hydrosandbox.sim.simulator import VISCOUS_SETTING_KIND
+from hydrosandbox.sim.trim import TRIM_NOT_SYMMETRIC_KIND, TRIM_OUTSIDE_LIMITS_KIND
+from hydrosandbox.solver.drag_tables import (
+    DRAG_TABLE_LOW_CONFIDENCE_KIND,
+    DRAG_TABLE_OPEN_SWEEP_KIND,
+)
 
 pytestmark = pytest.mark.gpu
 
@@ -90,6 +96,21 @@ def test_run_takes_a_stale_limit_of_2_or_more_periods(made):
 def test_run_takes_a_controller_period_of_one_step(made):
     sim, trim = made
     assert Run(sim, trim, controller_period_s=sim.solve.dt_s).controller_period_s == sim.solve.dt_s
+
+
+def test_run_has_the_body_origin_as_controller_point_by_default(made):
+    sim, trim = made
+    assert Run(sim, trim).controller_point_m == (0.0, 0.0, 0.0)
+    given = Run(sim, trim, controller_point_m=(0.85, 0.0, -0.135))
+    assert given.controller_point_m == (0.85, 0.0, -0.135)
+
+
+@pytest.mark.parametrize("point", [(0.0, 0.0), (0.0, math.nan, 0.0), (0.0, 0.0, math.inf),
+                                   (0.0, 0.0, 0.0, 0.0), (0.0, "0", 0.0), (0.0, True, 0.0), None])
+def test_run_refuses_a_controller_point_that_is_not_3_finite_values(made, point):
+    sim, trim = made
+    with pytest.raises(InvalidDefinition, match="controller_point_m"):
+        Run(sim, trim, controller_point_m=point)
 
 
 def test_run_refuses_more_than_32_states(made):
@@ -223,6 +244,74 @@ def test_the_minipoc_run_file_refuses_with_no_store(monkeypatch):
     assert str(RUN_FILE) in caught.value.message
 
 
+ACCEPTED_BUILD_NOTE_KINDS = (VISCOUS_SETTING_KIND, DRAG_TABLE_LOW_CONFIDENCE_KIND,
+                             DRAG_TABLE_OPEN_SWEEP_KIND)
+"""The kinds of the "viscous:" build notes of the kept section tables of the MiniPOC."""
+LATERAL_ROWS = (hs.rows.force_y, hs.rows.moment_x, hs.rows.moment_z)
+"""The rows that the straight motion does not solve (`sim/trim.py`, `TRIM_NOT_SYMMETRIC_KIND`)."""
+LONGITUDINAL_ROWS = (hs.rows.force_x, hs.rows.force_z, hs.rows.moment_y)
+"""The rows that the straight motion solves."""
+
+
+def minipoc_trim_stops(trim: hs.Trim) -> list[str]:
+    """The findings that stop a MiniPOC trim (controller ruling of 2026-12-20, ledger, Task 5),
+    as texts; an empty list: the trim is accepted.
+
+    Why: the trim of the run file of `main` (height 0.15 m, flap 0, pitch free) has 12 health
+    lines (measured 2026-12-20, `~/claude-scratch/2026-12-20/minipoc-loop/task5-stop-record.md`):
+    9 "viscous:" build notes of the kept section tables and 3 "not symmetric" lines of the
+    lateral rows. The trim of the run file of the FS2 controller (height 0.065 m, pitch 0, the
+    flaps free) has the same 12 kinds of lines. So the stop is a line that the trim of `main`
+    does not have. These two kinds are accepted:
+
+    (a) a build note (origin "build") of the kinds of `ACCEPTED_BUILD_NOTE_KINDS`;
+    (b) a line of `TRIM_NOT_SYMMETRIC_KIND` whose subject is a lateral row (force_y, moment_x,
+        moment_z).
+
+    A line of another kind (a command at its travel limit, a strut or flow line, a run line) is
+    a stop, and so is a longitudinal row (force_x, force_z, moment_y) outside its tolerance. The
+    rule reads the fields of the records (`HealthLine.kind`, `origin`, `subject`), not the text.
+    Task 6 of the plan applies the same rule in the record script."""
+    lateral = tuple((str(row),) for row in LATERAL_ROWS)  # the subject of such a line: its row
+    stops = [
+        line.text for line in trim.health_lines
+        if not ((line.origin == "build" and line.kind in ACCEPTED_BUILD_NOTE_KINDS)
+                or (line.kind == TRIM_NOT_SYMMETRIC_KIND and line.subject in lateral))
+    ]
+    stops.extend(
+        f"{row} is {trim.row_left(row):g}, above its tolerance {trim.tolerance_of(row):g}"
+        for row in LONGITUDINAL_ROWS if abs(trim.row_left(row)) > trim.tolerance_of(row))
+    return stops
+
+
+class _StubTrim:
+    """The fields of a `Trim` that `minipoc_trim_stops` reads: lines, rows left, tolerances."""
+
+    def __init__(self, lines, left=None):
+        self.health_lines = tuple(lines)
+        self._left = left or {}
+
+    def row_left(self, row):
+        return self._left.get(row, 0.0)
+
+    def tolerance_of(self, row):
+        return 0.005
+
+
+def test_the_minipoc_trim_stop_rule_accepts_only_the_two_kinds():
+    note =DRAG_TABLE_OPEN_SWEEP_KIND.line("viscous: open sweep", subject=("front_foil",))
+    note = dataclasses.replace(note, origin="build")
+    roll = TRIM_NOT_SYMMETRIC_KIND.line("moment_x is 0.2", subject=("moment_x",), number=0.2)
+    assert minipoc_trim_stops(_StubTrim([note, roll])) == []
+    pitch = TRIM_NOT_SYMMETRIC_KIND.line("moment_y is 0.2", subject=("moment_y",), number=0.2)
+    run_note = DRAG_TABLE_OPEN_SWEEP_KIND.line("viscous: open sweep", subject=("front_foil",))
+    limit = TRIM_OUTSIDE_LIMITS_KIND.line("flap_port at its limit", subject=("flap_port",))
+    assert minipoc_trim_stops(_StubTrim([pitch, run_note, limit])) == [
+        "moment_y is 0.2", "viscous: open sweep", "flap_port at its limit"]
+    assert minipoc_trim_stops(_StubTrim([], {hs.rows.force_z: -0.01})) == [
+        "force_z is -0.01, above its tolerance 0.005"]
+
+
 def golden_echo_width_m() -> float:
     """The echo width of the A121 model that `tests/sensors/test_a121.py` computes; each run
     file computes it again (`echo_width_m`)."""
@@ -244,6 +333,21 @@ def test_the_minipoc_run_file_loads_and_its_trim_holds_100_steps():
     width = next(model.echo_width_m for model in sim.sensors.models
                  if isinstance(model, hs.A121Model))
     assert width == golden_echo_width_m()  # the run file computes the width of the golden
+    # The period and the trim of the FS2 controller (spec 2026-12-20 section 5.5): 0.05 s, 6 m/s,
+    # pitch 0, the flaps free and tied, yaw 0, the FS2 model origin (Gomboc point (0.85, 0,
+    # 0.135), HS body (0.85, 0, -0.135)) 0.20 m above calm water, so the body origin is at 0.065 m.
+    assert run.controller_period_s == 0.05 and run.controller_point_m == (0.85, 0.0, -0.135)
+    flap_port = sim.craft.thing("flap_port", hs.Flap)
+    flap_stbd = sim.craft.thing("flap_stbd", hs.Flap)
+    assert run.trim[hs.flight.speed] == 6.0
+    assert run.trim[hs.flight.pitch] == 0.0
+    assert run.trim[hs.flight.height] == pytest.approx(0.065, abs=1e-15)
+    assert run.trim[hs.flight.height] - run.controller_point_m[2] == pytest.approx(0.20, abs=1e-12)
+    assert run.trim.role(flap_port.command) == "solved"
+    assert run.trim.role(hs.flight.pitch) == "pinned"
+    assert run.trim[flap_stbd.command] == run.trim[flap_port.command]
+    assert run.trim[sim.craft.thing("yaw_port", hs.Joint).command] == 0.0
+    assert minipoc_trim_stops(run.trim) == []
     state, command = sim.state(run.trim), sim.command(run.trim)
     names: set[str] = set()
     measured: dict[str, list[float]] = {"radar_port": [], "radar_stbd": []}
@@ -257,18 +361,19 @@ def test_the_minipoc_run_file_loads_and_its_trim_holds_100_steps():
     assert names == {"radar_port", "radar_stbd", "imu"}
     # The expected range of each radar of minipoc.py at the trim (roll 0, no sea): the radar at
     # body (x, y, z) = (1.7901, +-0.145, -0.2019) is H = h + x sin(pitch) - z cos(pitch) above
-    # calm water, with h = 0.15 m (the pin) and the trim pitch (-0.0500 rad): H = 0.2621 m. Its
-    # boresight is body +z, so the slant range to the flat water along it is H / cos(pitch) =
-    # 0.2624 m. Measured on 2026-12-15: 151 MEASURED samples of each radar, mean 0.2639 m (port)
-    # and 0.2645 m (starboard), standard deviation 15 mm (the range noise 14.79 mm), extremes
-    # 0.222 m and 0.314 m. So each sample is checked against 5 range noises (0.074 m) and the
-    # mean against 0.01 m (the converged cone bias of the model is about H mss / 2 = 2.6 mm).
+    # calm water. Its boresight is body +z, so the slant range to the flat water along it is
+    # H / cos(pitch). With h = 0.065 m and pitch 0 (the pins): H = 0.065 + 0.2019 = 0.2669 m, and
+    # the slant range is H. Before (the trim of 2026-12-15: h = 0.15 m, pitch -0.0500 rad) it was
+    # 0.2624 m; then 151 MEASURED samples of each radar had the mean 0.2639 m (port) and 0.2645 m
+    # (starboard), standard deviation 15 mm (the range noise 14.79 mm), extremes 0.222 m and
+    # 0.314 m. So each sample is checked against 5 range noises (0.074 m) and the mean against
+    # 0.01 m (the converged cone bias of the model is about H mss / 2 = 2.6 mm).
     pitch = run.trim[hs.flight.pitch]
     for name, distances in measured.items():
         x, _, z = sim.craft.part(name, hs.HeightRadar).position_m
         expected = (run.trim[hs.flight.height] + x * math.sin(pitch) - z * math.cos(pitch)) \
             / math.cos(pitch)
-        assert expected == pytest.approx(0.2624, abs=1e-4), name
+        assert expected == pytest.approx(0.2669, abs=1e-4), name  # 0.065 + 0.2019 at pitch 0
         assert len(distances) > 100, (name, len(distances))
         assert abs(float(np.mean(distances)) - expected) < 0.01, (name, np.mean(distances))
         assert max(abs(d - expected) for d in distances) < 5 * 0.01479, name

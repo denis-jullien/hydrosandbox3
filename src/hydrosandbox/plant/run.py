@@ -108,14 +108,19 @@ class Run:
     of 3 real-time runs of 60 s (ROS node design 11.2 gate a and 11.7 item 3,
     `docs/superpowers/specs/2026-12-15-ros-node-design.md`). `states`: at most 32 entries.
     `controls`: at most 8 entries, each control of the craft one time, or empty.
+    `controller_point_m`: the origin of the model of the controller in body axes (forward,
+    starboard, down) from the body origin, m (MiniPOC loop design 5.3 and 5.5,
+    `docs/superpowers/specs/2026-12-20-minipoc-poc-loop-design.md`). The gates and the
+    identification record read it; the plant does not use it. The default is the body origin.
 
     Refused (`InvalidDefinition`): a trim that is not of the simulator (its `made_by`), a
     `controller_period_s` that is not a whole count (1 or more) of `simulator.solve.dt_s`
     (tolerance 1e-9 s), a `stale_periods` that is not an `int` (a `bool` also) or is below 2,
     more than 32 states or 8 controls, a source or a control that the craft does not have (also
     `"<name>.applied"` where `<name>` is not a control), a control named two times, `controls`
-    that is not empty and does not name each control of the craft, and a `scale` of a state or
-    of a control that is not a finite real number or is 0."""
+    that is not empty and does not name each control of the craft, a `scale` of a state or of a
+    control that is not a finite real number or is 0, and a `controller_point_m` that is not 3
+    finite real numbers."""
 
     simulator: Simulator
     trim: Trim
@@ -124,6 +129,7 @@ class Run:
     stale_periods: int = 2
     states: tuple[StateEntry, ...] = ()
     controls: tuple[ControlEntry, ...] = ()
+    controller_point_m: tuple[float, float, float] = (0.0, 0.0, 0.0)
 
     def __post_init__(self) -> None:
         site = caller_site()
@@ -144,6 +150,20 @@ class Run:
                           site, field="controls", count=len(self.controls))
         self._check_states(site)
         self._check_controls(site)
+        self._check_point(site)
+
+    def _check_point(self, site: str) -> None:
+        point: object = self.controller_point_m
+        values = tuple(cast(tuple[object, ...], point)) \
+            if isinstance(point, tuple | list) else ()
+        if len(values) != 3 or not all(is_real(v) and math.isfinite(float(cast(float, v)))
+                                       for v in values):
+            raise refused(
+                "run", f"controller_point_m={point!r} is not 3 finite numbers; give (forward, "
+                "starboard, down) in m from the body origin", site,
+                field="controller_point_m", value=repr(point))
+        object.__setattr__(self, "controller_point_m",
+                           tuple(float(cast(float, v)) for v in values))
 
     def _check_period(self, site: str) -> None:
         dt_s = self.simulator.solve.dt_s

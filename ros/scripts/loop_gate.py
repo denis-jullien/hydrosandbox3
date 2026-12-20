@@ -13,11 +13,13 @@ The gates `loop`, `start` and `first-step` take another one with `--run FILE`; t
 `realtime` and `lockstep` refuse it (their constants are those of the MiniPOC). The gates
 `realtime` and `first-step` write small run files in `--folder` that load the run file and change
 only the controller period or the sea (`dataclasses.replace`). The seas are those of
-`scripts/plant_gate.py`. The gate `loop` first loads the run one time in a new process of this
-environment (`_run_facts`): it gives the step, the trim height, the count of states and the
-time constants of the actuators. That load also compiles the Warp kernels and keeps the trim in
-the store before the three processes start, so the start times of `loop` are not those of a cold
-start (the gate `loop` gives no start time for a comparison).
+`scripts/plant_gate.py`. The gates `loop` and `realtime` first load the run one time in a new
+process of this environment (`_run_facts`): it gives the step, the trim height, the count of
+states and the time constants of the actuators. The gate `realtime` takes the trim height from
+it (the centre of the band of `left_s`), so the gate has no copy of the height of the run file.
+That load also compiles the Warp kernels and keeps the trim in the store before the three
+processes start, so the start times of `loop` and `realtime` are not those of a cold start (the
+gate `loop` gives no start time for a comparison).
 
 Gates:
 
@@ -87,7 +89,6 @@ from typing import Any
 ROOT = Path(__file__).resolve().parents[2]
 RUN_FILE = ROOT / "vessels" / "minipoc" / "plant.py"
 """The default of `--run`, and the run file of the gates `realtime` and `lockstep`."""
-TRIM_DOWN_M = -0.15  # the height of the trim of the run file, 0.15 m (vessels/minipoc/plant.py)
 DT_S = 0.005  # the step of the solve of the run file (vessels/minipoc/minipoc.py, `dt_s`)
 STOP_S = 20.0  # the longest wait for the processes after SIGINT (no source)
 START_LIMIT_S = 400.0  # the longest wait for the first step (no source; a cold start was 103 s)
@@ -340,6 +341,7 @@ def gate_realtime(a: argparse.Namespace) -> dict[str, Any]:
     deep = QoSProfile(depth=DEPTH, reliability=ReliabilityPolicy.RELIABLE)
     name = f"realtime_{a.label}"
     path = run_file(a.folder, f"run_{a.label}", RUN_FILE, period_s=a.period, sea=a.sea)
+    trim_down_m = -_run_facts(path)["height_m"]  # the down position of the body at the trim
     log = a.folder / f"{name}.launch.log"
     probe = Probe({"/diagnostics": (DiagnosticArray, deep), "/fcs/mpc/state": (MpcState, deep)})
     seas_pub = probe.node.create_publisher(
@@ -392,17 +394,19 @@ def gate_realtime(a: argparse.Namespace) -> dict[str, Any]:
                 check=False, capture_output=True, text=True).stdout
     finally:
         probe.close()
-    result = _realtime_result(a, probe, reset_index, reset_state_index, up_s, wall_s, gpu)
+    result = _realtime_result(a, probe, reset_index, reset_state_index, up_s, wall_s, gpu,
+                              trim_down_m=trim_down_m)
     result["first_step_before_reset_after_s"] = first_step_s
     return result
 
 
 def _realtime_result(a: argparse.Namespace, probe: Probe, reset_index: int,
                      reset_state_index: int, up_s: float, wall_s: float, gpu: str, *,
-                     trim_down_m: float = TRIM_DOWN_M,
+                     trim_down_m: float,
                      windows: dict[str, tuple[float, float]] | None = None) -> dict[str, Any]:
-    """The result of a realtime run. `trim_down_m`: the down position of the trim, the centre of
-    the band of `in_band_until_s` (default: the MiniPOC run file). `windows`: more windows of the
+    """The result of a realtime run. `trim_down_m`: the down position of the body at the trim of
+    the run file (minus its `height_m` of `_run_facts`), the centre of the band of
+    `in_band_until_s`. `windows`: more windows of the
     steps by name (`(from_s, to_s)` of sim time), added to the result under their names."""
     timing: list[tuple[float, dict[str, str]]] = []  # (sim time, values), epoch 1
     modes: list[tuple[int, str]] = []  # (step, message) of the stand-in, epoch 1
