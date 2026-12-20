@@ -135,7 +135,7 @@ selector chooses the point).
 
 ## ROS viewer
 
-The viewer panel (`/viewer` opens the workspace's 3D preset) renders the vessel of fcs-sandbox2's ROS simulator (`pixi run -e ros ros-view
+The viewer panel (`/viewer` opens the workspace's 3D preset) renders the vessel of the HS plant (`ros2 launch hs_scene desk.launch.py`; the text below is from fcs-webgui, where the feed was the fcs-sandbox2 task `ros-view
 vessel:=<name>`): the URDF from `/robot_description` with meshes (and per-panel `.panels`
 sidecars) fetched through foxglove_bridge's asset service, the pose from `/tf` `map → base_link`,
 joints from `/joint_states`. It connects to `ws://<host>:8865` (`?port=` to change). Keys: G

@@ -2,7 +2,7 @@ import { describe, expect, it } from 'vitest';
 import { bridgeSocketUrl } from './url';
 
 describe('bridgeSocketUrl', () => {
-    it("defaults to ros-view's bridge port on the page's host", () => {
+    it("defaults to the bridge port of desk.launch.py on the page's host", () => {
         expect(bridgeSocketUrl('http://localhost:5173/viewer')).toBe('ws://localhost:8865');
     });
     it('is the same bridge for the dashboard and the viewer (one connection, one parameter panel)', () => {

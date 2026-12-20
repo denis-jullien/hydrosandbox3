@@ -1,5 +1,5 @@
-// The bridge both pages share — one connection, one parameter panel: `ros-view` (fcs-sandbox2)
-// serves foxglove_bridge on 8865, the simulator standing in for the boat; `?port=` overrides it
+// The bridge both pages share — one connection, one parameter panel: `desk.launch.py` (hs_scene)
+// serves foxglove_bridge on 8865, the plant standing in for the boat; `?port=` overrides it
 // when it is a port number (1..65535) — anything else falls back to the default so the query
 // cannot rewrite the host.
 
