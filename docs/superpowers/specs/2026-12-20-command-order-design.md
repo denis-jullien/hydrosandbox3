@@ -158,7 +158,8 @@ Rulings (decisions made in the build that differ from this text or the plan):
    result file has no count of record copies.
 4. A paused lockstep plant that waits above step 0 also sends the record each second (the
    review, M1). The state does not change; left as it is.
-5. A new plant process when the last answer of the node was (epoch 0, step 0): the key of the
+5. From the code, not tested (the review found it by reading): a new plant process when the
+   last answer of the node was (epoch 0, step 0): the key of the
    record does not go back, so the node sends its old command of step 0 again and the plant
    goes on (before: the plant waited with no end). An edge of the key rule that was there; left
    as it is.
@@ -170,8 +171,10 @@ resend. Fixed: two script callers of `CommandMessage` (`scripts/plant_gate.py`,
 again with its agreement result, the tier steps below, the text faults of record 7.5 and two
 dated notes.
 
-The tiers (logs `~/claude-scratch/2026-12-20/command-order/tier/`; the whole run was on HS
-6a8a5449 and FS2 6970f937 with the docstring wrap and before the fixes of the review):
+The tiers (logs `~/claude-scratch/2026-12-20/command-order/tier/`; the whole run started on
+HS e44d38db and FS2 f4e28572 with the texts of task 4 not yet committed; the text commits 6a8a5449
+and 6970f937 and two docstring wraps landed while it ran; the code was the same; it ran before
+the fixes of the review):
 
 | Tier | Result |
 | --- | --- |
