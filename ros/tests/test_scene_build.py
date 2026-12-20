@@ -104,7 +104,9 @@ def test_build_sifly_has_the_two_elevator_panels_as_surfaces(sifly):
     assert [r.name for r in sifly.radars] == ["a121_left", "a121_right"]
     (shaft,) = sifly.propellers
     assert shaft.name == "shaft" and shaft.frame == "body"
-    assert sifly.displays == ()
+    (board,) = sifly.displays  # the board of the craft file, in the body axes
+    assert board.uri.endswith("/vessels/sifly/hull.glb") and board.frame == "body"
+    assert np.asarray(board.matrix).ravel().tolist() == np.eye(4).ravel().tolist()
 
 
 def test_build_triangle_cells_match_face_cells(minipoc, small):

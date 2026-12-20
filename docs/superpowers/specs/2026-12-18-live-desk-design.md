@@ -702,7 +702,7 @@ them.
   with the boat in record 4). Runs that need each step on time are made with no page open.
 - The MiniPOC trim loop has no feedback: it leaves its band 7.08 s after a reset and dives
   (`docs/validation/plant_node.md`). The page shows that state.
-- The display mesh is display only (D6); the SiFly has none. The MiniPOC hull placement is a
+- The display mesh is display only (D6); the SiFly has none (note 2026-12-20: it has the board now, `vessels/sifly/hull.glb`). The MiniPOC hull placement is a
   measured fit, not a stated placement.
 - The scene node thins `/tf` by sim time only: in lockstep faster than real time there is no
   wall-time limit.
