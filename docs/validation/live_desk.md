@@ -1171,3 +1171,46 @@ folder (`look-01` to `look-04`).
   after it (3c277240, one wrapped docstring line; 857a9439; the fix wave of 2026-12-20) got
   focused checks only.
 - Calm water only; no sea runs of the direct loop. No desk page during the real time gates.
+
+### 7.5 A command with no sequence (command order design, 2026-12-20)
+
+`ActuatorCommand` has no `sequence` and the gate of the plant has no order rule. A lockstep plant
+that waits at a step above 0 sends the record of that step again each second; the FS2 node sends
+its last command again on a repeat of the step that it answered last. Trees: hydrosandbox3
+branch `command-order`, FS2 branch `hs3-contract` at f4e28572 and later (texts only). Folder
+`~/claude-scratch/2026-12-20/command-order/runs/`. Machine: 24 CPUs, load 1.2 to 1.7, GPU free
+9788 MiB. The rows of the table in 7.4 are the state before this change.
+
+The restart with no reset (the script, the probe and the summary of 7.4; node 1 flies 20 s,
+stops, 5 s, node 2 starts, 30 s more; `tracking`; each folder has `result.txt`):
+
+| Run | Mode | Node 2: first command after "ready" | Accepted after that command | Its `answers_step` | Lines "command refused" | Height with node 2 (m) |
+| --- | --- | --- | --- | --- | --- | --- |
+| `restart_rt_1` | real time | 0.08 s | 0.00 s | 9380 | 0 | 0.1807 to 0.2045, last 0.2000 |
+| `restart_rt_2` | real time | -0.05 s (before the log line) | 0.00 s | 9300 | 0 | 0.1809 to 0.2020, last 0.2000 |
+| `restart_lock_1` | lockstep | 0.89 s | 0.01 s | 8020 (the step of the wait) | 0 | 0.1807 to 0.2001, last 0.2000 |
+| `restart_lock_2` | lockstep | 0.87 s | 0.01 s | 7990 (the step of the wait) | 0 | 0.1807 to 0.2001, last 0.2000 |
+
+- Before the change (7.4): real time 19.95 to 20.05 s of refused commands; lockstep 0 commands
+  until a reset.
+- In lockstep the plant made 5 records at the step of the wait in the 5 s with no node (the
+  repeats), and the step count went on from that step with node 2 (11592 and 11593 steps to the
+  end of the run).
+- In real time the plant was on the held command of node 1 from the stop of node 1 to the first
+  command of node 2 (26.8 and 26.5 s, of which 16.7 and 16.5 s are the start of node 2): height
+  0.2000 m in the 5 s with no node. The low value with node 2 (0.1807 m) is like that of node 1
+  from the trim (0.1804 m): the new strategy starts new.
+
+The guards:
+
+| Check | Result |
+| --- | --- |
+| Lockstep `tracking`, 65 s, 2 runs (`lock_tracking_A`, `lock_tracking_B`, `compare_tracking`) | The 2 runs are bit equal. The digests of the 13001 true states are equal to those of run A of 2026-12-19 (7.1); the 1301 command values are equal; height largest offset 0.0007743 m; 0.5027 s of wall time per sim second |
+| The copies in that run | 10 commands more than steps answered, all at step 0: the plant sends the record of step 0 again at each timer tick while the node makes its first solve, and the node answers each repeat with the same command. The plant accepts each; the run does not change (the bit equal result above). No copy at a later step |
+| Real time `tracking`, 60 s (`rt_tracking_1`) | 0 late steps of 12094; mean step 1.85 ms, worst 3.0 ms; height 0.1804 to 0.2001 m in the epoch; verdict pass |
+| The line "command refused" | 1 line in the launch log of each guard run, "(old epoch)": the command in flight at the reset that the gate script makes after the settle. 0 lines in the 4 restart runs |
+| The contract loop `first-loop` (`wire_contract`) | Items 1 to 4 pass (5 s settle, 10 s). Item 5 only repeats a result that the caller gives on the command line (`--agreement`); none was given, so the gate wrote "fail" for it. The agreement test itself is in the FS2 tier (block "Built" of the command order design) |
+
+Not shown: a new stand-in process and a controller that starts at a later step in the loop with
+the stand-in (from the code only, `ros/README.md`); two nodes at one time; a command lost at a
+step above 0 in real time (the next command of the node replaces it 50 ms later).

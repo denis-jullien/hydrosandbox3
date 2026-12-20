@@ -238,6 +238,8 @@ Task 7:
 - `hs_m7_standin: mode` is not in `/diagnostics` in the direct loop; the node has no status
   there.
 - Calm water only for the direct loop; no sea runs; no page during the real time gates.
+- Note 2026-12-20 (command order design, record 7.5): the next item is no longer true. A
+  command has no sequence, and a new node is accepted with no reset in the two modes.
 - A new controller node while the plant runs is not accepted by itself (flown 2026-12-20, record
   7.4): in real time the plant refuses its commands (`OLD_SEQUENCE`) until its sequence passes
   the last one of the old node (19.95 to 20.05 s after an old node that flew 20 s); in lockstep
@@ -281,7 +283,11 @@ Task 7:
    `direct`; README "or ... or"; the helper `_launch_node_names` returns executables); task 6
    (a long header line in `controllerParams.ts:5`; the old body of 7.3 and the slice 1 review
    note of the live desk design still name the setpoint topic).
-7. The form of the command sequence (final review I1; added 2026-12-20, not changed). Today the
+7. The form of the command sequence (final review I1; added 2026-12-20, not changed).
+   Note 2026-12-20: decided by Denis ("do we really need to count sequence?"): the sequence is
+   removed (`2026-12-20-command-order-design.md`, record 7.5). The text below is the state
+   before.
+   Today the
    link counts the sequence from 0 for each epoch (`plant_link.py`, `PlantLink.command`). The
    restart flights (`runs/restart_*`) show the cost: after a restart of the node in real time
    the plant refuses each command for as long as the old node flew (19.95 to 20.05 s after 20 s

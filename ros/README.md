@@ -192,26 +192,28 @@ RMW_IMPLEMENTATION=rmw_zenoh_cpp JAX_PLATFORMS=cpu pixi run --locked -e ros ros2
   (`pixi run -e ros printenv RMW_IMPLEMENTATION` in FS2 prints nothing, 2026-12-20), so with no
   prefix ROS uses its default transport, not zenoh, and the node does not join the router.
   `JAX_PLATFORMS=cpu` keeps the node off the shared GPU.
-- The restart rules of the direct loop (flown 2026-12-20, `runs/restart_*` of the controller
-  desk; record 7.4 of `docs/validation/live_desk.md`):
+- The restart rules of the direct loop (flown 2026-12-20, `runs/restart_*` of the command order
+  work; record 7.5 of `docs/validation/live_desk.md`):
   - A new controller node while the plant runs (for example a stop, an edit and a start, or
-    another `strategy`): the node counts its command sequence from 0 in the epoch, and the plant
-    keeps the last sequence of the old node. The new node writes no warning.
-    - Real time: the plant refuses each command of the new node (`OLD_SEQUENCE`, a warning in the
-      log of the plant, at most one each second) and holds the last command of the old node
-      (`command_active` false; the note "command stale" after 0.2 s, from the code). It accepts
-      the new node only when its sequence is above the last one of the old node: after an old
-      node that flew 20 s, 19.95 to 20.05 s after the first command of the new node (3 runs).
-      From the code, this time is as long as the old node flew in the epoch.
-    - Lockstep: the plant waits for the answer of the step after the last answer and does not
-      send that record again (from the code), so the new node gets no tick and sends no command.
-      In 60 s of the run: 0 records, 0 commands, 0 lines "command refused".
-    - In the two modes: when the new node is ready (its log line "Plant link made"), call
-      `/fcs/plant/reset` (the reset chip of the desk page, or from the FS2 root
-      `RMW_IMPLEMENTATION=rmw_zenoh_cpp pixi run --locked -e ros ros2 service call
-      /fcs/plant/reset std_srvs/srv/Trigger`; the HS environment has no `ros2 service`). Epoch 1
-      starts at step 0 and the new node flies it: its first command was accepted 0.02 to 0.03 s
-      after the answer of the reset, height 0.1804 to 0.2020 m after the reset.
+    another `strategy`): no call is necessary. A command has no sequence number (command order
+    design, 2026-12-20), so the plant accepts the first command of the new node.
+    - Real time: the plant holds the last command of the old node (`command_active` false; the
+      note "command stale" after 0.2 s, from the code) until the first command of the new node.
+      It accepted that command at once (0.00 s after it, 2 runs, 0 lines "command refused").
+    - Lockstep: the plant waits at the step after the last answer and sends the record of that
+      step again each second (the first time 1 to 2 s after the wait starts, from the code).
+      The new node answers that record and the run goes on from that step: first command 0.87
+      and 0.89 s after the node was ready, accepted 0.01 s later (2 runs, 0 lines "command
+      refused").
+    - The strategy of the new node starts new (its observer and its first solve) from the state
+      of the flight at that instant. In these runs the height was 0.1807 to 0.2045 m with the
+      new node, last 0.2000 m (the first node from the trim: 0.1804 to 0.2001 m). No source for
+      a bound.
+    - To start the craft again from the trim, call `/fcs/plant/reset` (the reset chip of the
+      desk page, or from the FS2 root `RMW_IMPLEMENTATION=rmw_zenoh_cpp pixi run --locked -e
+      ros ros2 service call /fcs/plant/reset std_srvs/srv/Trigger`; the HS environment has no
+      `ros2 service`).
+  - Two nodes at one time are not refused: the plant takes each command that arrives.
   - A plant with another run file (another step, controller period or control names) than the
     first run of the node: the node keeps its first link and writes the error "The plant run
     changed ... start the controller again"; its commands do not agree with the new plant. Start
@@ -299,25 +301,28 @@ pixi run -e ros ros2 topic pub --qos-reliability reliable --qos-durability trans
 - The restart rules (one process stops and starts again while the others run):
   - A new plant process: it starts at epoch 0 and time 0, so the key (epoch, stamp) of its
     messages goes back. The stand-in starts again by itself (a new state of its rule, the
-    fallback, the command sequence from 0) and writes a warning in its log (ruling P15). The
+    fallback) and writes a warning in its log (ruling P15). The
     time of the plant starts at 0 again, so the controller gives the sequence from 0 again. No
     call is necessary.
     A limit: a message of the old plant process that arrives after the first message of the new
     one makes the stand-in drop or hold back the truths of the new process (in lockstep a wait
     with no end; design 11.5). Then restart the stand-in, or call `/fcs/plant/reset`.
-  - A new stand-in process: its command sequence starts at 0, but the plant holds the larger
-    sequence of the old stand-in, so the plant refuses each command (`OLD_SEQUENCE`; a warning
-    in the log of the plant). In lockstep the plant waits with no end; in real time it holds the
-    last accepted command ("command stale" after 0.2 s). Call `/fcs/plant/reset`.
+  - A new stand-in process (from the code, not flown): a command has no sequence number
+    (2026-12-20), so the plant does not refuse its commands. In real time the plant takes its
+    first command, the fallback (the command of the trim) until 5 answers of the controller.
+    In lockstep the plant sends the record that it waits on again each second, the new stand-in
+    sends the state of that record, and the plant goes on when the controller answered it. The
+    fallback has no feedback and does not hold the craft (above): call `/fcs/plant/reset` to
+    start again from the trim.
   - A new controller process, or a controller that starts after step 0 of an epoch: it gives
     the sequence from `t_ns`, so its answers name the right states. In real time the stand-in
     leaves the fallback after 5 answers with no reset. But until then the plant flew the command
     of the trim with no feedback, which does not hold the craft (above), so the craft can be far
     from the trim: call `/fcs/plant/reset` after the controller is up (or "ready"). In lockstep
-    the plant sends again only the record of step 0, so a controller that starts after step 0
-    gets no state and the plant waits with no end: call `/fcs/plant/reset` after the controller
-    is up. A controller that is up before the first answer of an epoch gets the state of step 0
-    (the stand-in sends it again while the plant waits).
+    the plant sends the record that it waits on again each second (step 0, and from 2026-12-20
+    a later step also), and the stand-in sends the state of that record again while it has no
+    answer. So a controller that starts while the plant waits gets that state (at step 0:
+    flown; at a later step: from the code, not flown).
   - The stand-in drops a truth whose actuator state did not come, with a warning in its log (at
     most one each second).
 - The diagnostics of the stand-in are on `/diagnostics`: `hs_m7_standin: mode` (fallback or

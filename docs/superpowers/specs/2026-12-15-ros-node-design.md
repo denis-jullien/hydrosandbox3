@@ -134,6 +134,10 @@ logic that does not depend on the transport:
   waits. (Built, ruling P19: `Plant.warm()` makes one throwaway step on a copy of the state, and
   the plant node calls it at the end of its start, so the first real step of the process is in
   time; the run does not change.)
+- Note 2026-12-20: the command gate has no sequence rule and `ActuatorCommand` has no
+  `sequence` (`2026-12-20-command-order-design.md`). Where this document names the command
+  sequence, `OLD_SEQUENCE` or a reset after a restart of the stand-in (5.2, 5.3, 11.5), it is
+  the state before that change. The sequence of a state (`state_seq`) did not change.
 - **Command gate**: a command is accepted when its epoch is the current epoch, its sequence is
   larger than the last one, it names each control of the craft one time, each value is
   finite, and its stamp is not older than `command_timeout` of sim time (the age check of the

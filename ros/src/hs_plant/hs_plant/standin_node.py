@@ -26,9 +26,9 @@ Steps:
   record used comes from a new plant process (it starts at epoch 0, time 0). Then the node
   starts again: a new `StandIn` (no state sent, no setpoint, fallback),
   and it forgets the messages and the last state of the old process. It writes a warning in the
-  log. A restart of the stand-in or of the controller is not found by this rule. After a
-  restart of the stand-in, call `/fcs/plant/reset` (the new stand-in has no state sent; the
-  plant has no count of the commands, so it does not refuse them). A controller in real time
+  log. A restart of the stand-in or of the controller is not found by this rule. The plant
+  has no count of the commands, so it does not refuse those of a new stand-in; a call of
+  `/fcs/plant/reset` then only starts the craft again from the trim. A controller in real time
   that starts again needs no reset for the sequence of the states (it comes from the step); a
   reset then only starts the craft again from the trim. The restart rules of `ros/README.md`
   give each case.
@@ -40,11 +40,12 @@ Steps:
   trim), so a plant in real time flies on it.
 - The same state again (ruling P14): `StandIn` gives one state for each controller instant. A
   controller that starts after the stand-in can lose the first state, and a plant in lockstep then
-  waits for its answer. While the plant waits it sends the record of that step again (the repeat
-  of step 0). For each record of the step of the last state, when no setpoint for that state has
-  arrived, the node publishes the last state message again (the same `t_ns` and `x`). It needs no
-  knowledge of who listens. A controller answers the same `t_ns` with the same `state_seq`
-  (`hs_plant.trim_controller`); `StandIn` does not count a second setpoint of one state.
+  waits for its answer. While the plant waits it sends the record of that step again (the
+  repeat of the plant node). For each record of the step of the last state, when no setpoint for
+  that state has arrived, the node publishes the last state message again (the same `t_ns` and
+  `x`). It needs no knowledge of who listens. A controller answers the same `t_ns` with the same
+  `state_seq` (`hs_plant.trim_controller`); `StandIn` does not count a second setpoint of one
+  state.
 - `/diagnostics`: the status `hs_m7_standin: mode` (WARN "fallback ..." or OK "setpoints used
   ..."). When the mode or the epoch changes, at most 10 messages per second
   (`hs_plant.diagnostics.DiagnosticsPace`, ruling P20): a change inside 0.1 s of the message
