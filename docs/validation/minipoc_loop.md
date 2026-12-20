@@ -87,9 +87,10 @@ The results are under `~/claude-scratch/2026-12-20/minipoc-loop/runs/<label>/`. 
 flight and after it, no router, plant or controller node ran. GPU memory before each flight:
 1068 MiB used, 14780 MiB free (no other program held GPU memory).
 
-The flights flew HS `234a9e63`. After the flights, item 7 found a fault of the import and
-repaired it in `src/hydrosandbox/plant/run.py` (section 7): the repair moves one import into a
-function and changes no value. The flights were not flown again.
+The flights flew HS `234a9e63`, except `mp_lqi_C` and `sf_lqi_C` (HS `fd2f6a22`, after the
+repair of the gate, below). After the flights, item 7 found a fault of the import and repaired
+it in `src/hydrosandbox/plant/run.py` (section 7): the repair moves one import into a function
+and changes no value. The flights were not flown again for that repair.
 
 Heights: "FS2 origin" is the height of the controller point (`Run.controller_point_m`) above calm
 water. "Hull bottom" is the height of the HS body origin, which is on the base line of the hull.
@@ -99,26 +100,27 @@ The band is `BAND_M` 0.05 m (no source) about the trim height 0.20 m of the FS2 
 
 Calm water, 60 s after a settle of 5 s. Span: the controller instants from 5 s to 65 s.
 
-| | `mp_lqi_A` | `mp_lqi_B` | `mp_tracking` |
-| --- | --- | --- | --- |
-| Strategy | lqi | lqi | tracking |
-| Gate verdict | holds False | holds False | holds True |
-| Flight verdict (band and pitch) | pass | pass | pass |
-| FS2 origin height, m (min, max) | 0.19999989, 0.20000093 | 0.19999989, 0.20000093 | 0.19999999, 0.20033873 |
-| Largest offset from 0.20 m | 9.3e-7 m | 9.3e-7 m | 3.39e-4 m |
-| Hull bottom height, m (min, max) | 0.06499984, 0.06500054 | 0.06499984, 0.06500054 | 0.10798920, 0.10802173 |
-| Pitch, deg (min, max) | -3.5e-6, +2.6e-5 | -3.5e-6, +2.6e-5 | -2.8896, -2.8648 |
-| Ticks / commands of epoch 1 | 1301 / 1301 | 1301 / 1301 | 1301 / 1301 |
-| True states of epoch 1 | 13000 (step 0 missing) | 13000 (step 0 missing) | 13001 |
-| Tick sources / statuses | "" 1301 / 0 | "" 1301 / 0 | plan 1301 / 0 |
-| Solve time, ms (min, max, median) | 0 | 0 | 7.59, 16.28, 13.55 |
-| "command refused" lines | 1 | 1 | 1 |
-| Node log errors / warnings | 0 / 0 | 0 / 0 | 0 / 0 |
-| Node start to document, s | 9.34 | 9.32 | 47.22 |
-| Document id | fe4d999fb799c6a4 | fe4d999fb799c6a4 | 25d0a861a43d785f |
+| | `mp_lqi_A` | `mp_lqi_B` | `mp_lqi_C` | `mp_tracking` |
+| --- | --- | --- | --- | --- |
+| HS head | 234a9e63 | 234a9e63 | fd2f6a22 (gate repaired) | 234a9e63 |
+| Strategy | lqi | lqi | lqi | tracking |
+| Gate verdict | holds False (gate defect) | holds False (gate defect) | holds True | holds True |
+| Flight verdict (band and pitch) | pass | pass | pass | pass |
+| FS2 origin height, m (min, max) | 0.19999989, 0.20000093 | 0.19999989, 0.20000093 | 0.19999989, 0.20000093 | 0.19999999, 0.20033873 |
+| Largest offset from 0.20 m | 9.3e-7 m | 9.3e-7 m | 9.3e-7 m | 3.39e-4 m |
+| Hull bottom height, m (min, max) | 0.06499984, 0.06500054 | 0.06499984, 0.06500054 | 0.06499984, 0.06500054 | 0.10798920, 0.10802173 |
+| Pitch, deg (min, max) | -3.5e-6, +2.6e-5 | -3.5e-6, +2.6e-5 | -3.5e-6, +2.6e-5 | -2.8896, -2.8648 |
+| Ticks / commands of epoch 1 | 1301 / 1301 | 1301 / 1301 | 1301 / 1301 | 1301 / 1301 |
+| True states of epoch 1 | 13000 (step 0 missing) | 13000 (step 0 missing) | 13001 (1 copy of step 0) | 13001 |
+| Tick sources / statuses | "" 1301 / 0 | "" 1301 / 0 | "" 1301 / 0 | plan 1301 / 0 |
+| Solve time, ms (min, max, median) | 0 | 0 | 0 | 7.59, 16.28, 13.55 |
+| "command refused" lines | 1 | 1 | 1 | 1 |
+| Node log errors / warnings | 0 / 0 | 0 / 0 | 0 / 0 | 0 / 0 |
+| Node start to document, s | 9.34 | 9.32 | 9.58 | 47.22 |
+| Document id | fe4d999fb799c6a4 | fe4d999fb799c6a4 | fe4d999fb799c6a4 | 25d0a861a43d785f |
 
 Results: `runs/mp_lqi_A/first_loop_mp_lqi_A.json`, `runs/mp_lqi_B/first_loop_mp_lqi_B.json`,
-`runs/mp_tracking/first_loop_mp_tracking.json`. The document ids are the ids of the HS plans of
+`runs/mp_lqi_C/first_loop_mp_lqi_C.json`, `runs/mp_tracking/first_loop_mp_tracking.json`. The document ids are the ids of the HS plans of
 FS2 Task 8 (`inspection minipoc <strategy> --hs`), so the node flew the plans on the model of the
 HS craft.
 
@@ -127,7 +129,7 @@ Checks:
 - The refused line of each flight is `command refused (old epoch): epoch 0, answers step 20`. It
   comes at the reset: an answer of epoch 0 after the reset. The SiFly "before" set (section 1)
   has the same line. Epoch 1 has 0 refused commands.
-- `holds` is False for the two `lqi` flights. The flight passes. The cause is the gate: it has
+- `holds` is False for `mp_lqi_A` and `mp_lqi_B` (HS `234a9e63`). The flight passes. The cause is the gate: it has
   no true state of step 0 of epoch 1. The command and the tick of step 0 are in the file, so
   the node received that true state. The plant publishes the true state of step 0 of the new
   epoch before it answers the reset service (`hs_plant/plant_node.py`, `_on_reset`). The probe
@@ -136,7 +138,16 @@ Checks:
   `gate_direct_first_loop`). So a true state that comes during the call is not read. With
   `tracking` the plant sends step 0 again while the first solve runs (34 copies), so the gate
   reads it. This cause comes from the code and the counts; no raw message of `first-loop` is
-  kept. The gate is not repaired in this work.
+  kept. Repair (HS `fd2f6a22`): the gate takes the marks before the reset call
+  (`_mark_and_reset`, the order of the realtime paths). The results keep epoch 1 only, so the
+  messages of epoch 0 after the marks are left out. A unit test fails before the repair
+  (`assert [] == [0]`) and passes after it.
+- Proof flight `mp_lqi_C` (`flight.sh minipoc first-loop mp_lqi_C --strategy lqi --settle 5
+  --seconds 60`, HS `fd2f6a22`): `holds` True, `missing_truth_steps` [], 13001 true states of
+  epoch 1. The check by step against `mp_lqi_A` (`tmp/task10_compare_by_step.py`): the 13000
+  common true states and the 1301 commands are bit equal; only `mp_lqi_C` has step 0. The one
+  copy is the record of step 0 that the plant sends again while it waits at step 0
+  (`plant_node.py`, module docstring); the gate keeps the first.
 - Same inputs, same record (item 2): `compare mp_lqi_A mp_lqi_B --vessel minipoc`
   (`runs/cmp_mp_lqi_AB.out`): the true states (13000 and 13000) and the commands (1301 and
   1301) are bit equal; the largest difference of each field is 0.0. A check by step
@@ -233,6 +244,13 @@ arguments, and compared with the "before" files (`compare ... --vessel sifly`, o
 | Document id (the same as before) | 582066a299e10f1c | bacfb5055927df56 |
 
 The SiFly did not change.
+
+The repair of the gate (HS `fd2f6a22`, section 3) is in the code of the direct lockstep gate
+that the SiFly also uses. So `sf_lqi` was flown again one time on `fd2f6a22` (`sf_lqi_C`, the
+same arguments): `holds` True, 13001 true states (1 copy of step 0, as before) and 1301
+commands, document id bacfb5055927df56. Against the "before" file (`compare ... --vessel sifly`,
+`runs/cmp_sf_lqi_C.out`, and the check by step): bit equal, largest difference 0.0. The SiFly
+file had step 0 also with the old gate, so the repair adds no row there.
 
 ## 6. The model of the HS craft in FS2 (spec 5.6 item 6)
 
@@ -389,8 +407,10 @@ The HS record (`record/minipoc_hs_record.json`, `trims[].steps.note` and `solve`
 ## 7. The test tiers (spec 5.6 item 7)
 
 Each tier ran one time, one at a time, under the 16 GB memory scope, with `HS_STORE`,
-`HS_STORE_SIFLY` and `FCS_SANDBOX2` set. The HS tiers ran on `234a9e63`, before the repair
-below; after the repair only the focused tests ran again. FS2 `sim` ran in parts (below). Script and logs:
+`HS_STORE_SIFLY` and `FCS_SANDBOX2` set. The whole HS tiers ran one time, on `234a9e63`, with 5
+and 2 failures. The two repairs below (`8f55001b`, `6a9a05a1`) and the repair of the gate
+(`fd2f6a22`) came after that run. No whole HS run is green on the head yet; after the repairs
+only focused tests ran. FS2 `sim` ran in parts (below). Script and logs:
 `~/claude-scratch/2026-12-20/minipoc-loop/runs/tiers/` (`run.sh`, `sim_final.sh`, `<tier>.log`,
 `summary.txt`).
 
@@ -398,6 +418,7 @@ below; after the repair only the focused tests ran again. FS2 `sim` ran in parts
 | --- | --- | --- | --- | --- |
 | HS 234a9e63 | test-all | `pixi run test-all` | 5 failed, 4612 passed, 1 skipped, 24 xfailed | 727.6 s |
 | HS 234a9e63 | test-ros | `pixi run -e ros test-ros` | 2 failed, 167 passed | 88.2 s |
+| HS final head | test-all and test-ros | whole HS tiers on the final head: to be added | | |
 | FS2 950e8d24 | apps | `pixi run -e ros test apps` | CPU 461 passed, 11 skipped; GPU 9 passed | 392.8 s |
 | FS2 950e8d24 | vessels | `pixi run -e ros test vessels` | CPU 1042 passed, 3 skipped, 7 xfailed; GPU no test | 351.9 s |
 | FS2 950e8d24 | vessels, `slow` | `test vessels -m slow` on the two MiniPOC identify files | 3 passed | 202.6 s |
@@ -446,8 +467,9 @@ Stated gaps (spec 5.2 and 7):
 - The 40 entries beyond tolerance, the held-out entry and the 5 balance rows have no measured
   cause (6.2).
 - The values tuned on fcs-sim are used on HS as they are (6.6).
-- The gate of the direct lockstep loop can lose the true state of step 0 of epoch 1 (section 3).
-  Then `holds` is False also when the flight passes. Not repaired.
+- Before HS `fd2f6a22`, the gate of the direct lockstep loop lost the true state of step 0 of
+  epoch 1 (section 3), so `holds` was False for `mp_lqi_A` and `mp_lqi_B` with a passed flight.
+  Repaired in `fd2f6a22`; `mp_lqi_C` holds.
 - One "command refused (old epoch)" line comes at each lockstep reset (section 3).
 - Not flown: turns, 8 m/s, the lateral dynamics, a sea, the sensors path.
 
@@ -457,4 +479,3 @@ Open after this work (spec 8):
 - The weighed mass of the boat.
 - When fcs-sim loses its MiniPOC plant, the old set of values goes with it.
 - The terms of the model that are still measurements of fcs-sim.
-- The repair of the step-0 loss of the gate (section 3).
