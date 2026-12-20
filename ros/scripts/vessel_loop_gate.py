@@ -1713,6 +1713,16 @@ def direct_up(a: argparse.Namespace, probe: Probe, node_log: Path, facts: dict[s
                      "document_id": json.loads(document).get("id")}
 
 
+def _mark_and_reset(probe: Probe) -> dict[str, int]:
+    """The marks of `probe.got`, then the reset of the plant to epoch 1 (the order of the
+    realtime paths). The plant publishes the true state of step 0 of epoch 1 before the answer
+    of the reset service, and `Probe.reset` spins: a mark after the reset loses that row. The
+    messages of epoch 0 after the marks are left out by the epoch filters of the result."""
+    marks = {topic: len(items) for topic, items in probe.got.items()}
+    probe.reset()
+    return marks
+
+
 def _direct_probe(depth: int, truth_every: int | None = None) -> Probe:
     """The probe of the direct loop: `/diagnostics`, the commands, the steps of the node and
     its latched document; the true states, all of them or (with `truth_every`) only the steps
@@ -1864,9 +1874,8 @@ def gate_direct_first_loop(a: argparse.Namespace) -> dict[str, Any]:
                     "truths_of_step0": sum(int(m.epoch) == 0 and int(m.step) == 0
                                            for _, m in truths)}
                 sets = _sets_up(a, probe, node, node_log)
-                probe.reset()
+                marks = _mark_and_reset(probe)
                 reset_at = time.monotonic()
-                marks = {topic: len(items) for topic, items in got.items()}
 
                 def reached(step: int) -> Callable[[], bool]:
                     def check() -> bool:  # each set at its sim time (module docstring)

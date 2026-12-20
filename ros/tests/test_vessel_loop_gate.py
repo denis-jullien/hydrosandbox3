@@ -377,3 +377,17 @@ def test_a_raw_file_of_another_vessel_is_refused():
     assert gate._vessel_of_raw({"args": {}}, "sifly") == "sifly"
     with pytest.raises(ValueError, match="minipoc.*sifly"):
         gate._vessel_of_raw({"args": {"vessel": "minipoc"}}, "sifly")
+
+
+def test_the_true_state_of_step_0_of_epoch_1_that_comes_during_the_reset_is_kept():
+    # The plant publishes step 0 of epoch 1 before the answer of the reset service, and
+    # `Probe.reset` spins: the row comes into `got` during `reset`.
+    def message(epoch: int, step: int) -> SimpleNamespace:
+        return SimpleNamespace(epoch=epoch, step=step)
+
+    got = {"/fcs/plant/truth": [(0.0, message(0, 0)), (0.1, message(0, 1))]}
+    probe = SimpleNamespace(got=got, reset=lambda: got["/fcs/plant/truth"].append(
+        (0.2, message(1, 0))))
+    marks = gate._mark_and_reset(probe)
+    epoch1 = [m for _, m in got["/fcs/plant/truth"][marks["/fcs/plant/truth"]:] if m.epoch == 1]
+    assert [m.step for m in epoch1] == [0]
