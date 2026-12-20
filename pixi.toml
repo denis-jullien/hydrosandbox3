@@ -235,7 +235,9 @@ FCS_INTERFACES_SRC = "${FCS_INTERFACES_SRC:-/home/denis/chGit/fcs-poc-software-w
 # The default is the FS2 checkout of this machine; FCS_SANDBOX2 changes the checkout. Limit: HS
 # builds the messages from the branch that this checkout has, and the FS2 controller node of the
 # direct loop runs from the branch `hs3-contract`. The two agree only while `fcs_interfaces` is
-# the same on the two branches (it is on 2026-12-20: `diff -rq` prints nothing).
+# the same on the two branches (it is on 2026-12-20: `diff -rq` prints nothing). A build from
+# another checkout than the last build needs `.cache/ros/build/fcs_interfaces` removed first (its
+# CMake cache keeps the source folder; the gate scripts set FCS_SANDBOX2 to the FS2 worktree).
 FCS_APPS_INTERFACES_SRC = "${FCS_APPS_INTERFACES_SRC:-${FCS_SANDBOX2:-/home/denis/chGit/fcs-sandbox2}/packages/fcs-apps/ros/src/fcs_interfaces}"
 
 [feature.ros.tasks]

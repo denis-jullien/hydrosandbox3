@@ -2,7 +2,7 @@
 controller, each in its own process, with one run file.
 
     ros2 launch hs_plant loop.launch.py run:=<run file> [mode:=lockstep] [realtime_factor:=2.0]
-        [controller:=none]
+        [controller:=none|direct]
 
 Arguments: `run` (the path of the run file; necessary; each node loads it), `mode` (`realtime` or
 `lockstep`; default `realtime`) and `realtime_factor` (default 1.0) of the plant node, and

@@ -173,6 +173,9 @@ of one (epoch, step) on the truth topic (the plant repeats step 0) give one tick
 Branches: HS `controller-desk` (base f174bd0b), FS2 `hs3-contract` (base 5ffccafe, local, not
 pushed). Record: `docs/validation/live_desk.md` section 7. Run outputs:
 `~/claude-scratch/2026-12-19/controller-desk/runs/` and `.../look/`.
+The whole tiers ran one time on HS 62a5d306 (`tier/head.txt`) and FS2 871f0890. The HS commits
+after it (3c277240, one wrapped docstring line; 857a9439; the fix wave of the final review,
+2026-12-20) got focused checks only.
 
 ### 9.1 Results
 
@@ -181,7 +184,7 @@ pushed). Record: `docs/validation/live_desk.md` section 7. Run outputs:
 | Lockstep, 60 s, `tracking`, two runs | in flight: height 0.199226 to 0.200000 m (largest offset 0.00077 m), pitch 1.35253 to 1.35648 deg (0.0039 deg from its mean, 0.0040 deg from the trim); 1301 ticks and 1301 commands, each from `plan`; the 13001 true states and the 1301 commands bit equal in the two runs |
 | Lockstep, `lqi` | in flight: height within 1e-6 m of 0.2 m, pitch 1.35385 deg; the LQI holds the SiFly on the HS plant |
 | Lockstep, a strategy that raises at step 4000 | the plant went on to step 13000; that tick has `no_command` and the last command again; truth bit equal to the run with no raise up to step 4000, 3.0e-6 m apart after it |
-| Real time, 60 s, `tracking`, three runs | in flight; 0 late steps of 12,092 to 12,095; each of the 1201 instants answered; largest interval between two commands 53.8, 56.2, 55.7 ms (the first one; 0 above the stale limit 100 ms); answers after step 0 at most 7.6 ms |
+| Real time, 60 s, `tracking`, three runs | in flight; 0 late steps of 12,092 to 12,095; each of the 1201 instants answered; largest interval between two commands 53.8, 56.2, 55.7 ms (the first one); 562, 573, 587 of 1200 intervals above 50 ms (median 49.99 ms, 47.52 to 52.35 ms after the first one: a small spread, not a delay); the limit of the direct loop is the plant's `command_timeout_s`, 0.2 s by default (`plant/core.py:129`), and 0 intervals are above 100 ms (the stand-in limit, not in this loop); answers after step 0 at most 7.6 ms |
 | Page | parser at version 9 (task 5); live look: the Controller pane with tick values, height 0.2 to 0.25 m seen in the flight, `tuning.observer.time_constant` set to 2, manual input armed (speed 6.298 m/s written, limits 4 to 15 m/s and ±1.571 rad/s from the descriptors) |
 | Start | "ready" 16.1 to 16.4 s (`tracking`, kept cache), 6.7 s (`lqi`); the launch to the first step 2.6 to 2.9 s; the plant started in each of 10 starts, one command for step 0 each time |
 
@@ -235,6 +238,16 @@ Task 7:
 - `hs_m7_standin: mode` is not in `/diagnostics` in the direct loop; the node has no status
   there.
 - Calm water only for the direct loop; no sea runs; no page during the real time gates.
+- A new controller node while the plant runs is not accepted by itself (flown 2026-12-20, record
+  7.4): in real time the plant refuses its commands (`OLD_SEQUENCE`) until its sequence passes
+  the last one of the old node (19.95 to 20.05 s after an old node that flew 20 s); in lockstep
+  the new node gets no record and sends 0 commands. The new node writes no warning. A call of
+  `/fcs/plant/reset` after the node is ready recovers each mode (first command accepted 0.02 to
+  0.03 s after the answer). A plant with another run file needs a new node. The READMEs give
+  these restart rules (HS `ros/README.md`, FS2 `packages/fcs-apps/ros/README.md`).
+- After an HS merge, the README command of the direct loop, `ros/scripts/sifly_loop_gate.py
+  --loop direct` and record 7 need the FS2 branch `hs3-contract`, which is local and not
+  pushed. `controller:=direct` and the page work with any controller.
 
 ### 9.4 Open points for Denis
 
@@ -242,8 +255,13 @@ Task 7:
    `reference`, `minipoc`, `poc`, `poc_hull`, `minipoc_hull`; pixi tasks `ros-controller`,
    `ros-view`, `ros-check`; `view.launch.py`, `check_loop.py`, `run_check.sh`, `view_check.py`;
    README sections): delete it, or keep it until the merge of the branch?
-2. The default of `FCS_APPS_INTERFACES_SRC` is a scratch path (the FS2 worktree); point it at
-   the FS2 checkout when the branch lands.
+2. Done 2026-12-20 (final review I2): the default of `FCS_APPS_INTERFACES_SRC` is now the FS2
+   checkout `${FCS_SANDBOX2:-/home/denis/chGit/fcs-sandbox2}`, not the scratch worktree. One
+   `build-ros` (5 packages; the stale `fcs_interfaces` build folder removed first) and
+   `test_controller_step_is_in_the_environment` (1 passed); `git status --short` of the checkout
+   is the same before and after. Limit: HS builds the messages from the branch of that checkout
+   (`ros-sim` on 2026-12-20) and the node runs from `hs3-contract`; they agree only while
+   `fcs_interfaces` is the same on the two (`diff -rq` prints nothing on 2026-12-20).
 3. R2 (`Plan.applied`) differs from the text of 4.1 item 4.
 4. The copy of the first command (R3): the plant started in 15 of 15 starts (5 of them with no
    other subscriber, so with the rule active); a lost first command was never seen, so a start
@@ -263,3 +281,14 @@ Task 7:
    `direct`; README "or ... or"; the helper `_launch_node_names` returns executables); task 6
    (a long header line in `controllerParams.ts:5`; the old body of 7.3 and the slice 1 review
    note of the live desk design still name the setpoint topic).
+7. The form of the command sequence (final review I1; added 2026-12-20, not changed). Today the
+   link counts the sequence from 0 for each epoch (`plant_link.py`, `PlantLink.command`). The
+   restart flights (`runs/restart_*`) show the cost: after a restart of the node in real time
+   the plant refuses each command for as long as the old node flew (19.95 to 20.05 s after 20 s
+   of flight; in that run the craft was at 0.1714 to 0.2000 m in the 46.8 s on the held
+   command, `restart_rt_noreset/held_height.txt`), and in lockstep the
+   loop stops until a reset. The review proposes a sequence from the step of the tick (for
+   example `step // every`, the same number for a copy), as the contract controller does from
+   `t_ns`. Then a new node takes a real time plant with no reset; lockstep still needs the reset,
+   so the README rules stay. It changes one rule of the plan and the test
+   `test_the_command_fields`. Decide before a second controller uses this seam.

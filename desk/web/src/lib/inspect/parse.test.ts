@@ -75,7 +75,8 @@ describe('a controller document', () => {
 
 	// The latched document of the FS2 node `fcs_sifly_controller` with `strategy:=lqi` and two of
 	// its ControllerStep messages (the fields of `message_to_ordereddict`), kept 2026-12-20 from a
-	// lockstep plant of the direct loop. The LQI has no MPC block, so its document is a craft.
+	// lockstep plant of the direct loop. Its kind is `craft`: pycontrol writes the kind of the
+	// composition, and the `lqi` composition has that kind.
 	it('of the lqi node is read, and its steps decode against it', () => {
 		const found = parseText(text('sifly-lqi'));
 		expect(found.kind).toBe('craft');

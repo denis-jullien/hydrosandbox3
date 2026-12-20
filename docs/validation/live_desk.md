@@ -1032,7 +1032,7 @@ The measured span is the controller instants from 5 s to 65 s (1201 states, none
   the source "" (the LQI has no MPC result) and status 0.
 - The raise (`lock_raise`): the tick of step 4000 (20 s) has `no_command` = "tracking raised
   RuntimeError('the test entry point raises at this tick')"; its command has the values of the
-  command of step 3990 (the last command of the epoch); no other tick has `no_command`; the
+  command of step 3990 (the command before it); no other tick has `no_command`; the
   plant went on to step 13000. The log of the node has 1 ERROR line and 1 WARN line, both for
   this tick. Against run A (`compare_raise/compare_A_raise.json`): the true states are bit equal
   up to step 4000 and differ from step 4001; the largest difference is 3.0e-6 m of position.
@@ -1060,9 +1060,22 @@ step 0 for the first command, so the counts start at the first accepted command.
   from `plan`, status 0; `solve_time` largest 6.59, 7.02, 6.72 ms, median 4.63 to 4.67 ms.
 - The answer of an instant (its command minus its true state, at the gate): step 0 (the new
   start of the strategy) 57.5, 55.6, 59.8 ms; after step 0 the largest 7.6, 7.5, 7.5 ms, median
-  5.26 to 5.29 ms, 0 above one period. The largest interval between two commands is the first
-  one (after the slow answer of step 0). The contract loop had 81.6 to 98.6 ms (`sifly_loop.md`
-  6.1 gate a): its path has the stand-in between the plant and the node.
+  5.26 to 5.29 ms; 0 answers after step 0 are above one period (50 ms). The contract loop had
+  81.6 to 98.6 ms (`sifly_loop.md` 6.1 gate a): its path has the stand-in between the plant and
+  the node.
+- The intervals between two commands (1200 in each run; added 2026-12-20, review M4): 562, 573
+  and 587 are above one period (50 ms). This is not a delay: the intervals are 50 ms with a small
+  spread, median 49.986, 49.985 and 49.993 ms, smallest 47.52 to 48.29 ms, and after the first
+  interval the largest is 52.24, 52.35 and 51.83 ms. So about one half fall a little above 50 ms.
+  The largest interval is the first one (step 10, after the slow answer of step 0): 53.8, 56.2
+  and 55.7 ms. Numbers from `runs/m4_intervals.out` (`m4_intervals.py`, the rule of the gate on
+  the raw messages; the counts are those of the JSON of each run).
+- The limit that applies in the direct loop (added 2026-12-20, review M5) is the
+  `command_timeout_s` of the plant, 0.2 s by default (`src/hydrosandbox/plant/core.py:129`): an
+  accepted command older than it gives the note "command stale", and a command whose stamp is
+  older than it when it arrives is refused (`TOO_OLD`, `plant/gate.py`). The column "Intervals
+  above 100 ms" counts against the stale limit of the stand-in (`stale_periods` 2), which is not
+  in this loop. The largest interval, 56.2 ms, is below the two limits.
 - The height minimum 0.1804 m is at 0.65 s (step 130): the start of the strategy from the trim
   state at a new epoch. The lockstep runs have it too (0.1807 m in 0 to 5 s, before the span).
 - The notes of the plant: "waits for the first command" at 0 s, then "no note" at 0.1 s; no
@@ -1104,6 +1117,18 @@ folder (`look-01` to `look-04`).
 - Console of the page: 0 errors, 1 warning (TilesRenderer version).
 - Not seen: the Stats pane shows TARGET "-" with the controller node up (it does not read the
   height setpoint of the node).
+- The `lqi` node (added 2026-12-20, final review, no page): its latched document and 20 of its
+  `ControllerStep` messages were kept from a lockstep direct loop
+  (`runs/probe_e/`). The strict parser reads the document, and `decodeStep` decodes the steps
+  against it (fixtures `sifly-lqi.json`, `sifly-lqi-steps.json`, test in
+  `src/lib/inspect/parse.test.ts`). The document is of kind `craft` with no `controller` block
+  (pycontrol gives the kind of the composition). The steps have empty `command_names`,
+  `command`, `checks` and `tuning`: the LQI has no `Result` (`step_fields`, FS2
+  `compositions/inspection.py:129`), so the steps carry no live command values (read from the
+  code; the pane was not looked at).
+  Limit of the check: the step fixture holds the fields as `rosidl_runtime_py` gives them, not
+  the decode of the bridge, and `decodeStep` does not refuse unknown keys. The page was not
+  opened with this node.
 
 ### 7.4 What these runs do not show
 
@@ -1116,6 +1141,33 @@ folder (`look-01` to `look-04`).
   "command refused" in the plant logs, 0 ERROR or WARN lines of the node (logs
   `look/logs/start_*`). A lost first command was not seen, so a copy that saves a start is still
   not shown.
-- One strategy raise at one tick; a strategy that raises at each tick or a stopped node were not
-  flown (stated limit: no fallback, the plant flies the last command).
+- One strategy raise at one tick; a strategy that raises at each tick was not flown (stated
+  limit: no fallback, the plant flies the last command).
+- Correction 2026-12-20 (final review I1): a stopped node and a new node are now flown. Each
+  run: router, plant (`controller:=direct`), node 1 (`tracking`) flies 20 s, node 1 stops, 5 s,
+  node 2 (`tracking`) starts. Script `runs/restart.sh`, probe `runs/restart_probe.py` (every
+  `PlantTruth` and `ActuatorCommand`), summary `runs/restart_summary.py`; each folder has
+  `result.txt` and the logs. The runs of the first set (`*_v1`) have no height in the probe.
+
+  | Run | Mode, reset | Node 1: last sequence | Node 2 before a reset | After the reset |
+  | --- | --- | --- | --- | --- |
+  | `restart_rt_noreset` | real time, none | 399 | 20 lines "command refused (old sequence)" (sequence 0 to 391); first command accepted 19.95 s after its first command, at sequence 400; height 0.1714 to 0.2000 m in the 46.8 s on the held command (`held_height.txt`) | - |
+  | `restart_rt_noreset_v1` | real time, none | 400 | accepted after 20.00 s, at sequence 401 | - |
+  | `restart_rt_reset_cli_failed_v1` | real time, none (the reset call failed: no `ros2 service` in the HS environment) | 401 | accepted after 20.05 s, at sequence 402 | - |
+  | `restart_rt_reset` | real time, at once when node 2 is ready | 400 | 1 line "command refused (old sequence)", `command_active` 0 in 3305 records | answer "epoch 1: the plant waits at step 0 for a command"; first command accepted 0.03 s after the answer; height 0.1804 to 0.2020 m, last 0.2000 m; `command_active` 5997 of 6117 records |
+  | `restart_rt_reset_v1` | real time, at once | 401 | as above | accepted 0.03 s after the answer |
+  | `restart_lock` | lockstep, 60 s after node 2 is ready | 795 | the plant waits at step 7960: 0 records, 0 commands of node 2, 0 refused lines in 81.5 s | first command accepted 0.02 s after the answer; 12000 steps in 30 s; height 0.1807 to 0.2001 m |
+  | `restart_lock_v1` | lockstep, 60 s after | 930 | waits at step 9310: 0 records, 0 commands, 0 refused lines | accepted 0.02 s after the answer |
+
+  - The log of node 2 has the start lines only ("Starting", "Controller document", "Plant link
+    made") until its stop: no line says that the plant refuses or waits.
+  - In real time, before the new node was accepted, the plant held the last command of node 1
+    (`command_active` 0 in each record).
+  - `ros2 service call /fcs/plant/reset std_srvs/srv/Trigger` from the FS2 environment also
+    resets the plant (`runs/reset_cli_fs2/call.log`).
+  - Not flown: a plant with another run file under a running node (the node keeps its link,
+    from the code), a new plant process under a running node (`PlantLink` test only).
+- The whole tiers ran one time on HS 62a5d306 (`tier/head.txt`) and FS2 871f0890. The HS commits
+  after it (3c277240, one wrapped docstring line; 857a9439; the fix wave of 2026-12-20) got
+  focused checks only.
 - Calm water only; no sea runs of the direct loop. No desk page during the real time gates.

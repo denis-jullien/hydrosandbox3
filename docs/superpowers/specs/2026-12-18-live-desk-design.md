@@ -433,6 +433,9 @@ Denis). The message `ControllerStep` must be in a package that the HS environmen
   and nodes that match `fcs_*_controller` (`AppSidebar.svelte:15-19`). No HS node matches. The
   copy shows `hs_sea` and each node of a list in the page config that has parameters that can be
   written.
+  Note 2026-12-20 (controller desk, final review): since 4b2857fb the side bar also shows a card
+  for each `fcs_<vessel>_controller` node that the bridge lists (the note of 2026-12-19 in 14.5
+  item 6).
 - The default plots and stat cards name FS2 topics (`graph-config.ts:12-50`). The copy names the
   HS topics. The plot "Fz by part" reads `/fcs/view/loads`.
 - The plots keep 6000 rows (`telemetry.ts:27`): 30 s at the 200 per s of the HS plant. The copy

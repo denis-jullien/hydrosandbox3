@@ -180,14 +180,58 @@ itself, so the launch starts the plant node only. Use the same router as above (
 
 ```sh
 # Terminal 2, HS root: the plant node only
-pixi run -e ros ros2 launch hs_plant loop.launch.py run:=vessels/sifly/plant.py controller:=direct
-# Terminal 3, FS2 root (the FS2 environment)
-pixi run -e ros ros2 run fcs_controller_node sifly --ros-args -p strategy:=tracking
+pixi run -e ros ros2 launch hs_plant loop.launch.py run:=vessels/sifly/plant.py controller:=direct [mode:=lockstep]
+# Terminal 3, FS2 root (branch hs3-contract): the controller node
+RMW_IMPLEMENTATION=rmw_zenoh_cpp JAX_PLATFORMS=cpu pixi run --locked -e ros ros2 run fcs_controller_node sifly --ros-args -p strategy:=tracking
 ```
+
+- Start in any order, in lockstep and in real time: the plant waits at step 0 for the first
+  command and sends the record of step 0 again while it waits. When the node is ready, it
+  answers that record and the loop goes on.
+- The prefix is necessary. The FS2 environment does not set `RMW_IMPLEMENTATION`
+  (`pixi run -e ros printenv RMW_IMPLEMENTATION` in FS2 prints nothing, 2026-12-20), so with no
+  prefix ROS uses its default transport, not zenoh, and the node does not join the router.
+  `JAX_PLATFORMS=cpu` keeps the node off the shared GPU.
+- The restart rules of the direct loop (flown 2026-12-20, `runs/restart_*` of the controller
+  desk; record 7.4 of `docs/validation/live_desk.md`):
+  - A new controller node while the plant runs (for example a stop, an edit and a start, or
+    another `strategy`): the node counts its command sequence from 0 in the epoch, and the plant
+    keeps the last sequence of the old node. The new node writes no warning.
+    - Real time: the plant refuses each command of the new node (`OLD_SEQUENCE`, a warning in the
+      log of the plant, at most one each second) and holds the last command of the old node
+      (`command_active` false; the note "command stale" after 0.2 s, from the code). It accepts
+      the new node only when its sequence is above the last one of the old node: after an old
+      node that flew 20 s, 19.95 to 20.05 s after the first command of the new node (3 runs).
+      From the code, this time is as long as the old node flew in the epoch.
+    - Lockstep: the plant waits for the answer of the step after the last answer and does not
+      send that record again (from the code), so the new node gets no tick and sends no command.
+      In 60 s of the run: 0 records, 0 commands, 0 lines "command refused".
+    - In the two modes: when the new node is ready (its log line "Plant link made"), call
+      `/fcs/plant/reset` (the reset chip of the desk page, or from the FS2 root
+      `RMW_IMPLEMENTATION=rmw_zenoh_cpp pixi run --locked -e ros ros2 service call
+      /fcs/plant/reset std_srvs/srv/Trigger`; the HS environment has no `ros2 service`). Epoch 1
+      starts at step 0 and the new node flies it: its first command was accepted 0.02 to 0.03 s
+      after the answer of the reset, height 0.1804 to 0.2020 m after the reset.
+  - A plant with another run file (another step, controller period or control names) than the
+    first run of the node: the node keeps its first link and writes the error "The plant run
+    changed ... start the controller again"; its commands do not agree with the new plant. Start
+    a new node (read from the code, `fcs_apps/ros/controller.py`; not flown).
+  - A new plant process with the same run file: its (epoch, stamp) goes back, so the node
+    starts its link again by itself (the test `test_a_new_plant_process_is_flown` of
+    `PlantLink`; not flown in a loop).
+- The node runs from the FS2 branch `hs3-contract`, which is local and not pushed (2026-12-20).
+  The same is true for `ros/scripts/sifly_loop_gate.py --loop direct` and record 7 of
+  `docs/validation/live_desk.md`.
 
 Limit: no fallback. When the controller stops, the plant flies its last command. The build of
 the HS overlay (`pixi run -e ros build-ros`) also builds the FS2 package `fcs_interfaces` from
-`FCS_APPS_INTERFACES_SRC` (the message `ControllerStep` of the desk bridge).
+`FCS_APPS_INTERFACES_SRC` (the message `ControllerStep` of the desk bridge). Its default is the
+FS2 checkout `${FCS_SANDBOX2:-/home/denis/chGit/fcs-sandbox2}`, so HS builds the messages from
+the branch that this checkout has, and the node runs from `hs3-contract`. They agree only while
+`fcs_interfaces` is the same on the two branches (it is on 2026-12-20). A `build-ros` from
+another checkout than the last build needs the folder `.cache/ros/build/fcs_interfaces` removed
+first: its CMake cache keeps the source folder. The gate scripts set `FCS_SANDBOX2` to the FS2
+worktree to start the node; do not run `build-ros` with that value unless you want that source.
 
 The loop with an outside controller: three terminals (ROS controller design 5.6):
 
