@@ -224,6 +224,17 @@ def test_a_paused_real_time_plant_at_a_later_step_repeats_no_record(loop):
     assert len(lp.truths) == count
 
 
+def _steps_once(truths) -> list[int]:
+    """The steps of `truths` in order, with the repeats of one step left out: a lockstep plant
+    that waits sends the record of its step again (step 0 at each tick, a later step each
+    `POSE_REPEAT_S`), so the count of the copies depends on the wall time."""
+    steps: list[int] = []
+    for truth in truths:
+        if not steps or truth.step != steps[-1]:
+            steps.append(truth.step)
+    return steps
+
+
 def test_lockstep_publishes_exactly_one_controller_period_per_answer(loop):
     lp = loop(mode="lockstep", realtime_factor=2.0)
     lp.spin_until(lambda: len(lp.truths) >= 2)
@@ -234,14 +245,14 @@ def test_lockstep_publishes_exactly_one_controller_period_per_answer(loop):
     lp.spin_until(lambda: "waits for the answer of step 10" in lp.notes())
     lp.spin_for(0.2)
     # The repeats of step 0 that were on the way when the command came are left out.
-    assert [t.step for t in lp.truths[waiting:] if t.step > 0] == list(range(1, 11))
+    assert _steps_once(t for t in lp.truths[waiting:] if t.step > 0) == list(range(1, 11))
 
     first = len(lp.truths)
     lp.command(answers_step=10)
     lp.spin_until(lambda: lp.truths[-1].step == 20)
     lp.spin_until(lambda: "waits for the answer of step 20" in lp.notes())
-    lp.spin_for(0.2)
-    assert [t.step for t in lp.truths[first:]] == list(range(11, 21))
+    lp.spin_for(2.5 * POSE_REPEAT_S)  # long enough for a repeat of step 20
+    assert _steps_once(t for t in lp.truths[first:] if t.step > 10) == list(range(11, 21))
     # Review Focus 4: an answer that never comes. The plant waits, says so one time per second
     # of wall time, and reset still works.
     before = lp.notes().count("waits for the answer of step 20")
