@@ -16,8 +16,11 @@ import pytest
 
 from hydrosandbox.flight import flight
 from hydrosandbox.sim import body
-from hydrosandbox.sim.linear import rotating_axes_derivative
+from hydrosandbox.sim.linear import D_STEP, rotating_axes_derivative
+from hydrosandbox.sim.linearize import SPREAD_FLAG
 from hydrosandbox.sim.statics import PointLoad
+from hydrosandbox.sim.trim import STEP_DEG
+from hydrosandbox.solver.device.step import WAKE_BUFFER_FULL_KIND
 
 ROOT = Path(__file__).parents[2]
 SCRIPT = ROOT / "scripts" / "identification_record.py"
@@ -140,3 +143,73 @@ def test_the_point_height_at_a_pitch_and_a_roll(record):
                      math.cos(pitch) * math.cos(roll)])
     assert record.point_height_m(0.1, roll, pitch, POINT) == pytest.approx(
         0.1 - down @ POINT, abs=1e-15)
+
+
+def test_the_notes_definitions_name_the_hs_body_origin(record):
+    # The lines under notes and jacobian_notes carry the values of HS (at the HS body origin, HS
+    # names); the definition block is the product, so it must say so.
+    for key in ("notes", "jacobian_notes"):
+        text = record.DEFINITION[key]
+        assert "HS body origin" in text
+        assert "residual" in text and "jacobian" in text
+
+
+def test_the_definition_takes_the_step_and_the_flag_from_hs(record):
+    assert f"{STEP_DEG:g} deg" in record.DEFINITION["steps"]
+    assert "norm of the first three components of nu_o" in record.DEFINITION["steps"]
+    assert f"{SPREAD_FLAG:g} times" in record.DEFINITION["jacobian_spread"]
+    assert "omega" in record.DEFINITION["nu"]
+
+
+def test_the_steps_note_states_only_what_the_run_measured(record):
+    full = WAKE_BUFFER_FULL_KIND.line("wake buffer full (130 rows), the oldest row is dropped")
+    with_line = record._steps_note(4.5, 0.007854, 4.5, 8.0, [full])
+    assert "4.4843 and 4.4921 m/s are below the low end" in with_line
+    assert "has a wake_buffer_full line" in with_line
+    assert "2026" not in with_line and "measured" not in with_line
+    inside = record._steps_note(6.0, 0.010472, 4.5, 8.0, [])
+    assert "below" not in inside and "above" not in inside
+    assert "has no wake_buffer_full line" in inside
+
+
+def test_linear_model_bits_unchanged_by_the_extracted_d():
+    loads = [PointLoad("b", 55.54, np.array([0.185, 0.003, -0.79]))]
+    mass = body.mass_matrix_of(np.array([[9.3, 0.1, 0.4], [0.1, 45.0, 0.2], [0.4, 0.2, 43.0]]),
+                               loads)
+    nu = np.array([6.0, 0.13, -0.21, 0.05, -0.031, 0.022])
+    old = np.zeros((6, 6))  # the loop of `linear_model` before the extraction
+    for j in range(6):
+        step = np.zeros(6)
+        step[j] = D_STEP
+        old[:, j] = (
+            body.rotating_axes_term(mass @ (nu + step), nu + step)
+            - body.rotating_axes_term(mass @ (nu - step), nu - step)
+        ) / (2.0 * D_STEP)
+    assert np.array_equal(rotating_axes_derivative(mass, nu), old)
+
+
+def _good_doc():
+    columns = ["u", "v", "w", "p", "q", "r", "roll", "pitch", "height", "flap_port_cmd"]
+    n = len(columns)
+    trim = {
+        "speed_ms": 6.0, "roll_rad": 0.0, "pitch_rad": 0.0, "origin_height_m": 0.065,
+        "point_height_m": 0.2, "conditioning": 0.15, "commands": {"flap_port_cmd": -0.07},
+        "nu": [6.0, 0, 0, 0, 0, 0], "residual": [0.0] * 6, "row_tolerance": [0.005] * 6,
+        "jacobian": [[1.0] * n] * 6, "jacobian_spread": [[0.0] * n] * 6,
+        "rigid_mass": np.eye(6).tolist(), "added_mass": np.eye(6).tolist(),
+        "rotating_axes_derivative": np.zeros((6, 6)).tolist(),
+        "buoyancy": {"parts": {"foil": {"volume_m3": [1e-3] * 3, "centroid_m": [[0.0] * 3] * 3}},
+                     "point_height_offsets_m": [-1e-3, 0.0, 1e-3]},
+        "health": [], "jacobian_health": [], "steps": {"h": dict.fromkeys(columns, 1e-3)},
+    }
+    return {"point_m": [0.85, 0.0, -0.135], "columns": columns, "trims": [trim]}
+
+
+def test_shape_errors_find_a_wrong_shape_and_a_nan(record):
+    assert record.shape_errors(_good_doc()) == []
+    doc = _good_doc()
+    doc["trims"][0]["rigid_mass"] = np.eye(5).tolist()
+    doc["trims"][0]["residual"][2] = float("nan")
+    errors = record.shape_errors(doc)
+    assert len(errors) == 2
+    assert any("rigid_mass" in e for e in errors) and any("residual" in e for e in errors)

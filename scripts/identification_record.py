@@ -50,9 +50,16 @@ from hydrosandbox.plant import Run, findings_of, load_run
 from hydrosandbox.sim import body, statics
 from hydrosandbox.sim.advance import make_state
 from hydrosandbox.sim.linear import rotating_axes_derivative
-from hydrosandbox.sim.linearize import ATTITUDES, HEIGHT_STEP_M, VELOCITIES, velocity_steps
+from hydrosandbox.sim.linearize import (
+    ATTITUDES,
+    HEIGHT_STEP_M,
+    SPREAD_FLAG,
+    VELOCITIES,
+    velocity_steps,
+)
 from hydrosandbox.sim.simulator import default_wake_length_m, largest_span_m
 from hydrosandbox.sim.trim import ROW_ORDER, STEP_DEG, Trim
+from hydrosandbox.solver.device.step import WAKE_BUFFER_FULL_KIND
 from hydrosandbox.solver.device.wake import wake_capacity
 from hydrosandbox.solver.reference.step import FlowSettings
 from hydrosandbox.solver.surface import depth, pose_of
@@ -76,9 +83,9 @@ DEFINITION: Final = {
         "X, Y, Z: the force on the craft. K, M, N: the moment on the craft about the point. A "
         "drag gives a negative X at a forward speed."),
     "nu": (
-        "The body velocities of the point: (u, v, w) = v_o + w x r, with v_o the velocity of "
-        "the HS body origin and r = point_m; (p, q, r): the body rates. In matrix form "
-        "nu = H nu_o, H = [[I, -S(r)], [0, I]], S(r) x = r x x."),
+        "The body velocities of the point: (u, v, w) = v_o + omega x r, with v_o the velocity "
+        "of the HS body origin, omega = (p, q, r) the body rates and r = point_m. In matrix "
+        "form nu = H nu_o, H = [[I, -S(r)], [0, I]], S(r) x = r x x."),
     "E": (
         "E = (M_RB + M_A) nu_dot = tau - C_RB(nu) nu (fossen2011 Eq. 3.1 and Eq. 3.46). tau is "
         "the wrench of HS on the craft: the flow (lattice and section drag), the junction, pod "
@@ -109,7 +116,8 @@ DEFINITION: Final = {
     "jacobian_spread": (
         "HS takes each column two times, at the step h (steps) and at 2 h. The spread is the "
         "matrix at h less the matrix at 2 h. HS makes a jacobian_spread line for an entry when "
-        "the size of its spread is more than 1e-3 times the largest size of an entry of its row "
+        f"the size of its spread is more than {SPREAD_FLAG:g} times the largest size of an "
+        "entry of its row "
         "(sim/linearize.py, SPREAD_FLAG). The record moves the spread to the point with the map "
         "of the jacobian, with D_o = 0. The map is linear, so the moved spread is the moved "
         "matrix at h less the moved matrix at 2 h (D_o is the same in the two and cancels). "
@@ -149,18 +157,34 @@ DEFINITION: Final = {
         "The health lines of the trim that are accepted (hs.plant.findings_of): the viscous "
         "build notes of the section tables, the not-symmetric lines of the lateral rows "
         "(force_y, moment_x, moment_z), wake_buffer_full, wake_on_plane. Each has kind, subject, "
-        "number and text."),
+        "number and text. The text, the subject and the number of a line are those of HS: at "
+        "the HS body origin, with the HS names of the rows (force_x, force_y, force_z, "
+        "moment_x, moment_y, moment_z) and of the columns (surge, sway, heave, roll_rate, "
+        "pitch_rate, yaw_rate, roll, pitch, height, the commands). The number is what HS gives "
+        "for that kind: trim_not_symmetric: the size of the row at the HS body origin less its "
+        "tolerance; wake_on_plane: the count of the wake nodes that were put on the plane; "
+        "wake_buffer_full and the viscous build notes: no number (null). The values at the "
+        "point are in residual, jacobian and jacobian_spread, not in these lines."),
     "health": "The lines of the trim that stop a record. A written record has none.",
     "jacobian_notes": (
         "The health lines of the linearization that are accepted: the kinds of notes and "
-        "jacobian_spread."),
+        "jacobian_spread. The text, the subject and the number of a line are those of HS: at "
+        "the HS body origin, with the HS names of the rows and the columns (see notes), before "
+        "the move to the point. The number is what HS gives for that kind: jacobian_spread: the "
+        "size of the spread of the entry at the HS body origin less "
+        f"{SPREAD_FLAG:g} times the largest size of an entry of its row; the other kinds: see "
+        "notes. The values at the point are in residual, jacobian and jacobian_spread, not in "
+        "these lines."),
     "jacobian_health": ("The lines of the linearization that stop a record. A written record "
                         "has none."),
     "steps": (
-        "The step h of each column of the linearization, at the body origin: |u| tan(0.1 deg) "
-        "for a velocity, that value over the largest span for a rate, 0.1 deg for an angle or "
-        "an angle command, height_step_m for the height. note: the speeds of the marches of the "
-        "surge column, against speed_range_ms of the solve."),
+        "The step h of each column of the linearization, at the body origin: for a velocity, "
+        "the norm of the first three components of nu_o (the speed of the HS body origin) "
+        f"times tan({STEP_DEG:g} deg); for a rate, that value over the largest span of the "
+        f"craft; for an angle or an angle command, {STEP_DEG:g} deg in rad; for the height, "
+        "height_step_m. The linearization moves each column by +h, -h, +2 h and -2 h. note: the "
+        "speeds of the four marches of the surge column against speed_range_ms of the solve, "
+        "and whether the linearization of this trim has a wake_buffer_full line."),
     "solve": (
         "dt_s: the time step. speed_range_ms: the speed range of the solve; its low end sizes "
         "the wake buffer. wake_rows: the count of rows of the wake buffer, "
@@ -283,11 +307,9 @@ def _steps_note(speed_ms: float, h: float, low: float, high: float,
     if above:
         text += (" The marches at " + " and ".join(f"{v:.4f}" for v in above)
                  + f" m/s are above the high end {high:g} m/s of speed_range_ms.")
-    if any(line.kind.name == "wake_buffer_full" for line in jacobian_notes):
-        text += (" The linearization has a wake_buffer_full note: a march below the low end "
-                 "fills the wake buffer and drops its oldest row (measured 2026-12-20 at "
-                 "4.5 m/s: the marches at 4.4921 and 4.4843 m/s give the line, the march at "
-                 "4.5 m/s from the settled state of the trim does not).")
+    full = any(line.kind == WAKE_BUFFER_FULL_KIND for line in jacobian_notes)
+    text += (" The linearization of this trim has " + ("a" if full else "no")
+             + " wake_buffer_full line.")
     return text
 
 
@@ -300,12 +322,16 @@ def _trim_entry(run: Run, trim: Trim) -> dict[str, Any]:
         raise RecordStop(f"the trim has the roll {roll!r}: the record takes a straight trim")
     pitch = trim[flight.pitch]
     origin_height = trim[flight.height]
-    jacobian = sim.linearize(trim)
-    found, jacobian_found = findings_of(trim), findings_of(jacobian)
     speed = trim[flight.speed]
-    if found.stops or jacobian_found.stops:
-        raise RecordStop(f"speed {speed:g} m/s: lines that stop the record: trim "
-                         f"{list(found.stops)}, linearization {list(jacobian_found.stops)}")
+    found = findings_of(trim)  # before the linearization: a stop costs no march
+    if found.stops:
+        raise RecordStop(f"speed {speed:g} m/s: lines of the trim that stop the record: "
+                         f"{list(found.stops)}")
+    jacobian = sim.linearize(trim)
+    jacobian_found = findings_of(jacobian)
+    if jacobian_found.stops:
+        raise RecordStop(f"speed {speed:g} m/s: lines of the linearization that stop the "
+                         f"record: {list(jacobian_found.stops)}")
     columns = jacobian.columns
     if flight.height not in columns:
         raise RecordStop("the Jacobian has no height column (free_surface 'none'): not the form "
