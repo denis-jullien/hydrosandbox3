@@ -1,6 +1,6 @@
 """The analysis helpers of the gate scripts on plain data (no flight, no FS2): the start of
 epoch 1 by content, a window of the plant steps with no timing message, the raw-file round trip
-and the in-flight rule of `ros/scripts/sifly_loop_gate.py` (plan Task 10, review fix round 1)."""
+and the in-flight rule of `ros/scripts/vessel_loop_gate.py` (plan Task 10, review fix round 1)."""
 
 import argparse
 import math
@@ -12,7 +12,7 @@ import pytest
 
 sys.path.insert(0, str(Path(__file__).resolve().parents[1] / "scripts"))
 import loop_gate
-import sifly_loop_gate as gate
+import vessel_loop_gate as gate
 
 
 def _items(*t_ns: int) -> list[tuple[float, SimpleNamespace]]:

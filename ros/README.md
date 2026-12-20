@@ -222,7 +222,7 @@ RMW_IMPLEMENTATION=rmw_zenoh_cpp JAX_PLATFORMS=cpu pixi run --locked -e ros ros2
     starts its link again by itself (the test `test_a_new_plant_process_is_flown` of
     `PlantLink`; not flown in a loop).
 - The node runs from the FS2 branch `hs3-contract`, which is local and not pushed (2026-12-20).
-  The same is true for `ros/scripts/sifly_loop_gate.py --loop direct` and record 7 of
+  The same is true for `ros/scripts/vessel_loop_gate.py --loop direct` and record 7 of
   `docs/validation/live_desk.md`.
 
 Limit: no fallback. When the controller stops, the plant flies its last command. The build of
@@ -253,7 +253,7 @@ RMW_IMPLEMENTATION=rmw_zenoh_cpp JAX_PLATFORMS=cpu pixi run --locked -e ros ros2
   plant and the stand-in. If the controller was not ready before the plant, call
   `/fcs/plant/reset` after "ready" (the restart rules below).
 - The setpoints: no HS node publishes `/fcs/controller/setpoint` (only the gate
-  `ros/scripts/sifly_loop_gate.py` does). So these three terminals fly the default setpoint of
+  `ros/scripts/vessel_loop_gate.py` does). So these three terminals fly the default setpoint of
   the FS2 node: height 0.20 m, turn rate 0 and the surge 6.0 m/s, which is 1.67e-3 m/s above the
   trim surge of the run file (5.99833 m/s; ROS controller design 17.3 items 1 and 9). To fly the
   trim's own surge, publish the setpoint from a fourth terminal (HS root; the message
@@ -434,7 +434,7 @@ of a step, the cost of a sea fade, a reset, the flight of the two environments, 
 the start). The docstrings give the commands; the results of 2026-12-15 are in
 `docs/validation/plant_node.md`.
 
-`ros/scripts/sifly_loop_gate.py` flies the SiFly plant with the controller node of fcs-sandbox2
+`ros/scripts/vessel_loop_gate.py` flies the SiFly plant with the controller node of fcs-sandbox2
 (`fcs_sifly_contract`, branch `hs3-contract`; ROS controller design 6.3, 8.3 and 9). It starts
 everything itself: a zenoh router, the setpoint (the trim of the run file) on
 `/fcs/controller/setpoint`, the node as a subprocess of the FS2 environment `ros` (an
@@ -461,14 +461,14 @@ is not in `test-ros`:
 ```sh
 FCS_SANDBOX2=<FS2 checkout> HS_STORE=<SiFly store> \
   systemd-run --user --scope -q -p MemoryMax=16G -p MemorySwapMax=0 \
-  pixi run -e ros python ros/scripts/sifly_loop_gate.py first-loop --folder <folder> \
+  pixi run -e ros python ros/scripts/vessel_loop_gate.py first-loop --folder <folder> \
   --agreement "<commit>: <count> passed"
 # the same prefix, then one of:
-  ... sifly_loop_gate.py realtime --folder <folder> --label <label> [--sea gate450] \
+  ... vessel_loop_gate.py realtime --folder <folder> --label <label> [--sea gate450] \
       [--change-at 20]
-  ... sifly_loop_gate.py start --folder <folder> --label <label> [--cache-dir <empty folder>]
-pixi run -e ros python ros/scripts/sifly_loop_gate.py compare <a.json> <b.json> --folder <folder>
-pixi run -e ros python ros/scripts/sifly_loop_gate.py realtime-again <raw.json> --folder <folder>
+  ... vessel_loop_gate.py start --folder <folder> --label <label> [--cache-dir <empty folder>]
+pixi run -e ros python ros/scripts/vessel_loop_gate.py compare <a.json> <b.json> --folder <folder>
+pixi run -e ros python ros/scripts/vessel_loop_gate.py realtime-again <raw.json> --folder <folder>
 ```
 
 With `--loop direct` the gates `first-loop` and `realtime` fly the direct loop: no stand-in,

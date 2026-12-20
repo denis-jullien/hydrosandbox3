@@ -10,6 +10,6 @@
   // ../tests: built_crafts and trim_craft of ros/tests/ros_minipoc.py (pytest finds them through
   // `pythonpath` of pyproject.toml); src/hs_plant, src/hs_scene: the packages without the overlay; ../scripts:
   // plant_gate of ros/scripts/loop_gate.py; scripts: the gate scripts that
-  // ros/tests/test_sifly_loop_gate.py imports.
+  // ros/tests/test_vessel_loop_gate.py imports.
   "extraPaths": ["../tests", "src/hs_plant", "src/hs_scene", "../scripts", "scripts"]
 }

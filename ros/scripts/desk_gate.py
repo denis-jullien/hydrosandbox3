@@ -16,7 +16,7 @@ gate starts `hs desk <craft file> --no-open` (`hydrosandbox_studio.desk`: the sc
 before with `pixi run -e desk build-desk`) in place of its own bridge (step 2), also with
 `--without`. It waits until the scene node built its scene, then uses the address that `hs desk`
 prints. With `--sifly` the loop is the SiFly with the controller node of fcs-sandbox2
-(`sifly_loop_gate.gate_realtime`; `FCS_SANDBOX2` and the SiFly `HS_STORE`) in place of the
+(`vessel_loop_gate.gate_realtime`; `FCS_SANDBOX2` and the SiFly `HS_STORE`) in place of the
 MiniPOC trim loop of step 4. Else serve the page before the run (for fcs-webgui: `npm run preview
 -- --port <p>` in its build folder). Use `127.0.0.1` in the URL, not `localhost`: the page opens
 `ws://<host of the page>:<port>`, and `localhost` can go to `::1`.
@@ -734,15 +734,15 @@ def run(a: argparse.Namespace) -> dict[str, Any]:
     loop_gate.Probe.reset = stamped_reset  # type: ignore[method-assign]
     loop_gate._realtime_result = windowed
     if a.sifly:
-        import sifly_loop_gate
+        import vessel_loop_gate
 
-        sifly_loop_gate._realtime_result = sifly_windowed
+        vessel_loop_gate._realtime_result = sifly_windowed
         gate = argparse.Namespace(
-            folder=a.folder, label=a.label, seconds=a.seconds, settle=sifly_loop_gate.SETTLE_S,
-            sea=None, change_at=None, run=sifly_loop_gate.RUN_FILE.resolve(), cache_dir=None,
+            folder=a.folder, label=a.label, seconds=a.seconds, settle=vessel_loop_gate.SETTLE_S,
+            sea=None, change_at=None, run=vessel_loop_gate.RUN_FILE.resolve(), cache_dir=None,
             agreement=None, fcs=Path(os.environ.get(
-                "FCS_SANDBOX2", str(sifly_loop_gate.FCS_SANDBOX2))).resolve())
-        realtime = sifly_loop_gate.gate_realtime
+                "FCS_SANDBOX2", str(vessel_loop_gate.FCS_SANDBOX2))).resolve())
+        realtime = vessel_loop_gate.gate_realtime
     else:
         gate = argparse.Namespace(folder=a.folder, label=a.label, seconds=a.seconds,
                                   period=None, sea=None, change_at=None, run=loop_gate.RUN_FILE)
@@ -813,7 +813,7 @@ def main() -> int:
                          "the bridge (no own bridge, no --page-url)")
     ap.add_argument("--sifly", action="store_true",
                     help="the SiFly loop with the FS2 contract controller "
-                         "(`sifly_loop_gate.gate_realtime`; needs FCS_SANDBOX2 and the SiFly "
+                         "(`vessel_loop_gate.gate_realtime`; needs FCS_SANDBOX2 and the SiFly "
                          "HS_STORE)")
     ap.add_argument("--quality", choices=("low", "medium", "high"), default="medium")
     ap.add_argument("--fps-cap", type=int, choices=(30, 60), default=60)

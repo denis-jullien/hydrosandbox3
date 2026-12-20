@@ -3,19 +3,19 @@
 
     FCS_SANDBOX2=<FS2 checkout> HS_STORE=<SiFly store> \
         systemd-run --user --scope -q -p MemoryMax=16G -p MemorySwapMax=0 \
-        pixi run -e ros python ros/scripts/sifly_loop_gate.py first-loop --folder <folder> \
+        pixi run -e ros python ros/scripts/vessel_loop_gate.py first-loop --folder <folder> \
         --agreement "<commit>: <count> passed" [--label L] [--settle 5] [--seconds 60]
-    (the same prefix) ... sifly_loop_gate.py realtime --folder <folder> [--label L] \
+    (the same prefix) ... vessel_loop_gate.py realtime --folder <folder> [--label L] \
         [--seconds 60] [--sea gate450] [--change-at 20]
-    (the same prefix) ... sifly_loop_gate.py start --folder <folder> [--label L] \
+    (the same prefix) ... vessel_loop_gate.py start --folder <folder> [--label L] \
         [--cache-dir <empty folder>]
-    pixi run -e ros python ros/scripts/sifly_loop_gate.py compare <a.json> <b.json> \
+    pixi run -e ros python ros/scripts/vessel_loop_gate.py compare <a.json> <b.json> \
         --folder <folder>
-    pixi run -e ros python ros/scripts/sifly_loop_gate.py realtime-again <raw.json> \
+    pixi run -e ros python ros/scripts/vessel_loop_gate.py realtime-again <raw.json> \
         --folder <folder>
-    (the same prefix) ... sifly_loop_gate.py first-loop --loop direct --folder <folder> \
+    (the same prefix) ... vessel_loop_gate.py first-loop --loop direct --folder <folder> \
         [--strategy tracking|lqi] [--raise-at-step N] [--label L] [--settle 5] [--seconds 60]
-    (the same prefix) ... sifly_loop_gate.py realtime --loop direct --folder <folder> \
+    (the same prefix) ... vessel_loop_gate.py realtime --loop direct --folder <folder> \
         [--strategy tracking|lqi] [--label L] [--seconds 60] [--sea gate450] [--change-at 20]
 
 The gate runs the plant and the M7 stand-in of hydrosandbox3 (`loop.launch.py controller:=none`)
