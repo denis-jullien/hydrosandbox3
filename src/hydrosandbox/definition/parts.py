@@ -475,7 +475,7 @@ class Flap:
       named element of the shape of the foil. The elements must be neighbours along the span (in
       any order of the names). The `eta` range is the range of the breaks of the part, so it is
       exact at each incidence, where a length in metres is not. The record keeps a tuple of the
-      names, in the order that was given; `eta` is then None. A typed foil refuses a flap with
+      names, sorted by name (as `span_m`); `eta` is then None. A typed foil refuses a flap with
       `elements`.
     - The travel: give exactly one of `limits_deg` and `limits_rad` (ruling T7). The record
       keeps radians (`limits_rad`).
@@ -728,7 +728,7 @@ def check_eta(owner: str, eta: object, site: str) -> tuple[float, float]:
 
 
 def _elements(owner: str, elements: object, site: str) -> tuple[str, ...]:
-    """`elements` of a flap as a tuple of names, in the order that was given. One text is one
+    """`elements` of a flap as a tuple of names, sorted by name. One text is one
     name. Refuses a value that is not a text or a sequence, no name, a name that is not a text
     and a name that comes two times."""
     given: object = (elements,) if isinstance(elements, str) else elements
@@ -745,7 +745,7 @@ def _elements(owner: str, elements: object, site: str) -> tuple[str, ...]:
             raise refused(owner, f"elements: the element {name!r} comes two times", site,
                           field="elements", element=name)
         found.append(name)
-    return tuple(found)
+    return tuple(sorted(found))
 
 
 def _span_m(
@@ -829,8 +829,8 @@ def _flap_rule(
 def flap_range(part: Foil | Strut, flap: Flap) -> tuple[float, float]:
     """The `eta` range `(from, to)` of `flap` on the foil `part`: the `eta` of the flap, or for a
     flap given by `span_m` or `elements` the range that the shape of the foil gives. For a typed
-    foil it is `flap.eta`, the same object. Each reader of the place of a flap calls this function (the
-    lattice, the scene); the flap object is not copied (class `Flap`)."""
+    foil it is `flap.eta`, the same object. Each reader of the place of a flap calls this
+    function (the lattice, the scene); the flap object is not copied (class `Flap`)."""
     foil = _foil_of(part, flap)
     return foil._flap_places[_flap_index(foil, flap)][1]
 
@@ -962,7 +962,8 @@ def _element_range(owner: str, flap: Flap, shape: Shape, site: str) -> tuple[flo
     nearest name) and elements that are not neighbours along the span."""
     names = [element.name for element in shape.elements]
     found: list[int] = []
-    for name in cast(tuple[str, ...], flap.elements):
+    assert flap.elements is not None  # the caller asks for a flap given by elements
+    for name in flap.elements:
         if name not in names:
             near = nearest(name, names)
             hint = f"; did you mean {near}?" if near is not None else ""
@@ -1131,9 +1132,9 @@ class Foil:
     exactly one of `sections` (a typed foil, 2 or more sections) and `source` (a `ShapeSource`: a
     shape that is not typed, ruling W6 of the stage 3 plan; `sections` is then empty). A flap of a
     typed foil gives its hinge and its `eta`. A flap of a foil with a source can take its hinge
-    and its `eta` range from the source (`Flap`: `span_m`, `elements`); the flap rule below is then checked at the first
-    ask of `flap_hinge` or `flap_range`. When each flap gives its hinge and its `eta`, the flap
-    rule is checked when the foil is made, as for a typed foil.
+    and its `eta` range from the source (`Flap`: `span_m`, `elements`); the flap rule below is
+    then checked at the first ask of `flap_hinge` or `flap_range`. When each flap gives its
+    hinge and its `eta`, the flap rule is checked when the foil is made, as for a typed foil.
 
     Coordinates: the axes of the craft file at zero joint angles; `on` moves the part (module
     docstring).

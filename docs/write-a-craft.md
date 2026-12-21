@@ -378,7 +378,7 @@ def front_parts(file: hs.FoilFile, incidence_deg: float) -> tuple[hs.Foil, list[
   in as they are, the same on the port and on the starboard element.
 - A flap gives its place by `elements`: the names of whole elements, for example
   `elements=("WingOBPort", "WingIBPort")`, or one name as a text. The elements must be neighbours
-  along the span. The range is the range of the breaks, so it is exact at each incidence of the
+  along the span; the order of the names does not matter (the record sorts them). The range is the range of the breaks, so it is exact at each incidence of the
   part (a length in metres of an element can change with the incidence). Give one of `eta`,
   `span_m` and `elements`.
 - A flap with no hinge takes the hinge of the file.

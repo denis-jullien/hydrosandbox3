@@ -175,3 +175,12 @@ def test_a_typed_foil_refuses_a_flap_by_elements():
     with pytest.raises(InvalidDefinition, match="the flap 'flap' is given by elements; a foil "
                        "with sections has no elements: give eta"):
         hs.Foil("wing", sections=(S0, S1), flaps=(flap,))
+
+
+def test_the_order_of_the_element_names_of_a_flap_does_not_matter():
+    from hydrosandbox.project.document import to_document
+    one = hs.Flap("f", 0.7, limits_deg=(-9, 15), elements=("B", "A"))
+    two = hs.Flap("f", 0.7, limits_deg=(-9, 15), elements=("A", "B"))
+    assert one == two and one.elements == ("A", "B")
+    document = {**to_document(one), "declared_at": ""}
+    assert document == {**to_document(two), "declared_at": ""}
