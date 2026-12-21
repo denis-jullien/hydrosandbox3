@@ -10,6 +10,7 @@ along the element.
 
 from __future__ import annotations
 
+import copy as copy_module
 import itertools
 import json
 import pickle
@@ -864,14 +865,14 @@ def test_the_parts_refuse_an_unknown_element_and_a_name_given_two_times():
 # `reversed_element` has the same shape as the element of the file, with its ends exchanged.
 
 
-def _made(tmp_path, document, flagged=()):
-    """`document` written to `tmp_path`, with `IsSectionFlipped` true on the elements
-    `flagged`."""
+def _made(tmp_path, document, flagged=(), name="made.foil"):
+    """`document` written to `tmp_path / name`, with `IsSectionFlipped` true on the elements
+    `flagged`. Give each file of one test its own `name`."""
     data = json.loads(json.dumps(document))
     for element in data["Elements"]:
         if element["Name"] in flagged:
             element["IsSectionFlipped"] = True
-    path = tmp_path / "made.foil"
+    path = tmp_path / name
     path.write_text(json.dumps(data))
     return path
 
@@ -908,7 +909,7 @@ def test_a_flagged_element_that_runs_against_the_span_is_accepted(tmp_path):
     assert _reversed(flagged) == [True, True]
     _assert_same_shape(flagged, hs.FoilFile(CURVED, at_m=AT_M).foil("wing", ("Outer", "Inner")).shape)
     # The file as it is, with the flag on "Outer": it runs against the span in ("Inner", "Outer").
-    path = _made(tmp_path, json.loads(CURVED.read_text()), flagged=("Outer",))
+    path = _made(tmp_path, json.loads(CURVED.read_text()), flagged=("Outer",), name="as_is.foil")
     flagged = hs.FoilFile(path, at_m=AT_M).foil("wing", ("Inner", "Outer")).shape
     assert _reversed(flagged) == [False, True]
     _assert_same_shape(flagged, hs.FoilFile(CURVED, at_m=AT_M).foil("wing", ("Inner", "Outer")).shape)
@@ -939,7 +940,7 @@ def test_a_flagged_reflection_is_refused(tmp_path):
     for element in data["Elements"][:2]:
         element["DuplicatedAndReflected"] = True
         element["DuplicatedAndReflectedName"] = element["Name"] + "R"
-    plain = _made(tmp_path, data)
+    plain = _made(tmp_path, data, name="plain.foil")
     assert _reversed(hs.FoilFile(plain, at_m=AT_M).foil("w", ("InnerR", "OuterR")).shape) == [
         False, True]
     error = _flag_refusal(_made(tmp_path, data, flagged=("Outer",)), ("InnerR", "OuterR"))
@@ -950,14 +951,17 @@ def test_a_flagged_reflection_is_refused(tmp_path):
 def test_a_reversed_element_with_no_flag_is_accepted_as_before(tmp_path):
     # The copy of `reversed_element` with the flag false: "Outer" now runs with the span in
     # ("Inner", "Outer"), and the shape is the shape of the file.
-    copy = reversed_element(json.loads(CURVED.read_text()), "Outer")
+    document = json.loads(CURVED.read_text())
+    kept = copy_module.deepcopy(document)
+    copy = reversed_element(document, "Outer")
+    assert document == kept  # the helper does not change its input
+    assert copy != document  # and the copy differs from it
     path = _made(tmp_path, copy)
     for order, directions in ((("Inner", "Outer"), [False, False]),
                               (("Outer", "Inner"), [True, True])):
         shape = hs.FoilFile(path, at_m=AT_M).foil("wing", order).shape
         assert _reversed(shape) == directions
         _assert_same_shape(shape, hs.FoilFile(CURVED, at_m=AT_M).foil("wing", order).shape)
-    assert copy != json.loads(CURVED.read_text())  # the helper does not change its input
 
 
 # The real files: a mesh
@@ -997,8 +1001,12 @@ def test_the_lattice_of_the_flagged_wing_equals_the_lattice_of_a_span_reversed_c
     copy.write_text(json.dumps(reversed_element(json.loads(FRONT_C.read_text()), "WingOBPort")))
     solve = hs.Solve(dt_s=0.01, reference_speed_ms=12.0, speed_range_ms=(8.0, 18.0))
     nodes = []
-    for path in (FRONT_C, copy):
+    for path, directions in ((FRONT_C, [True, False, False, False]),
+                             (copy, [False, False, False, False])):
         wing = hs.FoilFile(path, at_m=(0, 0, 0)).foil("wing", WING_C, joint_gap_m=1e-3)
+        # The two wings run on different orientations of `WingOBPort`: the real file has it
+        # against the span, the copy with the span.
+        assert _reversed(wing.shape) == directions
         craft = hs.Craft("front_c", [wing], body=BODY, axes=GOMBOC_AXES)
         nodes.append(hs.mesh_unchecked(craft, solve).of(wing).nodes)
     assert np.abs(nodes[0] - nodes[1]).max() <= 1e-9  # m; measured: 7.8e-16 m (19 x 8 nodes)
