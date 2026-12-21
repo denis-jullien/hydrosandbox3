@@ -279,14 +279,44 @@ Interface, on `FoilFile.foil` and `FoilFile.strut`:
   the break gives the value of the element after the break. There is no blend and no new rule.
   The lattice has one node line at the break, so the mesh is continuous; the step of the shape
   there is not larger than the declared values.
-- This rule is not a mirror rule. On the POC wing, in the order port to starboard, the port
-  joint takes the chord of the inboard element (0.8885199 m) and the starboard joint takes
-  the chord of the outboard element (0.8880000 m): one node line differs by 0.52 mm from its
-  mirror. An estimate, not measured: 0.52 mm on about 0.2 m of span at 42 kPa (241 kN on
-  5.8 m2) is about 4 N, at an arm of 2.1 m about 9 N m of roll moment; the tolerance of the
-  roll row is 22 N m. The rule stays as it is (no blend, no source for one). The acceptance
-  (6.9) states the measured roll row; a roll row above its tolerance on the real files is a
-  stop for a ruling, with the number, and is not passed as a note.
+- The shape at a joint is not a mirror. On the POC wing, in the order port to starboard, the
+  port joint takes the chord of the inboard element (0.8885199 m) and the starboard joint takes
+  the chord of the outboard element (0.8880000 m): with this value on the node line, one node
+  line differs by 0.52 mm from its mirror. The estimate of this design was 9 N m of roll
+  moment. Measured at the acceptance (Task 9, with the section tables, tolerance 22.04 N m):
+  the roll row of the 25 kt trim is +18.55 N m, the captive roll with both flaps at +5 degrees
+  is +28.44 N m, and the yaw rows of the 18 and 20 kt trims are -25.21 and -22.92 N m. The
+  front foil gives the roll, its viscous part is 0, and the two strip pairs beside that node
+  line give 11.3 of 18.7 N m at flaps 0. This was a stop for a ruling.
+- The node line of the lattice at a joint (Denis 2026-12-21, the stop of Task 9). For a part
+  that declares a joint tolerance (`joint_gap_m` or `joint_angle_deg` not at its default), with
+  `n` elements and the joints `1` to `n - 1` in the order of the span:
+  - The node line of the lattice at the joint `j` is read from the element before the joint
+    when `2 j > n`, and from the element after the joint in each other case. So each joint
+    that is not the middle joint takes the element on the side of the middle of the part, and
+    a part that is a mirror about its middle gets a mirror lattice. The joint in the middle of
+    an even count (`2 j = n`) has no side of the middle: it keeps the element after it.
+  - The rule counts elements. It has no threshold in `eta`: the middle joint of the POC wing
+    is at `eta` 0.5000036, and a rule on `eta > 0.5` would be decided by 3.6e-6.
+  - There is no blend: the node line has the value of one element of the file.
+  - The shape does not change: `station`, `mean_surface`, `surface`, `chord_line` and `airfoil`
+    give the value of the element after each break, and the loft holds the two sides of a
+    jump as before. So at such a joint the node line of the lattice and the shape differ by
+    not more than the declared values (0.52 mm of chord on the POC wing). A form that changed
+    the shape itself was measured and left out: the loft reads the point at a break as the
+    side after the jump, and it refused a bent joint past the middle (`kinked.foil`).
+  - A part with no declared tolerance does not change, bit for bit (its two sides agree
+    within `JOINT_M`). One rule for each part was measured: it moves one baseline craft
+    (`file_minipoc_gomboc`, the front foil of the MiniPOC with 4 elements, by not more than
+    1e-9 m). It is open for Denis.
+  - This is a mesh rule with no source. On the POC only the starboard joint of the wing
+    changes (joint 3 of 3, `eta` 0.7662431). The elevators have 2 elements: no change.
+  - Measured with a scratch form (`~/claude-scratch/2026-12-21/poc-craft/s3b/`, with the
+    section tables): the 25 kt trim has roll +5.84 N m, yaw -2.01 N m and sway force -0.23 N;
+    the captive roll is +4.93 N m at flaps 0 and +7.89 N m with both flaps at +5 degrees; the
+    yaw rows of the 18 and 20 kt trims are -2.31 and -1.98 N m; the roll rows of the band are
+    6.32 to 6.94 N m. The controls do not move in 4 digits. The cause of the roll that stays
+    was not measured (the file is a mirror to 0.053 mm at each other node line).
 - Each joint whose measured values are above the strict defaults gives one build note with
   the two element names and the measured gap, chord difference and angle. The note is in
   `hs.describe` and in the mesh report. It is not a warning and not a health line.
