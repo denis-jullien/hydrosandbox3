@@ -46,6 +46,9 @@ SPEED_MS = 25 * KNOT_MS
 HEIGHT_M = 1.0
 FLAP_RAD = math.radians(5.0)
 """Spec 6.9 item 4."""
+ROLL_ONE_FLAP_FLOOR_NM = 1e4
+"""The smallest size of the roll moment with one flap at +5 deg, N m (no source; the test
+comment gives the measured value)."""
 SHAFT_LIMIT_REVPS = 29.17
 """The shaft limit of the craft file (3500 rpm, gear ratio 2.0: `Propeller01.bic:13-28`)."""
 
@@ -167,9 +170,11 @@ def test_one_flap_at_5_degrees_rolls_away_from_its_side(poc):
     # the starboard side goes down. On the starboard side the sign is opposite.
     port = float(poc.captive(FLAP_RAD, 0.0).total_wrench_body[3])
     stbd = float(poc.captive(0.0, FLAP_RAD).total_wrench_body[3])
-    # Measured: +98613.3 N m (port flap) and -98600.4 N m (starboard flap).
+    # Measured: +98613.3 N m (port flap) and -98600.4 N m (starboard flap). The floor of 1e4 N m
+    # has no source: it is about 10 % of the measured size and far above the round-off (the roll
+    # of the symmetric case is +7.99 N m), so a flap that does not move the lift fails.
     print("roll port flap", port, "starboard flap", stbd)
-    assert port > 0.0 and stbd < 0.0
+    assert port > ROLL_ONE_FLAP_FLOOR_NM and stbd < -ROLL_ONE_FLAP_FLOOR_NM
 
 
 def test_the_trim_at_25_kt_holds_its_six_rows(trim):

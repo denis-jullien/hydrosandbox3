@@ -288,7 +288,7 @@ All values are finite.
 | `front_strut_stbd` | -1446.6 | +6590.0 | +2593.6 | -5575.9 |
 | `elevator_stbd` | -816.4 | +33.9 | -3659.8 | -11181.9 |
 | `rudder_stbd` | -790.5 | -1832.9 | +1.5 | +3149.3 |
-| `elevator_port` | -816.4 | -33.9 | -3659.4 | +11180.3 |
+| `elevator_port` | -816.4 | -33.9 | -3659.3 | +11180.3 |
 | `rudder_port` | -790.5 | +1833.0 | +1.4 | -3149.3 |
 | `prop_stbd`, `prop_port` | +10094.3 each | 0 | 0 | 0 |
 | `pod_stbd`, `pod_port` | -600.9 each | 0 | 0 | 0 |
@@ -298,18 +298,21 @@ All values are finite.
 No mesh gate reads the step of 1.47 mm between the end of the elevator ring and the rudder foot
 (spec 6.3, Denis 2026-12-21). So this record states the loads of the aft unit at the trim:
 
-- Elevator lift: 3659.8 N (starboard) and 3659.4 N (port).
+- Elevator lift: 3659.8 N (starboard) and 3659.3 N (port).
 - Rudder side force: -1832.9 N (starboard) and +1833.0 N (port). Each is toward the centre plane.
 
-A statement, not a ruling: these values are finite and in proportion. The reasons:
-- The two sides agree to 0.4 N (elevator) and 0.03 N (rudder).
-- The elevator lift at the trim (rake 0.434 deg) is 8 % more than in the captive case at rake 0
-  (3380.7 N, section 4). This has the sign of the rake.
-- The rudder side force has the same sign as in the captive case (1220.4 N toward the centre
-  plane at flaps 0) and as in the trim with no tables (Task 7, about 1920 N).
+A statement, not a ruling. Each of the four values is finite. The two sides agree to 0.4 N
+(elevator) and 0.03 N (rudder). The values of the same parts in other cases, for comparison:
 
-This document does not explain the size of the rudder side force (the area of the parts was not
-measured).
+| Case | Elevator lift (stbd, port) | Rudder side force (stbd, port) | File |
+|---|---|---|---|
+| This trim (tables, flap 1.216 deg, rake 0.434 deg) | 3659.8, 3659.3 N | -1832.9, +1833.0 N | the record file |
+| Captive, flaps 0, rake 0 (section 4) | 3381.0, 3380.7 N | -1220.4, +1220.4 N | the record file |
+| Trim of Task 7 (no tables, before the joint rule) | 3898.4, 3898.0 N | -1920.3, +1920.3 N | `~/claude-scratch/2026-12-21/poc-craft/gate_b.json` (`loads_at_trim`) |
+
+In the three cases the rudder side force of each side is toward the centre plane. This document
+does not measure if the size of each value is right for the part (the area and the incidence of
+each part were not measured), so it makes no claim of proportion.
 
 ### 5.3 The health lines and the build notes of the trim
 
@@ -377,8 +380,18 @@ The rows of the band are all inside their tolerances (2.942 N and 22.04 N m):
   the trim does not clip it"). This is a fact of the craft at 35 kt and pitch 0, not a failure
   of the acceptance (spec 6.9 item 7).
 - At 35 kt the trim also gives one line `wake_on_plane`: "2 free wake nodes were above the plane
-  and were put on the plane (rule of free-surface design 5.7, no source)".
+  and were put on the plane (rule of free-surface design 5.7, no source)". The line comes at 35
+  kt only: the record has it at no other band speed and not at the 25 kt trim. The line has no
+  subject, so the record does not tell to which part the 2 nodes belong. Its cause on the POC was
+  not examined. It is an open point for Denis.
 - At 18, 20 and 30 kt the lines are of the three kinds of section 5.3 only.
+
+A ruling of this run (the controller of the plan, 2026-12-21; not a fact of the design): the
+rule "a line of a new kind is a stop" is item 5 of spec 6.9, the acceptance trim at 25 kt. The
+band trims are item 7, which says that a trim that needs a control beyond its limit is reported
+and is not a failure of project 2. So the line `trim_outside_limits` at 35 kt is item 7 as
+written. The line `wake_on_plane` at 35 kt is reported as an open point, not as a stop. Neither
+kind is in `docs/validation/minipoc_loop.md`.
 
 ## 7. The run file (item 9)
 
