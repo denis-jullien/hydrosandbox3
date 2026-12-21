@@ -565,7 +565,8 @@ and 6.5. Each line gives what was decided, why, and the cost if it is wrong, as 
 gives them. Where a ledger line gives no cost, the line says "no cost stated".
 
 Counts: 3 decisions of the owner (11.1); 25 rulings of the controller (11.2); 87 rulings of the
-builders (11.3), plus 7 of Task 11; 28 deferred minors (11.4); 21 open points (11.5).
+builders (11.3), plus 7 of Task 11; 32 deferred minors (11.4; the ledger P at commit
+dd195925); 21 open points (11.5).
 
 The count rule. A ruling of the controller is a line of P with the word "Ruling:" (23 lines; P5 is
 a header and is not counted), and the two lines that say "by my ruling" (P152, P159). A ruling of
@@ -911,7 +912,8 @@ Task 9a (the node line rule):
   ends at a joint past the middle has its pivot on the element after; no craft has this today.
 - L91: the rule acts only at an eta equal to the break - the brief: "exactly" - cost: a flap end
   or junction place within `SAME_ETA` of a break that the merge keeps gets the element after;
-  on the POC each joint row is exactly at its break.
+  on the POC each joint row is exactly at its break. Replaced in the fix wave of the final
+  review (section 14): a row within `SAME_ETA` of a joint is a row at the joint.
 - L92: test 6 makes a 3-element part from `kinked.foil` in `tmp_path` - no generator of
   `kinked.foil` exists - cost: one test to move to a data file.
 - L93: the strip chord and the strip point beside a joint of the rule change - the purpose of
@@ -958,7 +960,10 @@ Task 11 (this record; also in the ledger of the builders):
   now say the old POC front foil, section B (`poc_front_b`); their numbers do not change - the
   POC of `vessels/` is now the full craft - cost: four phrases.
 
-### 11.4 The deferred minors (28)
+### 11.4 The deferred minors (32)
+
+The count is the count of the lines of P with "minor (deferred" at commit dd195925. "Fixed in the
+fix wave" and "wrong" are the results of the final review (section 14).
 
 - P33 (Task 1): the upper-side angle is computed apart from the lateral angle; a declared angle
   equal to the measured angle can be refused by round-off.
@@ -974,12 +979,14 @@ Task 11 (this record; also in the ledger of the builders):
 - P85 (Task 5b): a stated end whose definition line meets the other part but with no end-row
   node over it gives the note "no lattice of another part under it" and no refusal.
 - P86 (Task 5b): the guide names both `moved` and the refusal length as the value to state
-  (0.2013 against 0.2011 m at 5 deg).
+  (0.2013 against 0.2011 m at 5 deg). Fixed in the fix wave: the guide names the refusal length
+  only (at 5 deg `moved` is 0.1973 m, the refusal 0.2011 m).
 - P87 (Task 5b): `_stated` read two times; `_stated_reach_text` has 9 positional arguments; the
   subject of 8d894784 says +-1.5e-6 m (the test has +1.75e-6 and -1.25e-6 m); a third
   tests-only commit; the guard order; `JunctionWarning` comes before the refusal of the snap.
 - P103 (Task 7a): the module docstring says "each point whose line meets the mean surface"; the
-  first path holds only the points within the stated length.
+  first path holds only the points within the stated length. Fixed in the fix wave: the
+  docstring says "within the stated length" (the code does not change).
 - P104 (Task 7a): `docs/write-a-craft.md:273` is 129 characters; the commit message names a
   guard count from before an amend; tests 2 and 3 do not assert the welded wing line; one
   comment does not say that the stated length is not in its measure.
@@ -988,12 +995,17 @@ Task 11 (this record; also in the ledger of the builders):
   `KEY_PATHS` now hashes the 4.7 MB file B (the stamp is cold one time); the mass cases of
   `test_poc.py` only show that the file loads.
 - P138 (Task 9a): the rule acts only when the lattice row is exactly at the joint; a hard point
-  within `SAME_ETA` that the merge keeps gives the element after with no message.
-- P139 (Task 9a): the branch for a reversed element before the joint has no test.
+  within `SAME_ETA` that the merge keeps gives the element after with no message. Fixed in the
+  fix wave (Important 1 of the final review; section 14).
+- P139 (Task 9a): the branch for a reversed element before the joint has no test. Fixed in the
+  fix wave: a test with Inner of the 3-element `kinked.foil` part reversed.
 - P140 (Task 9a): tests 6 and 8 copy 9 lines that make the 3-element file.
 - P141 (Task 9a): `_place` reads each joint of each part again with `node_surface`.
 - P142 (Task 9a): the docstring of `junctions.py:11` does not name the joint rule of line 37.
+  Fixed in the fix wave: one clause names `node_surface` for the line of a break.
 - P143 (Task 9a): a panel that ends at a joint of the rule has its pivot on the element after.
+  Wrong (final review): `_panel_rule` refuses a moving panel on a foil with a source, and only a
+  spline part with a source has a declared tolerance, so the case cannot occur.
 - P153 (Task 9): the roll assert accepts 22.04 N m while the value is 5.9 N m; `MIRROR_N` 1.0 N
   against 0.87 N measured (13 % margin).
 - P154 (Task 9): `KNOWN_KINDS` of `poc_craft_record.py` lists `radar_acquiring`, which the POC
@@ -1010,6 +1022,15 @@ Task 11 (this record; also in the ledger of the builders):
 - P167 (Task 9): the one-flap test does not check that the other flap adds almost no roll.
 - P174 (Task 10): the citation of `minipoc_loop.md` in section 7 gives `mp_rt_lqi` with no line
   number.
+- P182 (Task 11): the strut-continuation cost is 0.1628 m with no fraction (7.7 % of 2.11 m
+  against the 7 % of design 7).
+- P183 (Task 11): the rows of items 6 and 7 do not show each number that design 6.9 asks for
+  (they are in sections 6.1 and 6.2).
+- P184 (Task 11): the record is dense in places (L and P ids, long sentences).
+- P188 (Task 11): the reviewer found `control.py:45` only in an older FS2 copy; one long line.
+  The first part is wrong (final review): on the FS2 branch `ros-sim`,
+  `packages/fcs-vessels/src/fcs_vessels/poc/control.py:45` is `SAMPLE, STAGES = 0.05, 20`, so
+  the citation is right. The second part can wait.
 
 ### 11.5 The open points for the owner (21)
 
@@ -1074,3 +1095,56 @@ The whole tiers run one time on the final tree; the counts are added then.
 `trail check --base main`, run from the worktree before the commit of this record (`main` is at
 `e6d337fd`; `origin/main` is at `38c077b5`, older, so the base is `main`): no conflicts. It
 gives 20 lines "worth a look"; each has the mark "can't fail the check: not about this file".
+
+## 14. The final review
+
+The final review of the whole branch (`e6d337fd..91ed5338`, one reviewer, report
+`.superpowers/sdd/2026-12-21-poc-craft/final-review.md`) gives: ready to merge with fixes; 0
+Critical, 1 Important, 11 Minor. One fix wave followed (commit dd195925 for the code, and one
+commit for the texts and the tests of the minors).
+
+Important 1: the node line rule (design 6.2) acted only at an `eta` exactly equal to the joint.
+The lattice merges two hard points nearer than `SAME_ETA` (1e-9) into one and keeps the first,
+so a flap end by `eta=` or `span_m` within 1e-9 of a joint can replace the joint. Such a row
+read `mean_surface` (the element after, `place()` with `side="right"`). On the real POC wing at 2
+degrees a flap end at joint 3 + 3e-10 got the element after (the rule says before), and a flap
+end at joint 1 - 3e-10 got the element before (the rule says after): the node line was 0.129 mm
+(leading edge) and 0.391 mm (trailing edge) off the node line of the joint, with no message. The
+POC craft does not have this case: each of its rows is exactly at its break. The fix
+(`SplineShape.node_surface`): a row within `SAME_ETA` of a joint is a row at the joint. When
+`2 j > n` it gets the element before at its end, as before; else it gets `mean_surface` at the
+`eta` of the joint, exactly. A row exactly at a joint and each row of a part with no declared
+tolerance keep their bits. The constant stays in `hydrosandbox.mesh.lattice`; the importer reads
+it from there (the layer table lets `importers` import `mesh`). Two tests of the real wing went
+from fail to pass; one more test covers a reversed element before a joint (P139). The 25 kt trim
+rows (roll +5.844 N m, yaw -2.007 N m, sway -0.2308 N) and the captive roll with both flaps at +5
+degrees (+7.89 N m) do not change: the record script gives the same value in each of its 3446
+value fields (only the 6 time fields differ).
+
+The minors fixed in the wave:
+
+- Minor 1: the test of the parameter ends (`tests/vessels/test_poc.py`) uses `hs.mesh` and
+  asserts that the gates pass at incidence -5 and 5 degrees and at the two mass ends.
+- Minor 2 (P86): the guide names the refusal length only (section 11.4).
+- Minor 3 (P142) and Minor 7 (P103, the docstring only): `junctions.py` docstrings.
+- Minor 4: the command of the mark `plant_run` (`pyproject.toml`) sets `HS_STORE_POC`.
+- Minor 5: the count of 11.4 (32 lines, P182, P183, P184 and P188 added).
+- Minor 6: a test that `end_gap_m` of `SolidFile.foil` and `SolidFile.strut` reaches the part.
+- Minor 9 (P139): the test of Important 1 above.
+
+Not fixed (they wait): Minors 8, 10 and 11, and the other deferred minors of 11.4.
+
+The fix wave adds 7 rulings of the builder (L114 to L120, "Final fix:"). They are in the report
+of the fix wave (`.superpowers/sdd/2026-12-21-poc-craft/final-fix-report.md`), not in 11.3 and
+not in its count.
+
+Three points go to the owner:
+
+1. The `SAME_ETA` finding and its fix (above). The count rule still decides the side with no
+   threshold in `eta`; a row is at a joint within `SAME_ETA`, the value by which the lattice
+   merges hard points. Design 6.2 says "It has no threshold in `eta`"; that sentence is about
+   the side.
+2. A stated end with no end-row node over the other part gets a note and no junction record
+   (open point 14, P85). The reviewer's view: refuse an end with `end_gap_m` in that case. Open.
+3. One joint rule for each part (open point 5, P131). The reviewer's view: one rule (one code
+   path less, a move of not more than 1e-9 m on one baseline craft). Open.

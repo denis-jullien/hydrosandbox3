@@ -714,6 +714,18 @@ def test_names_and_axes_are_checked_at_the_first_shape(solid_files):
     assert pair.strut("s", "strut").shape.station(0.5).lateral.tolist() == [0.0, 0.0, 1.0]
 
 
+def test_a_stated_end_gap_reaches_the_parts_of_a_solid_file(solid_files):
+    # Rule 3 of the POC craft design (6.3): `end_gap_m` of `SolidFile.foil` and `SolidFile.strut`
+    # is the field of the part, as for `hs.Foil` and `hs.Strut`. No cut is made.
+    pair = hs.SolidFile(solid_files["pair"], AXES)
+    wing = pair.foil("wing", "tapered wing")
+    strut = pair.strut("strut", "strut", ends_on={"last": wing}, end_gap_m={"last": 0.05})
+    tip = pair.foil("tip", "tapered wing", ends_on={"first": strut}, end_gap_m={"first": 0.02})
+    assert strut.end_gap_m == (("last", 0.05),)
+    assert tip.end_gap_m == (("first", 0.02),)
+    assert wing.end_gap_m is None
+
+
 def test_a_solid_placed_with_its_forward_axis_reversed_is_refused(solid_files):
     # The round-nose guard of the CAD binding of stage 2, moved into the cut (ROUND_NOSE_AT).
     # The file placed with its x aft: a turn by pi about z (determinant +1), so hs.Axes takes it.

@@ -233,9 +233,13 @@ def test_the_craft_needs_four_section_tables(loaded, tmp_path):
 
 @pytest.mark.parametrize("params", [
     {"incidence_deg": -5.0}, {"incidence_deg": 5.0}, {"mass_kg": 16000.0}, {"mass_kg": 30000.0}])
-def test_the_craft_loads_at_the_ends_of_its_parameters(params):
+def test_the_craft_loads_at_the_ends_of_its_parameters(params, tmp_path):
+    # With the gates (`hs.mesh`): at the ends of the incidence the gate `junction_clearance` and
+    # the ring move at the stated length hold too (58 gates, 0 failed at -5 and 5 degrees,
+    # measured in the final review).
     craft, solve = _plain(params)
-    made = hs.mesh_unchecked(craft, solve)
+    made = hs.mesh(craft, solve, store=Store(tmp_path / "kept"))
+    assert made.report.passed, made.report.table()
     assert tuple(made.lattices) == LIFTING
     assert len(made.junctions) == 4 and made.junction_notes == ()
 

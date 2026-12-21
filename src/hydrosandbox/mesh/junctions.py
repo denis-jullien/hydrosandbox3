@@ -9,8 +9,10 @@ point of the strip layout of the other part, where its lattice keeps a ring edge
 gets no free tip width.
 
 - The line of a station is its mean line, `part.shape.mean_surface(eta, x)` with `x` at
-  `_CHORD_POINTS` values from 0 to 1. The lines are in body axes at zero joint angles, as the
-  lattice. The line of an end is the line of the end station of the part.
+  `_CHORD_POINTS` values from 0 to 1, but the candidate line of a break in the place search is
+  the node line of the lattice there (`Shape.node_surface`, below). The lines are in body axes
+  at zero joint angles, as the lattice. The line of an end is the line of the end station of
+  the part.
 - The mean surface of a part is the triangles between the lines of its surface stations
   (`surface_eta`), two triangles for each cell of four neighbour points. For a typed shape these
   are its own stations (`Shape.stations`; the surface between two sections is ruled). For a
@@ -47,7 +49,8 @@ gets no free tip width.
   plan; design 6.3): the station line of the other part under the foremost point of the line of
   the continued end that is over the other part. That point is the first point, in the order of
   the chord points from the leading edge, whose line along the span meets the mean surface of
-  the other part. The station under it is the result of `_nearest_eta` with that one point.
+  the other part within the stated length (at any length when no point meets it within the
+  stated length). The station under it is the result of `_nearest_eta` with that one point.
   Reason: a continued end can cross several station lines of the other part (on the POC front
   strut 4 of its 17 chord points are over the wing). Each of these points is on the mean
   surface, so the smallest distance over all the points has one minimum for each, and the

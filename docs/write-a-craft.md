@@ -275,9 +275,11 @@ Each place is in the axes of the file, with each joint at zero angle.
   aft of the trailing edge of the other part asks for no length. An end that needs more than
   the stated length is refused by the mesh with the length along the span that the farthest of
   these nodes needs, so one correction is enough. Write the smallest round value above the
-  length along the span (the `moved` of the `junction` line, or the length in the refusal), not
-  above the distance to the other part: the two differ when the end is not square to the other
-  part. Put the measured value in a comment. Give a length only for an end of `ends_on`.
+  length in the refusal, not above the distance to the other part: the two differ when the end
+  is not square to the other part. Do not use the `moved` of the `junction` line for this: it
+  can be smaller than the length that the nodes need, and a value just above it is refused (on
+  the POC front struts at 5 degrees of incidence: `moved` 0.1973 m, the refusal 0.2011 m). Put
+  the measured value in a comment. Give a length only for an end of `ends_on`.
 - **The other side.** `hs.reflected(strut_stbd, name="strut_port")` gives the reflection of the
   starboard strut about the plane y = 0. It works on a foil or a strut of typed sections.
   Give a name to the reflection. The rules (the names of the flaps and joints, the ends, the
