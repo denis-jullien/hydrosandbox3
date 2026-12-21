@@ -507,7 +507,9 @@ The record of these results is `docs/validation/poc_craft.md`.
 
 ### 6.10 The run file `vessels/poc/plant.py`
 
-The form of `vessels/minipoc/plant.py`: the kept store from `HS_STORE_POC`, the build, the
+The form of `vessels/minipoc/plant.py`: the kept store from `HS_STORE` (as the MiniPOC and
+SiFly run files; the tests read `HS_STORE_POC` and set `HS_STORE` for the load; Denis
+2026-12-21), the build, the
 trim of 6.9 item 5, the run with the true state and the angle or speed of each of the 8
 things, the 8 controls with scale 1 (rad and rev/s), `controller_period_s=0.05` (5 steps;
 `fcs_vessels/poc/control.py:45`), and `controller_point_m` at the centre of gravity (the
