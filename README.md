@@ -3066,7 +3066,8 @@ folder holds `assets/`, the source files (see `assets/SOURCES.md`); the craft fi
   a store with the kept drag tables of the SiFly. It has 19 states: the true state (x0 to x12),
   the two panel angles and the shaft speed (x13 to x15) and the applied commands (x16 to x18,
   `"<control>.applied"`), and 3 controls; controller period 50 ms.
-- `vessels/poc/`: the POC, a 15 m foiling catamaran of 30 t with 7 lifting parts (a front foil
+- `vessels/poc/`: the POC, a foiling catamaran of 30 t (two hulls, Gomboc `BaseBoat.bic:36`;
+  length 15 m, "estimated" in Gomboc `Parameters.bic:60`) with 7 lifting parts (a front foil
   with two flaps and two struts; two aft units, each an elevator and a rudder on a yaw joint
   that carries a rake joint), two propellers and two pods, from its two Gomboc `.foil` files
   (byte copies, clone head 4be11b2, beam C), its propeller CFD curve and the numbers of the

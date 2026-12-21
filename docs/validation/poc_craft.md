@@ -543,12 +543,13 @@ fact of the Gomboc project that this record takes from the design (section 4.5) 
 | The front foil is 8.0 mm to starboard of its Gomboc place (Q4), so the craft is symmetric where the Gomboc frame is not. | The front file is at y 5.5676387 / 2 = 2.78381935 m (`poc.py`), the Gomboc frame at 2.7918125 m: 7.99 mm. The strip places of the front foil are a mirror within 4.6e-5 m (section 4.1). | yes |
 | The torpedo is a drag-only pod; the wing is continuous through it and the strut is continued to the wing (4.6, 6.3). | Each pod is an `hs.Pod` with 24 stations; at the trim it gives only a force x (-600.9 N each, section 5.1). The wing has its 4 file elements with no cut. Each front strut has `end_gap_m` 0.21 m and is continued 0.1628 m at 2 deg (section 3). Design 6.3 states the cost of the continuation with the draft value 0.150 m (7 % of 2.11 m of span); the built craft continues the strut 0.1628 m. | yes |
 | The propeller curve is held at its end values outside J 0.5 to 1.35. Pitch, blade count and shaft angle are not known; the axis is body x. | `hs.OpenWater` from the CSV (J 0.5 to 1.35). At 15 kt the shaft limit gives J 0.4714, below the end of the curve (section 6.1). Each propeller has no `axis` argument, so its thrust is along body +x (the default of `hs.Propeller`). | yes |
-| The sections below a flap angle of -8 deg are outside the shapes that the Gomboc file holds (-8 to 16 deg); the HS tables come from XFOIL on the base section with the HS flap rule. | The flap range of the main table is -9 to 15 deg (6 nodes, section 1), so one node (-9.00 deg) is outside the Gomboc shapes. The lift, the drag and the moment of the 4 tables come from NeuralFoil 0.3.3; only the hinge moment of the main section comes from XFOIL, and 835 of its 3066 cells have no value (section 1.1). The Gomboc range -8 to 16 deg: not checked again. | not as written: the tables are not from XFOIL; the limit of -8 deg stays |
+| The sections below a flap angle of -8 deg are outside the shapes that the Gomboc file holds (-8 to 16 deg); the HS tables come from NeuralFoil (the hinge moment from XFOIL) on the base section with the HS flap rule. | The flap range of the main table is -9 to 15 deg (6 nodes, section 1), so one node (-9.00 deg) is outside the Gomboc shapes. The lift, the drag and the moment of the 4 tables come from NeuralFoil 0.3.3; only the hinge moment of the main section comes from XFOIL, and 835 of its 3066 cells have no value (section 1.1). The Gomboc range -8 to 16 deg: not checked again. | yes |
 | The part of each strut inside the hull is meshed as the file gives it (Gomboc leaves 0.05 m out, `sLBHull`, marked "TODO CHECK" for the front). | Each strut is `file.strut(...)` with no cut. `sLBHull` and its mark (`FrontFoil2Flap.bic:145`, from `recon/gomboc-facts.md`): not checked again. | yes |
 | No sensors. | `poc.py` declares no sensor; the run file builds the simulator with no sensors (section 7). | yes |
 
-The design is not changed by this record. The sentence of design 7 on XFOIL is not true as
-written; the source of the tables is in section 1.
+Before commit `fc831e10` design 7 said "the HS tables come from XFOIL". This record found that
+sentence not true (the source of the tables is in section 1), and the controller corrected
+design 6.6 and 7 in `fc831e10`. The row above quotes the corrected design.
 
 Other stated limits of the craft are in the sections above: the ranges, the confidence and the
 open sweep ends of the tables (section 1), the hinge bands (1.1), the roll that stays (4.1), the
@@ -564,7 +565,7 @@ and 6.5. Each line gives what was decided, why, and the cost if it is wrong, as 
 gives them. Where a ledger line gives no cost, the line says "no cost stated".
 
 Counts: 3 decisions of the owner (11.1); 25 rulings of the controller (11.2); 87 rulings of the
-builders (11.3), plus 7 of Task 11; 28 deferred minors (11.4); 23 open points (11.5).
+builders (11.3), plus 7 of Task 11; 28 deferred minors (11.4); 21 open points (11.5).
 
 The count rule. A ruling of the controller is a line of P with the word "Ruling:" (23 lines; P5 is
 a header and is not counted), and the two lines that say "by my ruling" (P152, P159). A ruling of
@@ -579,8 +580,8 @@ Each rule of the three is a mesh rule with no source. The corpus was asked on th
 two lattices at a junction and on a vortex segment in the plane of a panel of another surface
 (P68): it has no source for a crossing test or its tolerance.
 
-1. The clearance gate, the front strut length and the full reach (the stop S1 of Task 5;
-   Denis "yes"; P76, P77, design 6.3 and 6.5).
+1. The clearance gate, the front strut length and the full reach (the stop S1 of Task 5:
+   the gate of part A fails on the real files after the four rules are built; Denis "yes"; P76, P77, design 6.3 and 6.5).
    - Measured before: `junction_clearance` failed on `elevator_port` and `elevator_stbd` at -5,
      0 and 2 deg in both forms of the gate of part A. The elevator ring edge [8, 2..3] is in the
      plane of the rudder, meets the welded leading node of the rudder foot and runs 1.474 mm
@@ -609,8 +610,9 @@ two lattices at a junction and on a vortex segment in the plane of a panel of an
      limit of the plane passes the gate. Each front strut carries side force on more span than
      the file gives (0.1628 m at 2 deg on the built craft).
 
-2. The place of a continued end: the foremost-point rule (the stop S2 of Task 7; Denis "yes";
-   P97, P98, design 6.3).
+2. The place of a continued end: the foremost-point rule (the stop S2 of Task 7:
+   the roll row of the 25 kt trim on the real files is above its tolerance; Denis "yes"; P97,
+   P98, design 6.3).
    - Measured before: the junction places of the two front struts on the wing were 7.74 mm off
      a mirror at 2 deg (7.55 mm at 0 deg, 0.006 mm at -5 and 5 deg). The 25 kt trim (no tables)
      had force_y -327.0 N, moment_x +535.1 N m and moment_z -2258.5 N m (tolerances 2.94 N and
@@ -648,7 +650,14 @@ two lattices at a junction and on a vortex segment in the plane of a panel of an
      (11.5).
 
 The owner decisions of the design before the run (Q1 to Q7, P1 of 6.5, the store variable of
-6.10) are in design sections 3, 6.5 and 6.10.
+6.10) are in design sections 3, 6.5 and 6.10. Two of them with their cost if wrong:
+- Rule 2 of design 6.2 (Q2, a joint tolerance declared in the craft file): a tolerance set
+  too wide lets a real fault of a file (a wrong element order, a kink of the dihedral) pass
+  with a note in place of a refusal. So the craft file writes the smallest round value above
+  the measured one (front foil 1e-3 m; elevators 2e-5 m and 0.05 deg).
+- P1 of design 6.5 (the pivot of the aft joints is the aft file origin plus `rRotC`): the
+  other reading (the file origin) differs by 0.129 m of pivot place, that is 22 mm of
+  elevator place at 10 deg of rake and 53 mm at 35 deg of yaw.
 
 ### 11.2 The rulings of the controller (25)
 
@@ -941,9 +950,10 @@ Task 11 (this record; also in the ledger of the builders):
   `tests/solver/test_drag_tables.py::test_the_one_pass_read_is_the_per_table_rule_on_the_kept_tables`
   (3 passed with the three store variables) - it fits the test with no other change - cost: one
   more case that needs `HS_STORE_POC` (it skips with no variable).
-- The limit of design 7 on XFOIL is stated as not true as written; the design is not changed -
-  this task does not edit the design - cost: design 7 keeps a wrong sentence until it is
-  changed.
+- The limit of design 7 on XFOIL was stated as not true as written, and the design was not
+  changed by this task - this task does not edit the design - cost: design 7 keeps a wrong
+  sentence until it is changed. Closed: the controller corrected design 6.6 and 7 in
+  `fc831e10`, and section 10 now quotes the corrected design.
 - The 4 places of `README.md` that called section B "the POC front foil" or "the POC section"
   now say the old POC front foil, section B (`poc_front_b`); their numbers do not change - the
   POC of `vessels/` is now the full craft - cost: four phrases.
@@ -1001,7 +1011,7 @@ Task 11 (this record; also in the ledger of the builders):
 - P174 (Task 10): the citation of `minipoc_loop.md` in section 7 gives `mp_rt_lqi` with no line
   number.
 
-### 11.5 The open points for the owner (23)
+### 11.5 The open points for the owner (21)
 
 1. `wake_on_plane` at 35 kt: 2 free wake nodes put on the plane; the line has no subject, so
    the part is not known; the cause on the POC was not examined (section 6.2, P151).
@@ -1034,25 +1044,26 @@ Task 11 (this record; also in the ledger of the builders):
 14. A stated end with no end-row node over the other part gives a note, not a refusal (P85).
 15. The three mesh rules of 11.1 and the continuation of rule 3 have no source; the corpus
     has none (P68, design 4.6).
-16. A correction to Denis (P128): in Task 9 the controller told him "2 tests pin the element
-    after and change on purpose". For one of the two this was wrong: the first scratch form
-    had one real failure (the loft refused the bent joint of `kinked.foil`), and the middle
-    joint of the POC wing flipped by 3.6e-6 in eta.
-17. With `tables=None` the pods give no load (a concern of Task 7, P107).
-18. The record files of sections 1 to 8 are outside the repository (L86).
-19. The process: Task 0 had no reviewer (P26); the reviews of Tasks 7, 9a, 9 and 10 ran beside
+16. With `tables=None` the pods give no load (a concern of Task 7, P107).
+17. The record files of sections 1 to 8 are outside the repository (L86).
+18. The process: Task 0 had no reviewer (P26); the reviews of Tasks 7, 9a, 9 and 10 ran beside
     the next task, and the fix rounds of Tasks 9 and 10 had a scoped review by the same reviewer
     (P109, P136, P149, P166, P173: "skill deviation").
-20. The run file of the POC has not run in the plant node or in a ROS loop; `ros/README.md`
+19. The run file of the POC has not run in the plant node or in a ROS loop; `ros/README.md`
     says so.
-21. The limit of design 7 on the source of the section tables is not true as written
-    (section 10).
-22. At a joint with a permitted angle the normals gate judges the pair of strips across the
+20. At a joint with a permitted angle the normals gate judges the pair of strips across the
     joint against cos(135 deg) = -0.7071 in place of 0 ("1 across a bend"); a flipped normal
     there still fails. On the POC this is the centre joint of each elevator (L11, item 3).
-23. The rudder junction stands on few points: 1 of the 17 chord points of the end line
+21. The rudder junction stands on few points: 1 of the 17 chord points of the end line
     (`declared_junctions`) and 1 of the 5 end-row nodes (the snap) are over the elevator, the
     leading node only; nodes 1 to 4 are 0.091 to 0.366 m aft of its trailing edge (L35, L46).
+
+Closed (not an open point). A correction to Denis (P128, P177): in Task 9 the controller
+told him "2 tests pin the element after and change on purpose". For one of the two this was
+wrong: the first scratch form had one real failure (the loft refused the bent joint of
+`kinked.foil`), and the middle joint of the POC wing flipped by 3.6e-6 in eta. The controller
+gave Denis this correction on 2026-12-21, in the message after his approval of the joint
+rule.
 
 ## 12. The whole test tiers (item 10)
 
