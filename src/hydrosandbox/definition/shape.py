@@ -142,7 +142,10 @@ class Break:
     - `before`, `after`: the names of the two elements.
 
     The lattice has a ring edge at each break and the loft of the mesh a station there, so no
-    strip crosses a break (design 6.2).
+    strip crosses a break (design 6.2). The node line of the lattice at the break has the value
+    of `Shape.node_surface` there: the element after the break, but for a spline part with a
+    declared joint tolerance, the element before a break past the middle joint of the part
+    (`hydrosandbox.importers.foil_file`). The loft reads `Shape.surface`: the element after.
     """
 
     eta: float
@@ -224,7 +227,11 @@ class Shape(ABC):
     - `airfoils`: the runs of airfoils along the span (`AirfoilRun`), `eta` increasing, from
       0.0 to 1.0 with no gap. The drag tables read them.
     - `mean_surface(eta, x_over_c)`: the points of the mean surface `(e, x, 3)` and the upper
-      vector `(e, 3)` at each `eta` (the lattice).
+      vector `(e, 3)` at each `eta`.
+    - `node_surface(eta, x_over_c)`: the mean surface that the lattice reads its node lines
+      from: `mean_surface`, but at the `eta` of a break a kind can give the value of the element
+      before the break (the spline kind, at some joints of a part with a declared joint
+      tolerance). Default: `mean_surface`.
     - `surface(eta, s)`: the points of the upper and of the lower surface, `(e, s, 3)` each (the
       loft). `s` is the chordwise parameter: 0 at the leading edge, 1 at the trailing edge.
     - `chord_line(eta, fraction)`: the point at `fraction` of the chord on the chord line at each
@@ -306,6 +313,19 @@ class Shape(ABC):
         self, eta: ArrayLike, x_over_c: ArrayLike
     ) -> tuple[NDArray[np.float64], NDArray[np.float64]]:
         """The nodes of the mean surface `(e, x, 3)` and the upper vector `(e, 3)`."""
+
+    def node_surface(
+        self, eta: ArrayLike, x_over_c: ArrayLike
+    ) -> tuple[NDArray[np.float64], NDArray[np.float64]]:
+        """The mean surface that the lattice reads its node lines from: the nodes `(e, x, 3)`
+        and the upper vector `(e, 3)`, as `mean_surface` gives them.
+
+        The contract: at each `eta` this gives `mean_surface`. At the `eta` of a break, a kind
+        can give the value of the element before the break in place of the element after it. The
+        spline kind does this at some joints of a part with a declared joint tolerance (the rule
+        of design 6.2 of the POC craft, `hydrosandbox.importers.foil_file`). This default gives
+        `mean_surface`."""
+        return self.mean_surface(eta, x_over_c)
 
     @abstractmethod
     def surface(

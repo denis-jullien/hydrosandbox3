@@ -1,7 +1,9 @@
 """Vortex lattice of a lifting part: panels on the mean surface and their vortex rings.
 
 The panel corners (`nodes`) are on the mean surface of the shape of the part
-(`Shape.mean_surface`), in body axes at zero joint angles: the coordinates as the part gives
+(`Shape.node_surface`: `Shape.mean_surface`, but at a break a kind can give the element before
+it; the spline kind does this past the middle joint of a part with a declared joint tolerance,
+POC craft design 6.2), in body axes at zero joint angles: the coordinates as the part gives
 them (`hydrosandbox.definition.parts`, "Part coordinates"). The frame of the part moves the
 lattice (`FrameTree.motion`); this module applies no motion.
 
@@ -269,10 +271,10 @@ def lattice(
                     panel=item.name,
                     eta=value,
                 )
-    nodes, upper = shape.mean_surface(eta, x_over_c)
+    nodes, upper = shape.node_surface(eta, x_over_c)
     ring_nodes, collocation = rings_and_collocation(nodes)
 
-    half = shape.mean_surface(eta, 0.5 * (x_over_c[:-1] + x_over_c[1:]))[0]
+    half = shape.node_surface(eta, 0.5 * (x_over_c[:-1] + x_over_c[1:]))[0]
     first = nodes[1:, 1:] - half[:-1]
     second = half[1:] - nodes[:-1, 1:]
     normals = np.cross(first, second)

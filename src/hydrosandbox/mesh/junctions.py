@@ -33,7 +33,8 @@ gets no free tip width.
   snap (below) refuses an end with a stated length that does not reach each node of its end row
   that is over the other part. An end with no entry keeps the rule above.
 - The place on the other part: each own station, corner and break of the other part
-  (`Shape.stations`, `Shape.corners`, `Shape.breaks`) whose line is not farther than
+  (`Shape.stations`, `Shape.corners`, `Shape.breaks`; the line of a break is the node line of
+  the lattice there, `Shape.node_surface`) whose line is not farther than
   `JUNCTION_FRACTION` times the end chord from the line of the end (the smallest distance from
   the points of the line of the end to the polyline of the line of the station) is a candidate;
   the place is the nearest candidate. With no candidate, the place of an end with no stated
@@ -508,13 +509,21 @@ def _place(
     holds the line of each surface station `eta_lines` of `shape` (`surface_eta`); they hold the
     own stations of `shape`. The candidates are the own stations, the corners and the breaks,
     not the places that the loft rule adds. A candidate that is not exactly a value of
-    `eta_lines` gets its line from the shape. With no candidate, the place is the station line
+    `eta_lines`, and each break, gets its line from `Shape.node_surface`: the node line of the
+    lattice at that place, on which the snap welds the end (at a joint of a spline part with a
+    declared tolerance it can be the element before the break; `lines` holds the shape, the
+    element after). With no candidate, the place is the station line
     nearest to `search` (`_nearest_eta`); None: nearest to `points`. A continued end gives as
     `search` its foremost point that is over the other part (module docstring)."""
     stations = shape.stations
+    breaks = {float(item.eta) for item in shape.breaks}
+
+    def node_line(eta: float) -> NDArray[np.float64]:
+        return shape.node_surface([eta], x)[0][0]
+
     rows = np.minimum(np.searchsorted(eta_lines, stations), eta_lines.size - 1)
     candidates: list[tuple[float, NDArray[np.float64]]] = [
-        (float(eta), lines[k] if eta_lines[k] == eta else shape.mean_surface([eta], x)[0][0])
+        (float(eta), lines[k] if eta_lines[k] == eta and eta not in breaks else node_line(eta))
         for k, eta in zip(rows, stations, strict=True)
     ]
     known = {value for value, _ in candidates}
@@ -522,7 +531,7 @@ def _place(
     for eta in extra:
         if eta not in known:
             at = np.flatnonzero(eta_lines == eta)
-            line = lines[at[0]] if at.size else shape.mean_surface([eta], x)[0][0]
+            line = lines[at[0]] if at.size and eta not in breaks else node_line(eta)
             candidates.append((eta, line))
             known.add(eta)
     near = [(_distance(points, line), eta) for eta, line in candidates]

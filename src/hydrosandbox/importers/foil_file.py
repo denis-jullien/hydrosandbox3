@@ -82,7 +82,18 @@ The shape of a part (`SplineShape`), for the elements in the order of the span:
   side has the same limit). At their defaults (`JOINT_M` and 0.0) the rule is the strict rule
   above, with the same refusal texts. At a permitted joint the shape does what it does at each
   break: each call at the `eta` of the break gives the value of the element after it, with no
-  blend. So the step of the shape at the break is not larger than the declared values. With an
+  blend. So the step of the shape at the break is not larger than the declared values. The node
+  line of the lattice at such a joint (`SplineShape.node_surface`; Denis 2026-12-21, POC craft
+  design 6.2) is a mesh rule with no source: of a part with `n` elements, the joint `j` (from 1
+  to `n - 1` in the order of the span, between the elements `j` and `j + 1`) takes the element
+  before it when `2 j > n`, else the element after it. So each joint that is not the middle
+  joint takes the element on the side of the middle of the part, and a part that is a mirror
+  about its middle gets a mirror lattice. The middle joint of an even count (`2 j = n`) keeps the
+  element after it. The rule counts elements and has no threshold in `eta`: the middle joint of
+  the POC wing is at `eta` 0.5000036, so a rule on `eta > 0.5` would be decided by 3.6e-6. There
+  is no blend: the node line has the value of the one element at its end. So at such a joint
+  the node line and the shape can differ by the declared values (0.52 mm of chord on the POC
+  wing). A part with no declared tolerance does not change: its node lines are its shape. With an
   incidence `a`, a permitted angle `g` also moves the two leading edges apart by
   `(c / 4) sin(a) 2 sin(g / 2)`: that joint then needs `joint_gap_m` too. A permitted angle
   makes a corner that the loft and the gate `normals` count as bent (`SplineShape.corners`).
@@ -918,7 +929,9 @@ class SplineShape(Shape):
     declared `joint_gap_m` and `joint_angle_deg` of the source (module docstring). With a
     declared tolerance the two sections can differ by the declared values: there is no blend.
     `joint_measures` gives the measured values at each joint and `build_notes` one text for each
-    joint above the strict values.
+    joint above the strict values. `node_surface` (the node lines of the lattice) gives the
+    element before a joint past the middle joint of a part with a declared tolerance, with no
+    source (module docstring); each other call gives the element after.
 
     The lateral direction `m` of a station (ruling X5) is the unit tangent of the quarter-chord
     line of the file in the (y, z) plane, as `GombocSurface` of stage 2 has it (the oracle of
@@ -1399,6 +1412,35 @@ class SplineShape(Shape):
         u0 = frames[3]
         a = math.radians(self.source.incidence_deg)
         upper = math.sin(a) * -_X + math.cos(a) * u0
+        return nodes, upper
+
+    def node_surface(
+        self, eta: ArrayLike, x_over_c: ArrayLike
+    ) -> tuple[NDArray[np.float64], NDArray[np.float64]]:
+        """`mean_surface`, with the rule of the node line at a joint (module docstring; a mesh
+        rule with no source): for a part with a declared tolerance and `n` elements, at the
+        `eta` of the joint `j` with `2 j > n`, the value of the element `j` (before the joint) at
+        its end, exactly. Each other `eta`, and each `eta` of a part with no declared tolerance,
+        gives `mean_surface` bit for bit. The rule counts elements: it has no threshold in
+        `eta`."""
+        nodes, upper = self.mean_surface(eta, x_over_c)
+        if self._strict:
+            return nodes, upper
+        values = np.atleast_1d(np.asarray(eta, dtype=np.float64))
+        x = np.asarray(x_over_c, dtype=np.float64)
+        bounds, count = self._bounds, len(self._pieces)
+        a = math.radians(self.source.incidence_deg)
+        for joint in range(1, count):
+            here = values == bounds[joint]
+            if 2 * joint <= count or not here.any():
+                continue
+            before = self._pieces[joint - 1]
+            frames = before.frame(np.array([before.t0 if before.reversed else before.t1]))
+            # The run of the element before: at a step at the break, `_run_of` gives the run after.
+            run = int(np.searchsorted(self._run_starts, bounds[joint], side="left")) - 1
+            camber = self._runs[run].airfoil_from.camber(x)[None, :]
+            nodes[here] = self._points(frames, np.broadcast_to(x, camber.shape), camber)[0]
+            upper[here] = math.sin(a) * -_X + math.cos(a) * frames[3][0]
         return nodes, upper
 
     def surface(

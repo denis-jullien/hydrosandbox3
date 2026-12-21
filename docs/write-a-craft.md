@@ -414,7 +414,12 @@ def front_parts(file: hs.FoilFile, incidence_deg: float) -> tuple[hs.Foil, list[
   above the measured value, with the measured value in a comment. For example, the two halves
   of the elevator of the POC aft file are 1.26e-5 m apart at 0.0304 degrees: write
   `joint_gap_m=2e-5` and `joint_angle_deg=0.05`, with the two measured values in the comment.
-  At the joint the shape takes the section of the element after it: there is no blend. Each
+  At the joint the shape takes the section of the element after it: there is no blend. The
+  node line of the lattice at such a joint takes the element on the side of the middle of the
+  part: of `n` elements, the joint `j` (counted from 1 in the order of the span) takes the
+  element before it when `2 j > n`, else the element after it. So a wing that is a mirror about
+  its middle gets a mirror lattice. This is a mesh rule with no source. At such a joint the
+  node line and the shape can differ by the declared values. Each
   joint inside the tolerance and above the strict values gives a build note in the mesh report
   and in `hs.describe` (with a solve). A value
   that is too large lets a real fault of the file through (a wrong order of the elements, a

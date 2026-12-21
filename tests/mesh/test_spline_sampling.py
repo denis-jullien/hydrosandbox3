@@ -15,6 +15,8 @@ lattice (ruling X7), so each strip takes one table of one step run.
 from __future__ import annotations
 
 import dataclasses
+import json
+from functools import cached_property
 
 import numpy as np
 import pytest
@@ -26,6 +28,7 @@ import hydrosandbox as hs
 from hydrosandbox.definition.section_table import section_id
 from hydrosandbox.definition.shape import AirfoilRun
 from hydrosandbox.importers.foil_file import SplineShape
+from hydrosandbox.mesh import junctions as junctions_module
 from hydrosandbox.mesh.gates import normals
 from hydrosandbox.mesh.junctions import (
     _nearest_eta,  # pyright: ignore[reportPrivateUsage]
@@ -640,3 +643,201 @@ def test_a_mesh_with_no_build_note_has_no_note_line_and_no_key():
     assert made.build_notes == ()
     assert "build_notes" not in made.report.document()
     assert not any(line.startswith("build: ") for line in made.report.table().splitlines())
+
+
+# The node line of the lattice at a joint of a part with a declared tolerance (POC craft design
+# 6.2, Denis 2026-12-21): the joint `j` of `n` elements takes the element before it when `2 j > n`.
+
+POC_FRONT = ROOT / "vessels" / "poc" / "assets" / "260723_elliptic_front_C.foil"
+POC_WING = ("WingOBPort", "WingIBPort", "WingIBStbd", "WingOBStbd")
+
+
+def _poc_wing():
+    """The front file and the wing of `vessels/poc/poc.py` (its place, incidence, flaps and
+    `joint_gap_m`), with no strut: no snap moves a node line."""
+    file = hs.FoilFile(POC_FRONT, at_m=(6.285, 5.5676387 / 2, 0.075))
+    flaps = (hs.Flap("flap_port", limits_deg=(-9, 15), elements=("WingOBPort", "WingIBPort")),
+             hs.Flap("flap_stbd", limits_deg=(-9, 15), elements=("WingIBStbd", "WingOBStbd")))
+    wing = file.foil("front_foil", POC_WING, incidence_deg=2, flaps=flaps, joint_gap_m=1e-3)
+    return file, wing
+
+
+@pytest.fixture(scope="module")
+def poc_wing():
+    file, wing = _poc_wing()
+    made = hs.mesh_unchecked(hs.Craft("poc_front", [wing], body=BODY), SOLVE)
+    return file, wing, made.of(wing)
+
+
+def _joint_rows(shape, lat):
+    """The span node index of the node line at each break of `shape`, in the order of the span."""
+    rows = []
+    for item in shape.breaks:
+        (row,) = np.flatnonzero(lat.eta == item.eta)
+        rows.append(int(row))
+    return rows
+
+
+def _mirror_distance_m(lat, row, plane_row):
+    """The largest distance from the node line `row` to the mirror of the node line at the span
+    index of the mirror of `row`, about the plane `y` of the node line `plane_row`."""
+    other = lat.nodes[lat.eta.size - 1 - row].copy()
+    other[:, 1] = 2.0 * float(np.mean(lat.nodes[plane_row, :, 1])) - other[:, 1]
+    return float(np.max(np.linalg.norm(lat.nodes[row] - other, axis=-1)))
+
+
+def test_the_node_line_past_the_middle_joint_takes_the_element_before(poc_wing):
+    file, wing, lat = poc_wing
+    first, middle, last = _joint_rows(wing.shape, lat)
+    # Joint 3 (2 j = 6 > 4): the value of the element WingIBStbd at its end at the joint, exactly
+    # as a lone part of that element gives it (the element runs with the span: its end is at
+    # eta 1 of the lone part).
+    lone = file.foil("lone", ("WingIBStbd",), incidence_deg=2)
+    assert np.array_equal(lat.nodes[last], lone.shape.mean_surface([1.0], lat.x_over_c)[0][0])
+    # Joints 1 and 2 (2 j <= 4): the element after, as the shape gives it.
+    shape_nodes = wing.shape.mean_surface(lat.eta, lat.x_over_c)[0]
+    for row in (first, middle):
+        assert np.array_equal(lat.nodes[row], shape_nodes[row])
+    assert not np.array_equal(lat.nodes[last], shape_nodes[last])
+
+
+def test_the_node_lines_at_the_two_outer_joints_of_the_poc_wing_are_a_mirror(poc_wing):
+    _, wing, lat = poc_wing
+    first, middle, last = _joint_rows(wing.shape, lat)
+    chord = np.linalg.norm(lat.nodes[:, -1] - lat.nodes[:, 0], axis=-1)
+    # Both lines have the chord of an inboard element: 1.8e-15 m apart (measured). The shape at
+    # joint 3 has the chord of the outboard element, 0.52 mm shorter.
+    assert abs(chord[first] - chord[last]) <= 1e-12
+    shape_nodes = wing.shape.mean_surface([wing.shape.breaks[2].eta], lat.x_over_c)[0][0]
+    shape_chord = float(np.linalg.norm(shape_nodes[-1] - shape_nodes[0]))
+    assert abs(chord[first] - shape_chord) == pytest.approx(5.199e-4, rel=1e-3)
+    # The two lines are a mirror about the middle joint within the mirror error of the file at
+    # each other node line (5.60e-5 m, measured; 3.91e-4 m at the two joints before this rule).
+    others = max(_mirror_distance_m(lat, row, middle) for row in range(lat.eta.size)
+                 if row not in (first, last))
+    assert others <= 6e-5
+    assert _mirror_distance_m(lat, first, middle) <= others
+    # The normals of the strips beside the two joints read the half-chord points of the same
+    # rule: they are a mirror as the other strips (1.0e-6, measured; 2.8e-4 before this rule).
+    flipped = lat.normals[::-1].copy()
+    flipped[..., 1] *= -1.0
+    gap = np.max(np.linalg.norm(lat.normals - flipped, axis=-1), axis=1)
+    assert gap.max() <= 1e-5
+
+
+def test_the_middle_joint_of_the_real_elevator_keeps_the_element_after():
+    # 2 elements, joint 1 (2 j = n): the middle joint has no side of the middle.
+    elevator = hs.FoilFile(POC_AFT, at_m=(0, 0, 0)).foil(
+        "elevator", ("AftElevatorPort", "AftElevatorStbd"), joint_gap_m=2e-5,
+        joint_angle_deg=0.05)
+    lat = hs.mesh_unchecked(hs.Craft("poc_aft", [elevator], body=BODY), SOLVE).of(elevator)
+    (row,) = _joint_rows(elevator.shape, lat)
+    assert np.array_equal(lat.nodes[row],
+                          elevator.shape.mean_surface(lat.eta, lat.x_over_c)[0][row])
+
+
+def test_a_part_with_no_declared_tolerance_keeps_the_element_after_at_each_joint(minipoc):
+    craft, made = minipoc
+    wing = craft.part("front_foil")
+    assert len(wing.shape.elements) == 4
+    lat = lattice(wing, SOLVE.part(craft, "front_foil"), shape=made.shape_of(wing))
+    shape_nodes = wing.shape.mean_surface(lat.eta, lat.x_over_c)[0]
+    for row in _joint_rows(wing.shape, lat):
+        assert np.array_equal(lat.nodes[row], shape_nodes[row])
+
+
+def test_the_node_surface_of_a_typed_shape_is_its_mean_surface():
+    part = hs.Foil("typed", sections=(hs.Section((0.0, -0.4, 0.45), 0.20, hs.Airfoil.naca4(
+        "2412", 41), twist_rad=0.02), hs.Section((0.05, 0.3, 0.40), 0.12, hs.Airfoil.naca4(
+            "2412", 41))))
+    eta, x = np.linspace(0.0, 1.0, 9), np.linspace(0.0, 1.0, 5)
+    nodes, upper = part.shape.node_surface(eta, x)
+    expected_nodes, expected_upper = part.shape.mean_surface(eta, x)
+    assert np.array_equal(nodes, expected_nodes) and np.array_equal(upper, expected_upper)
+
+
+def test_a_bent_joint_past_the_middle_meshes_with_the_element_before(tmp_path):
+    # `kinked.foil` has 2 elements. Its element Inner with its reflection (DuplicatedAndReflected,
+    # made in the test) gives a part of 3 elements: a joint of 5.72 degrees at the root (joint 1,
+    # 2 j = 2 <= 3) and the kink of 8.84 degrees (joint 2, 2 j = 4 > 3).
+    document = json.loads((DATA / "kinked.foil").read_text())
+    (inner,) = [item for item in document["Elements"] if item["Name"] == "Inner"]
+    inner["DuplicatedAndReflected"] = True
+    inner["DuplicatedAndReflectedName"] = "InnerMirror"
+    path = tmp_path / "kinked_three.foil"
+    path.write_text(json.dumps(document))
+    file = hs.FoilFile(path, at_m=(0.3, -0.1, 0.25))
+    wing = file.foil("wing", ("InnerMirror", "Inner", "Outer"), joint_angle_deg=9.0)
+    made = hs.mesh_unchecked(hs.Craft("kinked", [wing], body=BODY), SOLVE)
+    lat = made.of(wing)
+    first, second = _joint_rows(wing.shape, lat)
+    shape = wing.shape
+    assert isinstance(shape, SplineShape)
+    assert [round(m.angle_deg, 2) for m in shape.joint_measures] == [5.72, 8.84]
+    # The loft holds the two bends, and the gate normals passes.
+    stations = loft_eta(wing.shape, lat, SOLVE.loft_tolerance).tolist()
+    assert all(stations.count(item.eta) == 1 for item in wing.shape.breaks)
+    (gate,) = [result for result in made.report.results if result.name == "normals"]
+    assert gate.passed and "2 across a bend" in gate.message
+    # Joint 2: the element Inner at its end (Inner runs with the span: eta 1 of a lone part).
+    lone = file.foil("lone", ("Inner",))
+    assert np.array_equal(lat.nodes[second], lone.shape.mean_surface([1.0], lat.x_over_c)[0][0])
+    shape_nodes = wing.shape.mean_surface(lat.eta, lat.x_over_c)[0]
+    assert np.array_equal(lat.nodes[first], shape_nodes[first])
+    assert not np.array_equal(lat.nodes[second], shape_nodes[second])
+
+
+def test_the_place_at_a_joint_past_the_middle_measures_the_node_line(poc_wing, monkeypatch):
+    # An end whose line is the node line of the lattice at joint 3 is on that candidate (0 m),
+    # with a limit of 1e-9 m: the candidate line of the break is the node line, not the shape
+    # (4.0e-6 m from it by the distance of the place, 0.39 mm at the trailing edge; measured).
+    # The search of the nearest line must not be reached.
+    _, wing, _ = poc_wing
+    shape = wing.shape
+    x = np.linspace(0.0, 1.0, 17)
+    eta_lines = surface_eta(shape, SOLVE.loft_tolerance)
+    lines = shape.mean_surface(eta_lines, x)[0]
+    item = shape.breaks[2]
+    points = shape.node_surface([item.eta], x)[0][0]
+
+    def no_search(*_args: object) -> float:
+        raise AssertionError("the place came from the search, not from a candidate")
+
+    monkeypatch.setattr(junctions_module, "_nearest_eta", no_search)
+    place = junctions_module._place  # pyright: ignore[reportPrivateUsage]
+    assert place(points, 1e-9, shape, eta_lines, lines, x) == item.eta
+
+
+class _SteppedAtJoint(SplineShape):
+    """A spline shape with a step of the airfoil at its last break: the run after it is a NACA
+    4412. No file of the repository has a step of the airfoil at a break."""
+
+    @cached_property
+    def _runs(self) -> tuple[AirfoilRun, ...]:
+        first = self._segments[0].airfoil
+        other = hs.Airfoil.naca4("4412", 41)
+        step = self.breaks[-1].eta
+        return (AirfoilRun(0.0, step, first, first, step=True),
+                AirfoilRun(step, 1.0, other, other, step=True))
+
+
+def test_the_node_line_past_the_middle_takes_the_airfoil_of_the_element_before(tmp_path):
+    # The part of 3 elements of the test above, with a step of the airfoil at joint 2: the node
+    # line has the camber of the run before the joint (the run of Inner), the shape the camber of
+    # the run after it.
+    document = json.loads((DATA / "kinked.foil").read_text())
+    (inner,) = [item for item in document["Elements"] if item["Name"] == "Inner"]
+    inner["DuplicatedAndReflected"] = True
+    inner["DuplicatedAndReflectedName"] = "InnerMirror"
+    path = tmp_path / "kinked_three.foil"
+    path.write_text(json.dumps(document))
+    file = hs.FoilFile(path, at_m=(0.3, -0.1, 0.25))
+    plain = file.foil("wing", ("InnerMirror", "Inner", "Outer"), joint_angle_deg=9.0).shape
+    assert isinstance(plain, SplineShape)
+    shape = _SteppedAtJoint(plain.source, plain.owner, plain.declared_at)
+    joint = shape.breaks[-1].eta
+    assert [run.eta_from for run in shape.airfoils] == [0.0, joint]
+    lone = file.foil("lone", ("Inner",)).shape.mean_surface([1.0], X)
+    nodes, upper = shape.node_surface([joint], X)
+    assert np.array_equal(nodes, lone[0]) and np.array_equal(upper, lone[1])
+    assert not np.array_equal(shape.mean_surface([joint], X)[0], lone[0])

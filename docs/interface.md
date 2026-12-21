@@ -273,6 +273,7 @@ and `hs.write_params`).
   - `property elements: tuple[Element, ...]`
   - `property breaks: tuple[Break, ...]`
   - `def mean_surface(self, eta: ArrayLike, x_over_c: ArrayLike) -> tuple[NDArray[np.float64], NDArray[np.float64]]`
+  - `def node_surface(self, eta: ArrayLike, x_over_c: ArrayLike) -> tuple[NDArray[np.float64], NDArray[np.float64]]`
   - `def surface(self, eta: ArrayLike, s: ArrayLike) -> tuple[NDArray[np.float64], NDArray[np.float64]]`
   - `def chord_line(self, eta: ArrayLike, fraction: float) -> NDArray[np.float64]`
   - `def station(self, eta: float) -> Station`
@@ -405,6 +406,7 @@ and `hs.write_params`).
   - `property elements: tuple[Element, ...]`
   - `property breaks: tuple[Break, ...]`
   - `def mean_surface(self, eta: ArrayLike, x_over_c: ArrayLike) -> tuple[NDArray[np.float64], NDArray[np.float64]]`
+  - `def node_surface(self, eta: ArrayLike, x_over_c: ArrayLike) -> tuple[NDArray[np.float64], NDArray[np.float64]]`
   - `def surface(self, eta: ArrayLike, s: ArrayLike) -> tuple[NDArray[np.float64], NDArray[np.float64]]`
   - `def chord_line(self, eta: ArrayLike, fraction: float) -> NDArray[np.float64]`
   - `def station(self, eta: float) -> Station`
