@@ -733,13 +733,15 @@ class SolidFile:
         flaps: Sequence[Flap] = (),
         on: Joint | Mount | None = None,
         ends_on: Mapping[str, Foil | Strut] | None = None,
+        end_gap_m: Mapping[str, float] | None = None,
         inset_m: tuple[float, float] | None = None,
     ) -> Foil:
         """A foil cut from the solid `solid`, along body +y (from port to starboard). A flap must
         give its hinge (`hinge_x_over_c`): a solid has no hinge. `inset_m`: the distances (m) of
         the two end cuts inside the ends of the box of the solid, in the order of `eta`: the
         port end (body y low) first, then the starboard end, also in a craft file whose axes
-        put starboard the other way (module docstring)."""
+        put starboard the other way (module docstring). `ends_on` and `end_gap_m`: as for
+        `hs.Foil`."""
         site = caller_site()
         owner = owner_text("foil", str(name))
         for flap in flaps:
@@ -749,7 +751,7 @@ class SolidFile:
                               flap=flap.name)
         source = self._source(owner, solid, inset_m, site)
         return Foil(name, source=source, flaps=tuple(flaps), on=on, ends_on=ends_on,
-                    declared_at=site)
+                    end_gap_m=end_gap_m, declared_at=site)
 
     def strut(
         self,
@@ -758,14 +760,17 @@ class SolidFile:
         *,
         on: Joint | Mount | None = None,
         ends_on: Mapping[str, Foil | Strut] | None = None,
+        end_gap_m: Mapping[str, float] | None = None,
         inset_m: tuple[float, float] | None = None,
     ) -> Strut:
         """A strut cut from the solid `solid`, along body +z (from its top down to its foot).
         `inset_m`: the distances (m) of the two end cuts inside the ends of the box of the
-        solid, in the order of `eta`: the top end (body z low) first, then the foot end."""
+        solid, in the order of `eta`: the top end (body z low) first, then the foot end.
+        `ends_on` and `end_gap_m`: as for `hs.Strut`."""
         site = caller_site()
         source = self._source(owner_text("strut", str(name)), solid, inset_m, site)
-        return Strut(name, source=source, on=on, ends_on=ends_on, declared_at=site)
+        return Strut(name, source=source, on=on, ends_on=ends_on, end_gap_m=end_gap_m,
+                     declared_at=site)
 
     def _source(self, owner: str, solid: object, inset_m: object, site: str) -> SolidSource:
         if not isinstance(solid, str) or not solid:

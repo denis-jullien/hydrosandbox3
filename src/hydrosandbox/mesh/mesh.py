@@ -420,10 +420,19 @@ def lattices(
     `snap_joined_ends`). It gives no `JunctionWarning`: `mesh` does. The lattices are made
     from the shapes that the mesh reads (`Shape.sampled`): `shapes` holds them by part name
     (`sampled_shapes`, for a reader that also reads the shapes); None asks them here."""
+    return snapped_lattices(craft, solve, shapes=shapes)[0]
+
+
+def snapped_lattices(
+    craft: Craft, solve: Solve, *, shapes: Mapping[str, Shape] | None = None
+) -> tuple[dict[str, LatticeMesh], tuple[Junction, ...]]:
+    """`lattices` and the junction records of the foot snap (`Mesh.junctions`), for a reader
+    that tells them with no mesh (`hs.describe`)."""
     lifting = craft.lifting_parts()
     shapes = sampled_shapes(lifting, solve) if shapes is None else shapes
     junctions = declared_junctions(lifting, shapes=shapes, tolerance=solve.loft_tolerance)
-    return _snapped(lifting, _part_meshes(craft, solve, shapes), junctions, shapes)[0]
+    made, records, _, _ = _snapped(lifting, _part_meshes(craft, solve, shapes), junctions, shapes)
+    return made, records
 
 
 def sampled_shapes(

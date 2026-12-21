@@ -289,7 +289,8 @@ print(out.joint_load_of(rake).total_nm)  # N m about the rake axis, at the pivot
   several things (`drives=[flap_port, flap_stbd]`) gives one command, `<actuator>_cmd`.
 - **Junctions.** `ends_on={"first": part}` or `{"last": part}` on a foil or a strut declares on
   which part its end stands; the mesh joins the two lattices there ("Strip layout" under
-  "Validation" gives the rule).
+  "Validation" gives the rule). `end_gap_m={"last": 0.06}` states a length for a declared end:
+  the end is continued along its span to the other part, by that length at most.
 - **The other side.** `hs.reflected(part, name="elevator_port", plane_y_m=0.0)` gives the
   reflection of a typed foil or strut about the plane y = `plane_y_m` of the craft file. The
   plane must be the plane of symmetry of the craft (it can be one only when the file has
@@ -299,7 +300,8 @@ print(out.joint_load_of(rake).total_nm)  # N m about the rake axis, at the pivot
   each flap `eta` `(a, b)` as `(1 - b, 1 - a)`, each joint of the `on` chain with its place
   mirrored and its axis by `reflected_axis(axis, False)` (equal commands give mirror-image
   motions), each mount of the chain with its place mirrored (a mount with a rotation is
-  refused), and the ends of `ends_on` swapped on the same parts. Give the name: the name of
+  refused), and the ends of `ends_on` and of `end_gap_m` swapped (on the same parts, with the
+  same lengths). Give the name: the name of
   each flap, joint and mount must be the part name or start with the part name and `_`, and the
   new part name takes its place (`elevator_stbd_flap` becomes `elevator_port_flap`). The axis
   rule gives mirror-image motions: two rudders toe in on equal commands. For two rudders that
@@ -2610,7 +2612,12 @@ ask for 32 chordwise and 16 spanwise elements). The count also lowers the error 
 only (rule A): an end of a part is a junction end when the craft declares it on another lifting
 part (`ends_on`). A declared end farther than `JUNCTION_FRACTION` times the chord of its end
 section from the mean surface of the other part is refused; an end that is not declared and is
-nearer than that gives a `hs.JunctionWarning` and is a free tip. One declaration makes a junction
+nearer than that gives a `hs.JunctionWarning` and is a free tip. A declared end with a stated
+length (`end_gap_m`, rule 3 of the POC craft design, 6.3) is continued straight along its span
+until it meets the mean surface of the other part, by that length at most, else it is refused
+with the distance; the foot snap moves it there (`moved_m` of its junction record). Its place
+is found from the continued end with the limit of 0.05 of the end chord, so a long stated length
+does not put the end on a far break. One declaration makes a junction
 (ruling T22 of the plan of stage 2): when the place of a declared end is an end of the other part
 (an L junction, or two foils whose ends meet), that end of the other part is a junction end too
 when it touches the declaring part (the rule of the junction ends before design 6.3), with no

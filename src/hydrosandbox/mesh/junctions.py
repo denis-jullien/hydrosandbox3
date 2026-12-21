@@ -21,12 +21,21 @@ gets no free tip width.
 - The distance of an end to a part is the smallest distance from the points of the line of the
   end to the mean surface of the part. A declared end that is farther than `JUNCTION_FRACTION`
   times the chord of the part at that end (the end chord) is refused, with the distance.
+- A declared end with a stated length (`end_gap_m` of the part; rule 3 of the POC craft design,
+  6.3) is continued. Each point of the line of the end moves along its line (the direction from
+  the same chord point of the neighbour surface station line of the part to it) to the nearest
+  crossing with the mean surface of the other part, when the move is not more than the stated
+  length. A point with no crossing takes the move of the nearest point (by chord index) that has
+  one. The moved points are the line of the continued end. An end with no crossing for each
+  point is refused, with the distance. An end with no entry keeps the rule above.
 - The place on the other part: each own station, corner and break of the other part
   (`Shape.stations`, `Shape.corners`, `Shape.breaks`) whose line is not farther than
   `JUNCTION_FRACTION` times the end chord from the line of the end (the smallest distance from
   the points of the line of the end to the polyline of the line of the station) is a candidate;
   the place is the nearest candidate. With no candidate, the place is the `eta` whose station line
-  is nearest to the line of the end (`_nearest_eta`).
+  is nearest to the line of the end (`_nearest_eta`). For a continued end the line of the end is
+  the line of the continued end, and the limit stays `JUNCTION_FRACTION` times the end chord:
+  the stated length does not widen the search, so the place is not a far break.
 - An end on an end (ruling T22 of the plan): one declaration makes a junction. When the place
   is an end of the other part (`eta` 0 or 1: an L junction, or two foils whose ends meet), that
   end of the other part is joined too if the mean surface of the declaring part is not farther
@@ -39,12 +48,15 @@ gets no free tip width.
   another part is a free tip. The mesh gives a `JunctionWarning` that names the two parts.
 - A declared end can also touch a third part (not farther than `JUNCTION_FRACTION` times its
   end chord from it). An end stands on one part only, so that part gets no ring edge there.
-  `Junctions.touches` holds each such end, and the gate `junction_clearance` names it.
+  `Junctions.touches` holds each such end, and the gate `junction_clearance` names it. This
+  rule and the end on an end read the line of the end as made, not continued, with the limit
+  `JUNCTION_FRACTION` times the end chord.
 
 The foot snap (design 19.23, rule F, with the rulings R7 to R9, R15 and R16 of the plan;
 `snap_joined_ends`) moves the nodes of each joined end onto the lattice of the other part and
 welds them onto a node line of it at a hard point of its strip layout, and makes a `Junction`
-record of each welded end.
+record of each welded end. The reach of the snap of an end is `reach_m`: the stated length of
+a continued end, else `JUNCTION_FRACTION` times the end chord.
 """
 
 from __future__ import annotations
@@ -65,9 +77,11 @@ from hydrosandbox.mesh.solve import LOFT_TOLERANCE
 JUNCTION_FRACTION = 0.05
 """An end stands on another part when it is not farther than this fraction of its end chord from
 the mean surface of the other part (one point of the line of the end is enough): a declared end
-farther away is refused, and an end that is not declared and is nearer gives a warning. A station,
-a corner or a break of the other part is a place of the end when its line is not farther than
-this fraction of the end chord from the line of the end. It is also the limit of the gate
+farther away is refused (an end with a stated length, `end_gap_m`, has that length in place of
+this limit, and for the snap too: `reach_m`), and an end that is not declared and is nearer
+gives a warning. A station, a corner or a break of the other part is a place of the end when its
+line is not farther than this fraction of the end chord from the line of the end (also for an
+end with a stated length: from the line of the continued end). It is also the limit of the gate
 `junction_clearance` (`hydrosandbox.mesh.gates` imports it): the smallest distance from a
 collocation point to a ring edge or to a collocation point of another part, as a fraction of
 the ring chord. A first setting of a mesh guard, not physics, with no source in the corpus."""
@@ -113,7 +127,8 @@ class Junction:
     """The record of one junction (design 19.23, rules E and F). `part` is the part A with the
     junction end, `end` is 0 (its first station) or 1 (its last station), `other` is the part B
     that the end is on, `line` is the span node index of the node line of B that the end is on,
-    `moved_m` is the largest move of a node of the end by the foot snap, and `lean_rad` is the
+    `moved_m` is the largest move of a node of the end by the foot snap (for an end with a
+    stated length, `end_gap_m`, this is the continuation of the end), and `lean_rad` is the
     largest angle, over the nodes of the end row, between the line from the node at the nearest
     hard point of the strip layout to the node of the end before the snap and the same line after
     it (a value in the gate report; no limit, no gate; design 19.25, decision 9)."""
@@ -197,7 +212,8 @@ def declared_junctions(
     docstring). Each part of `ends_on` of a part must be in `parts` (a `Craft` makes sure of
     this). The place and the texts read the part of `parts` with the name of the declared part.
     A declared end that is too far from the other part is refused (`InvalidDefinition`) with
-    the distance, the two part names and the site of the declaration. `shapes` holds the shape
+    the distance, the two part names and the site of the declaration; for an end with a stated
+    length (`end_gap_m`), the text also has the stated length. `shapes` holds the shape
     to read for each part, by name (the mesh gives the shapes that it reads, `Shape.sampled`);
     None reads `part.shape`. `tolerance` is the tolerance of the surface stations of a shape that
     is not typed (`surface_eta`). Each caller in the package gives `hs.Solve.loft_tolerance` of
@@ -230,7 +246,33 @@ def declared_junctions(
             chord_m = shape_of[part.name].station(float(end)).chord_m
             limit_m = JUNCTION_FRACTION * chord_m
             distance_m = _surface_distance(points, surfaces[other.name])
-            if distance_m > limit_m:
+            gap_m = _stated(part, end)
+            if gap_m is not None:
+                inner = lines[part.name][1 if end == 0 else -2]
+                moves, source = _line_moves(
+                    points, _unit(points - inner), [surfaces[other.name]], gap_m
+                )
+                hit = np.flatnonzero(source >= 0)
+                if hit.size == 0:
+                    raise refused(
+                        owner,
+                        f"ends_on[{end_name!r}]: the {end_name} end is {distance_m:.4g} m "
+                        f"({distance_m / chord_m:.3g} x its chord) from the mean surface of "
+                        f"{shape_of[other.name].owner}, and its line along the span does not "
+                        f"meet that surface within end_gap_m[{end_name!r}] = {gap_m:g} m; give "
+                        f"a larger end_gap_m or move the end onto {other.name!r}",
+                        part.declared_at,
+                        field="end_gap_m",
+                        end=end_name,
+                        part=part.name,
+                        other=other.name,
+                        distance_m=distance_m,
+                        end_gap_m=gap_m,
+                    )
+                continued = points + moves[_nearest_of(hit, len(points))]
+                eta = _place(continued, limit_m, shape_of[other.name], etas[other.name],
+                             lines[other.name], x)
+            elif distance_m > limit_m:
                 raise refused(
                     owner,
                     f"ends_on[{end_name!r}]: the {end_name} end is {distance_m:.4g} m "
@@ -245,8 +287,9 @@ def declared_junctions(
                     distance_m=distance_m,
                     limit_m=limit_m,
                 )
-            eta = _place(points, limit_m, shape_of[other.name], etas[other.name],
-                         lines[other.name], x)
+            else:
+                eta = _place(points, limit_m, shape_of[other.name], etas[other.name],
+                             lines[other.name], x)
             found.append(JoinedEnd(part.name, end, other.name, eta, True))
             touches += [
                 TouchedEnd(part.name, end, other.name, third.name)
@@ -307,6 +350,21 @@ def _declared(part: LiftingPart) -> dict[int, tuple[str, LiftingPart]]:
         for index, name in enumerate(END_NAMES)
         if name in part.ends_on
     }
+
+
+def _stated(part: LiftingPart, end: int) -> float | None:
+    """The stated length (`end_gap_m`) of the end `end` (0 or 1) of `part`, or None."""
+    if part.end_gap_m is None:
+        return None
+    return dict(part.end_gap_m).get(END_NAMES[end])
+
+
+def reach_m(part: LiftingPart, end: int, end_chord_m: float) -> float:
+    """The reach of the end `end` (0 or 1) of `part` (module docstring): its stated length
+    (`end_gap_m`, rule 3 of the POC craft design, 6.3), else `JUNCTION_FRACTION` times
+    `end_chord_m`."""
+    stated = _stated(part, end)
+    return JUNCTION_FRACTION * end_chord_m if stated is None else stated
 
 
 def _ends_on_ends(
@@ -519,9 +577,10 @@ def snap_joined_ends(
     not depend on the order of the parts. `snapped` holds `(part, end, other)` for each junction
     end that moves in 1, with a record or with a note (ruling R16).
 
-    For each joined end of `junctions` (`declared_junctions`), with the limit
-    `JUNCTION_FRACTION` times the end chord (the distance from the first to the last node of the
-    end row):
+    For each joined end of `junctions` (`declared_junctions`), with the limit `reach_m` of the
+    end: the stated length of an end with `end_gap_m`, else `JUNCTION_FRACTION` times the end
+    chord (the distance from the first to the last node of the end row). A joined end that is
+    not declared (an end on an end) has no stated length:
 
     1. Each node of the end row moves along its line (the direction from its inner neighbour
        node to it) to the nearest crossing (both senses) of that line with the triangles
@@ -588,7 +647,7 @@ def snap_joined_ends(
             label = f"{part.name} end {end}"
             row, inner = (0, 1) if end == 0 else (-1, -2)
             points = built[row]
-            limit_m = JUNCTION_FRACTION * float(np.linalg.norm(points[-1] - points[0]))
+            limit_m = reach_m(part, end, float(np.linalg.norm(points[-1] - points[0])))
             step, source = _line_moves(
                 points, _unit(points - built[inner]), [surfaces[other.name]], limit_m
             )

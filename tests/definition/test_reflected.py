@@ -127,6 +127,24 @@ def test_ends_on_swaps_first_and_last_and_keeps_the_parts():
     assert swapped["first"] is strut and swapped["last"] is centre
 
 
+def test_a_reflected_part_keeps_its_end_gap_with_the_ends_swapped():
+    # Rule 3 of the POC craft design (6.3): a length does not mirror; it goes with its end.
+    centre = hs.Foil("centre", (hs.Section((0.0, -0.6, 0.6), 0.1, AF0012),
+                                hs.Section((0.0, 0.6, 0.6), 0.1, AF0012)))
+    strut = hs.Strut("strut_stbd", (hs.Section((0.0, 0.3, 0.0), 0.08, AF0012),
+                                    hs.Section((0.0, 0.3, 0.45), 0.08, AF0012)),
+                     ends_on={"last": centre}, end_gap_m={"last": 0.16})
+    image = hs.reflected(strut, name="strut_port")
+    assert isinstance(image, hs.Strut)
+    assert image.end_gap_m == (("first", 0.16),)
+    assert hs.reflected(image, name="strut_stbd").end_gap_m == strut.end_gap_m
+    both = hs.Foil("tip", (hs.Section((0.0, 0.1, 0.6), 0.1, AF0012),
+                           hs.Section((0.0, 0.3, 0.6), 0.1, AF0012)),
+                   ends_on={"first": centre, "last": strut}, end_gap_m={"first": 0.01})
+    assert hs.reflected(both, name="tip_port").end_gap_m == (("last", 0.01),)
+    assert hs.reflected(centre, name="centre_2").end_gap_m is None
+
+
 def test_a_reflection_of_a_reflection_is_the_part_by_bits():
     # 1.0 - (1.0 - a) is a for each eta of this part: 0.0 and 0.4 (1.0 - 0.4 is 0.6 exactly, and
     # 1.0 - 0.6 is 0.4 exactly). It is not so for each a: 1.0 - (1.0 - 0.1) is

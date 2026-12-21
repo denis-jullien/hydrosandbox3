@@ -26,9 +26,9 @@ from numpy.typing import NDArray
 
 from hydrosandbox._site import absolute_path
 from hydrosandbox.definition.craft import Craft, command_map_of
-from hydrosandbox.definition.parts import Foil, Joint, Mount, Part, Strut, panel_range
+from hydrosandbox.definition.parts import END_NAMES, Foil, Joint, Mount, Part, Strut, panel_range
 from hydrosandbox.mesh.gates import local_step_ratios, mean_trailing_ring_chord_m, step_ratios
-from hydrosandbox.mesh.mesh import lattices, sampled_shapes
+from hydrosandbox.mesh.mesh import sampled_shapes, snapped_lattices
 from hydrosandbox.mesh.solve import Solve
 from hydrosandbox.store import Store
 
@@ -160,7 +160,11 @@ def describe(craft: Craft, solve: Solve | None = None, *, store: Store | None = 
     whose shape has build notes (`Shape.build_notes`, for example a joint inside a declared
     tolerance of a `.foil` part) also has `build_notes`, and the text has a line for each; a row
     with none has no such key, so the description of such a craft does not change. With no
-    solve no shape is read, so no note is told.
+    solve no shape is read, so no note is told. A row of a part with a stated length at an end
+    (`end_gap_m`, rule 3 of the POC craft design, 6.3) also has `continued`: for each junction
+    record of such an end (`Mesh.junctions`), the end name, the other part, the stated length
+    and `moved_m` (the continuation of the end); the text has a line for each. A row of a part
+    with no stated length has no such key.
     """
     frames: list[dict[str, Any]] = [
         {"frame": "body", "parent": None, "kind": "root", "text": "body"}
@@ -285,7 +289,7 @@ def _part_mesh_rows(craft: Craft, solve: Solve, store: Store | None) -> list[dic
     # The shapes that the mesh reads (`Shape.sampled`, one time for each part), and the lattices
     # of the mesh made from them, with their junction places.
     shapes = sampled_shapes(craft.lifting_parts(), solve, store=store)
-    made = lattices(craft, solve, shapes=shapes)
+    made, records = snapped_lattices(craft, solve, shapes=shapes)
     for part in craft.lifting_parts():
         lat = made[part.name]
         rows.append(
@@ -303,6 +307,15 @@ def _part_mesh_rows(craft: Craft, solve: Solve, store: Store | None) -> list[dic
         notes = shapes[part.name].build_notes
         if notes:
             rows[-1]["build_notes"] = list(notes)
+        if part.end_gap_m is not None:
+            gaps = dict(part.end_gap_m)
+            continued = [
+                {"end": END_NAMES[r.end], "other": r.other, "end_gap_m": gaps[END_NAMES[r.end]],
+                 "moved_m": r.moved_m}
+                for r in records if r.part == part.name and END_NAMES[r.end] in gaps
+            ]
+            if continued:
+                rows[-1]["continued"] = continued
     return rows
 
 
@@ -393,4 +406,9 @@ def _solve_text(settings: dict[str, Any] | None, rows: list[dict[str, Any]] | No
         ],
     )
     notes = [f"build note: {r['part']}: {note}" for r in rows for note in r.get("build_notes", ())]
-    return [head + ":", *table, *notes]
+    continued = [
+        f"continued: {r['part']} {item['end']} end on {item['other']}, moved "
+        f"{item['moved_m']:.4g} m (end_gap_m {item['end_gap_m']:g} m)"
+        for r in rows for item in r.get("continued", ())
+    ]
+    return [head + ":", *table, *notes, *continued]

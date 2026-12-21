@@ -1124,11 +1124,66 @@ def _ends_on(owner: str, name: str, ends_on: object, site: str) -> EndsOn | None
     return EndsOn(items) if items else None
 
 
+def _end_gap_m(
+    owner: str, end_gap_m: object, ends_on: EndsOn | None, site: str
+) -> tuple[tuple[str, float], ...] | None:
+    """`end_gap_m` as a tuple of `(end name, length in m)` in the order of `END_NAMES`, or None
+    for None and for an empty mapping. It takes a mapping, or the tuple form of the record
+    (`dataclasses.replace` makes the part again from its fields). Refuses a value that is not a
+    mapping, an end name that is not in `END_NAMES`, a length that is not a finite number above
+    0, and an end that `ends_on` does not declare (rule 3 of the POC craft design, 6.3)."""
+    if end_gap_m is None:
+        return None
+    given: object = end_gap_m
+    if isinstance(end_gap_m, tuple) and all(
+        isinstance(item, tuple) and len(cast(tuple[object, ...], item)) == 2
+        for item in cast(tuple[object, ...], end_gap_m)
+    ):
+        given = dict(cast(tuple[tuple[object, object], ...], end_gap_m))
+    if not isinstance(given, Mapping):
+        raise refused(
+            owner,
+            f"end_gap_m is {type(end_gap_m).__name__}, give a mapping from an end ('first' or "
+            "'last') to a length in m, or None",
+            site,
+            field="end_gap_m",
+        )
+    lengths = cast(Mapping[object, object], given)
+    unknown = [str(end) for end in lengths if end not in END_NAMES]
+    if unknown:
+        raise refused(
+            owner,
+            f"end_gap_m has the end(s) {', '.join(repr(end) for end in unknown)}; an end is "
+            "'first' (eta 0, the first section) or 'last' (eta 1, the last section)",
+            site,
+            field="end_gap_m",
+            unknown=unknown,
+            known=list(END_NAMES),
+        )
+    free = [end for end in END_NAMES if end in lengths and (ends_on is None or end not in ends_on)]
+    if free:
+        raise refused(
+            owner,
+            f"end_gap_m has the end(s) {', '.join(repr(end) for end in free)}, which ends_on "
+            "does not declare; give a length only for an end of ends_on",
+            site,
+            field="end_gap_m",
+            ends=free,
+        )
+    items = tuple(
+        (end, check_positive(owner, f"end_gap_m[{end!r}]", lengths[end], site))
+        for end in END_NAMES
+        if end in lengths
+    )
+    return items or None
+
+
 @dataclass(frozen=True)
 class Foil:
     """A lifting foil: sections from port to starboard, and its flaps or its moving panels.
 
-    `Foil(name, sections=(), *, source=None, flaps=(), panels=(), on=None, ends_on=None)`: give
+    `Foil(name, sections=(), *, source=None, flaps=(), panels=(), on=None, ends_on=None,
+    end_gap_m=None)`: give
     exactly one of `sections` (a typed foil, 2 or more sections) and `source` (a `ShapeSource`: a
     shape that is not typed, ruling W6 of the stage 3 plan; `sections` is then empty). A flap of a
     typed foil gives its hinge and its `eta`. A flap of a foil with a source can take its hinge
@@ -1150,6 +1205,16 @@ class Foil:
     that the end stands on, for example `ends_on={"last": front_foil}`. The mesh finds the place
     on the other part (`hydrosandbox.mesh.junctions`). An empty mapping is None.
 
+    `end_gap_m` states a length for a declared end (rule 3 of the POC craft design, 6.3): a
+    mapping from an end of `ends_on` to a length in m, for example `end_gap_m={"last": 0.16}`.
+    The mesh continues that end straight along its span, with the section of the end, until it
+    meets the mean surface of the other part, within the stated length. The length replaces the
+    limit of 0.05 x the end chord for two things only: how far the end can be from the other
+    part, and how far the snap can move it. The place on the other part keeps the limit of
+    0.05 x the end chord, measured from the continued end. An end with no entry keeps the rule
+    of before. The record keeps a tuple of `(end, length)` in the order of the ends; an empty
+    mapping is None. An entry for an end that `ends_on` does not declare is refused.
+
     One declaration makes a junction (ruling T22): when the place of a declared end is an end of
     the other part (an L junction, or two foils whose ends meet), that end of the other part is
     joined too, with no second declaration and no warning. A declaration from both sides is a
@@ -1159,8 +1224,9 @@ class Foil:
     The craft checks only that each declared part is one of its parts. The geometry is checked
     when the lattices are made (`hs.mesh`, `hs.mesh_unchecked`, and `hs.describe` with a
     solve), not when the part or the craft is made: a declared end
-    that is farther than 0.05 x its end chord from the other part is refused there, and so is a
-    break of the shape that the short end rule of the lattice leaves out.
+    that is farther than 0.05 x its end chord from the other part (with `end_gap_m`: whose line
+    along the span does not meet the other part within the stated length) is refused there, and
+    so is a break of the shape that the short end rule of the lattice leaves out.
     """
 
     name: str
@@ -1171,6 +1237,7 @@ class Foil:
     panels: tuple[MovingPanel, ...] = ()
     on: Joint | Mount | None = None
     ends_on: Mapping[str, Foil | Strut] | None = None
+    end_gap_m: Mapping[str, float] | tuple[tuple[str, float], ...] | None = None
     declared_at: str = field(default_factory=caller_site, compare=False, repr=False)
 
     def __post_init__(self) -> None:
@@ -1199,7 +1266,9 @@ class Foil:
             _flap_rule(owner, given, places, site)
         _set(self, "flaps", flaps)
         check_on(owner, self.on, site)
-        _set(self, "ends_on", _ends_on(owner, self.name, self.ends_on, site))
+        ends_on = _ends_on(owner, self.name, self.ends_on, site)
+        _set(self, "ends_on", ends_on)
+        _set(self, "end_gap_m", _end_gap_m(owner, self.end_gap_m, ends_on, site))
 
     @cached_property
     def shape(self) -> Shape:
@@ -1227,8 +1296,8 @@ class Foil:
 class Strut:
     """A strut: a lifting surface with no flap, sections from root to tip.
 
-    `Strut(name, sections=(), *, source=None, on=None, ends_on=None)`: give exactly one of
-    `sections` and `source`, as for a `Foil`.
+    `Strut(name, sections=(), *, source=None, on=None, ends_on=None, end_gap_m=None)`: give
+    exactly one of `sections` and `source`, as for a `Foil`.
 
     Coordinates: the axes of the craft file at zero joint angles; `on` moves the part (module
     docstring).
@@ -1236,8 +1305,10 @@ class Strut:
     `ends_on={"last": front_foil}` for a strut whose last section stands on the front foil.
     One declaration makes a junction: when the place is an end of the other part (an L
     junction), that end is joined too, with no second declaration and no warning (ruling T22;
-    `Foil`). The geometry of a declaration is checked when the mesh is made, not when the strut
-    or the craft is made (`Foil`).
+    `Foil`). `end_gap_m` states a length for a declared end, as for a `Foil`: for example
+    `end_gap_m={"last": 0.16}` for a strut whose last section is continued by up to 0.16 m to
+    the front foil. The geometry of a declaration is checked when the mesh is made, not when
+    the strut or the craft is made (`Foil`).
     """
 
     name: str
@@ -1246,6 +1317,7 @@ class Strut:
     source: ShapeSource | None = None
     on: Joint | Mount | None = None
     ends_on: Mapping[str, Foil | Strut] | None = None
+    end_gap_m: Mapping[str, float] | tuple[tuple[str, float], ...] | None = None
     declared_at: str = field(default_factory=caller_site, compare=False, repr=False)
 
     def __post_init__(self) -> None:
@@ -1254,7 +1326,9 @@ class Strut:
         owner = owner_text("strut", self.name)
         _set(self, "sections", _shape_fields(owner, self.sections, self.source, site))
         check_on(owner, self.on, site)
-        _set(self, "ends_on", _ends_on(owner, self.name, self.ends_on, site))
+        ends_on = _ends_on(owner, self.name, self.ends_on, site)
+        _set(self, "ends_on", ends_on)
+        _set(self, "end_gap_m", _end_gap_m(owner, self.end_gap_m, ends_on, site))
 
     @cached_property
     def shape(self) -> Shape:

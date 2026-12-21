@@ -29,7 +29,9 @@ the name of its class. A tuple becomes a list; it comes back as a tuple.
   has no `"sections"`; a typed part has no `"source"`.
 - The `ends_on` of a `Foil` or a `Strut` (design 6.3) gives the name of each other part:
   `{"last": "front_foil"}`, or `null`. It is read only in the parts of a `Craft`: the names
-  find the parts of the craft, and a part is made after the parts that it stands on.
+  find the parts of the craft, and a part is made after the parts that it stands on. The
+  `end_gap_m` of a `Foil` or a `Strut` (rule 3 of the POC craft design, 6.3) is a mapping from
+  an end to a length, `{"last": 0.16}`, when it is given; it is read with `ends_on`.
 - A `FirstOrder` gives `"name"`, `"drives"` (the names of its things), `"time_constant_s"`,
   `"limits"` and `"declared_at"`. It is read only in the `"actuators"` of a craft: the names
   find the things of the parts of the craft (`hydrosandbox.definition.craft.walk`). Each field
@@ -175,8 +177,8 @@ goes here, so that no saved identity moves."""
 
 _LEFT_OUT: Mapping[type, frozenset[str]] = MappingProxyType({
     Propeller: frozenset({"open_water"}),
-    Foil: frozenset({"sections", "source", "panels"}),
-    Strut: frozenset({"sections", "source"}),
+    Foil: frozenset({"sections", "source", "panels", "end_gap_m"}),
+    Strut: frozenset({"sections", "source", "end_gap_m"}),
     Flap: frozenset({"span_m", "elements"}),
     Solve: frozenset((*SAMPLING_FIELDS, *LIFT_FIELDS, *SURFACE_FIELDS, *SEA_FIELDS)),
     Prescribed: frozenset({"pose", "sea", "heading_deg"}),
@@ -185,10 +187,10 @@ _LEFT_OUT: Mapping[type, frozenset[str]] = MappingProxyType({
 """The fields that `to_document` leaves out at their default value (for a field of `_ABSENT`: at
 the value of that table; the document rule): a
 propeller with no open-water record, a typed part (no `source`), a part with a source (no
-`sections`), a foil with no moving panel, a flap with no `span_m` and no
-`elements`, a solve with the default sampling, lift and free-surface settings, a captive or a
-prescribed case with no pose. Each
-came after saved files: with this rule the saved files of before stay byte-equal. Read-only."""
+`sections`), a foil with no moving panel, a foil or a strut with no `end_gap_m`, a flap with no
+`span_m` and no `elements`, a solve with the default sampling, lift and free-surface settings,
+a captive or a prescribed case with no pose. Each came after saved files: with this rule the
+saved files of before stay byte-equal. Read-only."""
 
 _INF = "inf"
 """`Solve.free_wake_m` `math.inf` in a document (JSON has no infinity)."""
@@ -332,6 +334,10 @@ def to_document(obj: object) -> dict[str, Any]:
         if kind in (Foil, Strut) and item.name == "ends_on" and value is not None:
             ends = cast(Mapping[str, Foil | Strut], value)
             doc["ends_on"] = {end: other.name for end, other in ends.items()}
+            continue
+        if kind in (Foil, Strut) and item.name == "end_gap_m" and value is not None:
+            doc["end_gap_m"] = {end: float(length)
+                                for end, length in cast(tuple[tuple[str, float], ...], value)}
             continue
         if item.name == _SITE and isinstance(value, str):
             doc[_SITE] = without_reflected_mark(value)  # the mark of hs.reflected stays out
@@ -601,18 +607,22 @@ def _turned_mark(value: object) -> Any:
 def _parts(items: list[object], keys: list[str], path: str,
            files_from: str | None = None) -> list[Any]:
     """The parts of a craft document. A foil or a strut with `ends_on` (end to part name) is
-    made first with no `ends_on`; then each name finds its part, a part before the part that
-    stands on it. A name that is not a part is refused (`UnknownKeys`), and so is a loop (two
-    parts that each stand on the other: Python cannot make such parts either)."""
+    made first with no `ends_on` and no `end_gap_m`; then each name finds its part, a part
+    before the part that stands on it, and the part gets the two together (`end_gap_m` needs
+    the ends of `ends_on`). A name that is not a part is refused (`UnknownKeys`), and so is a
+    loop (two parts that each stand on the other: Python cannot make such parts either)."""
     parts: list[Any] = []
     named: dict[int, dict[str, str]] = {}
+    gaps: dict[int, object] = {}
     for index, (key, item) in enumerate(zip(keys, items, strict=True)):
         where = f"{path}[{key}]"
         record = _record(item, where)
         given = record.get("ends_on")
         if given is not None and record.get("type") in ("Foil", "Strut"):
             named[index] = _end_names(given, _child(where, "ends_on"))
-            record = {name: value for name, value in record.items() if name != "ends_on"}
+            gaps[index] = record.get("end_gap_m")
+            record = {name: value for name, value in record.items()
+                      if name not in ("ends_on", "end_gap_m")}
         parts.append(_decode(record, where, files_from))
     by_name = {getattr(part, "name", None): index for index, part in enumerate(parts)}
     made: set[int] = set()
@@ -635,7 +645,8 @@ def _parts(items: list[object], keys: list[str], path: str,
                 raise _unknown(_child(_child(where, "ends_on"), end), "part", [name], known)
             others[end] = make(by_name[name], (*chain, index))
         part = parts[index]
-        parts[index] = _built(where, lambda: dataclasses.replace(part, ends_on=others))
+        parts[index] = _built(where, lambda: dataclasses.replace(
+            part, ends_on=others, end_gap_m=gaps[index]))
         made.add(index)
         return parts[index]
 
@@ -953,6 +964,7 @@ _PART_LAYERS: Mapping[str, Mapping[str, tuple[str, ...]]] = MappingProxyType({
         "panels": (_SHAPE, _MECHANISM),  # each field of a panel by `_PANEL_LAYERS`
         "on": (_SHAPE, _MECHANISM),
         "ends_on": (_SHAPE,),
+        "end_gap_m": (_SHAPE,),
     }),
     "Strut": MappingProxyType({
         "name": (_SHAPE, _MECHANISM),
@@ -960,6 +972,7 @@ _PART_LAYERS: Mapping[str, Mapping[str, tuple[str, ...]]] = MappingProxyType({
         "source": (_SHAPE,),
         "on": (_SHAPE, _MECHANISM),
         "ends_on": (_SHAPE,),
+        "end_gap_m": (_SHAPE,),
     }),
     "Pod": MappingProxyType({
         "name": (_SHAPE, _MECHANISM),

@@ -4,6 +4,7 @@
 # a hard point of the other part. A joined end gets no free tip width (design 19.17, rule A).
 import math
 import warnings
+from pathlib import Path
 
 import numpy as np
 import pytest
@@ -422,3 +423,118 @@ def test_of_two_near_candidates_the_nearest_is_the_place():
     foil = flat_foil(y=(-0.4, 0.0, 0.004, 0.4))
     assert places([foil, strut(y=0.003, on=foil)])["f"] == (float(foil.shape.stations[2]),)
     assert float(foil.shape.stations[2]) == pytest.approx(0.505, abs=1e-12)
+
+
+# Rule 3 of the POC craft design (6.3): a declared end with a stated gap (`end_gap_m`). The made
+# case: a flat wing (chord 0.5 m, span from y -1 to 1 m at z 0) and a vertical strut (chord
+# 0.4 m) whose last section is 0.15 m above the wing at y 0.3 m. The limit of today is 0.05 x
+# 0.4 m = 0.02 m.
+
+WING_CHORD = 0.5
+STRUT_CHORD = 0.4
+
+
+def wide_wing(y=(-1.0, 1.0)):
+    return hs.Foil("wing", sections=tuple(hs.Section((0.0, y_m, 0.0), WING_CHORD, AF) for y_m in y))
+
+
+def high_strut(on, end_gap_m=None):
+    """The strut of the made case, its last end declared on `on`, 0.15 m above it."""
+    return hs.Strut("strut", sections=(hs.Section((0.0, 0.3, -0.65), STRUT_CHORD, AF),
+                                       hs.Section((0.0, 0.3, -0.15), STRUT_CHORD, AF)),
+                    ends_on={"last": on}, end_gap_m=end_gap_m)
+
+
+def test_a_far_end_with_no_stated_gap_is_refused_as_before():
+    wing = wide_wing()
+    with pytest.raises(hs.InvalidDefinition) as caught:
+        declared_junctions([wing, high_strut(wing)])
+    assert str(caught.value).startswith(
+        "strut 'strut': ends_on['last']: the last end is 0.15 m (0.375 x its chord) from the mean "
+        "surface of foil 'wing', more than 0.05 x its chord (0.02 m); move the end onto 'wing' "
+        "or do not declare it, declared at ")
+    assert caught.value.data["field"] == "ends_on"
+
+
+def test_a_stated_gap_gives_the_place_at_the_crossing():
+    wing = wide_wing()
+    junctions = declared_junctions([wing, high_strut(wing, {"last": 0.16})])
+    (end,) = junctions.ends
+    assert (end.part, end.end, end.other, end.declared) == ("strut", 1, "wing", True)
+    assert end.eta == pytest.approx(0.65, abs=1e-9)          # y 0.3 m on a span from -1 to 1 m
+    assert junctions.free == () and junctions.touches == ()
+
+
+def test_a_stated_gap_that_is_too_short_is_refused_with_the_distance():
+    wing = wide_wing()
+    with pytest.raises(hs.InvalidDefinition, match="end_gap_m") as caught:
+        declared_junctions([wing, high_strut(wing, {"last": 0.14})])
+    assert str(caught.value).startswith(
+        "strut 'strut': ends_on['last']: the last end is 0.15 m (0.375 x its chord) from the mean "
+        "surface of foil 'wing', and its line along the span does not meet that surface within "
+        "end_gap_m['last'] = 0.14 m; give a larger end_gap_m or move the end onto 'wing', "
+        "declared at ")
+    data = caught.value.data
+    assert (data["field"], data["end"], data["part"], data["other"]) == (
+        "end_gap_m", "last", "strut", "wing")
+    assert data["distance_m"] == pytest.approx(0.15, abs=1e-9)
+    assert data["end_gap_m"] == 0.14
+
+
+def test_a_near_break_is_the_place_of_a_continued_end():
+    # A station of the wing at y 0.31 m, 0.01 m from the crossing (< 0.02 m): the place is that
+    # station, and the wing gets no second hard point at the crossing.
+    wing = wide_wing(y=(-1.0, 0.31, 1.0))
+    station = float(wing.shape.stations[1])
+    assert station == pytest.approx(0.655, abs=1e-12)
+    parts = [wing, high_strut(wing, {"last": 0.16})]
+    assert declared_junctions(parts).places("wing") == (station,)
+    made = hs.mesh_unchecked(hs.Craft("near", parts, body=BODY_PART), PLAN)
+    (record,) = made.junctions
+    assert made.of(wing).eta[record.line] == station
+    assert not np.any(np.abs(made.of(wing).eta - 0.65) <= 1e-9)
+    assert record.moved_m == pytest.approx(math.hypot(0.15, 0.01), abs=1e-9)
+    assert made.junction_notes == ()
+
+
+def test_a_far_break_is_not_the_place_of_a_continued_end():
+    # A station of the wing at y 0.40 m, 0.10 m from the crossing: inside the stated 0.16 m, but
+    # outside the limit of the place (0.02 m). The place is the crossing.
+    wing = wide_wing(y=(-1.0, 0.4, 1.0))
+    parts = [wing, high_strut(wing, {"last": 0.16})]
+    (place,) = declared_junctions(parts).places("wing")
+    assert place == pytest.approx(0.65, abs=1e-9)
+    made = hs.mesh_unchecked(hs.Craft("far", parts, body=BODY_PART), PLAN)
+    (record,) = made.junctions
+    assert record.part == "strut" and record.other == "wing"
+    assert made.of(wing).eta[record.line] == place                 # the node line at the crossing
+    assert record.moved_m == pytest.approx(0.15, abs=1e-9)
+    assert made.junction_notes == ()
+
+
+POC_AFT = Path(__file__).resolve().parents[2] / "vessels" / "poc" / "assets" / "aft_260706.foil"
+
+
+def test_the_real_rudder_stands_on_the_centre_joint_of_the_elevator():
+    # The POC aft file (Gomboc 4be11b2): the rudder ends 0.0486 m from the elevator (design 4.1,
+    # item 4), more than 0.05 x its end chord (0.0183 m). Continued along its span it crosses the
+    # elevator between its two halves, about 6e-6 m from the centre joint: the joint is the place
+    # (design 6.3), and the elevator gets no second hard point.
+    file = hs.FoilFile(POC_AFT, at_m=(0, 0, 0))
+    elevator = file.foil("elevator", ("AftElevatorPort", "AftElevatorStbd"),
+                         joint_gap_m=2e-5, joint_angle_deg=0.05)
+    rudder = file.strut("rudder", "AftStrut", ends_on={"last": elevator},
+                        end_gap_m={"last": 0.06})
+    (joint,) = elevator.shape.breaks
+    junctions = declared_junctions([elevator, rudder])
+    (end,) = junctions.ends
+    assert (end.part, end.end, end.other) == ("rudder", 1, "elevator")
+    assert end.eta == joint.eta
+    assert junctions.places("elevator") in ((), (joint.eta,))
+    made = hs.mesh_unchecked(hs.Craft("poc_aft", [elevator, rudder], body=BODY_PART), PLAN)
+    (record,) = [item for item in made.junctions if item.part == "rudder"]
+    assert record.other == "elevator" and record.end == 1
+    assert record.moved_m == pytest.approx(0.050, abs=0.003)
+    assert made.of(elevator).eta[record.line] == joint.eta
+    assert np.count_nonzero(np.abs(made.of(elevator).eta - joint.eta) <= 1e-3) == 1
+    assert made.junction_notes == ()

@@ -513,6 +513,7 @@ class FoilFile:
         flaps: Sequence[Flap] = (),
         on: Joint | Mount | None = None,
         ends_on: Mapping[str, Foil | Strut] | None = None,
+        end_gap_m: Mapping[str, float] | None = None,
         joint_gap_m: float = JOINT_M,
         joint_angle_deg: float = 0.0,
     ) -> Foil:
@@ -535,12 +536,15 @@ class FoilFile:
         to round-off. Write the smallest round value above the measured value
         (`SplineShape.joint_measures`, or the value in the refusal), with the measured value in
         a comment: a value that is too large lets a real fault of the file through with a note
-        only."""
+        only.
+
+        `ends_on` and `end_gap_m`: the junctions of the foil and a stated length for a declared
+        end (`hs.Foil`)."""
         site = caller_site()
         source = self._source(owner_text("foil", str(name)), elements, incidence_deg,
                               joint_gap_m, joint_angle_deg, site)
         return Foil(name, source=source, flaps=tuple(flaps), on=on, ends_on=ends_on,
-                    declared_at=site)
+                    end_gap_m=end_gap_m, declared_at=site)
 
     def strut(
         self,
@@ -549,17 +553,19 @@ class FoilFile:
         *,
         on: Joint | Mount | None = None,
         ends_on: Mapping[str, Foil | Strut] | None = None,
+        end_gap_m: Mapping[str, float] | None = None,
         joint_gap_m: float = JOINT_M,
         joint_angle_deg: float = 0.0,
     ) -> Strut:
         """A strut made from `elements` (the order of the span). A strut has no incidence. A
         strut of one element always runs from the `t = 0` end of the element to its `t = 1`
         end: only the order of two elements or more can show that an element is reversed.
-        `joint_gap_m` and `joint_angle_deg`: as for `foil`."""
+        `ends_on`, `end_gap_m`, `joint_gap_m` and `joint_angle_deg`: as for `foil`."""
         site = caller_site()
         source = self._source(owner_text("strut", str(name)), elements, 0.0, joint_gap_m,
                               joint_angle_deg, site)
-        return Strut(name, source=source, on=on, ends_on=ends_on, declared_at=site)
+        return Strut(name, source=source, on=on, ends_on=ends_on, end_gap_m=end_gap_m,
+                     declared_at=site)
 
     def _source(self, owner: str, elements: object, incidence_deg: object,
                 joint_gap_m: object, joint_angle_deg: object, site: str) -> FoilSource:

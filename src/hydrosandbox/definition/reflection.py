@@ -126,6 +126,8 @@ def reflected(part: Foil | Strut, *, name: str, plane_y_m: float = 0.0) -> Foil 
       object. That is correct for a part on the centre plane (a front foil that two struts
       stand on). An end on a side part must stand on the part of the other side: give it with
       `dataclasses.replace(image, ends_on={...})`.
+    - `end_gap_m`: the ends swapped as for `ends_on`, each length kept (a length does not
+      mirror).
 
     The names. `name` is the name of the reflected part: give it (the design gives no rule for
     a default name), and it must not be the name of `part`. The name of each flap, of each
@@ -237,10 +239,17 @@ def reflected(part: Foil | Strut, *, name: str, plane_y_m: float = 0.0) -> Foil 
         ends_on = {end: given[other]
                    for end, other in zip(END_NAMES, reversed(END_NAMES), strict=True)
                    if other in given}
+    end_gap_m = None
+    if part.end_gap_m is not None:
+        lengths = dict(part.end_gap_m)
+        end_gap_m = {end: lengths[other]
+                     for end, other in zip(END_NAMES, reversed(END_NAMES), strict=True)
+                     if other in lengths}
     sections = reflect(part.sections, plane)
     declared_at = new_site(part.declared_at)
     if isinstance(part, Strut):
-        return Strut(new, sections, on=on, ends_on=ends_on, declared_at=declared_at)
+        return Strut(new, sections, on=on, ends_on=ends_on, end_gap_m=end_gap_m,
+                     declared_at=declared_at)
     flaps = tuple(_reflected_flap(flap, renamed("flap", flap.name, "flaps=()"), site)
                   for flap in part.flaps)
     last = len(part.sections) - 1
@@ -251,7 +260,7 @@ def reflected(part: Foil | Strut, *, name: str, plane_y_m: float = 0.0) -> Foil 
         for panel in part.panels
     )
     return Foil(new, sections, flaps=flaps, panels=panels, on=on, ends_on=ends_on,
-                declared_at=declared_at)
+                end_gap_m=end_gap_m, declared_at=declared_at)
 
 
 def _reflected_flap(flap: Flap, name: str, site: str) -> Flap:

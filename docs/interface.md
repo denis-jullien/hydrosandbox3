@@ -91,7 +91,7 @@ and `hs.write_params`).
   - `property command: Control`
 - `class FlapLoad(section_nm: float | None, lattice_nm: float)`
 - `class FlightQuantities()`
-- `class Foil(name: str, sections: tuple[Section, ...] = (), *, source: ShapeSource | None = None, flaps: tuple[Flap, ...] = (), panels: tuple[MovingPanel, ...] = (), on: Joint | Mount | None = None, ends_on: Mapping[str, Foil | Strut] | None = None, declared_at: str = <factory>)`
+- `class Foil(name: str, sections: tuple[Section, ...] = (), *, source: ShapeSource | None = None, flaps: tuple[Flap, ...] = (), panels: tuple[MovingPanel, ...] = (), on: Joint | Mount | None = None, ends_on: Mapping[str, Foil | Strut] | None = None, end_gap_m: Mapping[str, float] | tuple[tuple[str, float], ...] | None = None, declared_at: str = <factory>)`
   - `property shape: Shape`
 - `class FoilFile(path: str | os.PathLike[str], at_m: Vec3)`
   - `property path: str`
@@ -99,8 +99,8 @@ and `hs.write_params`).
   - `property sha256: str`
   - `property name: str`
   - `property elements: tuple[str, ...]`
-  - `def foil(self, name: str, elements: str | Sequence[str], *, incidence_deg: float = 0.0, flaps: Sequence[Flap] = (), on: Joint | Mount | None = None, ends_on: Mapping[str, Foil | Strut] | None = None, joint_gap_m: float = 1e-09, joint_angle_deg: float = 0.0) -> Foil`
-  - `def strut(self, name: str, elements: str | Sequence[str], *, on: Joint | Mount | None = None, ends_on: Mapping[str, Foil | Strut] | None = None, joint_gap_m: float = 1e-09, joint_angle_deg: float = 0.0) -> Strut`
+  - `def foil(self, name: str, elements: str | Sequence[str], *, incidence_deg: float = 0.0, flaps: Sequence[Flap] = (), on: Joint | Mount | None = None, ends_on: Mapping[str, Foil | Strut] | None = None, end_gap_m: Mapping[str, float] | None = None, joint_gap_m: float = 1e-09, joint_angle_deg: float = 0.0) -> Foil`
+  - `def strut(self, name: str, elements: str | Sequence[str], *, on: Joint | Mount | None = None, ends_on: Mapping[str, Foil | Strut] | None = None, end_gap_m: Mapping[str, float] | None = None, joint_gap_m: float = 1e-09, joint_angle_deg: float = 0.0) -> Strut`
 - `class Footprint(half_angle_deg: float, rays: int = 12, iterations: int = 4, max_from_vertical_deg: float = 50.0)`
 - `class GateFailed(message: str, *, data: dict[str, object] | None = None)`
   - `property kind: str`
@@ -318,8 +318,8 @@ and `hs.write_params`).
   - `property path: str`
   - `property placement: Placement`
   - `property sha256: str`
-  - `def foil(self, name: str, solid: str, *, flaps: Sequence[Flap] = (), on: Joint | Mount | None = None, ends_on: Mapping[str, Foil | Strut] | None = None, inset_m: tuple[float, float] | None = None) -> Foil`
-  - `def strut(self, name: str, solid: str, *, on: Joint | Mount | None = None, ends_on: Mapping[str, Foil | Strut] | None = None, inset_m: tuple[float, float] | None = None) -> Strut`
+  - `def foil(self, name: str, solid: str, *, flaps: Sequence[Flap] = (), on: Joint | Mount | None = None, ends_on: Mapping[str, Foil | Strut] | None = None, end_gap_m: Mapping[str, float] | None = None, inset_m: tuple[float, float] | None = None) -> Foil`
+  - `def strut(self, name: str, solid: str, *, on: Joint | Mount | None = None, ends_on: Mapping[str, Foil | Strut] | None = None, end_gap_m: Mapping[str, float] | None = None, inset_m: tuple[float, float] | None = None) -> Strut`
 - `class Solve(dt_s: float, reference_speed_ms: float, speed_range_ms: tuple[float, float], *, parts: Mapping[str, PartMesh] | None = None, step_ratio_limits: tuple[float, float] = (0.5, 2.0), te_fraction: float = 0.2, wake_length_m: float | None = None, wake_core: float = 1.0, free_wake_m: float | None = 0.0, density_kgm3: float = 1025.0, free_surface: Literal['none', 'image', 'wave'] = 'wave', wave_table: str | None = None, wave_min_speed_ms: float | None = None, tables: tuple[SectionTable, ...] | Literal['kept'] | None = None, transition: Literal['tripped', 'free'] = 'tripped', viscosity_m2s: float = 1.189e-06, lift: Literal['lattice', 'factors', 'coupled'] = 'factors', lift_passes: int = 2, engine: Literal['warp', 'reference'] = 'warp', loft_tolerance: float = 0.001, solid_cuts: Literal['tolerance', 'lattice'] = 'tolerance', solid_tolerance: float = 0.01, sea_surface: Literal['plane', 'calm'] = 'plane', declared_at: str = <factory>)`
   - `property sampling: Sampling`
   - `def with_(self, **fields: Any) -> Solve`
@@ -359,7 +359,7 @@ and `hs.write_params`).
   - `def hold(self, kind: str, key: str, value: object, *, craft: str, label: str, made_by: Mapping[str, str]) -> None`
   - `def held(self, kind: str, key: str) -> object | None`
   - `def records(self, kind: str) -> tuple[Entry, ...]`
-- `class Strut(name: str, sections: tuple[Section, ...] = (), *, source: ShapeSource | None = None, on: Joint | Mount | None = None, ends_on: Mapping[str, Foil | Strut] | None = None, declared_at: str = <factory>)`
+- `class Strut(name: str, sections: tuple[Section, ...] = (), *, source: ShapeSource | None = None, on: Joint | Mount | None = None, ends_on: Mapping[str, Foil | Strut] | None = None, end_gap_m: Mapping[str, float] | tuple[tuple[str, float], ...] | None = None, declared_at: str = <factory>)`
   - `property shape: Shape`
 - `class Swell(significant_height_m: float, peak_period_s: float | None = None, *, from_deg: float, mean_period_s: float | None = None, zero_crossing_period_s: float | None = None, peak_factor: float | None = None, s_max: float | None = 25.0, frequencies: int | None = None, directions: int = 9, declared_at: str = <factory>)`
   - `property toward_rad: float`

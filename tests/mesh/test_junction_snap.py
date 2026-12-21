@@ -22,6 +22,7 @@ from hydrosandbox.mesh.junctions import (
     grid_triangles,
     point_segment_distances,
     point_triangle_distances,
+    reach_m,
     snap_joined_ends,
 )
 from hydrosandbox.mesh.lattice import hard_points, lattice, rings_and_collocation
@@ -440,3 +441,43 @@ def test_a_declared_place_that_the_short_end_rule_leaves_out_gets_the_note():
     assert mesh.junction_notes == (
         "strut end 1: no node line of foil at a hard point or at the foot, no wake rule",)
     assert mesh.snapped_ends == (("strut", 1, "foil"),)
+
+
+# Rule 3 of the POC craft design (6.3): the snap reads the stated length of a declared end
+# (`end_gap_m`) for the node move, the weld test and the ring move.
+
+def _continued(end_gap_m):
+    """The made case of `tests/mesh/test_junctions.py`: a flat wing (chord 0.5 m, y -1 to 1 m,
+    z 0) and a vertical strut (chord 0.4 m) whose last section is 0.15 m above it at y 0.3 m."""
+    wing = hs.Foil("wing", sections=tuple(hs.Section((0.0, y_m, 0.0), 0.5, AF)
+                                          for y_m in (-1.0, 1.0)))
+    strut = hs.Strut("strut", sections=(hs.Section((0.0, 0.3, -0.65), 0.4, AF),
+                                        hs.Section((0.0, 0.3, -0.15), 0.4, AF)),
+                     ends_on={"last": wing}, end_gap_m=end_gap_m)
+    craft = hs.Craft("continued", [wing, strut], body=BODY_PART)
+    return craft, hs.mesh_unchecked(
+        craft, hs.Solve(dt_s=0.005, reference_speed_ms=6.0, speed_range_ms=(4.0, 10.0)))
+
+
+def test_a_stated_gap_gives_a_record_with_the_continuation():
+    craft, made = _continued({"last": 0.16})
+    (record,) = made.junctions
+    assert record.part == "strut" and record.moved_m == pytest.approx(0.15, abs=1e-9)
+    assert (record.end, record.other) == (1, "wing")
+    assert record.lean_rad == pytest.approx(0.0, abs=1e-12) and made.junction_notes == ()
+    assert made.snapped_ends == (("strut", 1, "wing"),)
+    wing = made.of(craft.part("wing"))
+    assert wing.eta[record.line] == pytest.approx(0.65, abs=1e-9)
+    foot = np.asarray(made.lattices["strut"].nodes[-1])
+    assert np.abs(foot[:, 2]).max() <= 1e-12                     # on the wing at z 0
+    assert _on_lattice(made.lattices["strut"].ring_nodes[-1, :-1], wing) <= 1e-12
+    assert any("strut end 1 on wing" in line and "moved 150.000 mm" in line
+               for line in made.report.junctions)
+
+
+def test_reach_is_the_stated_length_else_the_fraction_of_the_end_chord():
+    craft, _ = _continued({"last": 0.16})
+    strut = craft.part("strut", hs.Strut)
+    assert reach_m(strut, 1, 0.4) == 0.16
+    assert reach_m(strut, 0, 0.4) == JUNCTION_FRACTION * 0.4
+    assert reach_m(craft.part("wing", hs.Foil), 1, 0.5) == JUNCTION_FRACTION * 0.5

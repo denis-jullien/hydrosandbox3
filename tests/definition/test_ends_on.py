@@ -3,6 +3,7 @@
 its document; the elements and the breaks of a typed shape (design 6.4); ruling T15 (a typed
 shape refuses two stations with one eta). The place rule is in `tests/mesh/test_junctions.py`."""
 
+import dataclasses
 import pickle
 from copy import deepcopy
 
@@ -127,3 +128,72 @@ def test_two_sections_with_one_eta_are_refused_where_the_stations_are_asked():
         "foil 'f': sections 1 and 2 have one eta (0.5): the segment between them (1e-17 m) is "
         f"too short for the span (1 m); merge the two sections, declared at {part.declared_at}")
     assert caught.value.data["sections"] == [1, 2]
+
+
+# Rule 3 of the POC craft design (6.3): `end_gap_m`, a stated length for a declared end.
+
+def test_end_gap_m_is_kept_as_a_tuple_in_the_order_of_the_ends():
+    base, top = foil(), foil("g")
+    part = strut(ends_on={"last": base, "first": top})
+    both = hs.Strut("s", sections=part.sections, ends_on={"last": base, "first": top},
+                    end_gap_m={"last": 0.16, "first": 0.05})
+    assert both.end_gap_m == (("first", 0.05), ("last", 0.16))
+    assert both == dataclasses.replace(both, end_gap_m=both.end_gap_m)   # the tuple form
+    assert hash(both) == hash(dataclasses.replace(both, end_gap_m={"first": 0.05, "last": 0.16}))
+    assert dataclasses.replace(part, end_gap_m={}).end_gap_m is None
+    assert part.end_gap_m is None and foil().end_gap_m is None
+    on_foil = hs.Foil("w", sections=foil().sections, ends_on={"first": top},
+                      end_gap_m={"first": 1})
+    assert on_foil.end_gap_m == (("first", 1.0),) and type(on_foil.end_gap_m[0][1]) is float
+
+
+def test_an_end_gap_for_an_end_that_is_not_declared_is_refused():
+    with pytest.raises(InvalidDefinition) as caught:
+        hs.Strut("s", sections=strut().sections, ends_on={"last": foil()},
+                 end_gap_m={"first": 0.1})
+    assert str(caught.value).startswith(
+        "strut 's': end_gap_m has the end(s) 'first', which ends_on does not declare; give a "
+        "length only for an end of ends_on, declared at ")
+    assert caught.value.data["field"] == "end_gap_m"
+    with pytest.raises(InvalidDefinition, match="which ends_on does not declare"):
+        hs.Strut("s", sections=strut().sections, end_gap_m={"last": 0.1})
+    with pytest.raises(InvalidDefinition, match=r"end_gap_m has the end\(s\) 'foot'; an end is "):
+        hs.Strut("s", sections=strut().sections, ends_on={"last": foil()},
+                 end_gap_m={"foot": 0.1})
+    with pytest.raises(InvalidDefinition, match="end_gap_m is list, give a mapping"):
+        hs.Strut("s", sections=strut().sections, ends_on={"last": foil()},
+                 end_gap_m=[("last", 0.1)])
+
+
+@pytest.mark.parametrize("value", [0, 0.0, -0.1, float("nan"), float("inf"), "0.1", True])
+def test_an_end_gap_that_is_not_a_positive_number_is_refused(value):
+    with pytest.raises(InvalidDefinition) as caught:
+        hs.Strut("s", sections=strut().sections, ends_on={"last": foil()},
+                 end_gap_m={"last": value})
+    assert str(caught.value).startswith("strut 's': end_gap_m['last']")
+    assert caught.value.data["field"] == "end_gap_m['last']"
+
+
+def test_a_part_with_no_end_gap_has_the_document_of_before():
+    craft = hs.Craft("c", [foil(), strut(ends_on={"last": foil()})], body=BODY_PART)
+    doc = to_document(craft)
+    assert all("end_gap_m" not in part for part in doc["parts"])
+    assert "end_gap_m" not in to_document(foil())
+
+
+def test_a_craft_with_an_end_gap_goes_through_the_document():
+    base = foil()
+    gapped = hs.Strut("s", sections=strut().sections, ends_on={"last": base},
+                      end_gap_m={"last": 0.16})
+    craft = hs.Craft("c", [base, gapped], body=BODY_PART)
+    doc = to_document(craft)
+    assert doc["parts"][1]["end_gap_m"] == {"last": 0.16}
+    back = from_document(doc)
+    assert back.parts == craft.parts and back.id == craft.id
+    assert back.part("s", hs.Strut).end_gap_m == (("last", 0.16),)
+    assert identity(doc) != identity(to_document(hs.Craft("c", [base, strut(ends_on={"last": base})],
+                                                          body=BODY_PART)))
+    assert craft.ids.shape != hs.Craft("c", [base, strut(ends_on={"last": base})],
+                                       body=BODY_PART).ids.shape
+    with pytest.raises(InvalidDefinition, match="read only in the parts of a Craft"):
+        from_document(to_document(gapped))                     # a part document with ends_on

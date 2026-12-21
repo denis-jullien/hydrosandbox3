@@ -162,3 +162,27 @@ def test_describe_shows_the_lattice_of_the_mesh_with_its_junctions():
     row = next(r for r in hs.describe(v, plan).document()["part_mesh"] if r["part"] == "f")
     assert row["spanwise"] == 17
     assert row["step_ratio"] == pytest.approx(list(step_ratios(lat, plan)), rel=1e-12)
+
+
+# Rule 3 of the POC craft design (6.3): describe shows the continuation of an end with a stated
+# gap (`end_gap_m`); a row of a part with no stated gap has no such key.
+
+def test_describe_shows_the_continuation_of_an_end_with_a_stated_gap():
+    from helpers import BODY_PART
+
+    af = hs.Airfoil.naca4("0012")
+    wing = hs.Foil("wing", sections=tuple(hs.Section((0.0, y, 0.0), 0.5, af) for y in (-1.0, 1.0)))
+    strut = hs.Strut("strut", sections=tuple(hs.Section((0.0, 0.3, z), 0.4, af)
+                                             for z in (-0.65, -0.15)),
+                     ends_on={"last": wing}, end_gap_m={"last": 0.16})
+    v = hs.Craft("continued", [wing, strut], body=BODY_PART)
+    plan = _plan(v)
+    (record,) = hs.mesh_unchecked(v, plan).junctions
+    described = hs.describe(v, plan)
+    rows = {row["part"]: row for row in described.document()["part_mesh"]}
+    assert "continued" not in rows["wing"]
+    (item,) = rows["strut"]["continued"]
+    assert item == {"end": "last", "other": "wing", "end_gap_m": 0.16, "moved_m": record.moved_m}
+    assert item["moved_m"] == pytest.approx(0.15, abs=1e-9)
+    assert ("continued: strut last end on wing, moved 0.15 m (end_gap_m 0.16 m)"
+            in described.text().splitlines())

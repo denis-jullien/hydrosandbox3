@@ -356,6 +356,20 @@ def test_the_body_axes_give_the_objects_back_and_other_axes_give_turned_objects(
     assert craft.controls() == same.controls() and craft.signals() == same.signals()
 
 
+def test_the_turn_of_the_axes_keeps_the_end_gap():
+    # Rule 3 of the POC craft design (6.3): a length does not turn.
+    foil = hs.Foil("foil", sections=(hs.Section((-0.8, -0.2, -0.5), 0.1, AF),
+                                     hs.Section((-0.8, 0.2, -0.5), 0.1, AF)))
+    strut = hs.Strut("strut", sections=(hs.Section((-0.8, 0.0, 0.0), 0.1, AF),
+                                        hs.Section((-0.8, 0.0, -0.4), 0.1, AF)),
+                     ends_on={"last": foil}, end_gap_m={"last": 0.12})
+    craft = hs.Craft("cad", [foil, strut], body=BODY_PART, axes=Z_UP)
+    turned = craft.part("strut", hs.Strut)
+    assert turned is not strut and turned.end_gap_m == (("last", 0.12),)
+    assert turned.ends_on == {"last": craft.part("foil")}
+    assert _bits(turned.sections[1].le_m) == _bits((-0.8, 0.0, 0.4))
+
+
 # THE MAIN TEST: the baseline craft `hard_part` written in Z_UP gives the baseline of today.
 
 
