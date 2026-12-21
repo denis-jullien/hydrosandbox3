@@ -409,6 +409,18 @@ section 5 with the same calls as `tests/vessels/test_poc_flight.py`. The run:
 - The controller point: the centre of gravity of the craft, body (6.518, 0, -1.1411744) m from
   the body origin. The run file reads it from the body of the craft (`craft.body.cg_m`).
 
+Open point for project 3: the centre of gravity of the HS craft and that of the FS2 POC model
+are not the same.
+- The HS craft (`vessels/poc/poc.py`, `hs.Body`; decision 2 of the owner of 2026-12-20,
+  `2026-12-21-poc-craft-design.md` section 2: "z 1.141 m ... not 1.729 of July"): x 6.518 m,
+  z 1.1411744 m (0.9911744048 + 0.15, Gomboc `Parameters.bic:3-5, 26-28`), in the axes of
+  `poc.py` (z up) from its file origin.
+- The FS2 POC model (FS2 `packages/fcs-vessels/src/fcs_vessels/poc/physical.py:23-24`): `CG_X`
+  6.495 m, `CG_Z` 1.72875 m ("m above the baseline").
+- The differences: the FS2 x is 0.023 m less (aft) than the HS x; the FS2 z is 0.58758 m more
+  than the HS z.
+- The datum of the FS2 z value was not checked against the file origin of `poc.py`.
+
 The values of this section come from the record file
 `~/claude-scratch/2026-12-21/poc-craft/measure/plant_run_1s.json`. The script
 `~/claude-scratch/2026-12-21/poc-craft/task10/flight_record.py` made it (not in the repository).
@@ -439,9 +451,16 @@ no note, so the run did not stop. The checks of each step (each step active, no 
 | Flap angle (each) | 0.021220 rad (1.216 deg) | 0.021220 rad |
 | Shaft speed (each) | 23.247 rev/s | 23.247 rev/s |
 
-The health lines of the 100 steps: 100 `viscous_setting`, 500 `drag_table_low_confidence`,
-1400 `drag_table_open_sweep` and 100 `wave_part_unsteady` lines. These are the kinds of section
-5.3; no line of a new kind comes.
+The health lines of the 100 steps are of four kinds:
+
+| Kind | Lines in 100 steps | Where the kind is known |
+|---|---|---|
+| `viscous_setting` | 100 | a kind of the trim (section 5.3) |
+| `drag_table_low_confidence` | 500 | a kind of the trim (section 5.3) |
+| `drag_table_open_sweep` | 1400 | a kind of the trim (section 5.3) |
+| `wave_part_unsteady` | 100 | not a kind of the trim; section 5.3 names it for one step from the trim, and `docs/validation/minipoc_loop.md` (the plant lines of `mp_rt_lqi`) has it |
+
+No line of a kind outside these four comes in the 100 steps.
 
 The tests are in `tests/vessels/test_poc_plant.py` (4 tests). Three of them need
 `HS_STORE_POC` (marks `gpu` and `plant_run`); they load the run file one time with `HS_STORE`
