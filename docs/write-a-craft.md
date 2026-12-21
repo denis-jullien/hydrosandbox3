@@ -265,7 +265,12 @@ Each place is in the axes of the file, with each joint at zero angle.
   measured length (`moved` in the `junction` line, and `continued` in `hs.describe` with a
   solve). A break or a station of the other part is the place of the end only when it is not
   more than 0.05 of the end chord from the continued end, so a long stated gap does not move
-  the end onto a far break. The stated length must reach each node of the end row (the lattice)
+  the end onto a far break. With no break or station that near, the place is the station of
+  the other part under the foremost point of the continued end that is over the other part
+  (the first point from the leading edge whose line along the span meets the other part). So
+  a port and a starboard strut that are a mirror get places that are a mirror. The nodes of
+  the end row aft of that point move sideways onto that station (on the POC front struts by
+  up to 10.7 mm). This rule has no source (Denis 2026-12-21). The stated length must reach each node of the end row (the lattice)
   that is over the other part: a node whose line along the span meets the other part. A node
   aft of the trailing edge of the other part asks for no length. An end that needs more than
   the stated length is refused by the mesh with the length along the span that the farthest of

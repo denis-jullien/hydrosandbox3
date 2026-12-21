@@ -703,3 +703,114 @@ def test_the_real_front_struts_with_0_21_m_have_each_node_over_the_wing_on_it(in
         assert distance.shape == (7,), distance
         on = distance <= 1e-6
         assert np.count_nonzero(on) == 2 and distance[~on].min() > 0.05, (part, distance)
+
+
+# The place of a continued end (Denis 2026-12-21, stop S2; design 6.3, "The crossing of a
+# continued end, exactly"). The made case: a wing with incidence (a constant twist) and sweep
+# (chord 0.2 m, leading edges at y -5, 0 and 5 m, x -0.1 |y|, z 0), and a canted strut (chord
+# 0.4 m, leading edge at x 0.06 m, last end 0.15 m above the wing at |y| 0.3 m, root 0.3 m
+# farther out at z -0.65 m). The line along the span of each chord point of the end meets the
+# wing at a different y (the wing has incidence, the strut has cant): the continued end crosses
+# several station lines of the wing. The first 4 chord points are forward of the wing leading
+# edge and the points aft of x -0.22 m are aft of its trailing edge: only a part of the points
+# is over the wing. The points forward of the wing take the move of the foremost point over it,
+# and the sweep puts the station nearest to them away from the station under that point. No own
+# station of the wing is near.
+
+STATED_WING_CHORD = 0.2
+STATED_HALF_SPAN = 5.0
+SWEEP = 0.1
+X = np.linspace(0.0, 1.0, 17)  # the points of a station line (`junctions._CHORD_POINTS`)
+
+
+def stated_wing(incidence_deg, extra_y=()):
+    """The wing of the made case; `extra_y` adds sections on the straight line of the leading
+    edge of a half (the surface does not change, the own stations do)."""
+    ys = sorted((-STATED_HALF_SPAN, *extra_y, 0.0, STATED_HALF_SPAN))
+    return hs.Foil("wing", sections=tuple(
+        hs.Section((-SWEEP * abs(y_m), y_m, 0.0), STATED_WING_CHORD, AF,
+                   math.radians(incidence_deg))
+        for y_m in ys))
+
+
+def canted_strut(name, side, on):
+    """The canted strut of the made case on the `side` (-1 port, +1 starboard) of `on`."""
+    return hs.Strut(name, sections=(hs.Section((0.06, side * 0.6, -0.65), STRUT_CHORD, AF),
+                                    hs.Section((0.06, side * 0.3, -0.15), STRUT_CHORD, AF)),
+                    ends_on={"last": on}, end_gap_m={"last": 0.3})
+
+
+def over_points(strut, wing):
+    """An independent measure: for each chord point of the last end line of `strut` (on the
+    port half of the made wing), the crossing of its line along the span (from the first
+    station) with the plane of the port half of `wing`, and whether the crossing is over the
+    chord of the wing."""
+    root, tip = strut.shape.mean_surface([0.0, 1.0], X)[0]
+    le0, le1 = wing.shape.mean_surface([0.0, 0.5], [0.0])[0][:, 0]
+    te0 = wing.shape.mean_surface([0.0], [1.0])[0][0, 0]
+    normal = np.cross(le1 - le0, te0 - le0)
+    normal /= np.linalg.norm(normal)
+    along = tip - root
+    t = ((le0 - tip) @ normal) / (along @ normal)
+    crossing = tip + t[:, None] * along
+    le = le0 + np.outer((crossing[:, 1] - le0[1]) / (le1[1] - le0[1]), le1 - le0)
+    chord = te0 - le0
+    fraction = np.sum((crossing - le) * chord, axis=1) / (chord @ chord)
+    return crossing, (fraction >= 0.0) & (fraction <= 1.0)
+
+
+def eta_of(point):
+    """The `eta` of the station line of the made wing through `point` (the two halves of the
+    leading-edge line have the same length, and each is straight)."""
+    return (point[1] + STATED_HALF_SPAN) / (2.0 * STATED_HALF_SPAN)
+
+
+def test_the_place_of_a_continued_end_is_under_its_foremost_point_on_the_other_part():
+    wing = stated_wing(5.0)
+    strut = canted_strut("strut", -1.0, wing)
+    crossing, over = over_points(strut, wing)
+    first = int(np.flatnonzero(over)[0])
+    assert first == 4 and 1 < np.count_nonzero(over) < X.size        # a part of the points
+    place = eta_of(crossing[first])
+    line = wing.shape.mean_surface([place], X)[0][0]
+    assert point_segment_distances(crossing[first:first + 1], line[:-1], line[1:]).min() < 1e-9
+    # The stations under the next points are not the place: the test sees the foremost point.
+    assert abs(eta_of(crossing[first + 1]) - place) > 5e-5
+    (end,) = declared_junctions([wing, strut]).ends
+    assert abs(end.eta - place) <= 1e-6
+    assert min(abs(end.eta - value) for value in wing.shape.stations) > 0.01
+
+
+@pytest.mark.parametrize("incidence_deg", [-6.0, 2.0, 5.0, 8.0])
+def test_the_places_of_a_mirror_pair_of_continued_ends_are_a_mirror(incidence_deg):
+    # The wing gets one more section on the line of its leading edge at y -0.16 m, on the port
+    # side only: its surface is its own mirror, but its own stations (the samples of the search)
+    # are not. On this wing with no extra section, the search over all the points of the end
+    # (before the rule) gave a mirror at these incidences (at most 1.1e-16 in `eta`, measured in
+    # Task 7a); with the extra section it gave places 2.1 to 10.6 mm off a mirror.
+    wing = stated_wing(incidence_deg, extra_y=(-0.16,))
+    parts = [wing, canted_strut("port", -1.0, wing), canted_strut("stbd", 1.0, wing)]
+    places = {end.part: end.eta for end in declared_junctions(parts).ends}
+    assert abs(places["port"] + places["stbd"] - 1.0) <= 1e-9
+    made = hs.mesh_unchecked(hs.Craft("pair", parts, body=BODY_PART), PLAN)
+    records = {item.part: item for item in made.junctions}
+    assert sorted(records) == ["port", "stbd"]
+    nodes = np.asarray(made.lattices["wing"].nodes)
+    port, stbd = nodes[records["port"].line], nodes[records["stbd"].line]
+    assert np.abs(port[:, 1] + stbd[:, 1]).max() <= 1e-9
+    assert abs(records["port"].moved_m - records["stbd"].moved_m) <= 1e-9
+    assert made.junction_notes == ()
+
+
+@pytest.mark.parametrize("incidence_deg", [-5.0, 0.0, 2.0, 5.0])
+def test_the_real_front_struts_get_mirror_places_on_the_wing(incidence_deg):
+    # Stop S2: with the search over all the points of the end, the wing leading edge at the two
+    # places was 7.5 mm (0 degrees) and 7.7 mm (2 degrees) off a mirror. The file is a mirror to
+    # 0.057 mm.
+    made = hs.mesh_unchecked(poc_front(incidence_deg, 0.21), POC_SOLVE)
+    records = {item.part: item for item in made.junctions}
+    nodes = np.asarray(made.lattices["wing"].nodes)
+    port = nodes[records["strut_port"].line][0]                       # leading-edge node
+    stbd = nodes[records["strut_stbd"].line][0]
+    assert abs(port[1] + stbd[1]) < 1e-4, (port, stbd)
+    assert abs(records["strut_port"].moved_m - records["strut_stbd"].moved_m) < 1e-4

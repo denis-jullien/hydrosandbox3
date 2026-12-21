@@ -36,10 +36,26 @@ gets no free tip width.
   (`Shape.stations`, `Shape.corners`, `Shape.breaks`) whose line is not farther than
   `JUNCTION_FRACTION` times the end chord from the line of the end (the smallest distance from
   the points of the line of the end to the polyline of the line of the station) is a candidate;
-  the place is the nearest candidate. With no candidate, the place is the `eta` whose station line
-  is nearest to the line of the end (`_nearest_eta`). For a continued end the line of the end is
-  the line of the continued end, and the limit stays `JUNCTION_FRACTION` times the end chord:
-  the stated length does not widen the search, so the place is not a far break.
+  the place is the nearest candidate. With no candidate, the place of an end with no stated
+  length is the `eta` whose station line is nearest to the line of the end (`_nearest_eta`); the
+  next item gives the place of a continued end with no candidate. For a continued end the
+  candidates are measured from the line of the continued end, and the limit stays
+  `JUNCTION_FRACTION` times the end chord: the stated length does not widen the search, so the
+  place is not a far break.
+- The place of a continued end with no candidate (Denis 2026-12-21, stop S2 of the POC craft
+  plan; design 6.3): the station line of the other part under the foremost point of the line of
+  the continued end that is over the other part. That point is the first point, in the order of
+  the chord points from the leading edge, whose line along the span meets the mean surface of
+  the other part. The station under it is the result of `_nearest_eta` with that one point.
+  Reason: a continued end can cross several station lines of the other part (on the POC front
+  strut 4 of its 17 chord points are over the wing). Each of these points is on the mean
+  surface, so the smallest distance over all the points has one minimum for each, and the
+  search over all the points stopped at one of them with no rule (a mirror pair of struts got
+  places 7.7 mm off a mirror). Stated limits: a mesh rule with no source. The nodes of the end
+  row aft of that point move sideways by the width of the station range (10.7 mm at 5 degrees
+  on the POC). When the foremost point is at the leading edge of the other part, the place can
+  step by one point with a change of a parameter. An end with no stated length keeps the search
+  over all the points of its line.
 - An end on an end (ruling T22 of the plan): one declaration makes a junction. When the place
   is an end of the other part (`eta` 0 or 1: an L junction, or two foils whose ends meet), that
   end of the other part is joined too if the mean surface of the declaring part is not farther
@@ -300,7 +316,7 @@ def declared_junctions(
                     )
                 continued = points + moves[_nearest_of(hit, len(points))]
                 eta = _place(continued, limit_m, shape_of[other.name], etas[other.name],
-                             lines[other.name], x)
+                             lines[other.name], x, search=continued[hit[:1]])
             elif distance_m > limit_m:
                 raise refused(
                     owner,
@@ -485,12 +501,16 @@ def _place(
     eta_lines: NDArray[np.float64],
     lines: NDArray[np.float64],
     x: NDArray[np.float64],
+    *,
+    search: NDArray[np.float64] | None = None,
 ) -> float:
     """The place on the other part of the end with the line `points` (module docstring). `lines`
     holds the line of each surface station `eta_lines` of `shape` (`surface_eta`); they hold the
     own stations of `shape`. The candidates are the own stations, the corners and the breaks,
     not the places that the loft rule adds. A candidate that is not exactly a value of
-    `eta_lines` gets its line from the shape."""
+    `eta_lines` gets its line from the shape. With no candidate, the place is the station line
+    nearest to `search` (`_nearest_eta`); None: nearest to `points`. A continued end gives as
+    `search` its foremost point that is over the other part (module docstring)."""
     stations = shape.stations
     rows = np.minimum(np.searchsorted(eta_lines, stations), eta_lines.size - 1)
     candidates: list[tuple[float, NDArray[np.float64]]] = [
@@ -509,7 +529,7 @@ def _place(
     near = [(distance, eta) for distance, eta in near if distance <= limit_m]
     if near:
         return min(near, key=lambda pair: pair[0])[1]
-    return _nearest_eta(points, shape, x)
+    return _nearest_eta(points if search is None else search, shape, x)
 
 
 def _nearest_eta(points: NDArray[np.float64], shape: Shape, x: NDArray[np.float64]) -> float:
@@ -521,9 +541,10 @@ def _nearest_eta(points: NDArray[np.float64], shape: Shape, x: NDArray[np.float6
     line: `sqrt(gap^2 + offset^2)`), so the search can stop a little beside the true place. A
     result that is not farther than `SAME_ETA` from a sample is that sample (two hard points
     nearer than `SAME_ETA` are one): a foot over the middle of a foil gets 0.5, not 0.5 minus
-    round-off. When the distance is 0 over a range of `eta` (a foot on the mean surface whose
-    chord line crosses several station lines of the other part), the search gives the first
-    `eta` of that range that it measured, not the middle of the foot.
+    round-off. When the distance is 0 over a range of `eta` (a foot with no stated length on the
+    mean surface whose chord line crosses several station lines of the other part), the search
+    gives the first `eta` of that range that it measured, not the middle of the foot. A continued
+    end gives one point only (`_place`), so this range does not occur for it.
 
     On a shape that is not typed, one place costs as much as many places in one call (a spline
     shape finds the parameter of each `eta` by a Newton iteration), so the narrowing is not the
