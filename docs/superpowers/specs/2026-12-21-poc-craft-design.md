@@ -606,7 +606,7 @@ rebuilt on this craft.
 |---|---|---|
 | Names `joint_gap_m`, `joint_angle_deg`, `end_gap_m`, `elements=` of a flap | plain keyword arguments; no new type | a rename before the merge |
 | Rule 4 (a flap over whole elements) is new; it was not in the seven questions | measured on file C: the outboard length moves by 93 µm over the incidence range, `span_m` permits 1e-9 m | without it the POC has no incidence parameter |
-| The break rule of a permitted joint is not made a mirror rule | no source for a blend; estimate 9 N m of 22 | a roll row above its tolerance stops the build for a ruling |
+| The break rule of a permitted joint is not made a mirror rule | no source for a blend; estimate 9 N m of 22 | it was wrong: the acceptance measured +28.44 N m of roll with both flaps at +5 degrees, a stop; Denis decided the node line rule of 6.2 on 2026-12-21 (the shape rule stays; the node line of the lattice takes the element on the side of the middle; +7.89 N m) |
 | The place of a continued end: a break within 0.05 x the end chord of the continued end, else the crossing | the search of today, started from the continued end | with the crossing only, the rudder gives the elevator a strip of 6 µm |
 | The strut is continued straight to the wing, not dropped to the nearest point | what the draft measured; lean 0 | the junction is 0.06 m from the foot of the perpendicular |
 | P1: pivot of the aft joints = file origin + `rRotC` (decided by Denis 2026-12-21, 6.5) | the `Bearings` block moves the foil | 22 mm of elevator place at 10° of rake, 53 mm at 35° of yaw |
