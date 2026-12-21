@@ -372,6 +372,120 @@ def test_same_lateral_is_the_value_of_the_straight_test_of_the_loft():
     assert SAME_LATERAL == loft_module._STRAIGHT  # pyright: ignore[reportPrivateUsage]
 
 
+# A declared tolerance at the joints (rule 2 of the POC craft design, 6.2)
+
+JUMP_M = 0.02
+"""The chord jump of `chord_jump.foil` at its joint (0.1 m to 0.12 m: the refusal data
+`chord_m` of the test above)."""
+KINK_DEG = 8.84181
+"""The kink of `kinked.foil` at its joint, in degrees (0.154 rad: the refusal text and the data
+`angle_rad` of the test above)."""
+
+
+def test_the_default_source_document_has_three_keys():
+    source = hs.FoilFile(STRAIGHT, at_m=AT_M).foil("wing", "Wing").source
+    assert isinstance(source, FoilSource)
+    assert set(source.values()) == {"elements", "at_m", "incidence_deg"}
+
+
+def test_a_declared_gap_lets_the_chord_jump_through_with_a_note():
+    wing = hs.FoilFile(CHORD_JUMP, at_m=AT_M).foil("wing", ("Inner", "Outer"),
+                                                   joint_gap_m=1.01 * JUMP_M)
+    (measure,) = spline(wing).joint_measures
+    assert (measure.before, measure.after) == ("Inner", "Outer")
+    assert measure.chord_gap_m == pytest.approx(JUMP_M, rel=1e-9)
+    assert measure.angle_deg <= 1e-12
+    (note,) = wing.shape.build_notes
+    assert "'Inner'" in note and "'Outer'" in note and "joint_gap_m" in note
+    assert "0.02 m" in note  # the measured chord difference
+
+
+def test_a_gap_below_the_measured_jump_is_refused_with_the_value_and_the_argument():
+    wing = hs.FoilFile(CHORD_JUMP, at_m=AT_M).foil("wing", ("Inner", "Outer"),
+                                                   joint_gap_m=0.99 * JUMP_M)
+    with pytest.raises(hs.InvalidDefinition, match=r"the chord jumps from 0\.1 m to 0\.12 m \(by "
+                       r"0\.02 m, more than joint_gap_m=0\.0198 m\)") as error:
+        _ = wing.shape.length_m
+    assert error.value.data["jump"] == "chord"
+
+
+def test_a_declared_angle_lets_the_kink_through_and_the_break_takes_the_element_after():
+    file = hs.FoilFile(KINKED, at_m=AT_M)
+    wing = file.foil("wing", ("Inner", "Outer"), joint_angle_deg=1.01 * KINK_DEG)
+    outer = file.foil("outer", "Outer")
+    (measure,) = spline(wing).joint_measures
+    assert measure.angle_deg == pytest.approx(KINK_DEG, rel=1e-6)
+    eta = wing.shape.breaks[0].eta
+    # A part of one element runs from `t = 0` to `t = 1`; in the wing "Outer" can run against
+    # the span. So the end of the lone part at the joint is at `eta` 0.0 or 1.0, and its lateral
+    # direction there has the sign of the order of the span.
+    reversed_ = spline(wing)._pieces[1].reversed  # pyright: ignore[reportPrivateUsage]
+    end = outer.shape.station(1.0 if reversed_ else 0.0)
+    at = wing.shape.station(eta)
+    assert np.array_equal(at.le_m, end.le_m) and at.chord_m == end.chord_m
+    assert np.array_equal(at.lateral, -end.lateral if reversed_ else end.lateral)
+    # Just before the break the wing has the lateral direction of "Inner": the kink is there.
+    before = wing.shape.station(float(np.nextafter(eta, 0.0))).lateral
+    angle = np.degrees(np.arccos(np.clip(before @ at.lateral, -1.0, 1.0)))
+    assert angle == pytest.approx(KINK_DEG, rel=1e-4)
+    (note,) = wing.shape.build_notes
+    assert "joint_angle_deg" in note and "8.84" in note
+
+
+def test_an_angle_below_the_measured_kink_is_refused_with_the_value_and_the_argument():
+    wing = hs.FoilFile(KINKED, at_m=AT_M).foil("wing", ("Inner", "Outer"),
+                                               joint_angle_deg=0.99 * KINK_DEG)
+    with pytest.raises(hs.InvalidDefinition, match=r"the lateral direction \(the \(y, z\) tangent "
+                       r"of the quarter-chord line\) turns by 8\.84181 degrees \(0\.154 rad\), "
+                       r"more than joint_angle_deg=8\.75339: the elements meet at an "
+                       r"angle") as error:
+        _ = wing.shape.length_m
+    assert error.value.data["jump"] == "lateral"
+    assert error.value.data["angle_rad"] == pytest.approx(np.radians(KINK_DEG), rel=1e-6)
+
+
+def test_a_permitted_angle_with_an_incidence_moves_the_leading_edges_and_needs_a_gap():
+    # With an incidence the leading edges of the two sections are `(c / 4) sin(a)` times the
+    # turn of the upper side apart: the joint then needs `joint_gap_m` too.
+    file = hs.FoilFile(KINKED, at_m=AT_M)
+    wing = file.foil("wing", ("Inner", "Outer"), incidence_deg=2.0,
+                     joint_angle_deg=1.01 * KINK_DEG)
+    with pytest.raises(hs.InvalidDefinition, match=r"more than 1e-09 m; give the elements"):
+        _ = wing.shape.length_m
+    wider = file.foil("wing", ("Inner", "Outer"), incidence_deg=2.0,
+                      joint_angle_deg=1.01 * KINK_DEG, joint_gap_m=1e-3)
+    (measure,) = spline(wider).joint_measures
+    chord = wider.shape.station(wider.shape.breaks[0].eta).chord_m
+    expected = 0.25 * chord * np.sin(np.radians(2.0)) * 2.0 * np.sin(np.radians(KINK_DEG) / 2)
+    assert measure.edge_gap_m == pytest.approx(expected, rel=1e-4)
+
+
+def test_a_joint_inside_the_strict_values_gives_no_note():
+    wing = hs.FoilFile(FRONT, at_m=AT_M).foil("front_foil", WING, incidence_deg=2.0)
+    assert wing.shape.build_notes == ()
+    assert len(spline(wing).joint_measures) == 3
+    # A declared tolerance with joints inside the strict values gives no note either.
+    wide = hs.FoilFile(FRONT, at_m=AT_M).foil("front_foil", WING, joint_gap_m=1e-3,
+                                              joint_angle_deg=0.1)
+    assert wide.shape.build_notes == ()
+    # A typed shape has no build note.
+    assert hs.reference_boat().part("front_foil", hs.Foil).shape.build_notes == ()
+
+
+@pytest.mark.parametrize(("keyword", "value", "text"), [
+    ("joint_gap_m", 0.0, r"joint_gap_m=0 must be > 0"),
+    ("joint_gap_m", float("nan"), r"joint_gap_m=nan is not a finite number"),
+    ("joint_angle_deg", -0.1, r"joint_angle_deg=-0\.1 must be >= 0"),
+    ("joint_angle_deg", float("inf"), r"joint_angle_deg=inf is not a finite number"),
+])
+def test_a_tolerance_that_is_not_a_finite_positive_number_is_refused(keyword, value, text):
+    file = hs.FoilFile(CHORD_JUMP, at_m=AT_M)
+    with pytest.raises(hs.InvalidDefinition, match=text):
+        file.foil("wing", ("Inner", "Outer"), **{keyword: value})
+    with pytest.raises(hs.InvalidDefinition, match=text):
+        file.strut("mast", ("Inner", "Outer"), **{keyword: value})
+
+
 # Lateral directions and corners
 
 

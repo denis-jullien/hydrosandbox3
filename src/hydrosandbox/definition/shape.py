@@ -249,6 +249,10 @@ class Shape(ABC):
       station to the loft and to the surface that a junction end is measured against (design
       6.2; `hydrosandbox.mesh.loft.tolerance_eta`). False (the default): the mesh adds places by
       `hs.Solve.loft_tolerance`.
+    - `build_notes`: texts that tell a fact of the shape that the build accepts and that a person
+      must know: the spline kind gives one for each joint inside a declared tolerance and above
+      the strict values (`hydrosandbox.importers.foil_file`). Not a warning and not a health
+      line. `hs.mesh` (`Mesh.build_notes`) and `hs.describe` tell them. Default: none.
 
     A value of a geometry that is not correct (for example two sections with one leading edge)
     is refused by the first call that needs it, not when the shape is made.
@@ -338,6 +342,11 @@ class Shape(ABC):
         `hs.mesh(..., store=...)`), or None. A costly kind keeps its samples in it (a solid shape:
         the read of its file and its cuts); this shape does not read it."""
         return self
+
+    @property
+    def build_notes(self) -> tuple[str, ...]:
+        """The build notes of the shape (class docstring). This kind gives none."""
+        return ()
 
     @property
     def source_distance_m(self) -> float | None:

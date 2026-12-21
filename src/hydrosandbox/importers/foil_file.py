@@ -51,7 +51,7 @@ The shape of a part (`SplineShape`), for the elements in the order of the span:
   meets the element before it, or the element after it meets its end at `t = 0`. A part of one
   element always runs from its `t = 0` end to its `t = 1` end: only the order of the elements
   of a part can show that an element is reversed. Two neighbour elements whose leading edges do
-  not meet within `JOINT_M` are refused.
+  not meet within `joint_gap_m` (default `JOINT_M`) are refused.
 - Ruling X4: at the joint of two elements the shape must be continuous. A joint where the two
   lateral directions differ (a component difference above `SAME_LATERAL`: a kink of the
   dihedral), where the two chords differ by more than `JOINT_M`, or where the leading edges or
@@ -63,6 +63,22 @@ The shape of a part (`SplineShape`), for the elements in the order of the span:
   so the file must be cut into two parts or changed. The slope of the sweep or the chord law
   can change at a joint: the leading-edge line then turns in the plane of x and the lateral
   direction, and the surface stays continuous.
+- A declared tolerance at the joints (rule 2 of the POC craft design, 6.2). A real file can
+  have joints that are not exact: the POC aft file has its two elevator halves 1.26e-5 m apart
+  at 0.0304 degrees. A part can declare `joint_gap_m` (in place of `JOINT_M`: the largest
+  distance of the leading edges, of the trailing edges and the largest difference of the
+  chords) and `joint_angle_deg` (in place of the component test of `SAME_LATERAL`: the largest
+  turn of the lateral direction, the `atan2` of the two unit directions; the turn of the upper
+  side has the same limit). At their defaults (`JOINT_M` and 0.0) the rule is the strict rule
+  above, with the same refusal texts. At a permitted joint the shape does what it does at each
+  break: each call at the `eta` of the break gives the value of the element after it, with no
+  blend. So the step of the shape at the break is not larger than the declared values. With an
+  incidence `a`, a permitted angle `g` also moves the two leading edges apart by
+  `(c / 4) sin(a) 2 sin(g / 2)`: that joint then needs `joint_gap_m` too. A permitted angle
+  makes a corner that the loft and the gate `normals` count as bent (`SplineShape.corners`).
+  Each joint above the strict values gives one build note (`SplineShape.build_notes`), with
+  the measured values (`SplineShape.joint_measures`): not a warning and not a health line. A
+  value above a declared tolerance is refused, with the measured value and the argument.
 - The airfoil at a place is the section of the file at the rounded section index (`SectionID`),
   as the file gives it: it changes in steps, with no mix (`AirfoilRun(..., step=True)`, ruling
   W14). The airfoil of a section is its shape whose flap angle is nearest 0
@@ -92,7 +108,7 @@ from typing import Any, Self, cast
 import numpy as np
 from numpy.typing import ArrayLike, NDArray
 
-from hydrosandbox._checks import check_real, check_vec3, owner_text, refused
+from hydrosandbox._checks import check_positive, check_real, check_vec3, owner_text, refused
 from hydrosandbox._site import absolute_path, caller_folder, caller_site, files_from_hint
 from hydrosandbox.axes import Axes, turn_of
 from hydrosandbox.definition.airfoil import Airfoil
@@ -117,20 +133,23 @@ from hydrosandbox.importers.gomboc import (
     read_foil,
 )
 
-__all__ = ["JOINT_M", "KEPT_FILES", "SAME_LATERAL", "FoilFile", "FoilSource", "SplineShape",
-           "parse_count"]
+__all__ = ["JOINT_M", "KEPT_FILES", "SAME_LATERAL", "FoilFile", "FoilSource", "JointMeasure",
+           "SplineShape", "parse_count"]
 
 JOINT_M = 1e-9
 """Two neighbour elements meet when the leading edges of their ends are nearer than this (m)
 (design 6.1). Also the largest difference of their chords and of their trailing edges at the
-joint (ruling X4). Round-off only."""
+joint (ruling X4). Round-off only. The default of `joint_gap_m` of a part: a part can declare a
+larger value (module docstring)."""
 
 SAME_LATERAL = 1e-12
 """Two neighbour elements have one lateral direction at their joint when each component of the
 two unit lateral directions differs by this value or less (ruling X4). It is the value of
 `_STRAIGHT` of `hydrosandbox.mesh.loft` (the loft has no bend where the two lateral directions
 differ by this value or less); a test keeps the two values equal. Round-off only. Do not use a
-cosine for this test: a cosine within 1e-12 of 1 lets a turn of 1.4e-6 rad through."""
+cosine for this test: a cosine within 1e-12 of 1 lets a turn of 1.4e-6 rad through. The test of
+a part with `joint_angle_deg` 0.0 (the default); a part with a larger value has the angle test in
+place of this one (module docstring)."""
 
 KEPT_FILES = 16
 """The reads of `.foil` files that the memory keeps, by the SHA-256 of their bytes (design 6.7)."""
@@ -237,6 +256,38 @@ def _element_names(owner: str, elements: object, site: str) -> tuple[str, ...]:
     return tuple(names)
 
 
+def _tolerances(owner: str, gap_m: object, angle_deg: object, site: str) -> tuple[float, float]:
+    """`joint_gap_m` and `joint_angle_deg` as floats (module docstring). Refuses a value that is
+    not a finite number, a gap that is not above 0 and an angle below 0."""
+    gap = check_positive(owner, "joint_gap_m", gap_m, site)
+    angle = check_real(owner, "joint_angle_deg", angle_deg, site)
+    if angle < 0.0:
+        raise refused(owner, f"joint_angle_deg={angle:g} must be >= 0", site,
+                      field="joint_angle_deg", value=angle)
+    return gap, angle
+
+
+@dataclass(frozen=True)
+class JointMeasure:
+    """The measured values at the joint of two neighbour elements of a spline part, after the
+    incidence (`SplineShape.joint_measures`).
+
+    - `before`, `after`: the names of the two elements, in the order of the span.
+    - `edge_gap_m`: the distance of the two leading edges.
+    - `chord_gap_m`: the difference of the two chords.
+    - `trailing_gap_m`: the distance of the two trailing edges.
+    - `angle_deg`: the turn of the lateral direction (the `atan2` of the two unit directions), in
+      degrees.
+    """
+
+    before: str
+    after: str
+    edge_gap_m: float
+    chord_gap_m: float
+    trailing_gap_m: float
+    angle_deg: float
+
+
 @dataclass(frozen=True)
 class FoilSource(ShapeSource, kind="foil_file"):
     """The shape source of a part made from the elements of a `.foil` file (ruling W6).
@@ -247,6 +298,12 @@ class FoilSource(ShapeSource, kind="foil_file"):
       that the file gives it).
     - `at_m`: the place of the origin of the file (module docstring, "The axes").
     - `incidence_deg`: the incidence of a foil (module docstring); 0 for a strut.
+    - `joint_gap_m`: the largest distance of the leading edges and of the trailing edges and the
+      largest difference of the chords at a joint of two elements (module docstring). A finite
+      number above 0; default `JOINT_M`.
+    - `joint_angle_deg`: the largest turn of the lateral direction at a joint, in degrees. A
+      finite number, 0 or more; default 0.0, the strict test of `SAME_LATERAL`. No upper limit
+      for the two values: no source gives one.
     - `located`: where the bytes were read (an absolute path), for a read that the memory does
       not keep. Not in equality, the hash, the document or an id. A source from a document gets
       it from the folder that `hs.Project.load` gives (`files_from`,
@@ -256,7 +313,9 @@ class FoilSource(ShapeSource, kind="foil_file"):
     - `declared_at`: the declaration site (`ShapeSource`).
 
     The document holds `path`, `sha256` and the values `elements`, `at_m`, `incidence_deg`;
-    not the laws (ruling W6). Each of these keys is always in the document.
+    not the laws (ruling W6). Each of these keys is always in the document. `joint_gap_m` and
+    `joint_angle_deg` are in the document only when they are not at their defaults, so the
+    document and the ids of a part at the defaults do not change.
     """
 
     path: str
@@ -264,6 +323,8 @@ class FoilSource(ShapeSource, kind="foil_file"):
     elements: tuple[str, ...]
     at_m: tuple[float, float, float]
     incidence_deg: float = 0.0
+    joint_gap_m: float = JOINT_M
+    joint_angle_deg: float = 0.0
     located: str = field(default="", compare=False, repr=False)
     declared_at: str = field(default_factory=caller_site, compare=False, repr=False,
                              kw_only=True)
@@ -280,26 +341,36 @@ class FoilSource(ShapeSource, kind="foil_file"):
         object.__setattr__(self, "at_m", check_vec3(owner, "at_m", self.at_m, site))
         incidence = check_real(owner, "incidence_deg", self.incidence_deg, site)
         object.__setattr__(self, "incidence_deg", incidence)
+        gap, angle = _tolerances(owner, self.joint_gap_m, self.joint_angle_deg, site)
+        object.__setattr__(self, "joint_gap_m", gap)
+        object.__setattr__(self, "joint_angle_deg", angle)
         if not isinstance(self.located, str):
             raise refused(owner, f"located={self.located!r} is not a path", site,
                           field="located")
 
     def values(self) -> Mapping[str, Any]:
-        """The elements, the place and the incidence, as plain data."""
-        return {"elements": list(self.elements), "at_m": list(self.at_m),
-                "incidence_deg": self.incidence_deg}
+        """The elements, the place and the incidence, as plain data; then each joint tolerance
+        that is not at its default."""
+        values: dict[str, Any] = {"elements": list(self.elements), "at_m": list(self.at_m),
+                                  "incidence_deg": self.incidence_deg}
+        if self.joint_gap_m != JOINT_M:
+            values["joint_gap_m"] = self.joint_gap_m
+        if self.joint_angle_deg != 0.0:
+            values["joint_angle_deg"] = self.joint_angle_deg
+        return values
 
     @classmethod
     def from_document(cls, path: str, sha256: str, values: Mapping[str, Any]) -> Self:
-        """The source of a document. Refuses a key that is not one of the three values, and a
-        missing one."""
-        known = ("elements", "at_m", "incidence_deg")
+        """The source of a document. Refuses a key that is not one of the five values, and a
+        missing one of the first three (the two joint tolerances are optional)."""
+        known = ("elements", "at_m", "incidence_deg", "joint_gap_m", "joint_angle_deg")
         unknown = sorted(key for key in values if key not in known)
-        missing = [key for key in known if key not in values]
+        missing = [key for key in known[:3] if key not in values]
         if unknown or missing:
             raise InvalidDefinition(
                 f"the .foil source document has the unknown key(s) {unknown} and lacks "
-                f"{missing}; its keys are {', '.join(known)}",
+                f"{missing}; its keys are {', '.join(known)} (joint_gap_m and "
+                "joint_angle_deg when given)",
                 data={"unknown": unknown, "missing": missing},
             )
         elements = values["elements"]
@@ -310,6 +381,8 @@ class FoilSource(ShapeSource, kind="foil_file"):
             tuple(elements) if isinstance(elements, list) else elements,
             tuple(at_m) if isinstance(at_m, list) else at_m,
             values["incidence_deg"],
+            values.get("joint_gap_m", JOINT_M),
+            values.get("joint_angle_deg", 0.0),
         )
 
     def shape(self, owner: str, name: str, declared_at: str) -> Shape:
@@ -428,6 +501,8 @@ class FoilFile:
         flaps: Sequence[Flap] = (),
         on: Joint | Mount | None = None,
         ends_on: Mapping[str, Foil | Strut] | None = None,
+        joint_gap_m: float = JOINT_M,
+        joint_angle_deg: float = 0.0,
     ) -> Foil:
         """A foil made from `elements` (the order of the span), with the incidence
         `incidence_deg` (module docstring) and its flaps. A flap with no hinge takes the hinge
@@ -439,9 +514,17 @@ class FoilFile:
         order of the span, so the other order puts the upper side down (as a typed foil,
         `hydrosandbox.definition.parts`). A foil of one element always runs from the `t = 0`
         end of the element to its `t = 1` end: only the order of two elements or more can show
-        that an element is reversed."""
+        that an element is reversed.
+
+        `joint_gap_m` and `joint_angle_deg`: the declared tolerance at the joints of the
+        elements (module docstring; `FoilSource`). At their defaults the joints must be exact
+        to round-off. Write the smallest round value above the measured value
+        (`SplineShape.joint_measures`, or the value in the refusal), with the measured value in
+        a comment: a value that is too large lets a real fault of the file through with a note
+        only."""
         site = caller_site()
-        source = self._source(owner_text("foil", str(name)), elements, incidence_deg, site)
+        source = self._source(owner_text("foil", str(name)), elements, incidence_deg,
+                              joint_gap_m, joint_angle_deg, site)
         return Foil(name, source=source, flaps=tuple(flaps), on=on, ends_on=ends_on,
                     declared_at=site)
 
@@ -452,16 +535,20 @@ class FoilFile:
         *,
         on: Joint | Mount | None = None,
         ends_on: Mapping[str, Foil | Strut] | None = None,
+        joint_gap_m: float = JOINT_M,
+        joint_angle_deg: float = 0.0,
     ) -> Strut:
         """A strut made from `elements` (the order of the span). A strut has no incidence. A
         strut of one element always runs from the `t = 0` end of the element to its `t = 1`
-        end: only the order of two elements or more can show that an element is reversed."""
+        end: only the order of two elements or more can show that an element is reversed.
+        `joint_gap_m` and `joint_angle_deg`: as for `foil`."""
         site = caller_site()
-        source = self._source(owner_text("strut", str(name)), elements, 0.0, site)
+        source = self._source(owner_text("strut", str(name)), elements, 0.0, joint_gap_m,
+                              joint_angle_deg, site)
         return Strut(name, source=source, on=on, ends_on=ends_on, declared_at=site)
 
     def _source(self, owner: str, elements: object, incidence_deg: object,
-                site: str) -> FoilSource:
+                joint_gap_m: object, joint_angle_deg: object, site: str) -> FoilSource:
         names = _element_names(owner, elements, site)
         for item in names:
             found = self._foil.find(item)
@@ -477,7 +564,8 @@ class FoilFile:
                 )
             _check_twist(owner, item, found[0], site)
         incidence = check_real(owner, "incidence_deg", incidence_deg, site)
-        return FoilSource(self._path, self._sha256, names, self._at_m, incidence,
+        gap, angle = _tolerances(owner, joint_gap_m, joint_angle_deg, site)
+        return FoilSource(self._path, self._sha256, names, self._at_m, incidence, gap, angle,
                           located=self._located, declared_at=site)
 
 
@@ -806,7 +894,11 @@ class SplineShape(Shape):
 
     At the `eta` of a break the calls give the value of the element after the break. The two
     elements have one section there: the leading edges, the trailing edges and the chords agree
-    within `JOINT_M` and the lateral directions within `SAME_LATERAL` (ruling X4).
+    within `JOINT_M` and the lateral directions within `SAME_LATERAL` (ruling X4), or within the
+    declared `joint_gap_m` and `joint_angle_deg` of the source (module docstring). With a
+    declared tolerance the two sections can differ by the declared values: there is no blend.
+    `joint_measures` gives the measured values at each joint and `build_notes` one text for each
+    joint above the strict values.
 
     The lateral direction `m` of a station (ruling X5) is the unit tangent of the quarter-chord
     line of the file in the (y, z) plane, as `GombocSurface` of stage 2 has it (the oracle of
@@ -859,7 +951,7 @@ class SplineShape(Shape):
     def _orient(self, pieces: list[_Piece]) -> None:
         """Set the orientation of each piece so that the end of each piece meets the start of
         the next (module docstring), on the leading edges of the file. Refuses two neighbours
-        that do not meet within `JOINT_M`."""
+        that do not meet within `joint_gap_m` of the source (`_joint`)."""
         if len(pieces) < 2:
             return
         ends = [self._file_ends(piece) for piece in pieces]
@@ -875,59 +967,90 @@ class SplineShape(Shape):
             self._joint(pieces[k], pieces[k + 1], float(gaps_next[nearer]))
             pieces[k + 1].reversed = nearer == 1
 
+    @property
+    def _gap_text(self) -> str:
+        """The limit of a gap in a refusal: the text of today at the default `JOINT_M`, else the
+        argument and its declared value."""
+        gap = self.source.joint_gap_m
+        return f"{JOINT_M:g} m" if gap == JOINT_M else f"joint_gap_m={gap:g} m"
+
     def _joint(self, before: _Piece, after: _Piece, gap_m: float) -> None:
-        if gap_m > JOINT_M:
+        if gap_m > self.source.joint_gap_m:
             raise refused(
                 self.owner,
                 f"the elements {before.name!r} and {after.name!r} do not meet: the nearest ends "
-                f"of their leading edges are {gap_m:.6g} m apart, more than {JOINT_M:g} m; give "
-                "the elements in the order of the span, each next to the one before it",
+                f"of their leading edges are {gap_m:.6g} m apart, more than {self._gap_text}; "
+                "give the elements in the order of the span, each next to the one before it",
                 self.declared_at, field="source", elements=[before.name, after.name],
                 distance_m=gap_m,
             )
 
-    def _continuous(self, before: _Piece, after: _Piece) -> None:
+    def _continuous(self, before: _Piece, after: _Piece) -> tuple[JointMeasure, bool]:
         """Refuse a joint where the shape is not continuous (ruling X4, module docstring): the
         lateral directions, then the chords, then the leading edges and the trailing edges of
-        the part (after the incidence), then the upper sides."""
+        the part (after the incidence), then the upper sides. Each limit is the declared
+        tolerance of the source (`joint_gap_m`, `joint_angle_deg`); at the defaults it is the
+        strict rule of today, with its texts. Gives the measured values and True when a value
+        is above the strict values (a build note)."""
         one = before.frame(np.array([before.t0 if before.reversed else before.t1]))
         two = after.frame(np.array([after.t1 if after.reversed else after.t0]))
         (edge_1,), (chord_1,), (lateral_1,), (u0_1,) = one
         (edge_2,), (chord_2,), (lateral_2,), (u0_2,) = two
         names = (before.name, after.name)
+        gap_limit, angle_deg = self.source.joint_gap_m, self.source.joint_angle_deg
         difference = float(np.abs(lateral_1 - lateral_2).max())
-        if difference > SAME_LATERAL:
-            angle = math.atan2(float(np.linalg.norm(np.cross(lateral_1, lateral_2))),
-                               float(lateral_1 @ lateral_2))
+        angle = math.atan2(float(np.linalg.norm(np.cross(lateral_1, lateral_2))),
+                           float(lateral_1 @ lateral_2))
+        if angle_deg == 0.0 and difference > SAME_LATERAL:
             raise self._not_continuous(
                 names, f"the lateral direction (the (y, z) tangent of the quarter-chord line) "
                 f"turns by {math.degrees(angle):.6g} degrees ({angle:.3g} rad; largest component "
                 f"difference {difference:.3g}, more than {SAME_LATERAL:g}): the elements meet at "
                 "an angle", "lateral", angle_rad=angle)
-        if abs(chord_1 - chord_2) > JOINT_M:
+        if angle_deg != 0.0 and angle > math.radians(angle_deg):
+            raise self._not_continuous(
+                names, f"the lateral direction (the (y, z) tangent of the quarter-chord line) "
+                f"turns by {math.degrees(angle):.6g} degrees ({angle:.3g} rad), more than "
+                f"joint_angle_deg={angle_deg:g}: the elements meet at an angle", "lateral",
+                angle_rad=angle)
+        chord_gap = abs(chord_1 - chord_2)
+        if chord_gap > gap_limit:
             raise self._not_continuous(
                 names, f"the chord jumps from {chord_1:.9g} m to {chord_2:.9g} m (by "
-                f"{abs(chord_1 - chord_2):.3g} m, more than {JOINT_M:g} m)", "chord",
+                f"{chord_gap:.3g} m, more than {self._gap_text})", "chord",
                 chord_m=[float(chord_1), float(chord_2)])
         # With an incidence the leading edges move: they must still meet.
-        self._joint(before, after, float(np.linalg.norm(edge_1 - edge_2)))
+        edge_gap = float(np.linalg.norm(edge_1 - edge_2))
+        self._joint(before, after, edge_gap)
         a = before.incidence
         trailing_1 = edge_1 + chord_1 * (-_X * math.cos(a) - u0_1 * math.sin(a))
         trailing_2 = edge_2 + chord_2 * (-_X * math.cos(a) - u0_2 * math.sin(a))
         gap = float(np.linalg.norm(trailing_1 - trailing_2))
-        if gap > JOINT_M:
+        if gap > gap_limit:
             raise self._not_continuous(
-                names, f"the trailing edges are {gap:.3g} m apart (more than {JOINT_M:g} m)",
+                names, f"the trailing edges are {gap:.3g} m apart (more than {self._gap_text})",
                 "trailing edge", distance_m=gap)
         # A guard of the algebra: `u0 = (-X) x m` has no component larger than the same
         # component of `m`, so after the lateral check this difference is at most SAME_LATERAL
         # x cos(a). The trailing-edge check can fail alone: it is the sum of the leading-edge gap
-        # and the chord difference, up to about 2 x JOINT_M (tested).
+        # and the chord difference, up to about 2 x `joint_gap_m` (tested). With a declared
+        # angle, `u0` is `m` turned by 90 degrees in the (y, z) plane, so the two upper sides
+        # turn by the angle of the two lateral directions: the guard takes the same limit.
         upper = float(np.abs(math.cos(a) * (u0_1 - u0_2)).max())
-        if upper > SAME_LATERAL:
+        if angle_deg == 0.0 and upper > SAME_LATERAL:
             raise self._not_continuous(
                 names, f"the upper side of the section turns (largest component difference "
                 f"{upper:.3g}, more than {SAME_LATERAL:g})", "upper side")
+        upper_angle = math.atan2(float(np.linalg.norm(np.cross(u0_1, u0_2))), float(u0_1 @ u0_2))
+        if angle_deg != 0.0 and upper_angle > math.radians(angle_deg):
+            raise self._not_continuous(
+                names, f"the upper side of the section turns by {math.degrees(upper_angle):.6g} "
+                f"degrees, more than joint_angle_deg={angle_deg:g}", "upper side")
+        measure = JointMeasure(before.name, after.name, edge_gap, float(chord_gap), gap,
+                               math.degrees(angle))
+        above = (difference > SAME_LATERAL or upper > SAME_LATERAL
+                 or max(edge_gap, float(chord_gap), gap) > JOINT_M)
+        return measure, above
 
     def _not_continuous(self, names: tuple[str, str], what: str, jump: str,
                         **data: object) -> InvalidDefinition:
@@ -942,10 +1065,41 @@ class SplineShape(Shape):
         )
 
     @cached_property
+    def _checked(self) -> tuple[tuple[JointMeasure, bool], ...]:
+        """The measured values of each joint and True when one is above the strict values
+        (`_continuous`), in the order of the span. Each joint is checked here one time."""
+        return tuple(self._continuous(before, after)
+                     for before, after in itertools.pairwise(self._pieces))
+
+    @cached_property
     def _arcs(self) -> tuple[_Arc, ...]:
-        for before, after in zip(self._pieces[:-1], self._pieces[1:], strict=True):
-            self._continuous(before, after)
+        _ = self._checked
         return tuple(_Arc(piece) for piece in self._pieces)
+
+    @property
+    def joint_measures(self) -> tuple[JointMeasure, ...]:
+        """The measured values at each joint of two elements, after the incidence, in the order
+        of the span (one for each break). A joint above the declared tolerance is refused here."""
+        return tuple(measure for measure, _ in self._checked)
+
+    @property
+    def build_notes(self) -> tuple[str, ...]:
+        """One text for each joint with a measured value above the strict values (`JOINT_M`,
+        `SAME_LATERAL`): the two element names, the four measured values and the two declared
+        values (module docstring). Not a warning and not a health line. A source at the two
+        defaults gives none, and this property then reads no geometry: each joint above the
+        strict values is refused there."""
+        source = self.source
+        if source.joint_gap_m == JOINT_M and source.joint_angle_deg == 0.0:
+            return ()
+        return tuple(
+            f"the joint of the elements {m.before!r} and {m.after!r} is inside its declared "
+            f"tolerance: leading edges {m.edge_gap_m:.3g} m apart, chords differ by "
+            f"{m.chord_gap_m:.3g} m, trailing edges {m.trailing_gap_m:.3g} m apart, lateral "
+            f"direction turns by {m.angle_deg:.3g} degrees (joint_gap_m={source.joint_gap_m:g} "
+            f"m, joint_angle_deg={source.joint_angle_deg:g})"
+            for m, above in self._checked if above
+        )
 
     @cached_property
     def _bounds(self) -> NDArray[np.float64]:
@@ -1039,9 +1193,12 @@ class SplineShape(Shape):
         1.0 (a spline has no mitre); `lateral_cos` the dot product of the two lateral
         directions, clipped to [-1, 1].
 
-        A corner of two section planes cannot exist: ruling X4 refuses a joint whose two lateral
-        directions differ by more than `SAME_LATERAL`, so the lateral directions of a corner
-        differ by round-off only (the MiniPOC files: 2.7e-15 or less). `turn_rad` can be more
+        At the defaults a corner of two section planes cannot exist: ruling X4 refuses a joint
+        whose two lateral directions differ by more than `SAME_LATERAL`, so the lateral
+        directions of a corner differ by round-off only (the MiniPOC files: 2.7e-15 or less). A
+        part with a declared `joint_angle_deg` can have a corner of two section planes, up to
+        that angle (the POC aft file: 0.0304 degrees): the loft and the gate `normals` count it
+        as bent, and the loft has its station at the break. `turn_rad` can be more
         than round-off: where the slope of the sweep or the chord law changes at a joint, the
         leading-edge line turns in the plane of x and the lateral direction, and the surface
         stays continuous (`aft_250915.foil` of the tests: 0.0104 rad at the elevator root).

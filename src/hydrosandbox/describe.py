@@ -156,7 +156,11 @@ def describe(craft: Craft, solve: Solve | None = None, *, store: Store | None = 
     strip with its own trailing ring chord, at the two ends of the speed range). The lattice of
     each row is the lattice of the mesh (`hydrosandbox.mesh.mesh.lattices`, with the junction
     places on the part), made from the shapes that the mesh reads (`Shape.sampled`); `mean_chord_m`
-    is of that shape. A part whose lattice cannot be made raises the error of the lattice.
+    is of that shape. A part whose lattice cannot be made raises the error of the lattice. A row
+    whose shape has build notes (`Shape.build_notes`, for example a joint inside a declared
+    tolerance of a `.foil` part) also has `build_notes`, and the text has a line for each; a row
+    with none has no such key, so the description of such a craft does not change. With no
+    solve no shape is read, so no note is told.
     """
     frames: list[dict[str, Any]] = [
         {"frame": "body", "parent": None, "kind": "root", "text": "body"}
@@ -296,6 +300,9 @@ def _part_mesh_rows(craft: Craft, solve: Solve, store: Store | None) -> list[dic
                 "step_ratio_local": list(local_step_ratios(lat, solve)),
             }
         )
+        notes = shapes[part.name].build_notes
+        if notes:
+            rows[-1]["build_notes"] = list(notes)
     return rows
 
 
@@ -385,4 +392,5 @@ def _solve_text(settings: dict[str, Any] | None, rows: list[dict[str, Any]] | No
             for r in rows
         ],
     )
-    return [head + ":", *table]
+    notes = [f"build note: {r['part']}: {note}" for r in rows for note in r.get("build_notes", ())]
+    return [head + ":", *table, *notes]

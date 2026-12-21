@@ -18,7 +18,7 @@ import dataclasses
 
 import numpy as np
 import pytest
-from foil_files import AFT, BODY, DATA, minipoc_craft
+from foil_files import AFT, BODY, DATA, ROOT, minipoc_craft
 from made_source import RunsShape
 from numpy.typing import ArrayLike, NDArray
 
@@ -575,3 +575,68 @@ def test_the_places_of_the_minipoc_junctions_on_the_spline_parts(minipoc):
     for j in made.junctions:
         assert made.of(craft.part(j.other)).eta[j.line] == ends[j.part].eta
 
+
+
+# A declared tolerance at the joints of a part (rule 2 of the POC craft design, 6.2)
+
+POC_AFT = ROOT / "vessels" / "poc" / "assets" / "aft_260706.foil"
+
+
+def test_the_lattice_has_one_node_line_at_a_permitted_joint():
+    # `kinked.foil` turns by 8.84 degrees at its joint. With a declared angle the break is an own
+    # station: the lattice has one node line there, and the loft holds the bend.
+    wing = hs.FoilFile(DATA / "kinked.foil", at_m=(0.3, -0.1, 0.25)).foil(
+        "wing", ("Inner", "Outer"), joint_angle_deg=9.0)
+    made = hs.mesh_unchecked(hs.Craft("kinked", [wing], body=BODY), SOLVE)
+    lat = made.of(wing)
+    (item,) = wing.shape.breaks
+    assert np.count_nonzero(np.abs(lat.eta - item.eta) <= SAME_ETA) == 1
+    assert item.eta in lat.eta.tolist()
+    assert np.isfinite(lat.nodes).all()
+    # The corner is bent for the loft (`_holds_bends`): the loft has made a station there, else
+    # `mesh_unchecked` refuses it.
+    assert loft_eta(wing.shape, lat, SOLVE.loft_tolerance).tolist().count(item.eta) == 1
+    (corner,) = wing.shape.corners
+    assert corner.eta == item.eta
+    (gate,) = [result for result in made.report.results if result.name == "normals"]
+    assert gate.passed and "1 across a bend" in gate.message
+    (note,) = wing.shape.build_notes
+    assert made.build_notes == (f"wing: {note}",)
+
+
+def test_the_real_elevator_meshes_with_its_declared_tolerances():
+    # The POC aft file (Gomboc 4be11b2): the root of the elevator is at y -6.28e-6 m, so the two
+    # halves are 1.26e-5 m apart and meet at 0.0304 degrees (design 4.1, item 3).
+    file = hs.FoilFile(POC_AFT, at_m=(0, 0, 0))
+    names = ("AftElevatorPort", "AftElevatorStbd")  # the reflection, then the element
+    assert file.elements == ("AftStrut", "AftElevatorStbd", "AftElevatorPort")
+    elevator = file.foil("elevator", names, joint_gap_m=2e-5, joint_angle_deg=0.05)
+    made = hs.mesh_unchecked(hs.Craft("poc_aft", [elevator], body=BODY), SOLVE)
+    assert np.isfinite(made.of(elevator).nodes).all()
+    shape = elevator.shape
+    assert isinstance(shape, SplineShape)
+    (measure,) = shape.joint_measures
+    assert measure.edge_gap_m == pytest.approx(1.26e-5, rel=0.02)
+    assert measure.angle_deg == pytest.approx(0.0304, rel=0.02)
+    assert measure.chord_gap_m <= 1e-9
+    (note,) = made.build_notes
+    assert note.startswith("elevator: the joint of the elements 'AftElevatorPort' and "
+                           "'AftElevatorStbd'")
+    assert f"build: {note}" in made.report.table().splitlines()
+    assert made.report.document()["build_notes"] == [note]
+    described = hs.describe(hs.Craft("poc_aft", [elevator], body=BODY), SOLVE)
+    (row,) = described.document()["part_mesh"]
+    assert row["build_notes"] == [note.removeprefix("elevator: ")]
+    assert f"build note: {note}" in described.text().splitlines()
+    with pytest.raises(hs.InvalidDefinition, match=r"'AftElevatorPort' and 'AftElevatorStbd' do "
+                       r"not meet: the nearest ends of their leading edges are 1\.25673e-05 m "
+                       r"apart, more than 1e-09 m"):
+        _ = file.foil("elevator", names).shape.length_m
+
+
+def test_a_mesh_with_no_build_note_has_no_note_line_and_no_key():
+    made = hs.mesh_unchecked(hs.Craft("straight", [hs.FoilFile(STRAIGHT, at_m=(0.3, -0.1, 0.25))
+                                                   .foil("wing", "Wing")], body=BODY), SOLVE)
+    assert made.build_notes == ()
+    assert "build_notes" not in made.report.document()
+    assert not any(line.startswith("build: ") for line in made.report.table().splitlines())

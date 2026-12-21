@@ -370,6 +370,21 @@ def front_parts(file: hs.FoilFile, incidence_deg: float) -> tuple[hs.Foil, list[
   edge, from the end of the element that is nearer to the plane y = 0. So the stops of Gomboc go
   in as they are, the same on the port and on the starboard element.
 - A flap with no hinge takes the hinge of the file.
+- At each joint of two elements the shape must be continuous: the leading edges, the trailing
+  edges and the chords agree to 1e-9 m, and the lateral directions to round-off. A real file can
+  have joints that are not exact. Then `file.foil(...)` and `file.strut(...)` can declare a
+  tolerance: `joint_gap_m` (the largest gap of the edges and the largest difference of the
+  chords, in metres) and `joint_angle_deg` (the largest turn of the lateral direction, in
+  degrees). The refusal of a joint gives the measured value; after the load
+  `part.shape.joint_measures` gives the values of each joint. Write the smallest round value
+  above the measured value, with the measured value in a comment. For example, the two halves
+  of the elevator of the POC aft file are 1.26e-5 m apart at 0.0304 degrees: write
+  `joint_gap_m=2e-5` and `joint_angle_deg=0.05`, with the two measured values in the comment.
+  At the joint the shape takes the section of the element after it: there is no blend. Each
+  joint inside the tolerance gives a build note in the mesh report and in `hs.describe`. A value
+  that is too large lets a real fault of the file through (a wrong order of the elements, a
+  kink of the dihedral) with a note only. With an incidence, a joint at an angle also moves the
+  two leading edges apart, so it needs `joint_gap_m` too.
 
 The aft unit is a function that the craft calls two times, one time for each side:
 

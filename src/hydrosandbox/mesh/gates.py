@@ -115,10 +115,13 @@ class GateResult:
 class GateReport:
     """The results of all gates of a mesh. `junctions` holds one text for each junction record
     and for each junction note of the mesh (design 19.23, rule F: `Mesh.junctions` and
-    `Mesh.junction_notes` are the data; the report tells them)."""
+    `Mesh.junction_notes` are the data; the report tells them). `build_notes` holds the build
+    notes of the mesh (`Mesh.build_notes`); a report with none has no line and no key for them,
+    so the table and the document of such a mesh do not change."""
 
     results: tuple[GateResult, ...]
     junctions: tuple[str, ...] = ()
+    build_notes: tuple[str, ...] = ()
 
     @property
     def passed(self) -> bool:
@@ -130,7 +133,8 @@ class GateReport:
         return tuple(result for result in self.results if not result.passed)
 
     def table(self) -> str:
-        """A text table: one row per result, then the message of each failed result."""
+        """A text table: one row per result, then the message of each failed result, then a
+        line for each junction text and for each build note."""
         rows = [("gate", "part", "result", "value", "limit")] + [
             (r.name, r.part, "pass" if r.passed else "FAIL", f"{r.value:.4g}", r.limit)
             for r in self.results
@@ -139,16 +143,20 @@ class GateReport:
         lines = ["  ".join(v.ljust(w) for v, w in zip(row, widths)).rstrip() for row in rows]
         lines += [f"{r.name} {r.part}: {r.message}" for r in self.failed()]
         lines += [f"junction: {text}" for text in self.junctions]
+        lines += [f"build: {text}" for text in self.build_notes]
         return "\n".join(lines)
 
     def document(self) -> dict[str, Any]:
         """The report as a plain dictionary: `passed`, the list of `results` and the list of
-        `junctions`."""
-        return {
+        `junctions`; then the list of `build_notes` when the report has one or more."""
+        document: dict[str, Any] = {
             "passed": self.passed,
             "results": [asdict(result) for result in self.results],
             "junctions": list(self.junctions),
         }
+        if self.build_notes:
+            document["build_notes"] = list(self.build_notes)
+        return document
 
 
 # Ring sizes

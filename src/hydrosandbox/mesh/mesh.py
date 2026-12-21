@@ -88,6 +88,10 @@ class Mesh:
     `snapped_ends` holds `(part, end, other)` for each junction end that the foot snap moved
     onto the lattice of the other part, with a record or with a note only (ruling R16 of the
     plan: the health line of `wake_core` 0 reads it).
+    `build_notes` holds the build notes of the shapes of the lifting parts (`Shape.build_notes`,
+    the shapes that the mesh reads), in the order of the craft, each with its part name first
+    (`"elevator: the joint of ..."`). A craft with no note has none (the class default `()`, so a
+    kept mesh of an earlier code also reads `()`). The report tells them (`GateReport`).
     `of(part)`, `loft_of(part)` and `shape_of(part)` take the part object: a part of the craft
     that the mesh was made from, an equal part, or a part with the same entry in the shape layer
     (`part_shape_id`: a part of another craft with this shape). `shape_of(part)` gives the shape
@@ -124,6 +128,7 @@ class Mesh:
     junctions: tuple[Junction, ...]
     junction_notes: tuple[str, ...]
     snapped_ends: tuple[tuple[str, int, str], ...]
+    build_notes: tuple[str, ...] = ()
     _parts: Mapping[str, Foil | Strut | Pod] = field(default_factory=dict[str, Foil | Strut | Pod],
                                                      repr=False)
     _shapes: Mapping[str, Shape] = field(default_factory=dict[str, Shape], repr=False)
@@ -309,6 +314,8 @@ def mesh_unchecked(
         elif isinstance(part, Pod):
             lofts[part.name] = loft(part, around=_AROUND)
 
+    build_notes = tuple(f"{part.name}: {note}" for part in lifting
+                        for note in shapes[part.name].build_notes)
     results: list[GateResult] = []
     for part in craft.parts:
         if isinstance(part, Pod):
@@ -347,10 +354,12 @@ def mesh_unchecked(
                 for j in records
             )
             + notes,
+            build_notes,
         ),
         junctions=records,
         junction_notes=notes,
         snapped_ends=snapped_ends,
+        build_notes=build_notes,
         _parts=_meshed_parts(craft),
         _shapes=shapes,
         _free_ends=junctions.free,

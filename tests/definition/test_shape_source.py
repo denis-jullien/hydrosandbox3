@@ -20,6 +20,7 @@ from pathlib import Path
 
 import numpy as np
 import pytest
+from foil_files import DATA
 from made_source import (
     FAKE_SHA,
     SAMPLED,
@@ -42,8 +43,10 @@ from hydrosandbox.definition.source import (
     is_turned,
     source_document,
     source_kinds,
+    source_of_document,
 )
 from hydrosandbox.export.scene import scene
+from hydrosandbox.importers.foil_file import JOINT_M, FoilSource
 from hydrosandbox.mesh import solve as solve_module
 from hydrosandbox.mesh.lattice import lattice
 from hydrosandbox.project import document as document_module
@@ -743,3 +746,41 @@ def test_a_missing_field_of_a_solve_id_is_an_error_but_a_sampling_setting_at_its
     monkeypatch.setattr(solve_module, "_MESH_FIELDS", (*vars(solve_module)["_MESH_FIELDS"], "no_such"))
     with pytest.raises(KeyError, match="no_such"):
         _ = hs.Solve(dt_s=0.005, reference_speed_ms=6.0, speed_range_ms=(4.0, 10.0)).mesh_id
+
+
+# A declared tolerance at the joints of a `.foil` part (rule 2 of the POC craft design, 6.2)
+
+
+def _jump_wing(joint_gap_m: float = JOINT_M, joint_angle_deg: float = 0.0) -> hs.Foil:
+    return hs.FoilFile(DATA / "chord_jump.foil", at_m=(0.3, -0.1, 0.25)).foil(
+        "wing", ("Inner", "Outer"), joint_gap_m=joint_gap_m, joint_angle_deg=joint_angle_deg)
+
+
+def _foil_source(part: hs.Foil) -> FoilSource:
+    source = part.source
+    assert isinstance(source, FoilSource)
+    return source
+
+
+def test_a_source_with_tolerances_goes_through_the_document():
+    source = _foil_source(_jump_wing(joint_gap_m=0.03, joint_angle_deg=0.05))
+    doc = source_document(source)
+    assert doc["joint_gap_m"] == 0.03 and doc["joint_angle_deg"] == 0.05
+    back = source_of_document(json.loads(json.dumps(doc)), "parts[0].source")
+    assert back == source and hash(back) == hash(source)
+    # A value at its default is not in the document: the other key only.
+    only = source_document(_foil_source(_jump_wing(joint_gap_m=0.03)))
+    assert set(only) == {"kind", "path", "sha256", "elements", "at_m", "incidence_deg",
+                         "joint_gap_m"}
+    plain = _foil_source(_jump_wing())
+    assert source_of_document(source_document(plain), "x") == plain
+
+
+def test_a_tolerance_changes_the_shape_id_and_the_default_does_not():
+    plain = _jump_wing()
+    assert hs.part_shape_id(_jump_wing(joint_gap_m=JOINT_M, joint_angle_deg=0.0)) == (
+        hs.part_shape_id(plain))
+    assert hs.part_shape_id(_jump_wing(joint_gap_m=0.03)) != hs.part_shape_id(plain)
+    assert hs.part_shape_id(_jump_wing(joint_angle_deg=0.05)) != hs.part_shape_id(plain)
+    assert hs.part_shape_id(_jump_wing(joint_gap_m=0.03)) != hs.part_shape_id(
+        _jump_wing(joint_gap_m=0.04))
