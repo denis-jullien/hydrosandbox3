@@ -307,7 +307,7 @@ corner rule do at a joint with a permitted angle, and keeps the pin for the defa
 
 Interface, on `Foil` and `Strut` (typed and from a file):
 
-    file.strut("front_strut_port", "StrutPort", ends_on={"last": wing}, end_gap_m={"last": 0.16})
+    file.strut("front_strut_port", "StrutPort", ends_on={"last": wing}, end_gap_m={"last": 0.21})
 
 - `end_gap_m` maps an end that `ends_on` declares to a length. For that end the length
   replaces the limit of 0.05 x the end chord in two places only: how far the end can be from
@@ -331,9 +331,28 @@ Interface, on `Foil` and `Strut` (typed and from a file):
   under it" and no wake rule with no error; the test of this rule asserts a junction record,
   not only the absence of an error.
 - An end that needs more than the stated length is refused with the measured distance.
+- The stated length must also reach each node of the end row that is over the other part
+  (a node whose line along the span meets the mean surface of that part). A stated length
+  that reaches the first crossing but not each of these nodes is refused; the text gives the
+  length that reaches each of them. A node that is not over the other part (the rudder foot
+  aft of the elevator trailing edge) asks for no length. (Denis 2026-12-21, stop S1: with
+  0.16 m at 2 degrees one node of the front strut stayed 17.5 mm off the wing with no note.)
 - The measured continuation is in the junction record (`Junction.moved_m`) and in
   `hs.describe`.
-- The gate `junction_clearance` and the limit for an end that is not declared do not change.
+- The limit for an end that is not declared does not change. The gate `junction_clearance`
+  changes in one point (Denis 2026-12-21, stop S1): a ring edge crosses a panel triangle only
+  when its two ends are on opposite sides of the plane of that triangle, each farther from
+  that plane than the touch limit of today (0.01 x the panel chord). The gate text already
+  said that an edge that only touches the other part is not a crossing; the code read the
+  sign of a distance of 1e-6 m (the elevator ring edge on the junction line is in the plane
+  of the rudder: it meets the rudder foot panel at its leading corner node and then runs
+  1.47 mm below the foot). The verdict followed round-off: the same aft geometry passed at
+  y +-2.8615 and failed at y 0. No new number. Stated limit: no mesh gate reads the step of
+  1.47 mm between the end of the elevator ring and the rudder foot (1.52 x the touch limit;
+  0.66 x on the MiniPOC); the trim gate and the acceptance flight are the check of the
+  loads at the aft unit. In the real geometry the pod fills the space between the rudder
+  and the elevator (Denis 2026-12-21), so the rudder foot is a declared junction, not a
+  free end.
 - At its default (no entry) the field is not written to the document: no id moves.
 - Stated limit: the part between the end of the file and the wing is not in the file. On the
   POC it is inside the torpedo. Cost if this is wrong: the front struts carry side force on
@@ -381,7 +400,7 @@ source of each number in a comment.
 |---|---|---|
 | `front_foil` | file C at (6.285, 2.78381935, 0.075); elements `WingOBPort`, `WingIBPort`, `WingIBStbd`, `WingOBStbd`; incidence parameter 2° (-5 to 5); `joint_gap_m=1e-3` | Q4: y is half of the strut spacing 5.5676387 of the file, so the inboard joint is on the centre plane |
 | `flap_port`, `flap_stbd` | each over the whole of the two elements of its side (`elements=`, 6.4); limits -9 to 15°; hinge of the file | the two angles of a side are equal in Gomboc, so the whole element moves (the ruling of the present craft file); limits: the controller clamp |
-| `front_strut_port`, `front_strut_stbd` | `StrutPort`, `StrutStbd`; `ends_on={"last": wing}`, `end_gap_m={"last": 0.16}` | measured continuation 0.150 m (0.1337 m to the mean surface) |
+| `front_strut_port`, `front_strut_stbd` | `StrutPort`, `StrutStbd`; `ends_on={"last": wing}`, `end_gap_m={"last": 0.21}` | measured continuation 0.150 m (0.1337 m to the mean surface) at 2 degrees; 0.21 m reaches each end-row node that is over the wing from -5 to 5 degrees (the first crossing needs 0.1754 m at 5 degrees, each node 0.2013 m; Denis 2026-12-21) |
 | `yaw_<side>` | joint at the pivot, axis (0, 0, 0.983), limits ±35° | `AftFoil03.bic:10`, `States.bic:42` |
 | `rake_<side>` | joint on the yaw joint, same pivot, axis (0, -1, 0), limits -4 to 10° | `AftFoil03.bic:73,103` |
 | `elevator_<side>`, `rudder_<side>` | `aft_260706.foil` at (0.563, ±2.8615005, 0.472), on the rake joint; elevator `joint_gap_m=2e-5`, `joint_angle_deg=0.05`; rudder `end_gap_m={"last": 0.06}` | `Parameters.bic:120-123`, `BeamVersion/L.bic:9` |
