@@ -28,9 +28,14 @@ f465d47), and `tests/importers/test_gomboc.py` compares the two readers:
 
 The reader refuses what it does not know, with the key and the value: a `Version` other than 3,
 a law whose count does not fit the clamped cubic rule, a law whose breaks do not cover the
-rondure, `IsSectionFlipped` true, a `RotationAboutRondure` other than 0, a `SectionID` out of
-the range of `Sections`. It does not guess a rule. It does not read `Structure`, `Polar`,
-`iDefaultShape` and `iBearingElement`.
+rondure, an `IsSectionFlipped` that is not true or false, a `RotationAboutRondure` other than 0,
+a `SectionID` out of the range of `Sections`. It does not guess a rule. It does not read
+`Structure`, `Polar`, `iDefaultShape` and `iBearingElement`.
+
+`IsSectionFlipped` is data of the element (`GombocElement.section_flipped`; rule 1 of the POC
+craft design, 6.1). The reader does not decide where it is correct: the spline kind accepts it
+only on an element that runs against the span order of its part
+(`hydrosandbox.importers.foil_file`).
 
 The names of the file (foil, element, section) are data: the reader keeps them as they are. A
 file whose `Name` is empty (`""`) takes the stem of its file name.
@@ -197,6 +202,11 @@ class GombocElement:
 
     `reflected_name` is the name of its mirror about the plane y = 0 of the file, or None. The
     mirror has the same laws, mirrored about that plane.
+
+    `section_flipped` is the flag `IsSectionFlipped` of the file. No document of Gomboc states
+    its meaning; the evidence (design 4.2 of the POC craft) is that the flag is true on an
+    element whose span runs against the order of its part. The spline kind accepts the flag
+    only there (`hydrosandbox.importers.foil_file`), and the flag changes nothing in the shape.
     """
 
     name: str
@@ -206,12 +216,16 @@ class GombocElement:
     sweep: GombocSpline
     twist: GombocSpline
     section_id: GombocSpline
+    section_flipped: bool = False
 
     def __post_init__(self) -> None:
         site = caller_site()
         owner = f"Gomboc element {self.name!r}"
         if not isinstance(self.name, str) or not self.name:
             raise refused(owner, "the name is not a text with a character", site, field="name")
+        if not isinstance(self.section_flipped, bool):
+            raise refused(owner, f"section_flipped={self.section_flipped!r} is not True or False",
+                          site, field="section_flipped")
         if self.reflected_name is not None and (
             not isinstance(self.reflected_name, str) or not self.reflected_name
         ):
@@ -422,12 +436,11 @@ def read_foil(path: str | Path) -> GombocFoil:
 def _element(file: _File, raw: object, at: str) -> tuple[GombocElement, tuple[GombocSection, ...]]:
     name = file.text(file.get(raw, "Name", at), f"{at}.Name", None)
 
-    # Flags whose other value has no rule in the reader.
+    # The flag of a reversed element is data; the spline kind decides where it is correct.
     flipped = file.get(raw, "IsSectionFlipped", at, name)
-    if flipped is not False:
-        raise file.refused(
-            f"{at}.IsSectionFlipped", flipped, "is not false; the reader has no rule for it", name
-        )
+    if not isinstance(flipped, bool):
+        raise file.refused(f"{at}.IsSectionFlipped", flipped, "is not true or false", name)
+    # A rotation that is not 0 has no rule in the reader.
     rotation = file.number(
         file.get(raw, "RotationAboutRondure", at, name), f"{at}.RotationAboutRondure", name
     )
@@ -510,6 +523,7 @@ def _element(file: _File, raw: object, at: str) -> tuple[GombocElement, tuple[Go
         splines["Sweep"],
         splines["Twist"],
         splines["SectionID"],
+        flipped,
     )
     return element, sections
 

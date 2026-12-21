@@ -43,6 +43,7 @@ from tests.importers.gomboc_surface import (
     spline_at,
     station,
 )
+from tests.importers.reversed_element import reversed_element
 
 STRAIGHT = DATA / "straight_tapered.foil"
 CURVED = DATA / "curved.foil"
@@ -857,6 +858,108 @@ def test_the_parts_refuse_an_unknown_element_and_a_name_given_two_times():
         file.strut("s", ("StrutStbd", "StrutStbd"))
 
 
+# The flag `IsSectionFlipped` (rule 1 of the POC craft design, 6.1). In the part ("Inner",
+# "Outer") of `curved.foil`, "Outer" runs against the span; in the part ("Outer", "Inner"),
+# "Inner" does (`test_an_element_that_runs_against_the_span_is_reversed`). The copy of
+# `reversed_element` has the same shape as the element of the file, with its ends exchanged.
+
+
+def _made(tmp_path, document, flagged=()):
+    """`document` written to `tmp_path`, with `IsSectionFlipped` true on the elements
+    `flagged`."""
+    data = json.loads(json.dumps(document))
+    for element in data["Elements"]:
+        if element["Name"] in flagged:
+            element["IsSectionFlipped"] = True
+    path = tmp_path / "made.foil"
+    path.write_text(json.dumps(data))
+    return path
+
+
+def _reversed(shape: hs.Shape) -> list[bool]:
+    return [bool(piece.reversed) for piece in cast(SplineShape, shape)._pieces]  # pyright: ignore[reportPrivateUsage]
+
+
+def _assert_same_shape(one: hs.Shape, two: hs.Shape) -> None:
+    assert one.length_m == pytest.approx(two.length_m, abs=1e-12)
+    for eta in np.linspace(0.0, 1.0, 41):
+        a, b = one.station(float(eta)), two.station(float(eta))
+        np.testing.assert_allclose(a.le_m, b.le_m, rtol=0.0, atol=1e-12)
+        np.testing.assert_allclose(a.lateral, b.lateral, rtol=0.0, atol=1e-12)
+        np.testing.assert_allclose(a.chord, b.chord, rtol=0.0, atol=1e-12)
+        assert a.chord_m == pytest.approx(b.chord_m, abs=1e-12)
+        assert a.twist_rad == pytest.approx(b.twist_rad, abs=1e-12)
+
+
+def _flag_refusal(path, elements) -> hs.InvalidDefinition:
+    wing = hs.FoilFile(path, at_m=AT_M).foil("wing", elements)
+    with pytest.raises(hs.InvalidDefinition) as caught:
+        _ = wing.shape.length_m
+    assert "list the elements of a foil from port to starboard" in caught.value.message
+    return caught.value
+
+
+def test_a_flagged_element_that_runs_against_the_span_is_accepted(tmp_path):
+    # The middle element of the file ("Outer") with its span reversed and the flag true: in the
+    # part ("Outer", "Inner") it runs against the span. The flag changes nothing in the shape.
+    copy = reversed_element(json.loads(CURVED.read_text()), "Outer")
+    path = _made(tmp_path, copy, flagged=("Outer",))
+    flagged = hs.FoilFile(path, at_m=AT_M).foil("wing", ("Outer", "Inner")).shape
+    assert _reversed(flagged) == [True, True]
+    _assert_same_shape(flagged, hs.FoilFile(CURVED, at_m=AT_M).foil("wing", ("Outer", "Inner")).shape)
+    # The file as it is, with the flag on "Outer": it runs against the span in ("Inner", "Outer").
+    path = _made(tmp_path, json.loads(CURVED.read_text()), flagged=("Outer",))
+    flagged = hs.FoilFile(path, at_m=AT_M).foil("wing", ("Inner", "Outer")).shape
+    assert _reversed(flagged) == [False, True]
+    _assert_same_shape(flagged, hs.FoilFile(CURVED, at_m=AT_M).foil("wing", ("Inner", "Outer")).shape)
+
+
+def test_a_flagged_element_that_runs_with_the_span_is_refused(tmp_path):
+    # The same made file as the first case above, in the other order: "Outer" runs with the span.
+    copy = reversed_element(json.loads(CURVED.read_text()), "Outer")
+    error = _flag_refusal(_made(tmp_path, copy, flagged=("Outer",)), ("Inner", "Outer"))
+    assert error.data["flipped"] == "with the span" and error.data["element"] == "Outer"
+    assert "'Outer' has IsSectionFlipped true and runs with the span order of the part" in (
+        error.message)
+
+
+def test_a_flagged_element_in_a_part_of_one_element_is_refused(tmp_path):
+    path = _made(tmp_path, json.loads(CURVED.read_text()), flagged=("Inner",))
+    error = _flag_refusal(path, ("Inner",))
+    assert error.data["flipped"] == "one element" and error.data["element"] == "Inner"
+    assert "a part of one element always runs with its span" in error.message
+    # The other elements of the file are not changed by the flag of "Inner".
+    _ = hs.FoilFile(path, at_m=AT_M).foil("outer", ("Outer",)).shape.length_m
+
+
+def test_a_flagged_reflection_is_refused(tmp_path):
+    # "Inner" and "Outer" have their reflections; "OuterR" runs against the span in the part
+    # ("InnerR", "OuterR"), so only the reflection is the cause of the refusal.
+    data = json.loads(CURVED.read_text())
+    for element in data["Elements"][:2]:
+        element["DuplicatedAndReflected"] = True
+        element["DuplicatedAndReflectedName"] = element["Name"] + "R"
+    plain = _made(tmp_path, data)
+    assert _reversed(hs.FoilFile(plain, at_m=AT_M).foil("w", ("InnerR", "OuterR")).shape) == [
+        False, True]
+    error = _flag_refusal(_made(tmp_path, data, flagged=("Outer",)), ("InnerR", "OuterR"))
+    assert error.data["flipped"] == "reflection" and error.data["element"] == "OuterR"
+    assert "'OuterR' (the reflection of 'Outer'" in error.message
+
+
+def test_a_reversed_element_with_no_flag_is_accepted_as_before(tmp_path):
+    # The copy of `reversed_element` with the flag false: "Outer" now runs with the span in
+    # ("Inner", "Outer"), and the shape is the shape of the file.
+    copy = reversed_element(json.loads(CURVED.read_text()), "Outer")
+    path = _made(tmp_path, copy)
+    for order, directions in ((("Inner", "Outer"), [False, False]),
+                              (("Outer", "Inner"), [True, True])):
+        shape = hs.FoilFile(path, at_m=AT_M).foil("wing", order).shape
+        assert _reversed(shape) == directions
+        _assert_same_shape(shape, hs.FoilFile(CURVED, at_m=AT_M).foil("wing", order).shape)
+    assert copy != json.loads(CURVED.read_text())  # the helper does not change its input
+
+
 # The real files: a mesh
 
 
@@ -868,3 +971,34 @@ def test_the_minipoc_from_its_two_files_meshes_with_finite_nodes():
         assert np.isfinite(made.of(part).nodes).all()
         assert np.isfinite(made.loft_of(part).points).all()
     assert made.report.passed  # 56 gate results, measured (Task 3 report)
+
+
+FRONT_C = ROOT / "vessels/poc/assets/260723_elliptic_front_C.foil"
+"""The POC front file C (Gomboc 4be11b2): `WingOBPort` has `IsSectionFlipped` true and runs from
+the junction to the tip, against the span order of the wing."""
+WING_C = ("WingOBPort", "WingIBPort", "WingIBStbd", "WingOBStbd")
+
+
+def test_the_real_front_file_loads():
+    wing = hs.FoilFile(FRONT_C, at_m=(0, 0, 0)).foil("wing", WING_C, joint_gap_m=1e-3)
+    assert [e.name for e in wing.shape.elements] == list(WING_C)
+    assert _reversed(wing.shape)[0] is True
+    notes = wing.shape.build_notes
+    # 2 notes, measured: the two joints of an inboard and an outboard element are above the
+    # strict values (the chord jumps by 0.52 mm, the leading edges are 0.129 mm apart). The joint
+    # of the two inboard elements is inside the strict values (1.3e-15 m).
+    assert len(notes) == 2
+    assert any("WingOBPort" in note and "WingIBPort" in note for note in notes)
+    assert any("WingIBStbd" in note and "WingOBStbd" in note for note in notes)
+
+
+def test_the_lattice_of_the_flagged_wing_equals_the_lattice_of_a_span_reversed_copy(tmp_path):
+    copy = tmp_path / "front_c_reversed.foil"
+    copy.write_text(json.dumps(reversed_element(json.loads(FRONT_C.read_text()), "WingOBPort")))
+    solve = hs.Solve(dt_s=0.01, reference_speed_ms=12.0, speed_range_ms=(8.0, 18.0))
+    nodes = []
+    for path in (FRONT_C, copy):
+        wing = hs.FoilFile(path, at_m=(0, 0, 0)).foil("wing", WING_C, joint_gap_m=1e-3)
+        craft = hs.Craft("front_c", [wing], body=BODY, axes=GOMBOC_AXES)
+        nodes.append(hs.mesh_unchecked(craft, solve).of(wing).nodes)
+    assert np.abs(nodes[0] - nodes[1]).max() <= 1e-9  # m; measured: 7.8e-16 m (19 x 8 nodes)

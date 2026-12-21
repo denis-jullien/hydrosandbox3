@@ -99,13 +99,13 @@ and `hs.write_params`).
   - `property sha256: str`
   - `property name: str`
   - `property elements: tuple[str, ...]`
-  - `def foil(self, name: str, elements: str | Sequence[str], *, incidence_deg: float = 0.0, flaps: Sequence[Flap] = (), on: Joint | Mount | None = None, ends_on: Mapping[str, Foil | Strut] | None = None) -> Foil`
-  - `def strut(self, name: str, elements: str | Sequence[str], *, on: Joint | Mount | None = None, ends_on: Mapping[str, Foil | Strut] | None = None) -> Strut`
+  - `def foil(self, name: str, elements: str | Sequence[str], *, incidence_deg: float = 0.0, flaps: Sequence[Flap] = (), on: Joint | Mount | None = None, ends_on: Mapping[str, Foil | Strut] | None = None, joint_gap_m: float = 1e-09, joint_angle_deg: float = 0.0) -> Foil`
+  - `def strut(self, name: str, elements: str | Sequence[str], *, on: Joint | Mount | None = None, ends_on: Mapping[str, Foil | Strut] | None = None, joint_gap_m: float = 1e-09, joint_angle_deg: float = 0.0) -> Strut`
 - `class Footprint(half_angle_deg: float, rays: int = 12, iterations: int = 4, max_from_vertical_deg: float = 50.0)`
 - `class GateFailed(message: str, *, data: dict[str, object] | None = None)`
   - `property kind: str`
   - `def document(self) -> dict[str, object]`
-- `class GateReport(results: tuple[GateResult, ...], junctions: tuple[str, ...] = ())`
+- `class GateReport(results: tuple[GateResult, ...], junctions: tuple[str, ...] = (), build_notes: tuple[str, ...] = ())`
   - `property passed: bool`
   - `def failed(self) -> tuple[GateResult, ...]`
   - `def table(self) -> str`
@@ -156,7 +156,7 @@ and `hs.write_params`).
   - `property kind: str`
   - `def document(self) -> dict[str, object]`
 - `Mat3`: GenericAlias, `tuple[tuple[float, float, float], tuple[float, float, float], tuple[float, fl...`
-- `class Mesh(shape_id: str, code_id: str, solve: Solve, part_meshes: Mapping[str, PartMesh], lattices: Mapping[str, LatticeMesh], lofts: Mapping[str, Loft], report: GateReport, junctions: tuple[Junction, ...], junction_notes: tuple[str, ...], snapped_ends: tuple[tuple[str, int, str], ...])`
+- `class Mesh(shape_id: str, code_id: str, solve: Solve, part_meshes: Mapping[str, PartMesh], lattices: Mapping[str, LatticeMesh], lofts: Mapping[str, Loft], report: GateReport, junctions: tuple[Junction, ...], junction_notes: tuple[str, ...], snapped_ends: tuple[tuple[str, int, str], ...], build_notes: tuple[str, ...] = ())`
   - `property made_with: Solve`
   - `property made_by: dict[str, str]`
   - `def of(self, part: LiftingPart) -> LatticeMesh`
@@ -278,6 +278,7 @@ and `hs.write_params`).
   - `def station(self, eta: float) -> Station`
   - `def airfoil(self, eta: float) -> Airfoil`
   - `def sampled(self, sampling: Sampling, *, store: Store | None = None) -> Shape`
+  - `property build_notes: tuple[str, ...]`
   - `property source_distance_m: float | None`
   - `property source_distance_eta: float | None`
 - `class ShapeSource()`
@@ -409,6 +410,7 @@ and `hs.write_params`).
   - `def station(self, eta: float) -> Station`
   - `def airfoil(self, eta: float) -> Airfoil`
   - `def sampled(self, sampling: Sampling, *, store: Store | None = None) -> Shape`
+  - `property build_notes: tuple[str, ...]`
   - `property source_distance_m: float | None`
   - `property source_distance_eta: float | None`
   - `property frames: StationFrames`
@@ -539,7 +541,7 @@ and `hs.write_params`).
 
 ## `hydrosandbox.importers.gomboc`
 
-- `class GombocElement(name: str, reflected_name: str | None, rondure: GombocSpline, chord: GombocSpline, sweep: GombocSpline, twist: GombocSpline, section_id: GombocSpline)`
+- `class GombocElement(name: str, reflected_name: str | None, rondure: GombocSpline, chord: GombocSpline, sweep: GombocSpline, twist: GombocSpline, section_id: GombocSpline, section_flipped: bool = False)`
 - `class GombocFoil(name: str, elements: tuple[GombocElement, ...], sections_of: Mapping[str, tuple[GombocSection, ...]], source: SourceFile)`
   - `def names(self) -> tuple[str, ...]`
   - `def find(self, name: str) -> tuple[GombocElement, bool] | None`

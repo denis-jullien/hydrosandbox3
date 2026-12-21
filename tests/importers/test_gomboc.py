@@ -293,9 +293,6 @@ def test_a_form_the_reader_does_not_know_is_refused_with_the_key_and_the_value(t
     def rotation(d):
         d["Elements"][1]["RotationAboutRondure"] = 0.1
 
-    def flipped(d):
-        d["Elements"][0]["IsSectionFlipped"] = True
-
     def flags(d):
         d["Elements"][0]["Sweep"]["stationFlags"] = [True, True]
 
@@ -325,7 +322,6 @@ def test_a_form_the_reader_does_not_know_is_refused_with_the_key_and_the_value(t
 
     cases = [
         (rotation, "Elements[1].RotationAboutRondure", 0.1),
-        (flipped, "Elements[0].IsSectionFlipped", True),
         (flags, "Elements[0].Sweep.stationFlags", 2),
         (stations, "Elements[0].Rondure.tStations", [0.0, 0.5, 0.4]),
         (first_off, "Elements[0].Chord.stationFlags", [False, True, True]),
@@ -342,6 +338,30 @@ def test_a_form_the_reader_does_not_know_is_refused_with_the_key_and_the_value(t
         assert error.data["value"] == value, (key, error.data)
         assert key in error.message and repr(value) in error.message, error.message
         assert error.data["file"] == str(tmp_path / "bad.foil")
+
+
+def test_the_reader_reads_the_flag(tmp_path):
+    # Rule 1 of the POC craft design (6.1): the flag is data of the element. The shape decides
+    # where it is accepted (`tests/importers/test_foil_file.py`).
+    data = _aft()
+    data["Elements"][0]["IsSectionFlipped"] = True
+    foil = read_foil(_write(tmp_path, data))
+    assert foil.elements[0].section_flipped is True
+    assert [e.section_flipped for e in foil.elements[1:]] == [False] * (len(foil.elements) - 1)
+    assert read_foil(AFT).elements[0].section_flipped is False
+    with pytest.raises(InvalidDefinition, match=r"section_flipped=1 is not True or False"):
+        dataclasses.replace(foil.elements[0], section_flipped=1)
+
+
+@pytest.mark.parametrize("value", ["yes", 1])
+def test_a_flag_that_is_not_a_boolean_is_refused(tmp_path, value):
+    def change(d):
+        d["Elements"][0]["IsSectionFlipped"] = value
+
+    error = _refused(tmp_path, change)
+    assert error.data["key"] == "Elements[0].IsSectionFlipped"
+    assert error.data["value"] == value and error.data["element"] == "AftStrut"
+    assert f"Elements[0].IsSectionFlipped={value!r} is not true or false" in error.message
 
 
 def test_clamped_bspline_refuses_a_count_that_does_not_fit():

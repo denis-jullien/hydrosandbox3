@@ -364,6 +364,13 @@ def front_parts(file: hs.FoilFile, incidence_deg: float) -> tuple[hs.Foil, list[
 - `file.foil(name, elements=...)` makes a foil from elements of the file, in the order of the
   span. Here the four elements of the wing, from port to starboard. `file.strut(name, element)`
   makes a strut.
+- An element whose span runs against the order of the part (its end at `t = 1` meets the
+  element before it) is correct: HS finds its direction from its ends. Gomboc sets the flag
+  `IsSectionFlipped` on such an element, for example `WingOBPort` of the POC front file. HS
+  accepts the flag only on an element that runs against the span order of a part of 2 or more
+  elements, and not on a reflection; the flag changes nothing in the shape. A flag on an element
+  that runs with the span, on a part of one element or on a reflection is refused: list the
+  elements of a foil from port to starboard.
 - `incidence_deg` turns each element about its quarter-chord line. A positive incidence moves
   the trailing edge toward the lower side: for a foil from port to starboard, the nose goes up.
 - A flap gives its place by `span_m`: for each element, a range in metres along the leading

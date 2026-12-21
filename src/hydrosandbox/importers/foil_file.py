@@ -52,6 +52,16 @@ The shape of a part (`SplineShape`), for the elements in the order of the span:
   element always runs from its `t = 0` end to its `t = 1` end: only the order of the elements
   of a part can show that an element is reversed. Two neighbour elements whose leading edges do
   not meet within `joint_gap_m` (default `JOINT_M`) are refused.
+- The flag `IsSectionFlipped` (rule 1 of the POC craft design, 6.1;
+  `GombocElement.section_flipped`). No document of Gomboc states its meaning; the evidence
+  (design 4.2) is that Gomboc sets it on an element whose span runs against the order of its
+  part. HS finds that direction from the ends, and the upper side follows the order of the
+  elements, so a reversed element needs no mirror: the flag changes nothing in the shape. A
+  flagged element is accepted only when it runs against the span order of a part of 2 or more
+  elements and it is not a reflection. Else it is refused, in this order of the checks: a
+  reflection of a flagged element (no evidence tells what the flag means there), a part of one
+  element (it always runs with its span), an element that runs with the span order. An element
+  that runs against the span with the flag false is accepted, as before.
 - Ruling X4: at the joint of two elements the shape must be continuous. A joint where the two
   lateral directions differ (a component difference above `SAME_LATERAL`: a kink of the
   dihedral), where the two chords differ by more than `JOINT_M`, or where the leading edges or
@@ -516,7 +526,9 @@ class FoilFile:
         order of the span, so the other order puts the upper side down (as a typed foil,
         `hydrosandbox.definition.parts`). A foil of one element always runs from the `t = 0`
         end of the element to its `t = 1` end: only the order of two elements or more can show
-        that an element is reversed.
+        that an element is reversed. An element with `IsSectionFlipped` true must run against
+        the span order of a part of 2 or more elements, and it must not be a reflection (module
+        docstring); the flag changes nothing in the shape.
 
         `joint_gap_m` and `joint_angle_deg`: the declared tolerance at the joints of the
         elements (module docstring; `FoilSource`). At their defaults the joints must be exact
@@ -944,6 +956,7 @@ class SplineShape(Shape):
             pieces.append(_Piece(name, element, foil.sections_of[element.name], mirror, at_m,
                                  incidence))
         self._orient(pieces)
+        self._check_flags(pieces)
         return tuple(pieces)
 
     def _file_ends(self, piece: _Piece) -> NDArray[np.float64]:
@@ -968,6 +981,38 @@ class SplineShape(Shape):
             nearer = int(np.argmin(gaps_next))
             self._joint(pieces[k], pieces[k + 1], float(gaps_next[nearer]))
             pieces[k + 1].reversed = nearer == 1
+
+    def _check_flags(self, pieces: list[_Piece]) -> None:
+        """Refuse an element with `IsSectionFlipped` true that does not run against the span
+        order of a part of 2 or more elements, or that is a reflection (module docstring). Call
+        it after `_orient`: it reads `reversed`. The order of the checks: reflection, one
+        element, with the span. The data `flipped` gives the case."""
+        for piece in pieces:
+            element = piece.element
+            if not element.section_flipped:
+                continue
+            if piece.mirror:
+                case = "reflection"
+                cause = (f"the element {piece.name!r} (the reflection of {element.name!r}, which "
+                         f"has IsSectionFlipped true) is a reflection, and no evidence tells what "
+                         f"the flag means on a reflection")
+            elif len(pieces) < 2:
+                case = "one element"
+                cause = (f"the element {piece.name!r} has IsSectionFlipped true, but a part of "
+                         f"one element always runs with its span")
+            elif not piece.reversed:
+                case = "with the span"
+                cause = (f"the element {piece.name!r} has IsSectionFlipped true and runs with "
+                         f"the span order of the part")
+            else:
+                continue
+            raise refused(
+                self.owner,
+                f"{cause}; HS accepts the flag only on an element that runs against the span "
+                f"order of a part of 2 or more elements, not on a reflection: list the elements "
+                f"of a foil from port to starboard",
+                self.declared_at, field="source", element=piece.name, flipped=case,
+            )
 
     @property
     def _strict(self) -> bool:
