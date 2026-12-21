@@ -25,9 +25,12 @@ gets no free tip width.
   6.3) is continued. Each point of the line of the end moves along its line (the direction from
   the same chord point of the neighbour surface station line of the part to it) to the nearest
   crossing with the mean surface of the other part, when the move is not more than the stated
-  length. A point with no crossing takes the move of the nearest point (by chord index) that has
-  one. The moved points are the line of the continued end. An end with no crossing for each
-  point is refused, with the distance. An end with no entry keeps the rule above.
+  length. The nearest crossing is in either sense: an end that passes through the other part is
+  cut back to its mean surface. A point with no crossing takes the move of the nearest point (by
+  chord index) that has one. The moved points are the line of the continued end. An end with no
+  crossing for each point is refused, with the distance and the length along the span that the
+  end needs (or the statement that its line does not meet the other part). An end with no entry
+  keeps the rule above.
 - The place on the other part: each own station, corner and break of the other part
   (`Shape.stations`, `Shape.corners`, `Shape.breaks`) whose line is not farther than
   `JUNCTION_FRACTION` times the end chord from the line of the end (the smallest distance from
@@ -55,8 +58,9 @@ gets no free tip width.
 The foot snap (design 19.23, rule F, with the rulings R7 to R9, R15 and R16 of the plan;
 `snap_joined_ends`) moves the nodes of each joined end onto the lattice of the other part and
 welds them onto a node line of it at a hard point of its strip layout, and makes a `Junction`
-record of each welded end. The reach of the snap of an end is `reach_m`: the stated length of
-a continued end, else `JUNCTION_FRACTION` times the end chord.
+record of each welded end. The node move and the ring move of an end reach `reach_m`: the
+stated length of a continued end, else `JUNCTION_FRACTION` times the end chord. The weld keeps
+`JUNCTION_FRACTION` times the end chord for each end.
 """
 
 from __future__ import annotations
@@ -78,7 +82,8 @@ JUNCTION_FRACTION = 0.05
 """An end stands on another part when it is not farther than this fraction of its end chord from
 the mean surface of the other part (one point of the line of the end is enough): a declared end
 farther away is refused (an end with a stated length, `end_gap_m`, has that length in place of
-this limit, and for the snap too: `reach_m`), and an end that is not declared and is nearer
+this limit, and for the node move and the ring move of the snap: `reach_m`; the weld of the snap
+keeps this limit), and an end that is not declared and is nearer
 gives a warning. A station, a corner or a break of the other part is a place of the end when its
 line is not farther than this fraction of the end chord from the line of the end (also for an
 end with a stated length: from the line of the continued end). It is also the limit of the gate
@@ -254,19 +259,33 @@ def declared_junctions(
                 )
                 hit = np.flatnonzero(source >= 0)
                 if hit.size == 0:
-                    raise refused(
-                        owner,
+                    far, met = _line_moves(
+                        points, _unit(points - inner), [surfaces[other.name]], np.inf
+                    )
+                    along_m = (float(np.min(np.linalg.norm(far[met >= 0], axis=1)))
+                               if np.any(met >= 0) else None)
+                    head = (
                         f"ends_on[{end_name!r}]: the {end_name} end is {distance_m:.4g} m "
                         f"({distance_m / chord_m:.3g} x its chord) from the mean surface of "
-                        f"{shape_of[other.name].owner}, and its line along the span does not "
-                        f"meet that surface within end_gap_m[{end_name!r}] = {gap_m:g} m; give "
-                        f"a larger end_gap_m or move the end onto {other.name!r}",
+                        f"{shape_of[other.name].owner}; its line along the span "
+                    )
+                    tail = (
+                        "does not meet that surface; move the end onto "
+                        f"{other.name!r} or do not declare it" if along_m is None else
+                        f"meets that surface {along_m:.4g} m from the end, more than "
+                        f"end_gap_m[{end_name!r}] = {gap_m:g} m; give end_gap_m[{end_name!r}] "
+                        f"above {along_m:.4g} m or move the end onto {other.name!r}"
+                    )
+                    raise refused(
+                        owner,
+                        head + tail,
                         part.declared_at,
                         field="end_gap_m",
                         end=end_name,
                         part=part.name,
                         other=other.name,
                         distance_m=distance_m,
+                        along_span_m=along_m,
                         end_gap_m=gap_m,
                     )
                 continued = points + moves[_nearest_of(hit, len(points))]
@@ -577,15 +596,15 @@ def snap_joined_ends(
     not depend on the order of the parts. `snapped` holds `(part, end, other)` for each junction
     end that moves in 1, with a record or with a note (ruling R16).
 
-    For each joined end of `junctions` (`declared_junctions`), with the limit `reach_m` of the
-    end: the stated length of an end with `end_gap_m`, else `JUNCTION_FRACTION` times the end
-    chord (the distance from the first to the last node of the end row). A joined end that is
-    not declared (an end on an end) has no stated length:
+    For each joined end of `junctions` (`declared_junctions`), with the limit
+    `JUNCTION_FRACTION` times the end chord (the distance from the first to the last node of the
+    end row) and the reach `reach_m` of the end (the stated length of an end with `end_gap_m`,
+    else the limit; a joined end that is not declared, an end on an end, has no stated length):
 
     1. Each node of the end row moves along its line (the direction from its inner neighbour
        node to it) to the nearest crossing (both senses) of that line with the triangles
        (`grid_triangles`) of the node grid of the other part of the end, as built, when the
-       move is not more than the limit. No crossing: no move, a note and no record. When the
+       move is not more than the reach. No crossing: no move, a note and no record. When the
        end line is the weld line of a record of another part (an end on an end: an L junction
        on a cambered foil), the note says that this part is joined on the end.
     2. Two parts on different frames: a note and no record. Else the node line of the other part
@@ -593,7 +612,9 @@ def snap_joined_ends(
        take the weld (ruling R15): a node line at a hard point of the strip layout of the other
        part (`hard_points` with the flaps and the junction places of that part), or a node line
        that is not farther than `_AT_THE_FOOT_M` from these nodes. When the largest distance of
-       these nodes to its polyline is not more than the limit, each of them moves to the nearest
+       these nodes to its polyline is not more than the limit (also for an end with a stated
+       length: the moved nodes are at the crossing, so a stated length does not let the weld
+       take a far hard point, design 6.3), each of them moves to the nearest
        point of the polyline (the weld) and the end gets a `Junction` record; else a note (with
        the distance to that line, or that no line can take the weld) and no record. The place
        of the end on the other part is a hard point (design 6.3), so the place of a weld does
@@ -605,7 +626,8 @@ def snap_joined_ends(
        (eta_end - eta_hard)`. So the strips of that segment keep one width (design 19.13).
     5. `ring_nodes` and `collocation` are made again from the moved nodes. Then each ring node of
        the end row, except the last, moves along its line (the direction from its inner
-       neighbour ring node to it) onto the node grid of the other part, as built, as in 1; a ring
+       neighbour ring node to it) onto the node grid of the other part, as built, as in 1 (with
+       the reach); a ring
        node with no crossing gets the move of the nearest ring node of the row that has one. So a
        ring edge of the end ends on the other lattice. The last ring node (aft of the trailing
        edge) stays on the line from the ring node before it through the trailing-edge node, as
@@ -647,9 +669,11 @@ def snap_joined_ends(
             label = f"{part.name} end {end}"
             row, inner = (0, 1) if end == 0 else (-1, -2)
             points = built[row]
-            limit_m = reach_m(part, end, float(np.linalg.norm(points[-1] - points[0])))
+            chord_m = float(np.linalg.norm(points[-1] - points[0]))
+            limit_m = JUNCTION_FRACTION * chord_m
+            reach = reach_m(part, end, chord_m)
             step, source = _line_moves(
-                points, _unit(points - built[inner]), [surfaces[other.name]], limit_m
+                points, _unit(points - built[inner]), [surfaces[other.name]], reach
             )
             hit = np.flatnonzero(source >= 0)
             if hit.size == 0:
@@ -686,16 +710,16 @@ def snap_joined_ends(
                 lean_rad = _lean(built, row, share, step)
                 records.append(Junction(part.name, end, other.name, welded, moved_m, lean_rad))
             moves += share[:, None, None] * step[None, :, :]
-            ring_snaps.append((row, surfaces[other.name], limit_m))
+            ring_snaps.append((row, surfaces[other.name], reach))
         if not ring_snaps:
             continue
         nodes = built + moves
         ring_nodes, collocation = rings_and_collocation(nodes)
-        for row, surface, limit_m in ring_snaps:
+        for row, surface, reach in ring_snaps:
             inner = 1 if row == 0 else -2
             points = ring_nodes[row, :-1]
             step, source = _line_moves(
-                points, _unit(points - ring_nodes[inner, :-1]), [surface], limit_m
+                points, _unit(points - ring_nodes[inner, :-1]), [surface], reach
             )
             hit = np.flatnonzero(source >= 0)
             if hit.size:

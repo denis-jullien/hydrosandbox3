@@ -1130,8 +1130,9 @@ def _end_gap_m(
     """`end_gap_m` as a tuple of `(end name, length in m)` in the order of `END_NAMES`, or None
     for None and for an empty mapping. It takes a mapping, or the tuple form of the record
     (`dataclasses.replace` makes the part again from its fields). Refuses a value that is not a
-    mapping, an end name that is not in `END_NAMES`, a length that is not a finite number above
-    0, and an end that `ends_on` does not declare (rule 3 of the POC craft design, 6.3)."""
+    mapping, an end that comes two times in the tuple form, an end name that is not in
+    `END_NAMES`, a length that is not a finite number above 0, and an end that `ends_on` does not
+    declare (rule 3 of the POC craft design, 6.3)."""
     if end_gap_m is None:
         return None
     given: object = end_gap_m
@@ -1139,7 +1140,19 @@ def _end_gap_m(
         isinstance(item, tuple) and len(cast(tuple[object, ...], item)) == 2
         for item in cast(tuple[object, ...], end_gap_m)
     ):
-        given = dict(cast(tuple[tuple[object, object], ...], end_gap_m))
+        pairs = cast(tuple[tuple[object, object], ...], end_gap_m)
+        names = [end for end, _ in pairs]
+        twice = next((end for end in names if names.count(end) > 1), None)
+        if twice is not None:
+            raise refused(
+                owner,
+                f"end_gap_m has the end {twice!r} {names.count(twice)} times; give each end one "
+                "time",
+                site,
+                field="end_gap_m",
+                end=str(twice),
+            )
+        given = dict(pairs)
     if not isinstance(given, Mapping):
         raise refused(
             owner,
@@ -1208,10 +1221,12 @@ class Foil:
     `end_gap_m` states a length for a declared end (rule 3 of the POC craft design, 6.3): a
     mapping from an end of `ends_on` to a length in m, for example `end_gap_m={"last": 0.16}`.
     The mesh continues that end straight along its span, with the section of the end, until it
-    meets the mean surface of the other part, within the stated length. The length replaces the
-    limit of 0.05 x the end chord for two things only: how far the end can be from the other
-    part, and how far the snap can move it. The place on the other part keeps the limit of
-    0.05 x the end chord, measured from the continued end. An end with no entry keeps the rule
+    meets the mean surface of the other part, within the stated length. An end that passes
+    through the other part is cut back to its mean surface in the same way (the nearest crossing
+    in either sense). The length replaces the limit of 0.05 x the end chord for two things only:
+    how far the end can be from the other part, and how far the snap can move it along its span.
+    The place on the other part and the weld of the snap keep the limit of 0.05 x the end chord,
+    measured from the continued end. An end with no entry keeps the rule
     of before. The record keeps a tuple of `(end, length)` in the order of the ends; an empty
     mapping is None. An entry for an end that `ends_on` does not declare is refused.
 

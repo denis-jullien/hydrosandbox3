@@ -2614,10 +2614,11 @@ part (`ends_on`). A declared end farther than `JUNCTION_FRACTION` times the chor
 section from the mean surface of the other part is refused; an end that is not declared and is
 nearer than that gives a `hs.JunctionWarning` and is a free tip. A declared end with a stated
 length (`end_gap_m`, rule 3 of the POC craft design, 6.3) is continued straight along its span
-until it meets the mean surface of the other part, by that length at most, else it is refused
-with the distance; the foot snap moves it there (`moved_m` of its junction record). Its place
-is found from the continued end with the limit of 0.05 of the end chord, so a long stated length
-does not put the end on a far break. One declaration makes a junction
+until it meets the mean surface of the other part, by that length at most (an end that passes
+through the other part is cut back to it), else it is refused with the length along the span
+that it needs; the foot snap moves it there (`moved_m` of its junction record). Its place and the
+weld of the snap keep the limit of 0.05 of the end chord, measured from the continued end, so a
+long stated length does not put the end on a far break. One declaration makes a junction
 (ruling T22 of the plan of stage 2): when the place of a declared end is an end of the other part
 (an L junction, or two foils whose ends meet), that end of the other part is a junction end too
 when it touches the declaring part (the rule of the junction ends before design 6.3), with no

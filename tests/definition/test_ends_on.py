@@ -197,3 +197,14 @@ def test_a_craft_with_an_end_gap_goes_through_the_document():
                                        body=BODY_PART).ids.shape
     with pytest.raises(InvalidDefinition, match="read only in the parts of a Craft"):
         from_document(to_document(gapped))                     # a part document with ends_on
+
+
+def test_the_tuple_form_with_one_end_two_times_is_refused():
+    # Fix round 1 of Task 4: the tuple form of the record cannot hold one end two times (a
+    # mapping cannot); the last value does not win with no message.
+    with pytest.raises(InvalidDefinition) as caught:
+        hs.Strut("s", sections=strut().sections, ends_on={"last": foil()},
+                 end_gap_m=(("last", 0.1), ("last", 0.2)))
+    assert str(caught.value).startswith("strut 's': end_gap_m has the end 'last' 2 times; give "
+                                        "each end one time, declared at ")
+    assert caught.value.data["field"] == "end_gap_m"

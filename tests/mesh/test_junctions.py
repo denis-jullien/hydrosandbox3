@@ -465,20 +465,38 @@ def test_a_stated_gap_gives_the_place_at_the_crossing():
     assert junctions.free == () and junctions.touches == ()
 
 
-def test_a_stated_gap_that_is_too_short_is_refused_with_the_distance():
+def test_a_stated_gap_that_is_too_short_is_refused_with_the_length_along_the_span():
     wing = wide_wing()
     with pytest.raises(hs.InvalidDefinition, match="end_gap_m") as caught:
         declared_junctions([wing, high_strut(wing, {"last": 0.14})])
     assert str(caught.value).startswith(
         "strut 'strut': ends_on['last']: the last end is 0.15 m (0.375 x its chord) from the mean "
-        "surface of foil 'wing', and its line along the span does not meet that surface within "
-        "end_gap_m['last'] = 0.14 m; give a larger end_gap_m or move the end onto 'wing', "
-        "declared at ")
+        "surface of foil 'wing'; its line along the span meets that surface 0.15 m from the end, "
+        "more than end_gap_m['last'] = 0.14 m; give end_gap_m['last'] above 0.15 m or move the "
+        "end onto 'wing', declared at ")
     data = caught.value.data
     assert (data["field"], data["end"], data["part"], data["other"]) == (
         "end_gap_m", "last", "strut", "wing")
     assert data["distance_m"] == pytest.approx(0.15, abs=1e-9)
+    assert data["along_span_m"] == pytest.approx(0.15, abs=1e-9)
     assert data["end_gap_m"] == 0.14
+
+
+def test_a_stated_end_whose_line_does_not_meet_the_other_part_is_refused():
+    # The strut at y 1.2 m, 0.2 m outside the tip of the wing: its line along the span (z) does
+    # not meet the wing at any length.
+    wing = wide_wing()
+    beside = hs.Strut("strut", sections=(hs.Section((0.0, 1.2, -0.65), STRUT_CHORD, AF),
+                                         hs.Section((0.0, 1.2, -0.15), STRUT_CHORD, AF)),
+                      ends_on={"last": wing}, end_gap_m={"last": 0.5})
+    with pytest.raises(hs.InvalidDefinition) as caught:
+        declared_junctions([wing, beside])
+    assert str(caught.value).startswith(
+        "strut 'strut': ends_on['last']: the last end is 0.25 m (0.625 x its chord) from the mean "
+        "surface of foil 'wing'; its line along the span does not meet that surface; move the end "
+        "onto 'wing' or do not declare it, declared at ")
+    assert caught.value.data["field"] == "end_gap_m"
+    assert caught.value.data["along_span_m"] is None
 
 
 def test_a_near_break_is_the_place_of_a_continued_end():

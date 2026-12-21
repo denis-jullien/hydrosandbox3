@@ -259,14 +259,17 @@ Each place is in the axes of the file, with each joint at zero angle.
 - **A stated gap.** A real file can have a strut that stops before the foil (for example, the
   part between them is inside a torpedo). `end_gap_m={"last": 0.06}`, with
   `ends_on={"last": elevator}`, says that the last end continues straight along its span, with
-  the section of the end, until it meets the elevator: by 0.06 m at most. The end is then not
-  refused at more than 0.05 of its chord. The mesh moves the end onto the other part by the
+  the section of the end, until it meets the elevator: by 0.06 m at most. An end that passes
+  through the other part is cut back to it in the same way. The end is then not refused at more
+  than 0.05 of its chord. The mesh moves the end onto the other part by the
   measured length (`moved` in the `junction` line, and `continued` in `hs.describe` with a
   solve). A break or a station of the other part is the place of the end only when it is not
   more than 0.05 of the end chord from the continued end, so a long stated gap does not move
   the end onto a far break. An end that needs more than the stated length is refused with the
-  measured distance. Write the smallest round value above the measured distance, with the
-  measured value in a comment. Give a length only for an end of `ends_on`.
+  length along the span that it needs. Write the smallest round value above the length along
+  the span (the `moved` of the `junction` line, or the length in the refusal), not above the
+  distance to the other part: the two differ when the end is not square to the other part. Put
+  the measured value in a comment. Give a length only for an end of `ends_on`.
 - **The other side.** `hs.reflected(strut_stbd, name="strut_port")` gives the reflection of the
   starboard strut about the plane y = 0. It works on a foil or a strut of typed sections.
   Give a name to the reflection. The rules (the names of the flaps and joints, the ends, the
