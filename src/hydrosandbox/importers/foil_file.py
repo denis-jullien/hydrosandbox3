@@ -89,14 +89,17 @@ The shape of a part (`SplineShape`), for the elements in the order of the span:
   before it when `2 j > n`, else the element after it. So each joint that is not the middle
   joint takes the element on the side of the middle of the part, and a part that is a mirror
   about its middle gets a mirror lattice. The middle joint of an even count (`2 j = n`) keeps the
-  element after it. The rule counts elements and has no threshold in `eta`: the middle joint of
-  the POC wing is at `eta` 0.5000036, so a rule on `eta > 0.5` would be decided by 3.6e-6. There
-  is no blend: the node line has the value of the one element at its end. So at such a joint
-  the node line and the shape can differ by the declared values (0.52 mm of chord on the POC
-  wing). A part with no declared tolerance does not change: its node lines are its shape. With an
-  incidence `a`, a permitted angle `g` also moves the two leading edges apart by
-  `(c / 4) sin(a) 2 sin(g / 2)`: that joint then needs `joint_gap_m` too. A permitted angle
-  makes a corner that the loft and the gate `normals` count as bent (`SplineShape.corners`).
+  element after it. The rule counts elements to find the side and has no threshold in `eta` for
+  the side: the middle joint of the POC wing is at `eta` 0.5000036, so a rule on `eta > 0.5` would
+  be decided by 3.6e-6. A node line is AT a joint when its `eta` is within `SAME_ETA` of the
+  joint: the lattice merges two hard points nearer than that into one and can keep a flap end in
+  place of the joint (final review of the POC craft, Important 1). There is no blend: the node
+  line has the value of the one element at its end. So at such a joint the node line and the
+  shape can differ by the declared values (0.52 mm of chord on the POC wing). A part with no
+  declared tolerance does not change: its node lines are its shape. With an incidence `a`, a
+  permitted angle `g` also moves the two leading edges apart by `(c / 4) sin(a) 2 sin(g / 2)`:
+  that joint then needs `joint_gap_m` too. A permitted angle makes a corner that the loft and
+  the gate `normals` count as bent (`SplineShape.corners`).
   Each joint above the strict values gives one build note (`SplineShape.build_notes`), with
   the measured values (`SplineShape.joint_measures`): not a warning and not a health line. A
   value above a declared tolerance is refused, with the measured value and the argument.
@@ -153,6 +156,7 @@ from hydrosandbox.importers.gomboc import (
     GombocSpline,
     read_foil,
 )
+from hydrosandbox.mesh.lattice import SAME_ETA
 
 __all__ = ["JOINT_M", "KEPT_FILES", "SAME_LATERAL", "FoilFile", "FoilSource", "JointMeasure",
            "SplineShape", "parse_count"]
@@ -1418,11 +1422,13 @@ class SplineShape(Shape):
         self, eta: ArrayLike, x_over_c: ArrayLike
     ) -> tuple[NDArray[np.float64], NDArray[np.float64]]:
         """`mean_surface`, with the rule of the node line at a joint (module docstring; a mesh
-        rule with no source): for a part with a declared tolerance and `n` elements, at the
-        `eta` of the joint `j` with `2 j > n`, the value of the element `j` (before the joint) at
-        its end, exactly. Each other `eta`, and each `eta` of a part with no declared tolerance,
-        gives `mean_surface` bit for bit. The rule counts elements: it has no threshold in
-        `eta`."""
+        rule with no source): for a part with a declared tolerance and `n` elements, at an `eta`
+        within `SAME_ETA` of the joint `j` (the lattice merges hard points by that value), the
+        value of the element `j` (before the joint) at its end, exactly, when `2 j > n`, else the
+        value of `mean_surface` at the `eta` of the joint, exactly (the element after). An `eta`
+        that is exactly at the joint with `2 j <= n` keeps its `mean_surface` row bit for bit.
+        Each other `eta`, and each `eta` of a part with no declared tolerance, gives
+        `mean_surface` bit for bit. The count rule decides the side with no threshold in `eta`."""
         nodes, upper = self.mean_surface(eta, x_over_c)
         if self._strict:
             return nodes, upper
@@ -1431,8 +1437,16 @@ class SplineShape(Shape):
         bounds, count = self._bounds, len(self._pieces)
         a = math.radians(self.source.incidence_deg)
         for joint in range(1, count):
-            here = values == bounds[joint]
-            if 2 * joint <= count or not here.any():
+            here = np.abs(values - bounds[joint]) <= SAME_ETA
+            if not here.any():
+                continue
+            if 2 * joint <= count:
+                # The element after: only the rows beside the joint change, to the row at it.
+                near = here & (values != bounds[joint])
+                if near.any():
+                    at_nodes, at_upper = self.mean_surface([bounds[joint]], x)
+                    nodes[near] = at_nodes[0]
+                    upper[near] = at_upper[0]
                 continue
             before = self._pieces[joint - 1]
             frames = before.frame(np.array([before.t0 if before.reversed else before.t1]))

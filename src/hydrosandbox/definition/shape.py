@@ -229,9 +229,9 @@ class Shape(ABC):
     - `mean_surface(eta, x_over_c)`: the points of the mean surface `(e, x, 3)` and the upper
       vector `(e, 3)` at each `eta`.
     - `node_surface(eta, x_over_c)`: the mean surface that the lattice reads its node lines
-      from: `mean_surface`, but at the `eta` of a break a kind can give the value of the element
-      before the break (the spline kind, at some joints of a part with a declared joint
-      tolerance). Default: `mean_surface`.
+      from: `mean_surface`, but at the `eta` of a break (or within `SAME_ETA` of it) a kind can
+      give the value of the element before the break (the spline kind, at some joints of a part
+      with a declared joint tolerance). Default: `mean_surface`.
     - `surface(eta, s)`: the points of the upper and of the lower surface, `(e, s, 3)` each (the
       loft). `s` is the chordwise parameter: 0 at the leading edge, 1 at the trailing edge.
     - `chord_line(eta, fraction)`: the point at `fraction` of the chord on the chord line at each
@@ -320,8 +320,10 @@ class Shape(ABC):
         """The mean surface that the lattice reads its node lines from: the nodes `(e, x, 3)`
         and the upper vector `(e, 3)`, as `mean_surface` gives them.
 
-        The contract: at each `eta` this gives `mean_surface`. At the `eta` of a break, a kind
-        can give the value of the element before the break in place of the element after it. The
+        The contract: at each `eta` this gives `mean_surface`. At the `eta` of a break, or within
+        `SAME_ETA` of it (`hydrosandbox.mesh.lattice`: the lattice merges hard points nearer than
+        that, so its node line of a break can be a flap end beside it), a kind can give the value
+        of the element before or after the break at the break in place of `mean_surface`. The
         spline kind does this at some joints of a part with a declared joint tolerance (the rule
         of design 6.2 of the POC craft, `hydrosandbox.importers.foil_file`). This default gives
         `mean_surface`."""

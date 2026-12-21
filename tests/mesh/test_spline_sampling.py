@@ -50,6 +50,7 @@ from hydrosandbox.mesh.loft import (
 from hydrosandbox.mesh.mesh import loft_eta
 from hydrosandbox.solver.drag_tables import strip_tables
 from hydrosandbox.solver.layout import layout
+from tests.importers.reversed_element import reversed_element
 
 SOLVE = hs.Solve(dt_s=0.005, reference_speed_ms=6.0, speed_range_ms=(4.5, 8.0))
 STEPS = DATA / "aft_250915.foil"
@@ -806,6 +807,69 @@ def test_the_place_at_a_joint_past_the_middle_measures_the_node_line(poc_wing, m
     monkeypatch.setattr(junctions_module, "_nearest_eta", no_search)
     place = junctions_module._place  # pyright: ignore[reportPrivateUsage]
     assert place(points, 1e-9, shape, eta_lines, lines, x) == item.eta
+
+
+@pytest.mark.parametrize(("joint", "shift"), [(3, 3e-10), (1, -3e-10)])
+def test_a_hard_point_within_same_eta_of_a_joint_gets_the_node_line_of_the_joint(joint, shift):
+    # A flap end by `eta=` 3e-10 beside a joint of the real POC wing: the merge of the hard
+    # points keeps the flap end in place of the break (`SAME_ETA`), so the node line is at the
+    # flap end. It is a row AT the joint: joint 3 (2 j = 6 > 4) takes the element WingIBStbd at
+    # its end, joint 1 (2 j = 2 <= 4) the element after, at the joint exactly. Before the final
+    # review, the row read `mean_surface` at the flap end: joint 3 + 3e-10 got the element after
+    # and joint 1 - 3e-10 the element before (0.129 mm at the leading edge and 0.391 mm at the
+    # trailing edge from the node line of the joint, measured).
+    file = hs.FoilFile(POC_FRONT, at_m=(6.285, 5.5676387 / 2, 0.075))
+    plain = file.foil("front_foil", POC_WING, incidence_deg=2, joint_gap_m=1e-3)
+    exact = plain.shape.breaks[joint - 1].eta
+    end = exact + shift
+    place = (end, 1.0) if joint == 3 else (0.0, end)
+    flap = hs.Flap("flap", 0.75, limits_deg=(-9, 15), eta=place)
+    wing = file.foil("front_foil", POC_WING, incidence_deg=2, flaps=(flap,), joint_gap_m=1e-3)
+    lat = hs.mesh_unchecked(hs.Craft("poc_front", [wing], body=BODY), SOLVE).of(wing)
+    row = int(np.argmin(np.abs(lat.eta - exact)))
+    # The node line is at the flap end, not at the break.
+    assert 1e-10 < abs(float(lat.eta[row]) - exact) <= SAME_ETA
+    if joint == 3:
+        lone = file.foil("lone", ("WingIBStbd",), incidence_deg=2)
+        expected = lone.shape.mean_surface([1.0], lat.x_over_c)[0][0]
+    else:
+        expected = wing.shape.mean_surface([exact], lat.x_over_c)[0][0]
+    assert np.array_equal(lat.nodes[row], expected)
+
+
+def test_the_node_line_past_the_middle_takes_a_reversed_element_before_at_its_t0_end(tmp_path):
+    # The part of 3 elements of `test_a_bent_joint_past_the_middle_meshes_with_the_element_before`,
+    # with the span parameter of Inner reversed in the file (`reversed_element`, no flag): Inner
+    # (the element before joint 2, 2 j = 4 > 3) now runs against the span, so its end at the
+    # joint is its `t0` end. The node line there is the node line of the part made from the file
+    # as it is (the same shape, the ends of Inner exchanged), not the element after.
+    document = json.loads((DATA / "kinked.foil").read_text())
+    shapes = []
+    for reverse in (False, True):
+        data = reversed_element(document, "Inner") if reverse else json.loads(json.dumps(document))
+        (inner,) = [item for item in data["Elements"] if item["Name"] == "Inner"]
+        inner["DuplicatedAndReflected"] = True
+        inner["DuplicatedAndReflectedName"] = "InnerMirror"
+        path = tmp_path / f"kinked_three_{reverse}.foil"
+        path.write_text(json.dumps(data))
+        file = hs.FoilFile(path, at_m=(0.3, -0.1, 0.25))
+        shape = file.foil("wing", ("InnerMirror", "Inner", "Outer"), joint_angle_deg=9.0).shape
+        assert isinstance(shape, SplineShape)
+        shapes.append(shape)
+    plain, flipped = shapes
+    # Inner runs with the span in the file as it is and against it in the copy.
+    assert not plain._pieces[1].reversed  # pyright: ignore[reportPrivateUsage]
+    assert flipped._pieces[1].reversed  # pyright: ignore[reportPrivateUsage]
+    joint = flipped.breaks[1].eta
+    assert joint == pytest.approx(plain.breaks[1].eta, abs=1e-12)
+    nodes, upper = flipped.node_surface([joint], X)
+    expected_nodes, expected_upper = plain.node_surface([plain.breaks[1].eta], X)
+    np.testing.assert_allclose(nodes, expected_nodes, rtol=0.0, atol=1e-12)
+    np.testing.assert_allclose(upper, expected_upper, rtol=0.0, atol=1e-12)
+    # The kink of 8.84 degrees: the upper vector of the element after differs (the leading and
+    # the trailing edges of the two elements meet).
+    after = flipped.mean_surface([joint], X)[1]
+    assert float(np.linalg.norm(upper[0] - after[0])) > 0.1
 
 
 class _SteppedAtJoint(SplineShape):
