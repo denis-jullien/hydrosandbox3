@@ -493,12 +493,14 @@ range; a test loads it at the two ends of each.
 - 10 ms and 15 to 35 kt: Q5. Below 15 kt the `step_ratio` gate fails at this step (4.3).
 - The craft has four sections with no kept table: `POC_main_260723` with its hinge (flap -9 to
   15°), `StrutSec`, `RudderSec`, `minipoc_aft_elev_v3_root_top`. The builder makes them with
-  `make-tables` (XFOIL) into the store `~/claude-scratch/stores/xfoil/poc`. The tests that
+  `make-tables` (NeuralFoil 0.3.3 for the lift, the drag and the moment; XFOIL 6.99 for the
+  hinge moment of the flapped section; corrected 2026-12-21, this text said XFOIL for all)
+  into the store `~/claude-scratch/stores/xfoil/poc`. The tests that
   need the tables read the folder from `HS_STORE_POC` and skip without it, as the MiniPOC
   tests do with `HS_STORE`.
 - The chords are 0.15 to 0.90 m and the band is 7.7 to 18.0 m/s: Reynolds numbers of about
   1e6 to 1.4e7. The builder reports the Reynolds range of each table against this. A range
-  that XFOIL does not give is a stated limit, not a guess.
+  that the table tools do not give is a stated limit, not a guess.
 
 ### 6.8 What moves on purpose (the readers of the old craft, `recon/blast-radius.md`)
 
@@ -595,7 +597,8 @@ rebuilt on this craft.
 - The propeller curve is held at its end values outside J 0.5 to 1.35. Pitch, blade count and
   shaft angle are not known; the axis is body x.
 - The sections below a flap angle of -8° are outside the shapes that the Gomboc file holds
-  (-8 to 16°); the HS tables come from XFOIL on the base section with the HS flap rule.
+  (-8 to 16°); the HS tables come from NeuralFoil (the hinge moment from XFOIL) on the base
+  section with the HS flap rule.
 - The part of each strut inside the hull is meshed as the file gives it (Gomboc leaves 0.05 m
   out, `sLBHull`, marked "TODO CHECK" for the front).
 - No sensors.
@@ -644,8 +647,9 @@ the ledger with its cost.
 
 - The step time with pods and tables is not measured; the margin of the draft is 3.8 ms of
   10 ms.
-- XFOIL at Reynolds numbers of 1e7 and on a 16 % section with a flap at 15° can fail to
-  converge at some angles; the tables then have gaps that the report must name.
+- XFOIL (the hinge moment only) at Reynolds numbers of 1e7 and on a 16 % section with a flap
+  at 15° can fail to converge at some angles; the hinge table then has gaps that the report
+  must name (built: 835 of 3066 hinge points, `docs/validation/poc_craft.md` section 1).
 - The full wave table (grid from the MiniPOC and the kitefoil) may not hold the full craft at
   its P4 speed (6.8).
 - The drag of the real craft moves the trim J away from 1.15; if the trim needs more than
