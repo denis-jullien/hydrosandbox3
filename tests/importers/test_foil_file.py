@@ -1010,3 +1010,52 @@ def test_the_lattice_of_the_flagged_wing_equals_the_lattice_of_a_span_reversed_c
         craft = hs.Craft("front_c", [wing], body=BODY, axes=GOMBOC_AXES)
         nodes.append(hs.mesh_unchecked(craft, solve).of(wing).nodes)
     assert np.abs(nodes[0] - nodes[1]).max() <= 1e-9  # m; measured: 7.8e-16 m (19 x 8 nodes)
+
+
+@pytest.mark.parametrize("incidence_deg", [-5.0, 0.0, 5.0])
+def test_the_flap_range_by_elements_is_the_breaks_at_each_incidence(incidence_deg):
+    port = hs.Flap("flap_port", limits_deg=(-9, 15), elements=("WingOBPort", "WingIBPort"))
+    stbd = hs.Flap("flap_stbd", limits_deg=(-9, 15), elements=("WingIBStbd", "WingOBStbd"))
+    wing = hs.FoilFile(FRONT_C, at_m=(0, 0, 0)).foil(
+        "wing", WING_C, incidence_deg=incidence_deg, joint_gap_m=1e-3, flaps=[port, stbd])
+    middle = wing.shape.breaks[1].eta
+    assert flap_range(wing, port) == (0.0, middle)
+    assert flap_range(wing, stbd) == (middle, 1.0)
+    assert flap_hinge(wing, port) == flap_hinge(wing, stbd)  # the flap rule passed: no overlap
+
+
+def test_a_flap_over_one_element_has_the_range_of_that_element():
+    flap = hs.Flap("flap", 0.7, limits_deg=(-9, 15), elements="Inner")
+    wing = hs.FoilFile(CURVED, at_m=AT_M).foil("wing", ("Inner", "Outer"), flaps=[flap])
+    inner = wing.shape.elements[0]
+    assert flap_range(wing, flap) == (inner.eta_from, inner.eta_to)
+    # the order of the names does not matter, and both elements are the whole span
+    both = hs.Flap("flap", 0.7, limits_deg=(-9, 15), elements=("Outer", "Inner"))
+    whole = hs.FoilFile(CURVED, at_m=AT_M).foil("wing", ("Inner", "Outer"), flaps=[both])
+    assert flap_range(whole, both) == (0.0, 1.0)
+
+
+def test_elements_that_are_not_neighbours_are_refused():
+    flap = hs.Flap("flap", limits_deg=(-9, 15), elements=("WingOBPort", "WingIBStbd"))
+    wing = hs.FoilFile(FRONT_C, at_m=(0, 0, 0)).foil("wing", WING_C, joint_gap_m=1e-3,
+                                                      flaps=[flap])
+    with pytest.raises(hs.InvalidDefinition, match=r"foil 'wing', the flap 'flap': elements "
+                       r"names 'WingOBPort' and 'WingIBStbd', which are not neighbours"):
+        flap_range(wing, flap)
+
+
+def test_an_unknown_element_of_a_flap_is_refused_with_the_nearest_name():
+    flap = hs.Flap("flap", 0.7, limits_deg=(-9, 15), elements=("Inner", "Outers"))
+    wing = hs.FoilFile(CURVED, at_m=AT_M).foil("wing", ("Inner", "Outer"), flaps=[flap])
+    with pytest.raises(hs.InvalidDefinition, match=r"foil 'wing', the flap 'flap': elements "
+                       r"names the element 'Outers', which is not an element of the part .*did "
+                       r"you mean Outer\?"):
+        flap_range(wing, flap)
+
+
+def test_a_flap_by_elements_and_a_flap_by_eta_that_overlap_are_refused():
+    one = hs.Flap("one", 0.7, limits_deg=(-9, 15), elements="Inner")
+    two = hs.Flap("two", 0.7, limits_deg=(-9, 15), eta=(0.0, 1.0))
+    wing = hs.FoilFile(CURVED, at_m=AT_M).foil("wing", ("Inner", "Outer"), flaps=[one, two])
+    with pytest.raises(hs.InvalidDefinition, match="overlap"):
+        flap_range(wing, one)

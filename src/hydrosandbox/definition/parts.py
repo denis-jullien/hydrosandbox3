@@ -80,7 +80,7 @@ from hydrosandbox.definition.airfoil import Airfoil
 from hydrosandbox.definition.shape import Shape
 from hydrosandbox.definition.source import ShapeSource
 from hydrosandbox.definition.typed_shape import TypedShape
-from hydrosandbox.errors import HsError
+from hydrosandbox.errors import HsError, nearest
 from hydrosandbox.handles import BODY, Control, Frame, Signal
 
 Vec3 = tuple[float, float, float]
@@ -457,13 +457,13 @@ class Flap:
     """A trailing-edge flap of a foil, with a name: a thing that turns.
 
     `Flap(name, hinge_x_over_c=None, *, limits_deg=None, limits_rad=None, eta=None,
-    span_m=None)`:
+    span_m=None, elements=None)`:
 
     - `hinge_x_over_c`: the hinge, a fraction of the chord in (0, 1). None: the hinge of the
       shape source of the foil (`ShapeSource.flap_hinge`). A foil with sections (a typed foil)
       refuses a flap with no hinge.
-    - The place along the span: give `eta` or `span_m`, not both. With neither, the flap covers
-      the whole span: `eta` is `(0.0, 1.0)`.
+    - The place along the span: give one of `eta`, `span_m` and `elements`, not two. With none,
+      the flap covers the whole span: `eta` is `(0.0, 1.0)`.
     - `eta = (from, to)`: fractions of the span length along the leading-edge line,
       `0 <= from < to <= 1`.
     - `span_m`: a mapping from an element name of the shape to `(from_m, to_m)`, the range in
@@ -471,6 +471,12 @@ class Flap:
       plane y = 0 of the craft axes (ruling W10). The shape source of the foil gives the `eta`
       range (`ShapeSource.flap_range`). The record keeps a tuple of `(name, (from_m, to_m))`,
       in the order of the names; `eta` is then None. A typed foil refuses a flap with `span_m`.
+    - `elements`: one element name or a sequence of names. The flap covers the whole of each
+      named element of the shape of the foil. The elements must be neighbours along the span (in
+      any order of the names). The `eta` range is the range of the breaks of the part, so it is
+      exact at each incidence, where a length in metres is not. The record keeps a tuple of the
+      names, in the order that was given; `eta` is then None. A typed foil refuses a flap with
+      `elements`.
     - The travel: give exactly one of `limits_deg` and `limits_rad` (ruling T7). The record
       keeps radians (`limits_rad`).
 
@@ -490,6 +496,7 @@ class Flap:
     # identity of before (`hydrosandbox.project.document`).
     eta: tuple[float, float] | None = (0.0, 1.0)
     span_m: tuple[tuple[str, tuple[float, float]], ...] | None = None
+    elements: tuple[str, ...] | None = None
     declared_at: str = field(default="", compare=False, repr=False)
 
     def __init__(
@@ -503,6 +510,7 @@ class Flap:
         span_m: Mapping[str, tuple[float, float]]
         | Iterable[tuple[str, tuple[float, float]]]
         | None = None,
+        elements: str | Iterable[str] | None = None,
         declared_at: str | None = None,
     ) -> None:
         site = caller_site() if declared_at is None else declared_at
@@ -515,25 +523,37 @@ class Flap:
                 raise refused(
                     owner, f"hinge_x_over_c={hinge:g} must be in (0, 1)", site, value=hinge
                 )
-        if eta is not None and span_m is not None:
+        given = [
+            label
+            for label, value in (("eta", eta), ("span_m", span_m), ("elements", elements))
+            if value is not None
+        ]
+        if len(given) > 1:
+            listed = f"{', '.join(given[:-1])} and {given[-1]}"
+            both = "both" if len(given) == 2 else "all"
             raise refused(
                 owner,
-                "eta and span_m are both given; give the place of the flap one time: eta (a "
-                "fraction of the span) or span_m (metres along the elements)",
+                f"{listed} are {both} given; give the place of the flap one time: eta (a "
+                "fraction of the span), span_m (metres along the elements) or elements (whole "
+                "elements)",
                 site,
-                field="eta",
+                field=given[0],
             )
         place: tuple[float, float] | None = None
         spans: tuple[tuple[str, tuple[float, float]], ...] | None = None
-        if span_m is None:
-            place = check_eta(owner, (0.0, 1.0) if eta is None else eta, site)
-        else:
+        names: tuple[str, ...] | None = None
+        if span_m is not None:
             spans = _span_m(owner, span_m, site)
+        elif elements is not None:
+            names = _elements(owner, elements, site)
+        else:
+            place = check_eta(owner, (0.0, 1.0) if eta is None else eta, site)
         _set(self, "name", name)
         _set(self, "hinge_x_over_c", hinge)
         _set(self, "limits_rad", _limits_rad(owner, limits_deg, limits_rad, site))
         _set(self, "eta", place)
         _set(self, "span_m", spans)
+        _set(self, "elements", names)
         _set(self, "declared_at", site)
 
     @property
@@ -707,6 +727,27 @@ def check_eta(owner: str, eta: object, site: str) -> tuple[float, float]:
     return (eta_from, eta_to)
 
 
+def _elements(owner: str, elements: object, site: str) -> tuple[str, ...]:
+    """`elements` of a flap as a tuple of names, in the order that was given. One text is one
+    name. Refuses a value that is not a text or a sequence, no name, a name that is not a text
+    and a name that comes two times."""
+    given: object = (elements,) if isinstance(elements, str) else elements
+    names = check_items(owner, "elements", given, None, site)
+    if not names:
+        raise refused(owner, "elements has no element; give one element name or more", site,
+                      field="elements")
+    found: list[str] = []
+    for name in names:
+        if not isinstance(name, str) or not name:
+            raise refused(owner, f"elements: the element name {name!r} is not a text", site,
+                          field="elements")
+        if name in found:
+            raise refused(owner, f"elements: the element {name!r} comes two times", site,
+                          field="elements", element=name)
+        found.append(name)
+    return tuple(found)
+
+
 def _span_m(
     owner: str, span_m: object, site: str
 ) -> tuple[tuple[str, tuple[float, float]], ...]:
@@ -787,8 +828,8 @@ def _flap_rule(
 
 def flap_range(part: Foil | Strut, flap: Flap) -> tuple[float, float]:
     """The `eta` range `(from, to)` of `flap` on the foil `part`: the `eta` of the flap, or for a
-    flap given by `span_m` the range that the shape source of the foil gives. For a typed foil it
-    is `flap.eta`, the same object. Each reader of the place of a flap calls this function (the
+    flap given by `span_m` or `elements` the range that the shape of the foil gives. For a typed
+    foil it is `flap.eta`, the same object. Each reader of the place of a flap calls this function (the
     lattice, the scene); the flap object is not copied (class `Flap`)."""
     foil = _foil_of(part, flap)
     return foil._flap_places[_flap_index(foil, flap)][1]
@@ -874,7 +915,8 @@ def _source_shape(source: ShapeSource, owner: str, name: str, site: str) -> Shap
 
 def _typed_places(owner: str, flaps: tuple[Flap, ...], site: str) -> tuple[FlapPlace, ...]:
     """The hinge and the `eta` of each flap of a typed foil, the values of the flaps. Refuses a
-    flap with no hinge and a flap given by `span_m`: a typed foil has no source to give them."""
+    flap with no hinge, a flap given by `span_m` and a flap given by `elements`: a typed foil has
+    no source to give them."""
     places: list[FlapPlace] = []
     for flap in flaps:
         if flap.hinge_x_over_c is None:
@@ -887,9 +929,10 @@ def _typed_places(owner: str, flaps: tuple[Flap, ...], site: str) -> tuple[FlapP
                 flap=flap.name,
             )
         if flap.eta is None:
+            by = "elements" if flap.elements is not None else "span_m"
             raise refused(
                 owner,
-                f"the flap {flap.name!r} is given by span_m; a foil with sections has no "
+                f"the flap {flap.name!r} is given by {by}; a foil with sections has no "
                 "elements: give eta",
                 site,
                 field="flaps",
@@ -913,6 +956,41 @@ def _asked[**P, T](owner: str, flap: Flap, call: Callable[P, T], *args: P.args,
         ) from error
 
 
+def _element_range(owner: str, flap: Flap, shape: Shape, site: str) -> tuple[float, float]:
+    """The `eta` range of a flap given by `elements`: from the lowest start to the highest end of
+    the named elements of `shape`. Refuses a name that is not an element of the shape (with the
+    nearest name) and elements that are not neighbours along the span."""
+    names = [element.name for element in shape.elements]
+    found: list[int] = []
+    for name in cast(tuple[str, ...], flap.elements):
+        if name not in names:
+            near = nearest(name, names)
+            hint = f"; did you mean {near}?" if near is not None else ""
+            raise refused(
+                f"{owner}, the flap {flap.name!r}",
+                f"elements names the element {name!r}, which is not an element of the part "
+                f"(elements: {', '.join(names)}){hint}",
+                site,
+                element=name,
+                known=names,
+                flap=flap.name,
+            )
+        found.append(names.index(name))
+    found.sort()
+    for before, after in pairwise(found):
+        if after != before + 1:
+            raise refused(
+                f"{owner}, the flap {flap.name!r}",
+                f"elements names {names[before]!r} and {names[after]!r}, which are not "
+                "neighbours along the span; a flap is one range",
+                site,
+                elements=[names[before], names[after]],
+                flap=flap.name,
+            )
+    chosen = [shape.elements[index] for index in found]
+    return (chosen[0].eta_from, chosen[-1].eta_to)
+
+
 def _source_places(part: Foil, source: ShapeSource, owner: str) -> tuple[FlapPlace, ...]:
     """The hinge and the `eta` range of each flap of the foil `part` with the source `source`:
     the values of the flap, else the values of the source. Each value of the source is checked,
@@ -923,7 +1001,11 @@ def _source_places(part: Foil, source: ShapeSource, owner: str) -> tuple[FlapPla
     for flap in part.flaps:
         what = f"the flap {flap.name!r}"
         eta = flap.eta
-        if eta is None:
+        if eta is None and flap.elements is not None:
+            eta = check_eta(
+                f"{owner}, {what} (elements)", _element_range(owner, flap, shape, site), site
+            )
+        elif eta is None:
             spans = cast(tuple[tuple[str, tuple[float, float]], ...], flap.span_m)
             given = _asked(owner, flap, source.flap_range, shape, spans)
             eta = check_eta(f"{owner}, {what} (span_m)", given, site)
@@ -1049,7 +1131,7 @@ class Foil:
     exactly one of `sections` (a typed foil, 2 or more sections) and `source` (a `ShapeSource`: a
     shape that is not typed, ruling W6 of the stage 3 plan; `sections` is then empty). A flap of a
     typed foil gives its hinge and its `eta`. A flap of a foil with a source can take its hinge
-    and its `eta` range from the source (`Flap`); the flap rule below is then checked at the first
+    and its `eta` range from the source (`Flap`: `span_m`, `elements`); the flap rule below is then checked at the first
     ask of `flap_hinge` or `flap_range`. When each flap gives its hinge and its `eta`, the flap
     rule is checked when the foil is made, as for a typed foil.
 

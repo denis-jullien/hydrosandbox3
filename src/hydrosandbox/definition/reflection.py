@@ -257,7 +257,7 @@ def reflected(part: Foil | Strut, *, name: str, plane_y_m: float = 0.0) -> Foil 
 def _reflected_flap(flap: Flap, name: str, site: str) -> Flap:
     """`flap` with the name `name` and its `eta` `(a, b)` mirrored to `(1.0 - b, 1.0 - a)`; the
     hinge and the travel in radians kept. A typed foil refuses a flap with no hinge and a flap
-    given by `span_m`, so a flap of a typed foil has both."""
+    given by `span_m` or `elements`, so a flap of a typed foil has both."""
     assert flap.eta is not None and flap.hinge_x_over_c is not None  # a typed foil
     start, end = flap.eta
     return Flap(name, flap.hinge_x_over_c, limits_rad=flap.limits_rad,

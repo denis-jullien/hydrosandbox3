@@ -16,8 +16,9 @@ the name of its class. A tuple becomes a list; it comes back as a tuple.
 - A `Joint` and a `Mount` give one key per field; the `on` of a part and the `parent` of a joint
   or a mount hold the whole record (so the document of a part holds the chain of its frames). A
   `Flap` gives its name, hinge (`null`: the hinge of the shape source), travel (`limits_rad`)
-  and `eta` (`null` for a flap given by `span_m`), and `span_m` (a list of `[element name,
-  [from_m, to_m]]`) when it is given. A `MovingPanel` gives its name, pivot
+  and `eta` (`null` for a flap given by `span_m` or `elements`), `span_m` (a list of `[element
+  name, [from_m, to_m]]`) when it is given, and `elements` (a list of element names) when it is
+  given. A `MovingPanel` gives its name, pivot
   (`pivot_x_over_c`), `sections` (`[i, j]`) and travel (`limits_rad`). A `Foil` gives
   `"panels"` only when it has a panel: so the saved files and the ids of the crafts of before do
   not move.
@@ -176,7 +177,7 @@ _LEFT_OUT: Mapping[type, frozenset[str]] = MappingProxyType({
     Propeller: frozenset({"open_water"}),
     Foil: frozenset({"sections", "source", "panels"}),
     Strut: frozenset({"sections", "source"}),
-    Flap: frozenset({"span_m"}),
+    Flap: frozenset({"span_m", "elements"}),
     Solve: frozenset((*SAMPLING_FIELDS, *LIFT_FIELDS, *SURFACE_FIELDS, *SEA_FIELDS)),
     Prescribed: frozenset({"pose", "sea", "heading_deg"}),
     Captive: frozenset({"pose"}),
@@ -184,7 +185,7 @@ _LEFT_OUT: Mapping[type, frozenset[str]] = MappingProxyType({
 """The fields that `to_document` leaves out at their default value (for a field of `_ABSENT`: at
 the value of that table; the document rule): a
 propeller with no open-water record, a typed part (no `source`), a part with a source (no
-`sections`), a foil with no moving panel, a flap with no `span_m`, a solve with the default
+`sections`), a foil with no moving panel, a flap with no `span_m` and no `elements`, a solve with the default
 sampling, lift and free-surface settings, a captive or a prescribed case with no pose. Each
 came after saved files: with this rule the saved files of before stay byte-equal. Read-only."""
 
@@ -441,11 +442,17 @@ def _decode(doc: object, path: str, files_from: str | None = None) -> Any:
             _format(record, path, _FORMATTED[cls])
         optional.append("format")
     _keys(record, path, required, optional)
-    if cls is Flap and "eta" in record and record["eta"] is None and record.get("span_m") is None:
+    if (
+        cls is Flap
+        and "eta" in record
+        and record["eta"] is None
+        and record.get("span_m") is None
+        and record.get("elements") is None
+    ):
         # One spelling of the whole span: `"eta": [0.0, 1.0]` (`to_document` writes it so).
         raise InvalidDefinition(
-            f"{_child(path, 'eta')}: eta is null and the flap has no span_m; give eta (the whole "
-            "span is [0.0, 1.0]) or span_m",
+            f"{_child(path, 'eta')}: eta is null and the flap has no span_m or elements; give "
+            "eta (the whole span is [0.0, 1.0]), span_m or elements",
             data={"path": _child(path, "eta")},
         )
     given = [item.name for item in fields if item.name in record]
@@ -1002,6 +1009,7 @@ _FLAP_LAYERS: Mapping[str, tuple[str, ...]] = MappingProxyType({
     "limits_rad": (_MECHANISM,),
     "eta": (_SHAPE,),
     "span_m": (_SHAPE,),
+    "elements": (_SHAPE,),
 })
 """The layers of each field of a flap: the mesh reads its place and its hinge; the mechanism
 holds the thing (its name) and its travel. Read-only."""

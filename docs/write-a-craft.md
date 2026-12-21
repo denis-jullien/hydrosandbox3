@@ -247,9 +247,9 @@ Each place is in the axes of the file, with each joint at zero angle.
   the sections.
 - **A flap.** `hs.Flap("flap", 0.75, limits_deg=(-10, 10))` is a flap with the name `flap`, its
   hinge at 0.75 of the chord, and a travel of -10 to 10 degrees. With no `eta=` and no
-  `span_m=` it is on the whole span of the foil. `eta=(from, to)` puts it on a part of the span:
-  fractions of the length of the leading-edge line. `span_m` is for a foil of a `.foil` file
-  (section 4): a typed foil refuses it.
+  `span_m=` and no `elements=` it is on the whole span of the foil. `eta=(from, to)` puts it on a
+  part of the span: fractions of the length of the leading-edge line. `span_m` and `elements` are
+  for a foil of a `.foil` file (section 4): a typed foil refuses them. Give one of the three.
 - **A junction.** `ends_on={"last": front_foil}` says that the last end of the strut stands on
   the front foil. The mesh joins the two lattices there. A declared end that is more than 0.05
   of its chord from the other part is refused: the message gives the distance. An end that is
@@ -376,6 +376,11 @@ def front_parts(file: hs.FoilFile, incidence_deg: float) -> tuple[hs.Foil, list[
 - A flap gives its place by `span_m`: for each element, a range in metres along the leading
   edge, from the end of the element that is nearer to the plane y = 0. So the stops of Gomboc go
   in as they are, the same on the port and on the starboard element.
+- A flap gives its place by `elements`: the names of whole elements, for example
+  `elements=("WingOBPort", "WingIBPort")`, or one name as a text. The elements must be neighbours
+  along the span. The range is the range of the breaks, so it is exact at each incidence of the
+  part (a length in metres of an element can change with the incidence). Give one of `eta`,
+  `span_m` and `elements`.
 - A flap with no hinge takes the hinge of the file.
 - At each joint of two elements the shape must be continuous: the leading edges, the trailing
   edges and the chords agree to 1e-9 m, and the lateral directions to round-off. A real file can

@@ -85,7 +85,7 @@ and `hs.write_params`).
 - `class FirstOrder(name: str, drives: Thing | Sequence[Thing], time_constant_s: float, *, limits: tuple[float, float] | None = None, declared_at: str | None = None)`
   - `property unit: str`
   - `property command: Control`
-- `class Flap(name: str, hinge_x_over_c: float | None = None, *, limits_deg: tuple[float, float] | None = None, limits_rad: tuple[float, float] | None = None, eta: tuple[float, float] | None = None, span_m: Mapping[str, tuple[float, float]] | Iterable[tuple[str, tuple[float, float]]] | None = None, declared_at: str | None = None)`
+- `class Flap(name: str, hinge_x_over_c: float | None = None, *, limits_deg: tuple[float, float] | None = None, limits_rad: tuple[float, float] | None = None, eta: tuple[float, float] | None = None, span_m: Mapping[str, tuple[float, float]] | Iterable[tuple[str, tuple[float, float]]] | None = None, elements: str | Iterable[str] | None = None, declared_at: str | None = None)`
   - `property angle: Signal`
   - `property rate: Signal`
   - `property command: Control`

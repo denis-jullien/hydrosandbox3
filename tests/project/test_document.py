@@ -474,3 +474,23 @@ def test_compare_gives_no_line_for_a_missing_field_at_its_default():
     assert identity(short_plan) == identity(plan) and compare(plan, short_plan) == []
     other_format = {**doc, "format": FORMAT_VERSION + 1}         # the top-level format is not in the identity
     assert identity(other_format) == identity(doc) and compare(doc, other_format) == []
+
+
+def test_a_flap_with_no_elements_has_the_document_of_before():
+    assert "elements" not in to_document(hs.Flap("flap", 0.7, limits_deg=(-9, 15)))
+    assert "elements" not in to_document(hs.Flap("flap", 0.7, limits_deg=(-9, 15), eta=(0.2, 0.8)))
+
+
+def test_a_flap_by_elements_goes_through_the_document():
+    flap = hs.Flap("flap", 0.7, limits_deg=(-9, 15), elements=("Inner", "Outer"))
+    doc = to_document(flap)
+    assert doc["eta"] is None and doc["elements"] == ["Inner", "Outer"]
+    assert from_document(doc) == flap
+    assert to_document(from_document(doc)) == doc
+    # `elements` is a field of the shape layer, as `span_m` is.
+    from hydrosandbox.project import document
+    assert document._FLAP_LAYERS["elements"] == document._FLAP_LAYERS["span_m"]
+    # a null eta needs span_m or elements
+    bare = {key: value for key, value in doc.items() if key != "elements"}
+    with pytest.raises(hs.InvalidDefinition, match="eta is null and the flap has no span_m or"):
+        from_document(bare)

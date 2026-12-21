@@ -141,3 +141,37 @@ def test_the_fit_of_the_minipoc_curve():
         hs.OpenWater.fit(j4[:3], j4[:3], j4[:3])
     with pytest.raises(InvalidDefinition, match="kq"):
         hs.OpenWater.fit(j4, j4, j4[:3])
+
+
+def test_a_flap_by_elements_keeps_the_names_and_has_no_eta():
+    flap = hs.Flap("flap", limits_deg=(-9, 15), elements=("Inner", "Outer"))
+    assert flap.elements == ("Inner", "Outer") and flap.eta is None and flap.span_m is None
+    assert hs.Flap("flap", limits_deg=(-9, 15)).elements is None
+
+
+def test_one_element_name_as_a_text_is_one_element():
+    flap = hs.Flap("flap", limits_deg=(-9, 15), elements="Inner")
+    assert flap.elements == ("Inner",)
+    assert flap == hs.Flap("flap", limits_deg=(-9, 15), elements=["Inner"])
+
+
+@pytest.mark.parametrize(("given", "text"), [
+    ({"eta": (0.0, 0.5), "elements": "A"}, r"eta and elements are both given.*eta .*span_m .*elements"),
+    ({"span_m": {"A": (0.0, 0.1)}, "elements": "A"}, "span_m and elements are both given"),
+    ({"eta": (0.0, 0.5), "span_m": {"A": (0.0, 0.1)}, "elements": "A"}, "are all given"),
+    ({"elements": ()}, "elements has no element"),
+    ({"elements": ("A", "A")}, "the element 'A' comes two times"),
+    ({"elements": ("A", 3)}, "the element name 3 is not a text"),
+    ({"elements": ""}, "is not a text"),
+    ({"elements": 3}, "elements=3 is not a sequence"),
+])
+def test_two_places_of_a_flap_and_a_bad_elements_value_are_refused(given, text):
+    with pytest.raises(InvalidDefinition, match=text):
+        hs.Flap("flap", limits_deg=(-9, 15), **given)
+
+
+def test_a_typed_foil_refuses_a_flap_by_elements():
+    flap = hs.Flap("flap", 0.7, limits_deg=(-9, 15), elements="wing")
+    with pytest.raises(InvalidDefinition, match="the flap 'flap' is given by elements; a foil "
+                       "with sections has no elements: give eta"):
+        hs.Foil("wing", sections=(S0, S1), flaps=(flap,))
