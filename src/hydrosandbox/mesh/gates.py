@@ -68,8 +68,9 @@ _ASPECT_MARGIN = 1.01
 """`ring_aspect`: the margin on `max_ring_aspect`, for round-off."""
 _TOUCH_FRACTION = 0.01
 """`junction_clearance`: a ring edge end nearer than this fraction of the panel chord to its
-nearest panel of another part touches that part (a foot that stands on it): no crossing.
-No source in the corpus."""
+nearest panel of another part touches that part (a foot that stands on it), and a ring edge end
+nearer than this fraction to the plane of a panel triangle does not cross that triangle: no
+crossing. No source in the corpus."""
 
 PAIR_BLOCK = 1 << 18
 """The largest number of (point, segment) pairs in one block of a distance computation: each
@@ -353,13 +354,19 @@ def junction_clearance(
     edge of a different part, or to a collocation point of a different part (two lattices on
     top of each other), or when a ring edge of `lat` passes through a panel of a different part.
 
-    A ring edge passes through the other part when it crosses a panel of that part (each panel
-    is two triangles; the crossing point is inside or on the border of a triangle) and its two
+    A ring edge passes through the other part when it crosses a panel of that part and its two
     ends are on opposite sides of the other part, each farther than 0.01 x the panel chord from
-    it. The side and the distance of an end are those of its nearest panel of the other part,
-    signed by the normal of that panel. So an end that touches the other part is not a crossing:
-    a foot that stands on it, or a part that goes on past it with a ring edge on its surface (a
-    cross junction). An edge that only grazes the other part is not a crossing either. A ring edge
+    it. Each panel is two triangles. The edge crosses a triangle when its two ends are on
+    opposite sides of the plane of that triangle, each farther from that plane than 0.01 x the
+    chord of its panel, and the crossing point is inside or on the border of the triangle. The
+    side and the distance of an end from the other part are those of its nearest panel of the
+    other part, signed by the normal of that panel. So an end that touches the other part is not
+    a crossing: a foot that stands on it, or a part that goes on past it with a ring edge on its
+    surface (a cross junction). An edge that only grazes the other part is not a crossing either.
+    Stated limit (stop S1 of the POC craft plan, Denis 2026-12-21): an edge that lies in the
+    plane of a panel (an edge on the junction line that goes on past the leading corner of a
+    foot that stands aft) is not read by the crossing test; the distance check of the
+    collocation points is the guard for two surfaces that lie on top of each other. A ring edge
     is made on a part at a junction only at the place of an end of another part that is declared
     on it (`ends_on`, design 6.3; `hydrosandbox.mesh.junctions`). So an end that meets the other
     part with no declaration, and a cross junction (a part that goes on past the other, with no
@@ -660,11 +667,21 @@ def _crossing_point(
 ) -> _Crossing | None:
     """The first segment `start -> end` that passes through `other`, or None.
 
-    A segment passes through `other` when it crosses a triangle of a panel (its two ends on
-    opposite sides of the triangle plane, the crossing point inside the triangle or on its
-    border), and its two ends are on opposite sides of `other`, each farther than the touch
-    limit from it (`_nearest_panel`). The work goes in blocks of segments; a block reads only
-    the triangles whose box meets the box of the block.
+    A segment passes through `other` when two tests are true:
+
+    1. It crosses a triangle of a panel: its two ends are on opposite sides of the plane of that
+       triangle, each farther from that plane than the touch limit of that triangle
+       (`_Panels.touch`), and the crossing point is inside the triangle or on its border.
+    2. Its two ends are on opposite sides of `other`, each farther than the touch limit from it
+       (`_nearest_panel`).
+
+    Stated limit of test 1 (stop S1 of the POC craft plan, Denis 2026-12-21): a segment that
+    lies in the plane of a triangle, or that goes through it at a small angle with one end
+    nearer to the plane than the touch limit, is not a crossing. Before, the sign of a plane
+    distance of 1e-6 m decided, so the verdict followed round-off. The guard for two surfaces
+    that lie on top of each other is the distance check of the collocation points
+    (`junction_clearance`), not this test. The work goes in blocks of segments; a block reads
+    only the triangles whose box meets the box of the block.
     """
     panels = _panels(other)
     a, b, c, normal = panels.a, panels.b, panels.c, panels.normal
@@ -681,7 +698,8 @@ def _crossing_point(
         origin, unit = a[near], normal[near]
         d0 = np.einsum("pk,tk->pt", p, unit) - np.sum(origin * unit, axis=1)
         d1 = np.einsum("pk,tk->pt", q, unit) - np.sum(origin * unit, axis=1)
-        pairs = np.argwhere(d0 * d1 < 0.0)
+        reach = panels.touch[near]
+        pairs = np.argwhere((d0 * d1 < 0.0) & (np.abs(d0) > reach) & (np.abs(d1) > reach))
         if pairs.size == 0:
             continue
         seg, k = pairs[:, 0], pairs[:, 1]

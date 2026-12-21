@@ -1,6 +1,7 @@
 # tests/mesh/test_gates.py
 import dataclasses
 import re
+from pathlib import Path
 from typing import Any
 
 import numpy as np
@@ -474,6 +475,101 @@ def test_a_cross_junction_passes_and_the_crossing_text_gives_the_parts_the_dista
     assert ("either the foot of s is below the surface of f (set the end section of s on the surface), or s "
             "goes on past f (a cross junction: it has no ring edge on either part; make each side of s its own "
             "part, with its end declared on f by ends_on)") in text
+
+
+# Stop S1 of the POC craft plan (Denis 2026-12-21, design 6.3): a ring edge crosses a panel
+# triangle only when its two ends are on opposite sides of the plane of that triangle, each
+# farther from that plane than the touch limit of that triangle (0.01 x the panel chord).
+
+def aft_unit():
+    """The layout of the POC aft unit, made: a strut foot (chord 0.12 m, 4 panels of 0.03 m)
+    declared on a cambered foil (chord 0.12 m from x 0 to -0.12 m). The foot stands aft: only
+    its leading node (x -0.115 m) is on the foil chord. The weld puts that node on the node line
+    of the foil under the foot, so the last ring edge of the foil on that line (ring nodes 3 and
+    4, x -0.0975 and -0.1275 m) goes through the leading corner of the foot panel, in the plane
+    of the strut, and ends 1.3 mm below the foot (the camber slope at the trailing edge)."""
+    foil = flat_foil("f", CAMBERED)
+    lead = -0.115
+    foot = foil.shape.mean_surface([0.5], np.array([-lead / 0.12]))[0][0][0]
+    strut = hs.Strut("s", sections=(hs.Section((lead, 0.0, 0.0), 0.12, AF),
+                                    hs.Section((lead, 0.0, float(foot[2])), 0.12, AF)),
+                     ends_on={"last": foil})
+    made = hs.mesh_unchecked(hs.Craft("aft", [foil, strut], body=BODY_PART), hs.Solve(**PLAN))
+    return made, made.of(foil), made.of(strut)
+
+
+def yawed(lat, angle_rad):
+    """`lat` turned by `angle_rad` about the vertical line through its leading foot node."""
+    c, s = np.cos(angle_rad), np.sin(angle_rad)
+    turn = np.array([[c, -s, 0.0], [s, c, 0.0], [0.0, 0.0, 1.0]])
+    origin = np.asarray(lat.nodes[-1, 0])
+
+    def turned(points):
+        return (np.asarray(points) - origin) @ turn.T + origin
+    return dataclasses.replace(lat, nodes=turned(lat.nodes), ring_nodes=turned(lat.ring_nodes),
+                               collocation=turned(lat.collocation))
+
+
+def test_a_ring_edge_in_the_plane_of_a_panel_is_not_a_crossing():
+    made, foil, strut = aft_unit()
+    assert made.report.passed, made.report.table()
+    (record,) = made.junctions
+    edge = np.asarray(foil.ring_nodes[record.line, 3:5])             # the last ring edge on the line
+    assert np.allclose(edge[:, 1], 0.0, rtol=0.0, atol=1e-15)        # in the plane of the strut (y 0)
+    # A turn of 1e-4 rad puts the two ends 1.75e-6 m and -1.25e-6 m from the plane of the strut:
+    # "opposite sides" by round-off size, as the real aft unit (+1.16e-6 m and -3.95e-7 m).
+    turned = yawed(strut, 1e-4)
+    normal = np.array([-np.sin(1e-4), np.cos(1e-4), 0.0])
+    plane = (edge - np.asarray(turned.nodes[-1, 0])) @ normal
+    assert plane[0] * plane[1] < 0.0 and np.abs(plane).max() < 2e-6
+    row = gates.junction_clearance(foil, [turned])
+    assert row is not None and row.passed, row
+    assert "passes through" not in row.message and "crossing" not in row.message
+
+
+def test_a_shallow_ring_edge_through_a_panel_is_read_as_a_touch():
+    # The stated limit of the rule: the same ring edge as above, with the strut turned more. At
+    # 0.02 rad the end aft of the leading foot node is 0.25 mm from the plane of the foot panel,
+    # less than the touch limit (0.01 x 0.03 m = 0.3 mm): no crossing, though the edge goes
+    # through the plane. At 0.05 rad both ends are farther than 0.3 mm: a crossing.
+    made, foil, strut = aft_unit()
+    (record,) = made.junctions
+    edge = np.asarray(foil.ring_nodes[record.line, 3:5])
+    limit = 0.01 * float(gates.ring_chords_m(strut)[-1, 0])
+    assert limit == pytest.approx(0.0003, abs=1e-12)
+    for angle, crossing in ((0.02, False), (0.05, True)):
+        turned = yawed(strut, angle)
+        normal = np.array([-np.sin(angle), np.cos(angle), 0.0])
+        plane = np.abs((edge - np.asarray(turned.nodes[-1, 0])) @ normal)
+        assert (plane.min() > limit) == crossing and plane.max() > limit, (angle, plane)
+        row = gates.junction_clearance(foil, [turned])
+        assert row is not None and row.passed is not crossing, row
+        assert ("a ring edge of f passes through a panel of s at (" in row.message) is crossing
+
+
+POC_AFT = Path(__file__).resolve().parents[2] / "vessels" / "poc" / "assets" / "aft_260706.foil"
+GOMBOC_AXES = hs.Axes(forward="+x", starboard="-y", down="-z")
+
+
+def test_the_real_aft_unit_passes_the_clearance_gate_at_any_place():
+    # Stop S1: the elevator ring edge on the junction line of the rudder is in the plane of the
+    # rudder (its ends +1.16e-6 m and -3.95e-7 m from it). Before, the gate read it as a crossing
+    # at each place of the file; the scratch file of the draft passed at y 2.8615 m and failed at
+    # y 0 by round-off.
+    solve = hs.Solve(dt_s=0.01, reference_speed_ms=12.861, speed_range_ms=(7.717, 18.006))
+    values = []
+    for y_m in (0.0, 2.8615005):
+        file = hs.FoilFile(POC_AFT, at_m=(0.563, y_m, 0.472))
+        elevator = file.foil("elevator", ("AftElevatorPort", "AftElevatorStbd"),
+                             joint_gap_m=2e-5, joint_angle_deg=0.05)
+        rudder = file.strut("rudder", "AftStrut", ends_on={"last": elevator},
+                            end_gap_m={"last": 0.06})
+        craft = hs.Craft("poc_aft", [elevator, rudder], axes=GOMBOC_AXES, body=BODY_PART)
+        rows = {g.part: g for g in junction(hs.mesh_unchecked(craft, solve).report)}
+        assert set(rows) == {"elevator", "rudder"}
+        assert all(g.passed and "passes through" not in g.message for g in rows.values()), rows
+        values.append(rows["elevator"].value)
+    assert values[0] == pytest.approx(values[1], rel=0.0, abs=1e-9)
 
 
 # Added in the fix wave of stage 1b (amended): the `normals` gate and the bend limit agree. A
