@@ -2,7 +2,9 @@
 
 Design: `docs/superpowers/specs/2026-12-21-poc-craft-design.md`. Plan:
 `docs/superpowers/plans/2026-12-21-poc-craft.md`. Each section holds the results of one task of
-the plan. Each number comes from a log or from a table file that the section names.
+the plan. Each number comes from a log or from a table file that the section names. Sections 9
+to 13 make the record complete (Task 11): the acceptance items, the stated limits, the rulings
+of the run with their cost, the whole tiers and the check of the learnings.
 
 The craft: `vessels/poc/poc.py`. It is the full POC: a front foil with 2 flaps and 2 struts,
 2 aft units (elevator and rudder), 2 propellers and 2 pods. The source is the Gomboc project at
@@ -500,3 +502,564 @@ The draft with no pods and no tables had 6.166 ms (design 4.3). The real craft i
 The run: RTX 5060 Ti, Warp 1.19.0, load average 0.52. On the GPU before the run (`nvidia-smi`):
 the desktop (Zed, 194 MiB) and the search server of the corpus (202 MiB, GPU use 0 %); no
 other compute job.
+
+## 9. The acceptance items of design 6.9
+
+Design 6.9 has 10 items. The table gives each item with its result, its numbers, the section of
+this document that holds them and the command that made them. The record files of the commands
+are not in the repository (`~/claude-scratch/2026-12-21/poc-craft/`).
+
+| Item | What | Result | Numbers | Section | Command |
+|---|---|---|---|---|---|
+| 1 | The two `.foil` assets are byte equal to the files of the clone | pass | `260723_elliptic_front_C.foil` sha256 `b350d716...` (5064403 bytes), `aft_260706.foil` sha256 `994ee930...` (80006 bytes), the hashes of `vessels/poc/assets/SOURCES.md`; `cmp` against the clone (head 4be11b2) gives no difference | this section | `pixi run pytest tests/vessels/test_poc_assets.py`; `cmp vessels/poc/assets/<file> <clone>/GombocRoot/FrontFoil/<file>` (front) and `.../GombocRoot/AftFoil/AftFoil03/<file>` (aft) |
+| 2 | Each mesh gate passes, no junction note, a junction record at each of the four strut ends | pass | 58 gates, 0 failed, 0 warnings, 0 junction notes, 4 junction records, 364 bound rings, 82 strips, 4 build notes (the block `mesh` of `task9/poc_craft_record.json`) | 3 | `scripts/poc_craft_record.py` (section 2); `pixi run pytest tests/vessels/test_poc.py` (the test asserts that each gate passes, 4 records, no note, 364 and 82; it does not assert the count 58) |
+| 3 | Lift sign, captive at 25 kt, flaps 0 | pass | each front strip lifts up (-17537.5 to -7131.3 N); mirror within 0.528 N (test limit `MIRROR_N` 1.0 N); elevators -3380.7 and -3381.0 N | 4 | `scripts/poc_craft_record.py`; `tests/vessels/test_poc_flight.py` (3 tests of item 3) |
+| 4 | Flap sign and place | pass after the node line rule of 6.2; the first run failed (+28.44 N m) | both flaps +5 deg: each side grows, mirror within 0.855 N, roll +7.89 N m of 22.04 N m; one flap +5 deg: +98447.9 N m (port), -98434.9 N m (starboard) | 4, 4.1 | `scripts/poc_craft_record.py`; `tests/vessels/test_poc_flight.py` (2 tests of item 4) |
+| 5 | Trim at 25 kt, pitch 0, 1.0 m; the six rows inside; each health line listed; no line of a new kind | pass | rows +0.0454, -0.2308, +0.0690 N (of 2.942 N); +5.844, +1.210, -2.007 N m (of 22.04 N m); 607 steps; 20 health lines of 3 kinds, none new | 5, 5.3 | `scripts/poc_craft_record.py`; `tests/vessels/test_poc_flight.py::test_the_trim_at_25_kt_holds_its_six_rows` |
+| 6 | The propeller at the trim | pass | J 0.9858 (inside 0.5 to 1.35); shaft 23.247 rev/s (below 29.17 rev/s); J 1.35 end 27 % below the trim shaft speed | 6.1 | `scripts/poc_craft_record.py`; `tests/vessels/test_poc_flight.py::test_the_propeller_at_the_trim_is_inside_its_curve` |
+| 7 | The band at 18, 20, 30 and 35 kt | reported (design 6.9: a control beyond its limit is not a failure) | each trim solves, all rows inside; the lowest of these speeds with the flap inside its stops: 18 kt (10.813 deg); 35 kt: shaft 29.825 rev/s, 0.655 rev/s beyond 29.17 (`trim_outside_limits`), and one line `wake_on_plane` (an open point, section 11.5) | 6.2 | `scripts/poc_craft_record.py` (block `band`) |
+| 8 | Step time on the real craft | pass | p50 6.340 ms, p99 6.427 ms, of 10 ms | 8 | `scripts/measure_step.py --craft poc` (section 8) |
+| 9 | The run file builds its run and flies 1 s open loop with no stop | pass | 100 steps, no stop, no line of a kind outside the four of section 7 | 7 | `~/claude-scratch/2026-12-21/poc-craft/task10/flight_record.py`; `tests/vessels/test_poc_plant.py::test_the_run_flies_open_loop_for_one_second_with_no_stop` |
+| 10 | The whole test tier one time at the end: `test-all`, `test-ros` | not run yet | none | 12 | `pixi run test-all`; `pixi run -e ros test-ros` |
+
+Where the numbers were made. Sections 2 to 6 ran at commit `3a3e4b5b`, sections 7 and 8 at
+commit `b412a6f5` with the files of Task 10 not yet committed. From `3a3e4b5b` to `36c19df4`
+(`git diff --name-status 3a3e4b5b..36c19df4 -- src vessels scripts`) no file under `src/`
+changes. Under `vessels/` one file is added (`vessels/poc/plant.py`). Under `scripts/`
+`measure_step.py` changes (the case `poc`) and `poc_craft_record.py` is added (the script of
+sections 2 to 6). So the craft and the core of the measurements are those of this tree.
+
+## 10. The stated limits of the craft (design section 7)
+
+Each limit of design section 7, with what the built craft does. "Not checked again" marks a
+fact of the Gomboc project that this record takes from the design (section 4.5) and from
+`recon/gomboc-facts.md` and did not read again in the clone.
+
+| Limit of design 7 | What the built craft does | Still true |
+|---|---|---|
+| No hull force and no hull in the flow: a touch of the water gives no force. | `vessels/poc/poc.py` has no hull part. `hull.glb` is an `hs.DisplayMesh`, display only (no physics reads it). | yes |
+| The actuators are first-order lags. Gomboc has +-10 deg/s and one step of 0.02 s on the flaps and the rake. The lag values have no source in the Gomboc project. | `hs.FirstOrder` with 0.1 s on each flap, yaw and rake joint (6) and 1.0 s on each propeller (2), the values of the FS2 POC model, "assumed" there. The Gomboc rate limits: not checked again. | yes |
+| The band of 15 to 35 kt is a setting of the mesh and of the wake, not a flight envelope. On the draft the level trim at pitch 0 needs a flap beyond its stop below about 18 kt (4.4). The Gomboc project gives 4 to 35 kt. | The solve has 15 to 35 kt (`solve()` of `poc.py`). The sentence on 18 kt is a value of the draft. On the built craft the flap is inside its stops at 18 kt (10.813 deg, 4.187 deg from the stop); speeds below 18 kt were not trimmed (section 6.2). The built craft adds a second end: at 35 kt the trim needs a shaft speed of 29.825 rev/s, beyond the limit of 29.17 rev/s. At pitch 0 each control is inside its limits at 18, 20, 25 and 30 kt. The Gomboc band of 4 to 35 kt: not checked again. | yes, with the two changes of the built craft |
+| The front foil is 8.0 mm to starboard of its Gomboc place (Q4), so the craft is symmetric where the Gomboc frame is not. | The front file is at y 5.5676387 / 2 = 2.78381935 m (`poc.py`), the Gomboc frame at 2.7918125 m: 7.99 mm. The strip places of the front foil are a mirror within 4.6e-5 m (section 4.1). | yes |
+| The torpedo is a drag-only pod; the wing is continuous through it and the strut is continued to the wing (4.6, 6.3). | Each pod is an `hs.Pod` with 24 stations; at the trim it gives only a force x (-600.9 N each, section 5.1). The wing has its 4 file elements with no cut. Each front strut has `end_gap_m` 0.21 m and is continued 0.1628 m at 2 deg (section 3). Design 6.3 states the cost of the continuation with the draft value 0.150 m (7 % of 2.11 m of span); the built craft continues the strut 0.1628 m. | yes |
+| The propeller curve is held at its end values outside J 0.5 to 1.35. Pitch, blade count and shaft angle are not known; the axis is body x. | `hs.OpenWater` from the CSV (J 0.5 to 1.35). At 15 kt the shaft limit gives J 0.4714, below the end of the curve (section 6.1). Each propeller has no `axis` argument, so its thrust is along body +x (the default of `hs.Propeller`). | yes |
+| The sections below a flap angle of -8 deg are outside the shapes that the Gomboc file holds (-8 to 16 deg); the HS tables come from XFOIL on the base section with the HS flap rule. | The flap range of the main table is -9 to 15 deg (6 nodes, section 1), so one node (-9.00 deg) is outside the Gomboc shapes. The lift, the drag and the moment of the 4 tables come from NeuralFoil 0.3.3; only the hinge moment of the main section comes from XFOIL, and 835 of its 3066 cells have no value (section 1.1). The Gomboc range -8 to 16 deg: not checked again. | not as written: the tables are not from XFOIL; the limit of -8 deg stays |
+| The part of each strut inside the hull is meshed as the file gives it (Gomboc leaves 0.05 m out, `sLBHull`, marked "TODO CHECK" for the front). | Each strut is `file.strut(...)` with no cut. `sLBHull` and its mark (`FrontFoil2Flap.bic:145`, from `recon/gomboc-facts.md`): not checked again. | yes |
+| No sensors. | `poc.py` declares no sensor; the run file builds the simulator with no sensors (section 7). | yes |
+
+The design is not changed by this record. The sentence of design 7 on XFOIL is not true as
+written; the source of the tables is in section 1.
+
+Other stated limits of the craft are in the sections above: the ranges, the confidence and the
+open sweep ends of the tables (section 1), the hinge bands (1.1), the roll that stays (4.1), the
+aft unit loads with no proportion check (5.2). The stated limits of the three mesh rules are in
+section 11.1.
+
+## 11. The rulings of the run, with their cost
+
+Sources, read in full: the ledger of the builders `~/claude-scratch/2026-12-21/poc-craft/ledger.md`
+(L<n> is its line n), the ledger of the controller
+`.superpowers/sdd/2026-12-21-poc-craft/progress.md` (P<n> is its line n), and design 6.2, 6.3
+and 6.5. Each line gives what was decided, why, and the cost if it is wrong, as the ledger
+gives them. Where a ledger line gives no cost, the line says "no cost stated".
+
+Counts: 3 decisions of the owner (11.1); 25 rulings of the controller (11.2); 87 rulings of the
+builders (11.3), plus 7 of Task 11; 28 deferred minors (11.4); 23 open points (11.5).
+
+The count rule. A ruling of the controller is a line of P with the word "Ruling:" (23 lines; P5 is
+a header and is not counted), and the two lines that say "by my ruling" (P152, P159). A ruling of
+the builders is a line of L with the word "Ruling" (89 lines). L69 and L70 repeat L59 and L58
+("closed by the lead") and are merged into them: 87. Six rulings are in both ledgers (P22 and L9,
+P53 and L36, P91 and L59, P92 and L58, P102 and L71, P113 and L60); 11.3 gives them with "also
+P<n>". Two builder rulings are replaced (L12 by L13, L21 by L26) and are marked so.
+
+### 11.1 The three decisions of the owner at the stops of the run (2026-12-21)
+
+Each rule of the three is a mesh rule with no source. The corpus was asked on the alignment of
+two lattices at a junction and on a vortex segment in the plane of a panel of another surface
+(P68): it has no source for a crossing test or its tolerance.
+
+1. The clearance gate, the front strut length and the full reach (the stop S1 of Task 5;
+   Denis "yes"; P76, P77, design 6.3 and 6.5).
+   - Measured before: `junction_clearance` failed on `elevator_port` and `elevator_stbd` at -5,
+     0 and 2 deg in both forms of the gate of part A. The elevator ring edge [8, 2..3] is in the
+     plane of the rudder, meets the welded leading node of the rudder foot and runs 1.474 mm
+     below the foot. The touch limit is 0.967 mm (0.01 x the panel chord): ratio 1.524. The ends
+     of the edge are +1.16e-6 m and -3.95e-7 m from the plane of the rudder panel, and the gate
+     read them as opposite sides (L41, L43, L46). The MiniPOC has the same layout with offsets
+     0.0 and a ratio of 0.656 (P66). The draft passed by round-off (offsets 1.5e-11 m; the same
+     pair fails at file y 0, L44). With `end_gap_m` 0.16 m the front strut was refused from
+     about 3.5 deg (5 deg needs 0.1754 m), and at 2 deg one end-row node stayed 17.5 mm off the
+     wing with no note (L42, L45, P67).
+   - Decided: (a) a ring edge crosses a panel triangle only when its two ends are on opposite
+     sides of the plane of that triangle, each farther from that plane than the touch limit of
+     today; (b) the front strut `end_gap_m` is 0.21 m, not 0.16 m; (c) rule 3 refuses a stated
+     length that does not reach each node of the end row that is over the other part. Remark
+     of Denis: in the real geometry the pod fills the space between the rudder and the
+     elevator, so the rudder foot is a declared junction (option C, no declared rudder, ruled
+     out).
+   - Measured after (Task 5b, P82, P89): the gate of part A passes at -5, 0, 2 and 5 deg in the
+     two forms: 4 records, 0 notes, 4 build notes, 364 rings, 82 strips. The refusal names
+     0.2011 m at 5 deg; 0.21 m puts each end-row node that is over the wing on it at -5, 0, 2
+     and 5 deg (L47).
+   - Cost if wrong (design 6.3): no mesh gate reads the step of 1.47 mm between the end of the
+     elevator ring and the rudder foot (1.52 x the touch limit; 0.66 x on the MiniPOC). The
+     trim gate and the acceptance flight are the check of the loads at the aft unit, and
+     section 5.2 has no proportion check. An edge with one end or both ends within the touch
+     limit of the plane passes the gate. Each front strut carries side force on more span than
+     the file gives (0.1628 m at 2 deg on the built craft).
+
+2. The place of a continued end: the foremost-point rule (the stop S2 of Task 7; Denis "yes";
+   P97, P98, design 6.3).
+   - Measured before: the junction places of the two front struts on the wing were 7.74 mm off
+     a mirror at 2 deg (7.55 mm at 0 deg, 0.006 mm at -5 and 5 deg). The 25 kt trim (no tables)
+     had force_y -327.0 N, moment_x +535.1 N m and moment_z -2258.5 N m (tolerances 2.94 N and
+     22.04 N m) and 3 lines `trim_not_symmetric` (L66, L68). Cause (P95): only 4 of the 17
+     points of each continued end are over the wing; the wing stations under them cover 1.40 mm
+     at -5 deg, 7.72 mm at 2 deg and 10.68 mm at 5 deg; the search of today took one of them
+     with no rule.
+   - Decided: the place is the station line of the other part under the foremost point of the
+     continued end line that is over the other part.
+   - Measured after (L76, Task 7 resume on `037a123c`, no tables): each row of the 25 kt trim is
+     inside: force_y -2.523 N, moment_x +18.31 N m, moment_z -19.67 N m; no health line; the two
+     places are a mirror within 0.03 mm (design 6.3); `moved_m` 0.1628 m on both sides, wing
+     node lines 5 and 13.
+   - Cost if wrong (design 6.3): the nodes of the end row aft of that point move sideways by
+     the width of the station range (10.7 mm at 5 deg on the POC); when the foremost point of
+     an end is at the leading edge of the other part, the place can step by one point with a
+     parameter. An end with no stated length keeps the search of today, bit for bit.
+
+3. The node line of the lattice at a joint (the stop of Task 9; Denis "ok"; P125 to P133,
+   design 6.2).
+   - Measured before: the captive roll with both flaps at +5 deg was +28.44 N m, above 22.04
+     N m (item 4 failed). At the starboard joint of the inboard and the outboard element the
+     node line had the chord of the outboard element (0.888000 m), at the port joint the chord
+     of the inboard element (0.888520 m) (L81, section 4.1).
+   - Decided: for a part that declares a joint tolerance, the node line at joint j of n is read
+     from the element before the joint when 2j > n, else from the element after. No blend; the
+     shape and the loft do not change.
+   - Measured after: the table of section 4.1 (for example the 25 kt trim roll +18.55 to
+     +5.84 N m; the captive roll with both flaps +5 deg +28.44 to +7.89 N m).
+   - Cost if wrong (design 6.2, P129 to P131): the node line of the lattice and the shape differ
+     at such a joint by not more than the declared values (0.52 mm of chord on the POC wing). On
+     a part whose elements are not a mirror in count, the rule does not choose the geometric
+     middle. A roll row of about +5.8 N m stays with no measured cause. One rule for each part
+     (not taken) moves the baseline craft `file_minipoc_gomboc` by not more than 1e-9 m: open
+     (11.5).
+
+The owner decisions of the design before the run (Q1 to Q7, P1 of 6.5, the store variable of
+6.10) are in design sections 3, 6.5 and 6.10.
+
+### 11.2 The rulings of the controller (25)
+
+- P21 (pre-flight): the worktree is made by the controller; Task 0 skips the step - no cost.
+- P22 (pre-flight; also L9): the Task 1 test compares with the end of "Outer" that is at
+  the joint - a one-element part runs t0 to t1 and can be reversed - cost: none, the test intent
+  stays.
+- P23 (pre-flight): plan point 2 is stale text; the spec says `HS_STORE` (Denis 2026-12-21) -
+  no cost.
+- P26: Task 0 is reviewed by the controller inline, no reviewer (2 byte copies, `cmp`, sha256) -
+  a reviewer would read a 5 MB diff - cost: a wording fault in `SOURCES.md`.
+- P31: Task 1 minors 1, 3 and 4 are fixed at once - cheap, in the file of Task 2 - cost: one
+  more commit.
+- P41: Task 2 minors 1, 2 and 4 (tests only) are fixed at once - they make Review Focus 3 hold -
+  cost: one more commit.
+- P47: Task 3 minors are fixed at once (names sorted in the record before the POC project pins
+  an id) - cost: one more commit.
+- P53 (also L36): the weld test of the snap keeps 0.05 x the end chord, against plan point 4 -
+  spec 6.3: a longer stated length cannot move a junction onto a far break - cost: an end whose
+  place line the short end rule left out gets the note "beside the node lines" and no wake
+  rule.
+- P54: Task 4 minors 1, 2 and 4 go with the fix round - user-facing texts of a new argument -
+  cost: one larger fix commit.
+- P72: Task 6 minors 1, 2 and 3 are fixed at once - the brief asks for the command in full -
+  cost: one more commit.
+- P84: the `hs.load` clause of the Task 5b brief was an error of the controller (`hs.load`
+  makes no mesh); no change - none.
+- P91 (also L59): the craft has 11 named parts; the "10" of the plan is a count error - none.
+- P92 (also L58): part order and control order of the MiniPOC file (starboard aft unit first) -
+  the loop binds by name - cost: an order change in one file and its test.
+- P102 (also L71): the made mirror test has one more section on the port half only - with
+  mirror stations the old search gave a mirror to 1.1e-16 - none.
+- P109: Task 8 starts while the review of Task 7 runs - the tables depend only on the
+  sections, the hinge, the flap range and the band - cost: a table made again if the review
+  changes one of these values.
+- P112: Task 7 minors 1, 2 and 3 go into fix round 1 - a source on each number;
+  `FOIL_25kt.json` is not a reference - cost: three more comment lines in one commit.
+- P113 (also L60): the centre break of the wing is asserted at 0.5 within 1e-5, not 1e-6 -
+  measured 0.5000036 - cost: none (a test tolerance).
+- P116: Task 8 minors 1 to 6 go into the dispatch of Task 9 (same document) - limits that spec
+  6.7 asks the document to state - cost: a few more lines in section 1.
+- P129: the joint rule lives at the node line of the lattice only; the shape and the loft keep
+  the element after - each other reader of a break stays as tested - cost: the node line and
+  the shape differ by up to the declared values (0.52 mm of chord on the POC wing).
+- P130: the side of the middle is by element count (2j > n); the middle joint of an even count
+  keeps the element after - no threshold in eta - cost: on a part whose elements are not a
+  mirror in count the choice is not the geometric middle.
+- P131: parts with no declared tolerance do not change - one rule for each part moves
+  `file_minipoc_gomboc` by not more than 1e-9 m - open for Denis.
+- P151: "a line of a new kind is a stop" is item 5 (the 25 kt trim); the band trims are item 7;
+  so `trim_outside_limits` at 35 kt is item 7 as written and `wake_on_plane` at 35 kt is an
+  open point - cost: a wake fault at 35 kt goes to project 3 as a note; project 3 flies 25 kt
+  first.
+- P152: the one-flap test gets a floor of its size (minor 4 of the Task 9 review) - no cost
+  stated (the floor is L105).
+- P159: the Task 10 fix round also takes the minor on the datum of the FS2 centre of gravity
+  (one open point for project 3 in section 7) - no cost stated.
+- P170: the whole tiers run one time after the final whole-branch review and its fix wave, not
+  in Task 11 - Denis: one whole run on the final tree - cost: a failure that the tiers find
+  comes after the final review, and its fix gets a scoped review only.
+
+### 11.3 The rulings of the builders (87, and 7 of Task 11)
+
+Task 1 (rule 2, the joint tolerance):
+- L1: a build note comes when a joint is above the strict tests of today, not when the angle
+  is above 0 - the atan2 of round-off is 2.7e-15 on the MiniPOC - cost: one comparison in
+  `SplineShape._continuous`.
+- L2: with `joint_angle_deg` > 0 the upper-side guard compares the turn of the two u0 with the
+  declared angle; at 0 the component guard of today - the two angles are equal - cost: one
+  refusal text and limit.
+- L3: `SplineShape.build_notes` at the two defaults gives () and reads no geometry - describe
+  and the mesh of today read nothing new - cost: none for valid crafts.
+- L4: `hs.describe` tells the notes only with a solve - with no solve it reads no shape - cost:
+  `describe(craft)` with no solve does not show the note.
+- L5: `GateReport.build_notes` (default ()); the table and the document add lines and a key
+  only with a note; `Mesh.build_notes` is not a baseline key - cost: one key in the
+  `hs check` JSON.
+- L6: `joint_gap_m` <= 0, `joint_angle_deg` < 0 and values that are not finite are refused; no
+  upper limit (no source) - cost: two texts.
+- L7: the refusal of a bad `.foil` source document lists five keys - as the STEP source with
+  `inset_m`; no test pinned the old text - cost: one text.
+- L8: above a declared tolerance the refusal names the measured value and the argument; it does
+  not invite a larger tolerance - cost: one text.
+- L9 (also P22): the test "the break takes the element after" compares the lone part "Outer" at its
+  end at the joint, bit-equal (ruling of the controller) - cost: one test.
+- L10: a declared angle with an incidence moves the leading edges apart, so that joint also
+  needs `joint_gap_m` (POC elevator at 2 deg: 1.50e-5 m against 1.26e-5 m, inside 2e-5) -
+  cost: one docstring line and one guide sentence.
+- L12 (replaced by L13): with only `joint_angle_deg` declared, a leading-edge gap above
+  `JOINT_M` is refused with the text of today - cost: the text points at the element order.
+- L13 (replaces L12): when the source is not at the two defaults, the "do not meet" refusal
+  names `joint_gap_m` and the length that the joint needs; at the defaults the text of today,
+  byte equal - cost: one text in `_joint`.
+- L14: the same rule for the chord and trailing-edge refusals (`_gap_text`) - cost: two texts.
+
+Task 2 (rule 1, the flag):
+- L15: the order of the flag refusals is reflection, one element, with the span - a reflection
+  has no evidence; a part of one element can never be accepted - cost: one case name in
+  `data["flipped"]` on a file that hits two cases.
+- L16: the flag check is `SplineShape._check_flags`, called after `_orient` - `_orient` returns
+  at once for one piece - none.
+- L17: "the middle element" of the brief is `Elements[1]` ("Outer") of `curved.foil`; the
+  accepted case uses ("Outer", "Inner") - `curved.foil` has no connected part of 3 elements -
+  cost: one made case.
+- L18: `reversed_element` mirrors `tKU` and `tStations` with t0 + t1 - t and reverses
+  `stationFlags`; other keys stay - the active stations are the breaks of a law - cost: a
+  test-only helper.
+- L19: the real front file test asserts 2 notes (brief: 2 or more) - the measured count - cost:
+  one test line.
+- L20: `docs/interface.md` made again, with the stale lines of Task 1 - the file is generated
+  and checked - none.
+
+Task 3 (rule 4, a flap over whole elements):
+- L21 (replaced by L26): the record keeps `elements` in the order given.
+- L22: the refusal of two places names the given ones - the old test pattern still matches -
+  cost: one text.
+- L23: the null-eta document text says "no span_m or elements" - cost: one text.
+- L24: the typed-foil refusal uses one text with "elements" or "span_m" - cost: one text.
+- L25: the tests use `curved.foil` and the real wing (two elements), not the three-element
+  names of the brief - none.
+- L26 (replaces L21): the record keeps the names sorted, as `span_m` does - the range does not
+  depend on the order, so the identity must not - cost: a document shows sorted names, not the
+  written order.
+
+Task 4 (rule 3, a declared junction with a stated gap):
+- L27: `hs.describe` adds the key `continued` only for a part with `end_gap_m` - a key on each
+  record would move baseline keys - cost: one key name and one text line.
+- L28: new function `hydrosandbox.mesh.mesh.snapped_lattices`; `lattices` keeps its signature -
+  describe needs the records - cost: one module-level function (not in `hs`).
+- L29: the field type takes a mapping or a tuple, the record holds the tuple - the dataclass
+  `__init__` takes the mapping of the caller - cost: readers cast or use `dict(...)`.
+- L30: the text of the refusal of a stated end with no crossing (field `end_gap_m`, data
+  `distance_m`, `end_gap_m`) - the brief names the content - cost: one text.
+- L31: an end with `end_gap_m` and no crossing within the stated length is refused also inside
+  0.05 x its chord - the brief, step 2 - cost: a near end beside the edge of the other part
+  needs no `end_gap_m`.
+- L32: the real-file test runs in body axes; the turn of the axes is tested on a typed craft -
+  the junction geometry does not depend on the axes - cost: low.
+- L33: `README.md` updated too (Junctions, reflection rule, Strip layout) - it stated the old
+  rule - cost: text only.
+- L36 (also P53, the lead's ruling): the weld test keeps 0.05 x the end chord; `end_gap_m`
+  reaches the node move and the ring move only - spec 6.3 - cost: an end whose place line is
+  left out gets a note in place of a weld on a hard point up to `end_gap_m` away.
+- L37: the length in the refusal is the smallest crossing distance over the 17 chord points
+  (data key `along_span_m`) - an end is accepted when one point crosses within the stated
+  length - cost: the snap uses lattice nodes, so the node move can need a little more (real
+  rudder: 0.0498 m both).
+- L38: a repeated end in the tuple form is refused - only the tuple form can hold one - cost:
+  one text.
+
+Task 5 and Task 5b (the gate of part A on the real files):
+- L39: the second block of `gate_a.json` ("spec65") has the aft units on the yaw and rake
+  joints at the pivot of P1, the flaps by `elements=`, no propeller, pod or actuator - the
+  mesh content of 6.5 - cost: the block misses a part that changes a lattice.
+- L40: the diagnosis scripts read private helpers of `hydrosandbox.mesh.gates`; `gate_a.py`
+  uses the public interface only - the gate gives the first crossing only - none on the gate.
+- L52: the length check of rule 3 is in the snap, on the lattice nodes; `declared_junctions`
+  refuses only an end whose line does not meet the other part - the lattice is not known
+  there, and the lengths differ (5 deg: 0.2023 m against 0.2011 m) - cost: a direct caller of
+  `declared_junctions` must mesh to get the length refusal.
+- L53: the refusal names the node move length on the lattice line (0.2011 m at 5 deg), not
+  `moved_m` after the weld (0.2013 m) - the stated length limits the node move - cost: a user
+  who writes 0.2012 m loads with `moved_m` 0.2013 m.
+- L54: the test of a stated gap that is too short now meshes and has the new text; numbers and
+  data keys do not change - the refusal moved to the snap - cost: one test and one refusal
+  text at a stated length.
+- L55: "over the other part" uses the crossing at any length in both senses (no new bound) -
+  spec 6.3 gives no number - cost: a node line that meets a far part of a curved other part
+  asks for a long length (no such case on the POC, MiniPOC, kitefoil, SiFly).
+- L56: the real aft tests use `aft_260706.foil` (the brief named a file that does not exist;
+  the lead confirmed) - none.
+- L57: the made case of the gate rule turns the strut lattice 1e-4 rad (+1.75e-6 / -1.25e-6 m,
+  as the real +1.16e-6 / -3.95e-7 m) - a plain move puts both ends on one side - none on the
+  gate.
+
+Task 6 (assets):
+- L48: 24 pod stations in equal steps of 0.0988 m - no source gives a count - cost: a coarser
+  or finer pod profile; a small drag change.
+- L49: `hull.glb` stays in the Gomboc axes of the STL, placement the identity - the craft file
+  is in the Gomboc axes - cost: a later craft file with a turn shows a wrong glb.
+- L50: the two hulls in one mesh of 10704 triangles, moved by y +-3.0288125 m - one mesh is
+  enough for display - none.
+- L51: fit residual limits K_T 0.006 and K_Q 0.0065 (measured 0.004792 and 0.005070) - the next
+  round value - cost: a limit too tight fails on a numpy change.
+
+Task 7 (the craft file):
+- L58 (also L70 and P92): part and control order of the MiniPOC file - cost: the ids,
+  `craft.json` and the control order of Task 10 move if port first is wanted.
+- L59 (also L69 and P91): 11 parts asserted (7 lifting parts, 2 propellers, 2 pods) - none.
+- L60 (also P113): the centre break at 0.5 within 1e-5 - measured 0.5000036 - cost: a test
+  10 times looser than the brief.
+- L61: pod nose x 7.785 with the measured 7.78472 in the comment - the design writes 1 mm steps -
+  cost: 0.28 mm of pod place.
+- L62: parameters in the MiniPOC order (`mass_kg`, then `incidence_deg`) - cost: the order of
+  `loaded.params` only.
+- L63: the docstring path of the moved craft `poc_front_b.py` is changed too - none (shape id
+  and table key `b138a94c547b9ebe` asserted).
+- L64: the line that names the new place of the front-foil craft goes into the generators of
+  the two generated pages; `flap_hinge.md` by hand - a hand line in a generated page is lost -
+  cost: two script lines.
+- L65: the old asset row of `SOURCES.md` moves to `tests/data/crafts/poc_front_b/assets/` with
+  a line that says where it was - none.
+- L71 (also P102): the made mirror pair has one more section at y -0.16 m on the port half -
+  else the test could not be RED - cost: the made case is not the one of the brief.
+- L72: the made wing has a sweep of 0.1 - with no sweep the test cannot see "over the other
+  part" - cost: one geometry value in a test.
+- L73: the rule is a keyword argument `search` of `_place` - none.
+- L74: the sentence of `_nearest_eta` on a distance of 0 is kept and scoped to an end with no
+  stated length - cost: one sentence.
+- L77: the `poc` block of `free_surface.json` is made by a scratch script that calls
+  `_craft_froudes()` only - `--parts w5` would run each case again - cost stated: the diff
+  holds the `poc` block and one sentence of the page only.
+- L78: `POC_EXTENTS` rounded to 4 decimals (6.5518, 7.7763, 2.6742); P4 5.48437 m/s, the same as
+  from the exact extents - none.
+
+Task 8 (the section tables):
+- L79: one jobs file for each job with `write_jobs`, then the field `store` set - keeps jobs and
+  logs under `tables/` - none.
+- L80: "points with no convergence" = 835 of 3066 hinge cells with no value - the only XFOIL
+  data are the hinge cells - cost: the number is a definition, not a count of sweeps.
+
+Task 9 (the acceptance at 25 kt):
+- L82: the strip force is the lattice force plus the section drag - the craft feels both -
+  cost: none on the sign; the mirror error includes drag x differences of 0.07 N or less.
+- L83: the roll of item 4 is about the body origin, as the trim rows - cost: a check about the
+  centre of gravity gives another number.
+- L84: the one-flap test asserts the sign (the floor came later, L105) - spec item 4 asks the
+  sign - cost: a weak flap passes if its sign is right.
+- L85: the strip places of the mirror helper are checked to 1e-4 m (measured 4.6e-5 m) - none.
+- L86: the record JSON stays in the scratch folder, not in the repository - the task permits
+  three files - cost: the numbers of the document have no file in the repository.
+- L87: the sentence "XFOIL 6.99 and cc were on the machine" is deleted - no log gives them -
+  cost: one fact less in section 1.
+- L95: `MIRROR_N` 6.0 to 1.0 N (measured 0.53 and 0.87 N) - the next round value - cost: a
+  later growth of 0.13 N fails the test.
+- L96: sections 2 to 6 of this document hold items 2 to 7 - the brief - cost: one section
+  order to change.
+- L97: the elevator force down with both flaps at +5 deg (+1918 N) is stated with "cause not
+  measured" - no item asks for it - none.
+- L105: the one-flap floor is 1e4 N m (about 10 % of the measured 98.6e3 N m, far above the
+  7.99 N m of the symmetric case) - no source for the floor (no cost stated).
+
+Task 9a (the node line rule):
+- L88: `junctions._place` reads the candidate line of each break from `Shape.node_surface` -
+  the candidate stands for the lattice node line - cost: a candidate within 5 % of the chord is
+  ranked by a line up to the declared values (1 mm) off; no POC end is near a joint of the
+  rule.
+- L89: the junction surface stays on `mean_surface` - it holds the two sides of a jump - cost:
+  the triangles at joint 3 of the POC wing are 0.39 mm (trailing edge) off the lattice.
+- L90: the panel pivot is not changed - the brief gives one new method - cost: a panel that
+  ends at a joint past the middle has its pivot on the element after; no craft has this today.
+- L91: the rule acts only at an eta equal to the break - the brief: "exactly" - cost: a flap end
+  or junction place within `SAME_ETA` of a break that the merge keeps gets the element after;
+  on the POC each joint row is exactly at its break.
+- L92: test 6 makes a 3-element part from `kinked.foil` in `tmp_path` - no generator of
+  `kinked.foil` exists - cost: one test to move to a data file.
+- L93: the strip chord and the strip point beside a joint of the rule change - the purpose of
+  the rule - cost: none known; the Reynolds range of a table job reads `strip_chord_m` (0.26 mm
+  on a 0.888 m chord).
+- L94: test 8 uses a test subclass with a step of the airfoil at joint 2 - no file has such a
+  step - cost: the camber branch is tested on a made run only.
+
+Task 10 (the run file and the step time):
+- L98: the refusal test of the run file has no store skip and no `plant_run` mark - as the
+  MiniPOC and SiFly refusal tests - cost: one decorator.
+- L99: the open-loop test flies the run in the plant core, the command one time in each period -
+  "plant steps" of the brief - cost: the test also tests the command gate.
+- L100: `controller_point_m` reads `craft.body.cg_m`; the test compares it with the literal -
+  one origin - cost: none known; a parameter that moves the centre of gravity moves the point.
+- L101: test 1 also asserts that the trim has no stop - the rule of the MiniPOC run test - cost:
+  a new kind of line at the trim fails the test.
+- L102: the case `poc` of `measure_step.py` is not in the default of `--craft` - the POC store
+  has no MiniPOC tables - cost: a user must name `--craft poc`.
+- L103: the case `poc` keeps the solve of the file; `--lift` and `--free-surface` do not act on
+  it - cost: no lift-setting variant of the POC step time.
+- L104: the text of the mark `plant_run` names the POC run file and `test_poc_flight.py` - cost:
+  one clause of one line.
+
+Task 11 (this record; also in the ledger of the builders):
+- The count of the acceptance items is 10, as design 6.9 has them - none.
+- The count rule of this section (merged repeats, six rulings in both ledgers marked "also",
+  replaced lines marked, "by my ruling" lines of P counted) - cost: a reader who counts each ledger
+  line gets other counts.
+- Item 7 has the result "reported", not "pass" - design 6.9: a control beyond its limit is
+  reported and is not a failure - none.
+- `README.md` gets a bullet of the POC in "Vessels" and "three craft files" in place of "two";
+  `ros/README.md` gets the facts of the POC run file and no launch line - no run of the plant
+  node or of the loop with the POC is recorded - cost: a user has no launch line for the POC.
+- The POC run file is added to the parametrize of
+  `tests/solver/test_drag_tables.py::test_the_one_pass_read_is_the_per_table_rule_on_the_kept_tables`
+  (3 passed with the three store variables) - it fits the test with no other change - cost: one
+  more case that needs `HS_STORE_POC` (it skips with no variable).
+- The limit of design 7 on XFOIL is stated as not true as written; the design is not changed -
+  this task does not edit the design - cost: design 7 keeps a wrong sentence until it is
+  changed.
+- The 4 places of `README.md` that called section B "the POC front foil" or "the POC section"
+  now say the old POC front foil, section B (`poc_front_b`); their numbers do not change - the
+  POC of `vessels/` is now the full craft - cost: four phrases.
+
+### 11.4 The deferred minors (28)
+
+- P33 (Task 1): the upper-side angle is computed apart from the lateral angle; a declared angle
+  equal to the measured angle can be refused by round-off.
+- P34 (Task 1): a test reads the private `_pieces[1].reversed` to choose the end of "Outer".
+- P35 (Task 1): `Mesh.build_notes` is not a baseline key.
+- P42 (Task 2): the flag refusal says "list the elements of a foil from port to starboard" for a
+  strut too.
+- P55 (Task 4): the ring move at the stated length has no test of its own.
+- P56 (Task 4): `declared_junctions` measures on surface stations and the snap on lattice rows;
+  near the stated length they can disagree (then a note, no error).
+- P60 (Task 4): the far-weld test builds its case with a hand-made `Junctions`.
+- P73 (Task 6): `cut_area` of `scripts/poc_pod_stations.py` loops over the triangles in Python.
+- P85 (Task 5b): a stated end whose definition line meets the other part but with no end-row
+  node over it gives the note "no lattice of another part under it" and no refusal.
+- P86 (Task 5b): the guide names both `moved` and the refusal length as the value to state
+  (0.2013 against 0.2011 m at 5 deg).
+- P87 (Task 5b): `_stated` read two times; `_stated_reach_text` has 9 positional arguments; the
+  subject of 8d894784 says +-1.5e-6 m (the test has +1.75e-6 and -1.25e-6 m); a third
+  tests-only commit; the guard order; `JunctionWarning` comes before the refusal of the snap.
+- P103 (Task 7a): the module docstring says "each point whose line meets the mean surface"; the
+  first path holds only the points within the stated length.
+- P104 (Task 7a): `docs/write-a-craft.md:273` is 129 characters; the commit message names a
+  guard count from before an amend; tests 2 and 3 do not assert the welded wing line; one
+  comment does not say that the stated length is not in its measure.
+- P114 (Task 7): the README sentence of Task 7a is in the Task 7 commit;
+  `tests/solver/test_wave_table.py:305-308` loads the craft a second time; `tests/oracle.py`
+  `KEY_PATHS` now hashes the 4.7 MB file B (the stamp is cold one time); the mass cases of
+  `test_poc.py` only show that the file loads.
+- P138 (Task 9a): the rule acts only when the lattice row is exactly at the joint; a hard point
+  within `SAME_ETA` that the merge keeps gives the element after with no message.
+- P139 (Task 9a): the branch for a reversed element before the joint has no test.
+- P140 (Task 9a): tests 6 and 8 copy 9 lines that make the 3-element file.
+- P141 (Task 9a): `_place` reads each joint of each part again with `node_surface`.
+- P142 (Task 9a): the docstring of `junctions.py:11` does not name the joint rule of line 37.
+- P143 (Task 9a): a panel that ends at a joint of the rule has its pivot on the element after.
+- P153 (Task 9): the roll assert accepts 22.04 N m while the value is 5.9 N m; `MIRROR_N` 1.0 N
+  against 0.87 N measured (13 % margin).
+- P154 (Task 9): `KNOWN_KINDS` of `poc_craft_record.py` lists `radar_acquiring`, which the POC
+  does not need.
+- P160 (Task 10): the expected state list of `test_poc_plant.py:448-449` is made with the same
+  expression as the run file.
+- P161 (Task 10): the open-loop test asserts finite states and an active command only; a slow
+  divergence passes.
+- P162 (Task 10): `measure_step.py` `_poc` holds a second copy of the trim call; `--speeds` and
+  `--lift` are ignored for `poc` with no error; the top fields of `step_real.json` are wrong for
+  this run (section 8 says so).
+- P163 (Task 10): the numbers of sections 7 and 8 come from scratch scripts at a commit before
+  the Task 10 files.
+- P167 (Task 9): the one-flap test does not check that the other flap adds almost no roll.
+- P174 (Task 10): the citation of `minipoc_loop.md` in section 7 gives `mp_rt_lqi` with no line
+  number.
+
+### 11.5 The open points for the owner (23)
+
+1. `wake_on_plane` at 35 kt: 2 free wake nodes put on the plane; the line has no subject, so
+   the part is not known; the cause on the POC was not examined (section 6.2, P151).
+2. The shaft at 35 kt: 29.825 rev/s, 0.655 rev/s beyond 29.17 rev/s at pitch 0. At pitch 0 the
+   band of project 3 is narrower than the band of the solve (design 11, risk 4).
+3. The roll that stays: about +5.8 N m at the 25 kt trim (26 % of 22.04 N m; the front foil
+   gives +6.83 N m), +6.3 to +6.9 N m in the band. The cause was not measured; the wing lattice
+   is a mirror to 0.053 mm at each other node line (section 4.1).
+4. The centre of gravity: HS (6.518, z 1.1411744) against FS2 `physical.py:23-24` (6.495, z
+   1.72875 "above the baseline"); the datum of the FS2 z was not checked (section 7; project
+   3).
+5. One joint rule for each part (not taken) moves the baseline craft `file_minipoc_gomboc` by
+   not more than 1e-9 m (design 6.2, P131).
+6. The wave table and P4: the P4 speed of the full POC is 5.484 m/s (10.66 kt), below the low
+   end of the band, 7.717 m/s, so the stop S5 did not come (`tests/solver/test_wave_table.py`
+   asserts it). The estimate of plan point 7 was 5.3 m/s (not measured). The `poc` block of
+   `free_surface.json` was made apart from the W5 run: no W5 case ran again with the full POC
+   (`docs/validation/free_surface.md:53`).
+7. Speeds below 18 kt were not trimmed on the built craft. The draft needed a flap beyond its
+   stop at 15 kt (24.35 deg, design 4.4); the band of the solve starts at 15 kt.
+8. The elevators give about +1918 N down with both flaps at +5 deg (captive); the cause was not
+   measured (section 4).
+9. The open-loop second of the run file shows no stop, not stability (P155, P161).
+10. The propeller margin: the J 1.35 end is 27 % below the trim shaft speed at 25 kt; at 15 kt
+    the shaft limit gives J 0.4714, below the end of the curve (section 6.1; project 3).
+11. `hs.describe` tells the build notes only with a solve; design 6.2 says "the note is in
+    `hs.describe`" (P32).
+12. `hs.describe` shows `continued` only for an end with a stated gap (P57).
+13. A stated end that passes through the other part is cut back to the surface (P58).
+14. A stated end with no end-row node over the other part gives a note, not a refusal (P85).
+15. The three mesh rules of 11.1 and the continuation of rule 3 have no source; the corpus
+    has none (P68, design 4.6).
+16. A correction to Denis (P128): in Task 9 the controller told him "2 tests pin the element
+    after and change on purpose". For one of the two this was wrong: the first scratch form
+    had one real failure (the loft refused the bent joint of `kinked.foil`), and the middle
+    joint of the POC wing flipped by 3.6e-6 in eta.
+17. With `tables=None` the pods give no load (a concern of Task 7, P107).
+18. The record files of sections 1 to 8 are outside the repository (L86).
+19. The process: Task 0 had no reviewer (P26); the reviews of Tasks 7, 9a, 9 and 10 ran beside
+    the next task, and the fix rounds of Tasks 9 and 10 had a scoped review by the same reviewer
+    (P109, P136, P149, P166, P173: "skill deviation").
+20. The run file of the POC has not run in the plant node or in a ROS loop; `ros/README.md`
+    says so.
+21. The limit of design 7 on the source of the section tables is not true as written
+    (section 10).
+22. At a joint with a permitted angle the normals gate judges the pair of strips across the
+    joint against cos(135 deg) = -0.7071 in place of 0 ("1 across a bend"); a flipped normal
+    there still fails. On the POC this is the centre joint of each elevator (L11, item 3).
+23. The rudder junction stands on few points: 1 of the 17 chord points of the end line
+    (`declared_junctions`) and 1 of the 5 end-row nodes (the snap) are over the elevator, the
+    leading node only; nodes 1 to 4 are 0.091 to 0.366 m aft of its trailing edge (L35, L46).
+
+## 12. The whole test tiers (item 10)
+
+The whole tiers run one time on the final tree; the counts are added then.
+
+## 13. The check of the learnings
+
+`trail check --base main`, run from the worktree before the commit of this record (`main` is at
+`e6d337fd`; `origin/main` is at `38c077b5`, older, so the base is `main`): no conflicts. It
+gives 20 lines "worth a look"; each has the mark "can't fail the check: not about this file".

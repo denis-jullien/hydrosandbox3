@@ -171,7 +171,8 @@ ROOT = Path(__file__).parents[2]
 
 
 @pytest.mark.plant_run
-@pytest.mark.parametrize("craft, variable", [("minipoc", "HS_STORE"), ("sifly", "HS_STORE_SIFLY")])
+@pytest.mark.parametrize("craft, variable", [
+    ("minipoc", "HS_STORE"), ("sifly", "HS_STORE_SIFLY"), ("poc", "HS_STORE_POC")])
 def test_the_one_pass_read_is_the_per_table_rule_on_the_kept_tables(craft, variable, monkeypatch):
     """The kept tables of the run files (the skip rule of `tests/plant/test_run.py`)."""
     from hydrosandbox.plant import load_run

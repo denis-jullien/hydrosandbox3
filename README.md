@@ -28,7 +28,7 @@ section, `"last"` the end of the last section). The mesh finds the place on the 
 that place is a ring edge of the other part (design 6.3 of the craft in Python).
 
 Two importers bring real craft into this definition: a reader of Gomboc `.foil` files and a CAD
-session that reads STEP files. The folder `vessels/` holds two craft files made with them (see
+session that reads STEP files. The folder `vessels/` holds three craft files made with them (see
 "Craft files").
 
 `hs.build` makes a simulator of the craft. In stage 2a it computes the loads of the lifting
@@ -2047,8 +2047,9 @@ edge, and the mean angle over the last 20 % of the chord.
   0015 (19.8 degrees at the edge) 2.11 and 1.33; the NACA 23012 (cambered; its angle is not in a
   record) 1.06 and 1.30. The mean over the last 20 % of these sections is not in a record.
 - So the error goes both ways: too high on the NACA 0015, too low on the Goettingen 409 tail.
-- No measurement covers a section whose two angles differ much, as the POC front foil (10.5
-  degrees at the edge, 17.9 over the last 20 %), or the MiniPOC front foil. The 2-D RANS record
+- No measurement covers a section whose two angles differ much, as the old POC front foil
+  (section B, the craft `tests/data/crafts/poc_front_b/`; 10.5 degrees at the edge, 17.9 over
+  the last 20 %), or the MiniPOC front foil. The 2-D RANS record
   `docs/validation/rans_section.md` (section 3) runs these two sections on the exact table
   geometry. Its slopes are 7 to 15 % lower than those of the table, and its value at incidence 0
   and flap 0 is 6 to 9 % lower (Reynolds 6e5 to 3e6). RANS is not a measurement: on the four
@@ -2140,12 +2141,12 @@ The limits:
   (the cases are under "Which value to use"). From a probe of 2026-12-06, the front foil of the
   MiniPOC has 6.4 degrees at the edge (over the last 5 % of the chord) and 10.6 degrees as the
   mean over the last 20 % (not run again): below the two 8.08 % tails at the edge (6.4 against
-  11.3) and 0.4 degrees above them over the last 20 % (10.6 against 10.2). The front foil of the
-  POC has 10.5 degrees at the edge and 17.9 degrees over the last 20 % of the chord; no check
-  covers it.
-- The part from the camber (incidence 0, flap 0) has no measurement behind it. On the POC section
-  it is larger than the flap term at 5 degrees (-0.19 against -0.06, tripped, by `1/2 rho V^2
-  c^2`; computed by XFOIL in a probe of 2026-12-06, not measured). The corpus has no source for
+  11.3) and 0.4 degrees above them over the last 20 % (10.6 against 10.2). The old front foil
+  of the POC (section B, `poc_front_b`) has 10.5 degrees at the edge and 17.9 degrees over the
+  last 20 % of the chord; no check covers it.
+- The part from the camber (incidence 0, flap 0) has no measurement behind it. On section B of
+  the POC it is larger than the flap term at 5 degrees (-0.19 against -0.06, tripped, by
+  `1/2 rho V^2 c^2`; computed by XFOIL in a probe of 2026-12-06, not measured). The corpus has no source for
   it.
 - The tables have holes where XFOIL did not converge (it prints `VISCAL: Convergence failed`).
   A reading outside a table cell takes the end value and gives a health line that names the
@@ -2184,7 +2185,8 @@ cases run at the same time. A case that does not converge goes on with URANS (me
 coarse NACA 0009 case, steady and URANS, took 12 min on one core).
 
 The validation record `docs/validation/rans_section.md` (44 cases: NACA 0009 against Toll, grid
-and domain checks, the POC and MiniPOC front foils beside two XFOIL columns):
+and domain checks, the old POC front foil (section B, `poc_front_b`) and the MiniPOC front foil
+beside two XFOIL columns):
 
 ```
 pixi run -e cfd python scripts/rans_section_cases.py --work ~/cfd-work   # the missing cases
@@ -3064,6 +3066,16 @@ folder holds `assets/`, the source files (see `assets/SOURCES.md`); the craft fi
   a store with the kept drag tables of the SiFly. It has 19 states: the true state (x0 to x12),
   the two panel angles and the shaft speed (x13 to x15) and the applied commands (x16 to x18,
   `"<control>.applied"`), and 3 controls; controller period 50 ms.
+- `vessels/poc/`: the POC, a 15 m foiling catamaran of 30 t with 7 lifting parts (a front foil
+  with two flaps and two struts; two aft units, each an elevator and a rudder on a yaw joint
+  that carries a rake joint), two propellers and two pods, from its two Gomboc `.foil` files
+  (byte copies, clone head 4be11b2, beam C), its propeller CFD curve and the numbers of the
+  Gomboc project (`vessels/poc/poc.py`). Foilborne only: the craft has no hull force. The solve
+  has a step of 10 ms, a band of 15 to 35 kt and the kept section tables. The run file
+  `vessels/poc/plant.py` needs `HS_STORE`, a store with the kept section tables of the POC. It
+  has 21 states (the true state, the angle of each flap and joint and the speed of each
+  propeller) and 8 controls; controller period 50 ms. The record is
+  `docs/validation/poc_craft.md`.
 
 ```bash
 pixi run python -m vessels.projects            # write vessels/*/project/ from the craft files
