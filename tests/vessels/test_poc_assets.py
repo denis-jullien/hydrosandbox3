@@ -1,9 +1,14 @@
 """The POC foil assets are byte copies of the Gomboc files (clone head 4be11b2)."""
 
 import hashlib
+import json
+import struct
 from pathlib import Path
 
+import numpy as np
 import pytest
+
+import hydrosandbox as hs
 
 ROOT = Path(__file__).resolve().parents[2]
 
@@ -17,3 +22,82 @@ HASHES = {
 def test_the_foil_assets_are_the_gomboc_files(name):
     data = (ROOT / "vessels/poc/assets" / name).read_bytes()
     assert hashlib.sha256(data).hexdigest() == HASHES[name]
+
+
+ASSETS = ROOT / "vessels/poc/assets"
+TORPEDO_SHA256 = "0607011b6fe5772aa87f321d3c070612e982c03f7c05e1d608599ac3b23d180d"
+# The Gomboc source `propCFD.pz.csv` (SHA-256 38160dbe...): first and last row after the sort.
+KT_AT_J_0_5 = 0.44615926748607904
+KT_AT_J_1_35 = -0.004202936780540153
+# Residuals of `hs.OpenWater.fit` on the 13 points, measured 2026-12-21: K_T 0.004792 and K_Q
+# 0.005070 (the largest distance, divided by the largest absolute value of the points). The
+# limits are the next round values.
+FIT_LIMIT_KT = 0.006
+FIT_LIMIT_KQ = 0.0065
+
+
+def test_the_torpedo_stl_is_the_gomboc_file():
+    data = (ASSETS / "torpedo_260513_hydrostatics.stl").read_bytes()
+    assert hashlib.sha256(data).hexdigest() == TORPEDO_SHA256
+
+
+def _curve() -> np.ndarray:
+    lines = (ASSETS / "poc_propeller_cfd_curves.csv").read_text().splitlines()
+    assert lines[0] == "J,KT,10KQ"
+    return np.array([[float(item) for item in line.split(",")] for line in lines[1:]])
+
+
+def test_the_propeller_curve_has_13_rows_in_increasing_j():
+    rows = _curve()
+    assert rows.shape == (13, 3)
+    assert rows[0, 0] == 0.5 and abs(rows[-1, 0] - 1.35) < 1e-12
+    assert (np.diff(rows[:, 0]) > 0).all()
+    assert rows[0, 1] == KT_AT_J_0_5
+    assert rows[-1, 1] == KT_AT_J_1_35
+
+
+def test_the_open_water_record_reads_and_fits_within_the_stated_residuals():
+    path = ASSETS / "poc_propeller_cfd_curves.csv"
+    record = hs.OpenWater.read(path, wake_fraction=0.02)
+    assert record.j_range == (0.5, pytest.approx(1.35))
+    rows = _curve()
+    _, (residual_kt, residual_kq) = hs.OpenWater.fit(
+        rows[:, 0], rows[:, 1], rows[:, 2] / 10.0, wake_fraction=0.02
+    )
+    assert residual_kt < FIT_LIMIT_KT
+    assert residual_kq < FIT_LIMIT_KQ
+
+
+def _glb_points() -> np.ndarray:
+    """The POSITION points of `hull.glb`, as `test_sifly_hull_display.py` reads them."""
+    data = (ROOT / "vessels/poc/hull.glb").read_bytes()
+    assert data[:4] == b"glTF"
+    length = struct.unpack("<I", data[12:16])[0]
+    doc = json.loads(data[20 : 20 + length])
+    binary = 20 + length + 8
+    points = []
+    for node in doc["nodes"]:
+        assert set(node) <= {"mesh", "name", "children"}, "a transform that this test ignores"
+        if "mesh" not in node:
+            continue
+        for primitive in doc["meshes"][node["mesh"]]["primitives"]:
+            access = doc["accessors"][primitive["attributes"]["POSITION"]]
+            view = doc["bufferViews"][access["bufferView"]]
+            start = binary + view.get("byteOffset", 0) + access.get("byteOffset", 0)
+            stride = view.get("byteStride", 12)
+            raw = np.frombuffer(
+                data, dtype=np.uint8, count=access["count"] * stride, offset=start
+            ).reshape(-1, stride)[:, :12]
+            points.append(np.ascontiguousarray(raw).view("<f4").reshape(-1, 3))
+    return np.vstack(points).astype(float)
+
+
+def test_the_hull_glb_is_two_hulls_symmetric_about_the_centre_plane():
+    points = _glb_points()
+    low, high = points.min(axis=0), points.max(axis=0)
+    assert abs(high[1] + low[1]) < 1e-6
+    # Each hull is 2 m wide (y +-0.999134) and its centre is at y +-3.0288125.
+    assert abs(high[1] - (3.0288125 + 0.999134)) < 1e-4
+    # The hull STL: x 0 to 15.04377 m, z 0 to 2.14731 m (Gomboc axes, no turn).
+    assert abs(low[0]) < 1e-4 and abs(high[0] - 15.04377) < 1e-4
+    assert abs(low[2]) < 1e-4 and abs(high[2] - 2.14731) < 1e-4
