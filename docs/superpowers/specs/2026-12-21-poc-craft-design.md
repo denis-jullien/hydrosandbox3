@@ -1,6 +1,7 @@
 # The full POC craft in HS (project 2 of the direct loop): design
 
-Date: 2026-12-21. Status: WAITS for the approval of Denis.
+Date: 2026-12-21. Status: APPROVED by Denis 2026-12-21 ("yes"), with P1 decided: the pivot of
+the aft joints is the origin of the aft file plus `rRotC` (6.5).
 
 This is project 2 of `2026-12-20-minipoc-poc-loop-design.md` (section 9). Denis, 2026-12-20:
 "poc probably need full geometry"; his six decisions of that day (section 2 below); his answer
@@ -390,13 +391,16 @@ source of each number in a comment.
 | actuators | `hs.FirstOrder`: 0.1 s on each flap, rake and yaw; 1.0 s on each propeller | Q6; the values of the FS2 POC model, "assumed" there; no source in the Gomboc project |
 | display | `hull.glb`: two copies of `hull_260513_hydrostatics.stl` at y ±3.0288125 | display only; the lateral place is an inference (force centres of the steady state) |
 
-Open point P1 for Denis, the pivot of the rake and yaw joints (4.5). Recommended: the origin
-of the aft file plus `rRotC`, (0.471, ±2.8615005, 0.562), because the `Bearings` block is
+P1, the pivot of the rake and yaw joints (4.5), decided by Denis 2026-12-21 ("yes"): the
+origin of the aft file plus `rRotC`, (0.471, ±2.8615005, 0.562). The `Bearings` block is
 what moves the foil in Gomboc and the POC sets `rRotC` on purpose (the FS2 POC model reads
-it the same way, `fcs_vessels/poc/physical.py:40-42`). The other reading is the file origin
-(0.563, ±2.8615005, 0.472), as the comment of `Parameters.bic` says and as the MiniPOC file
-has. The two differ by 0.129 m of pivot place: about 22 mm of elevator place at 10° of rake
-and 53 mm at 35° of yaw. The craft file holds the offset as one named constant.
+it the same way, `fcs_vessels/poc/physical.py:40-42`). The reading that was not taken is the
+file origin (0.563, ±2.8615005, 0.472), as the comment of `Parameters.bic` says and as the
+MiniPOC file has. The two differ by 0.129 m of pivot place: about 22 mm of elevator place at
+10° of rake and 53 mm at 35° of yaw. The craft file holds the offset as one named constant.
+The parts of the aft file stay at the file origin (0.563, ±2.8615005, 0.472); only the two
+joints are at the pivot. Each draft measurement of section 4 has the pivot at the file
+origin.
 
 No sensors (none is in the Gomboc project; the first loop reads the true state). No
 `hs.Reference`.
@@ -540,7 +544,7 @@ rebuilt on this craft.
 | The break rule of a permitted joint is not made a mirror rule | no source for a blend; estimate 9 N m of 22 | a roll row above its tolerance stops the build for a ruling |
 | The place of a continued end: a break within 0.05 x the end chord of the continued end, else the crossing | the search of today, started from the continued end | with the crossing only, the rudder gives the elevator a strip of 6 µm |
 | The strut is continued straight to the wing, not dropped to the nearest point | what the draft measured; lean 0 | the junction is 0.06 m from the foot of the perpendicular |
-| P1: pivot of the aft joints = file origin + `rRotC` (open point, 6.5) | the `Bearings` block moves the foil | 22 mm of elevator place at 10° of rake, 53 mm at 35° of yaw |
+| P1: pivot of the aft joints = file origin + `rRotC` (decided by Denis 2026-12-21, 6.5) | the `Bearings` block moves the foil | 22 mm of elevator place at 10° of rake, 53 mm at 35° of yaw |
 | Yaw limits ±35° (state), not ±25° (autopilot clamp) | the plant has the travel; the controller has its own clamp; the MiniPOC file uses the state too | a yaw command between 25 and 35° is flown and not clipped |
 | Flaps over the whole of the two elements | the ruling of the present craft file | the Gomboc stops (1.365 m of 1.822 m outboard) would give 25 % less outboard flap span |
 | The old front-foil craft moves to `tests/data/crafts/poc_front_b/` | the section CFD records need it | the alternative deletes it and its three readers lose their POC cases |
