@@ -3624,6 +3624,7 @@
      }
     },
     "lowest_fn_c": 1.95985414292,
+    "made_apart": "2026-12-21, Task 7 of the POC craft plan (the full craft of commit 0ee1fe8f): `_craft_froudes` alone with `POC_EXTENTS` of that commit; no case of W5 ran again.",
     "p4_speed_ms": 5.48436631195,
     "speed_range_ms": [
      7.71666666667,

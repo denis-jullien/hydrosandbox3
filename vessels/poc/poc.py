@@ -34,8 +34,10 @@ origin of the aft file. Decision P1 of Denis, 2026-12-21: the pivot is the aft f
 
 
 def front_parts(file: hs.FoilFile, incidence_deg: float) -> tuple[hs.Foil, list[hs.Part]]:
-    """The front foil and its two struts, from the front file as it is (the file is not
-    symmetric about the centre plane: the struts are 16 mm to port of a mirror)."""
+    """The front foil and its two struts, from the front file as it is. The file is symmetric
+    about the joint of its two inboard elements (measured on the shapes: the struts to 0.000 mm,
+    the wing leading edge to 0.057 mm). Its place puts that joint on the centre plane (Q4),
+    8.0 mm to starboard of its place in the Gomboc frame (yFoil 2.7918125 m)."""
     # One flap angle for each side drives the inboard and the outboard element together
     # (FrontFoil2Flap.bic:95-96, 149-166), so each flap covers its two whole elements. The hinge:
     # that of the file. The limits: the controller clamp (HeightControl.bic:40-43); the state of
@@ -128,9 +130,11 @@ def craft(p: hs.Params) -> hs.Craft:
     mass_kg = p.number("mass_kg", 30000, low=16000, high=30000)
     incidence_deg = p.number("incidence_deg", 2, low=-5, high=5)  # FrontFoil2Flap.bic:98
 
-    # xFoil and zFoil: Parameters.bic:115, 117. y: half of the strut spacing of the file
-    # (5.5676387 m), so the joint of the two inboard elements is on the centre plane (Q4). The
-    # Gomboc frame has yFoil = CLBeam / 2 - 0.237 = 2.7918125 m (Parameters.bic:116, L.bic:11).
+    # xFoil and zFoil: Parameters.bic:115, 117. y: half of the strut spacing of the file, so the
+    # joint of the two inboard elements is on the centre plane (Q4). The spacing: the rondure
+    # root of StrutStbd is at -5.5676387352479955 (260723_elliptic_front_C.foil:163, element at
+    # :149), that of StrutPort at 0. The Gomboc frame has yFoil = CLBeam / 2 - 0.237 =
+    # 2.7918125 m (Parameters.bic:116, L.bic:11).
     front = hs.FoilFile(FRONT, at_m=(6.285, 5.5676387 / 2, 0.075))
     wing, parts = front_parts(front, incidence_deg)
     moved: list[hs.Flap | hs.Joint] = [*wing.flaps]
@@ -171,6 +175,7 @@ def solve(p: hs.Params) -> hs.Solve:
         # 10 ms and 15 to 35 kt (Q5): below 15 kt the step_ratio gate fails at this step
         # (design 4.3). 35 kt: the largest SOG target (APTargets.bic:31).
         dt_s=0.01,
-        reference_speed_ms=25 * KNOT_MS,     # the steady state FOIL_25kt of the project
+        # The first flight of the POC is at 25 kt and 1.0 m (decision 5 of Denis, 2026-12-20).
+        reference_speed_ms=25 * KNOT_MS,
         speed_range_ms=(15 * KNOT_MS, 35 * KNOT_MS),
         tables="kept")                       # the drag tables of the store

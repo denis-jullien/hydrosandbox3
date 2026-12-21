@@ -50,7 +50,7 @@ Ruling (a strict expected failure): Stage 5 decisions task 4 (controller ruling;
 
 Table range (scale-free): b = k0 dy = (dy/c) / Fn_c^2 with dy/c 5.455 (strip points of the wing); b_max of FULL_GRID 2.542. The wing is inside the b axis from Fn_c 1.46. Each banded row is inside the b axis (Fn_c 1.6 and up): the table of the stage 5 decisions (U_LOW_MS 2.0 m/s, Denis 2026-12-09, item 1) was widened for this. The health lines below name each read out of the range of any axis.
 
-Fn_c of the project crafts at their P4 speeds (lowest over the foils; the mean chord of each foil): kitefoil 1.72 (P4 speed 1.64 m/s; front_wing c 0.09323 m: 1.72, stabiliser c 0.06024 m: 2.13); minipoc 1.96 (P4 speed 2 m/s; elevator_port c 0.05075 m: 2.84, elevator_stbd c 0.05075 m: 2.84, front_foil c 0.106 m: 1.96); poc 1.96 (P4 speed 5.48 m/s; elevator_port c 0.3874 m: 2.81, elevator_stbd c 0.3874 m: 2.81, front_foil c 0.7985 m: 1.96). Fn_c 1.6 is below each of them.
+Fn_c of the project crafts at their P4 speeds (lowest over the foils; the mean chord of each foil): kitefoil 1.72 (P4 speed 1.64 m/s; front_wing c 0.09323 m: 1.72, stabiliser c 0.06024 m: 2.13); minipoc 1.96 (P4 speed 2 m/s; elevator_port c 0.05075 m: 2.84, elevator_stbd c 0.05075 m: 2.84, front_foil c 0.106 m: 1.96); poc 1.96 (P4 speed 5.48 m/s; elevator_port c 0.3874 m: 2.81, elevator_stbd c 0.3874 m: 2.81, front_foil c 0.7985 m: 1.96). Fn_c 1.6 is below each of them. The block of poc was made apart from the run above: 2026-12-21, Task 7 of the POC craft plan (the full craft of commit 0ee1fe8f): `_craft_froudes` alone with `POC_EXTENTS` of that commit; no case of W5 ran again.
 
 Health lines: none.
 

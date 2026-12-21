@@ -1518,7 +1518,9 @@ def _w5_range_lines(w5: dict[str, Any]) -> list[str]:
          "chord of each foil): " + "; ".join(crafts) + f". Fn_c {_f(lowest)} is "
          + ("below each of them." if all(c["lowest_fn_c"] > lowest
                                          for c in w5["crafts"].values())
-            else "NOT below each of them.")),
+            else "NOT below each of them.")
+         + "".join(f" The block of {name} was made apart from the run above: {c['made_apart']}"
+                   for name, c in w5["crafts"].items() if c.get("made_apart"))),
     ]
 
 
