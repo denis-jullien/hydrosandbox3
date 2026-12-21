@@ -109,6 +109,9 @@ not run again for this record.
 | MiniPOC front foil (`YAN_Minipoc_v6`), Re 6e5 | 16.3 %, 0.405, 6.4 deg at the edge (over the last 5 % of the chord), 10.6 deg mean over the last 20 %, from a probe of 2026-12-06 (not run again); the ratios use 6.4 deg | -0.01128, -0.01560 | 1.03, 0.97 |
 | POC front foil (`POC_fwd_cfdv7_260507`, file `260617_lowermain_front_B.foil`), Re 1e6 to 3e6 | 16.0 %, 0.351, 10.5 deg at the edge (17.9 deg mean over the last 20 %) | -0.00732 to -0.00800, -0.01197 to -0.01352 | 0.94 to 1.03, 0.90 to 1.01 (with 17.9 deg: 1.8 to 2.0, 1.15 to 1.30) |
 
+- The POC row is the section of the front-foil craft
+  `tests/data/crafts/poc_front_b/poc_front_b.py` (file B; it was `vessels/poc/poc.py` until
+  2026-12-21, when that file became the full POC on file C).
 - A correlation is not a measurement of these sections. The ratios say only that XFOIL and
   Toll's fit of other sections agree here.
 - The error of XFOIL grows with the trailing-edge angle, in both directions (a limit of the

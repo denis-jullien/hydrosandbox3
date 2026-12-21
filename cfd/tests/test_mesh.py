@@ -28,7 +28,7 @@ def _front(path: Path, tmp_path_factory) -> tuple[hs.Airfoil, float]:
 
 @pytest.fixture(scope="module")
 def poc(tmp_path_factory) -> tuple[hs.Airfoil, float]:
-    return _front(ROOT / "vessels/poc/poc.py", tmp_path_factory)
+    return _front(ROOT / "tests/data/crafts/poc_front_b/poc_front_b.py", tmp_path_factory)
 
 
 @pytest.fixture(scope="module")

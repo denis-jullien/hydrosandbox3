@@ -172,6 +172,8 @@ The B6 values are smaller than the start-state spread of the URANS level that wa
 
 No measured hinge data exist for these sections: this is a comparison, with no band. Slopes per degree; (a) the table read at the RANS `cl`, (b) a new tripped XFOIL run.
 
+The POC section is that of the front-foil craft `tests/data/crafts/poc_front_b/poc_front_b.py` (file B; it was `vessels/poc/poc.py` until 2026-12-21, when that file became the full POC on file C).
+
 - Table of `POC_fwd_cfdv7_260507` (hinge 0.6486, key `b138a94c547b9ebe`): kept, store `~/claude-scratch/stores/xfoil/poc`; Reynolds axis 1.049e+06 to 1.678e+07; flap axis -10 to 15 deg.
 - Table of `YAN_Minipoc_v6` (hinge 0.5948, key `673e1f77d5078e4a`): kept, store `~/claude-scratch/stores/xfoil/minipoc`; Reynolds axis 3.117e+05 to 1.049e+06; flap axis -7 to 15 deg.
 

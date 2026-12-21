@@ -332,9 +332,10 @@ def w5_walree(coarse: bool) -> dict[str, Any]:
             "crafts": _craft_froudes()}
 
 
-POC_EXTENTS = (0.7757, 6.3711, 2.0199)
-"""The POC: largest |dx|, |dy| and the deepest point in m (the module docstring of
-`solver.wave_table`, task 9 probe; the POC is not in `CRAFT_EXTENTS`)."""
+POC_EXTENTS = (6.5518, 7.7763, 2.6742)
+"""The POC (the full craft of 2026-12-21): largest |dx|, |dy| and the deepest point in m (the
+module docstring of `solver.wave_table`, measured with `_extents` of
+`tests/solver/test_wave_table.py`; the POC is not in `CRAFT_EXTENTS`)."""
 
 
 def _w5_table_range(coarse: bool) -> dict[str, Any]:

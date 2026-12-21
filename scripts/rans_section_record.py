@@ -783,6 +783,10 @@ def document(record: dict[str, Any]) -> str:
     w("No measured hinge data exist for these sections: this is a comparison, with no band. "
       "Slopes per degree; (a) the table read at the RANS `cl`, (b) a new tripped XFOIL run.")
     w("")
+    w("The POC section is that of the front-foil craft `tests/data/crafts/poc_front_b/"
+      "poc_front_b.py` (file B; it was `vessels/poc/poc.py` until 2026-12-21, when that file "
+      "became the full POC on file C).")
+    w("")
     for info in record["tables"].values():
         w(f"- Table of `{info['airfoil']}` (hinge {info['hinge']:g}, key `{info['key']}`): "
           f"{info['state']}" + (f", store `{info['store']}`" if info.get("store") else "")

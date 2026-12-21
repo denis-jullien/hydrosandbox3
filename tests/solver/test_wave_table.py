@@ -289,7 +289,9 @@ def test_the_crafts_fit_the_full_table_above_their_p4_speed(craft):
     extents of the MiniPOC and the kitefoil (64 s of CAD time for its solid parts: `cad_slow`) are
     the `CRAFT_EXTENTS` of the range; at the P4 speed of each craft (`min_speed_ms`, from a, b and
     z') no pair clamps, and up to `U_TOP_MS` the 1 mm floor stays above `z_min`. The POC does not
-    set the range; it is checked against it (P4 speed 4.96 m/s, from b)."""
+    set the range; it is checked against it (the full craft: P4 speed 5.48 m/s, from a), and its
+    P4 speed is below the low end of the speed range of its solve (7.717 m/s, design
+    2026-12-21-poc-craft 6.8)."""
     dx, dy, depth = _extents(f"vessels/{craft}/{craft}.py")
     if craft in wt.CRAFT_EXTENTS:
         assert (dx, dy, depth) == pytest.approx(wt.CRAFT_EXTENTS[craft], abs=1e-4)
@@ -300,6 +302,10 @@ def test_the_crafts_fit_the_full_table_above_their_p4_speed(craft):
             [2.0 * k0 * depth, 2.0 * k0 * wt.DEPTH_FLOOR_M], counts=counts)
     assert counts == {"clamped": 0}
     assert 2.0 * wt.k0_of(wt.U_TOP_MS) * wt.DEPTH_FLOOR_M >= g.z_min * (1.0 - 1e-12)
+    if craft == "poc":
+        loaded = hs.load(f"vessels/{craft}/{craft}.py")
+        assert loaded.solve is not None
+        assert wt.min_speed_ms(g, dx, dy, 2.0 * depth) < loaded.solve.speed_range_ms[0]
 
 
 def test_full_grid_range_comes_from_the_craft_extents_and_the_speeds():

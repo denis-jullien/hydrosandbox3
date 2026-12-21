@@ -60,9 +60,10 @@ receivers the collocation points and segment middles of the same parts.
   depth_sum)`: the lowest speed at which a, b and z' all stay inside the table. The MiniPOC
   gives 2.0 m/s, the kitefoil 1.64 m/s. Below that speed k0 stays at its value there (task 10).
   Above `U_TOP_MS` the shallowest pairs read z' clamped at `z_min` (counted).
-- The POC (`vessels/poc/poc.py`) does not set the range: it is checked against it. |dx| 0.7757 m,
-  |dy| 6.3711 m, deepest point 2.0199 m below its body origin (no strut part): its P4 speed is
-  4.96 m/s (from b), where its z' is at most 1.61, inside.
+- The POC (`vessels/poc/poc.py`, the full craft with struts and aft units) does not set the
+  range: it is checked against it. |dx| 6.5518 m, |dy| 7.7763 m, deepest point 2.6742 m below the
+  top of its struts: its P4 speed is 5.48 m/s (from a; b gives 5.48 m/s too), where its z' is at
+  most 1.74, inside. That is below 7.717 m/s, the low end of the speed range of its solve.
 
 The node density (nodes per unit of u or w, `FULL_DENSITY`) is a measured choice (no source): the
 Catmull-Rom error at random craft pairs, estimated from the kernel on the 4 x 4 x 4 stencil of

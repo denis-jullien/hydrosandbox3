@@ -2175,7 +2175,7 @@ The 5 check points of a part (incidence -2, 0, +2 deg at flap 0; flap -2, +2 deg
 0) for each Reynolds number, and the slopes of `ch_f = ch / (1 - hinge)^2` per degree:
 
 ```
-pixi run -e cfd cfd-hinge vessels/poc/poc.py front_foil --re 1e6 --work ~/cfd-work
+pixi run -e cfd cfd-hinge tests/data/crafts/poc_front_b/poc_front_b.py front_foil --re 1e6 --work ~/cfd-work
 ```
 
 The case folders go in `--work` (about 20 MB a case; never in the repository). A run that stops
@@ -2621,7 +2621,10 @@ along the span meets the other part (a node aft of the trailing edge of the othe
 no length; Denis 2026-12-21, stop S1 of the POC craft plan); else the mesh refuses the end with
 the largest length along the span over these nodes. Its place and the
 weld of the snap keep the limit of 0.05 of the end chord, measured from the continued end, so a
-long stated length does not put the end on a far break. One declaration makes a junction
+long stated length does not put the end on a far break. When no station, corner or break of the
+other part is in that limit, the place of a continued end is the station of the other part under
+the foremost chord point of the end that is over the other part (Denis 2026-12-21, stop S2 of the
+POC craft plan), so two mirror ends get mirror places. One declaration makes a junction
 (ruling T22 of the plan of stage 2): when the place of a declared end is an end of the other part
 (an L junction, or two foils whose ends meet), that end of the other part is a junction end too
 when it touches the declaring part (the rule of the junction ends before design 6.3), with no

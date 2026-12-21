@@ -3610,15 +3610,23 @@
    },
    "poc": {
     "foils": {
+     "elevator_port": {
+      "fn_c_at_p4": 2.81359905301,
+      "mean_chord_m": 0.387442996714
+     },
+     "elevator_stbd": {
+      "fn_c_at_p4": 2.81359905301,
+      "mean_chord_m": 0.387442996714
+     },
      "front_foil": {
-      "fn_c_at_p4": 1.75860957593,
-      "mean_chord_m": 0.81036
+      "fn_c_at_p4": 1.95985414292,
+      "mean_chord_m": 0.798518037578
      }
     },
-    "lowest_fn_c": 1.75860957593,
-    "p4_speed_ms": 4.9575690209,
+    "lowest_fn_c": 1.95985414292,
+    "p4_speed_ms": 5.48436631195,
     "speed_range_ms": [
-     2.05777777778,
+     7.71666666667,
      18.0055555556
     ]
    }

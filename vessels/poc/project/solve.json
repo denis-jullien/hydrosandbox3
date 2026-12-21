@@ -1,15 +1,15 @@
 {
  "declared_at": "vessels/poc/poc.py",
  "density_kgm3": 1025.0,
- "dt_s": 0.005,
+ "dt_s": 0.01,
  "engine": "warp",
  "format": 1,
  "free_surface": "wave",
  "free_wake_m": 0.0,
  "parts": null,
- "reference_speed_ms": 10.28888888888889,
+ "reference_speed_ms": 12.861111111111112,
  "speed_range_ms": [
-  2.057777777777778,
+  7.716666666666667,
   18.005555555555556
  ],
  "step_ratio_limits": [

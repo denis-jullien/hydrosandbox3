@@ -7,7 +7,7 @@
    ],
    "limits": null,
    "name": "flap_port",
-   "time_constant_s": 0.05,
+   "time_constant_s": 0.1,
    "type": "FirstOrder"
   },
   {
@@ -17,7 +17,67 @@
    ],
    "limits": null,
    "name": "flap_stbd",
-   "time_constant_s": 0.05,
+   "time_constant_s": 0.1,
+   "type": "FirstOrder"
+  },
+  {
+   "declared_at": "vessels/poc/poc.py",
+   "drives": [
+    "yaw_stbd"
+   ],
+   "limits": null,
+   "name": "yaw_stbd",
+   "time_constant_s": 0.1,
+   "type": "FirstOrder"
+  },
+  {
+   "declared_at": "vessels/poc/poc.py",
+   "drives": [
+    "rake_stbd"
+   ],
+   "limits": null,
+   "name": "rake_stbd",
+   "time_constant_s": 0.1,
+   "type": "FirstOrder"
+  },
+  {
+   "declared_at": "vessels/poc/poc.py",
+   "drives": [
+    "yaw_port"
+   ],
+   "limits": null,
+   "name": "yaw_port",
+   "time_constant_s": 0.1,
+   "type": "FirstOrder"
+  },
+  {
+   "declared_at": "vessels/poc/poc.py",
+   "drives": [
+    "rake_port"
+   ],
+   "limits": null,
+   "name": "rake_port",
+   "time_constant_s": 0.1,
+   "type": "FirstOrder"
+  },
+  {
+   "declared_at": "vessels/poc/poc.py",
+   "drives": [
+    "prop_stbd"
+   ],
+   "limits": null,
+   "name": "prop_stbd",
+   "time_constant_s": 1.0,
+   "type": "FirstOrder"
+  },
+  {
+   "declared_at": "vessels/poc/poc.py",
+   "drives": [
+    "prop_port"
+   ],
+   "limits": null,
+   "name": "prop_port",
+   "time_constant_s": 1.0,
    "type": "FirstOrder"
   }
  ],
@@ -28,29 +88,29 @@
  ],
  "body": {
   "cg_m": [
+   6.518,
    0.0,
-   0.0,
-   0.0
+   -1.1411744
   ],
   "declared_at": "vessels/poc/poc.py, turned to body axes",
   "inertia_cg_kgm2": [
    [
-    1.0,
+    224866.4652,
     0.0,
     0.0
    ],
    [
     0.0,
-    1.0,
+    256668.75000000006,
     0.0
    ],
    [
     0.0,
     0.0,
-    1.0
+    246246.75000000003
    ]
   ],
-  "mass_kg": 1.0,
+  "mass_kg": 30000.0,
   "type": "Body"
  },
  "declared_at": "vessels/poc/poc.py",
@@ -63,56 +123,32 @@
    "flaps": [
     {
      "declared_at": "vessels/poc/poc.py",
+     "elements": [
+      "WingIBPort",
+      "WingOBPort"
+     ],
      "eta": null,
      "hinge_x_over_c": null,
      "limits_rad": [
-      -0.17453292519943295,
+      -0.15707963267948966,
       0.2617993877991494
      ],
      "name": "flap_port",
-     "span_m": [
-      [
-       "WingIBPort",
-       [
-        0.0,
-        1.44486
-       ]
-      ],
-      [
-       "WingOBPort",
-       [
-        0.0,
-        1.86814
-       ]
-      ]
-     ],
      "type": "Flap"
     },
     {
      "declared_at": "vessels/poc/poc.py",
+     "elements": [
+      "WingIBStbd",
+      "WingOBStbd"
+     ],
      "eta": null,
      "hinge_x_over_c": null,
      "limits_rad": [
-      -0.17453292519943295,
+      -0.15707963267948966,
       0.2617993877991494
      ],
      "name": "flap_stbd",
-     "span_m": [
-      [
-       "WingIBStbd",
-       [
-        0.0,
-        1.441821
-       ]
-      ],
-      [
-       "WingOBStbd",
-       [
-        0.0,
-        1.874179
-       ]
-      ]
-     ],
      "type": "Flap"
     }
    ],
@@ -121,7 +157,7 @@
    "source": {
     "at_m": [
      6.285,
-     -2.2918125,
+     -2.78381935,
      -0.075
     ],
     "elements": [
@@ -131,11 +167,620 @@
      "WingOBStbd"
     ],
     "incidence_deg": 2.0,
+    "joint_gap_m": 0.001,
     "kind": "foil_file",
-    "path": "assets/260617_lowermain_front_B.foil",
-    "sha256": "587bf5d6de4a79fcdde749b1f8a80f803fd2c4de79d6ddba1f56c7404eb86c6b"
+    "path": "assets/260723_elliptic_front_C.foil",
+    "sha256": "b350d716dd1f5dfa34d8f558bb243c3f242cf7a400d7f2aa7dbef5742c2c30d1"
    },
    "type": "Foil"
+  },
+  {
+   "declared_at": "vessels/poc/poc.py, turned to body axes",
+   "end_gap_m": {
+    "last": 0.21
+   },
+   "ends_on": {
+    "last": "front_foil"
+   },
+   "name": "front_strut_port",
+   "on": null,
+   "source": {
+    "at_m": [
+     6.285,
+     -2.78381935,
+     -0.075
+    ],
+    "elements": [
+     "StrutPort"
+    ],
+    "incidence_deg": 0.0,
+    "kind": "foil_file",
+    "path": "assets/260723_elliptic_front_C.foil",
+    "sha256": "b350d716dd1f5dfa34d8f558bb243c3f242cf7a400d7f2aa7dbef5742c2c30d1"
+   },
+   "type": "Strut"
+  },
+  {
+   "declared_at": "vessels/poc/poc.py, turned to body axes",
+   "end_gap_m": {
+    "last": 0.21
+   },
+   "ends_on": {
+    "last": "front_foil"
+   },
+   "name": "front_strut_stbd",
+   "on": null,
+   "source": {
+    "at_m": [
+     6.285,
+     -2.78381935,
+     -0.075
+    ],
+    "elements": [
+     "StrutStbd"
+    ],
+    "incidence_deg": 0.0,
+    "kind": "foil_file",
+    "path": "assets/260723_elliptic_front_C.foil",
+    "sha256": "b350d716dd1f5dfa34d8f558bb243c3f242cf7a400d7f2aa7dbef5742c2c30d1"
+   },
+   "type": "Strut"
+  },
+  {
+   "declared_at": "vessels/poc/poc.py, turned to body axes",
+   "ends_on": null,
+   "flaps": [],
+   "name": "elevator_stbd",
+   "on": {
+    "at_m": [
+     0.471,
+     2.8615005,
+     -0.5619999999999999
+    ],
+    "axis": [
+     0.0,
+     1.0,
+     0.0
+    ],
+    "declared_at": "vessels/poc/poc.py, turned to body axes",
+    "limits_rad": [
+     -0.06981317007977318,
+     0.17453292519943295
+    ],
+    "name": "rake_stbd",
+    "parent": {
+     "at_m": [
+      0.471,
+      2.8615005,
+      -0.5619999999999999
+     ],
+     "axis": [
+      0.0,
+      0.0,
+      -0.983
+     ],
+     "declared_at": "vessels/poc/poc.py, turned to body axes",
+     "limits_rad": [
+      -0.6108652381980153,
+      0.6108652381980153
+     ],
+     "name": "yaw_stbd",
+     "parent": null,
+     "type": "Joint"
+    },
+    "type": "Joint"
+   },
+   "source": {
+    "at_m": [
+     0.563,
+     2.8615005,
+     -0.472
+    ],
+    "elements": [
+     "AftElevatorPort",
+     "AftElevatorStbd"
+    ],
+    "incidence_deg": 0.0,
+    "joint_angle_deg": 0.05,
+    "joint_gap_m": 2e-05,
+    "kind": "foil_file",
+    "path": "assets/aft_260706.foil",
+    "sha256": "994ee930c8299ed8905d6b5c97426790e717c7473e34328daeb44c3329bdc964"
+   },
+   "type": "Foil"
+  },
+  {
+   "declared_at": "vessels/poc/poc.py, turned to body axes",
+   "end_gap_m": {
+    "last": 0.06
+   },
+   "ends_on": {
+    "last": "elevator_stbd"
+   },
+   "name": "rudder_stbd",
+   "on": {
+    "at_m": [
+     0.471,
+     2.8615005,
+     -0.5619999999999999
+    ],
+    "axis": [
+     0.0,
+     1.0,
+     0.0
+    ],
+    "declared_at": "vessels/poc/poc.py, turned to body axes",
+    "limits_rad": [
+     -0.06981317007977318,
+     0.17453292519943295
+    ],
+    "name": "rake_stbd",
+    "parent": {
+     "at_m": [
+      0.471,
+      2.8615005,
+      -0.5619999999999999
+     ],
+     "axis": [
+      0.0,
+      0.0,
+      -0.983
+     ],
+     "declared_at": "vessels/poc/poc.py, turned to body axes",
+     "limits_rad": [
+      -0.6108652381980153,
+      0.6108652381980153
+     ],
+     "name": "yaw_stbd",
+     "parent": null,
+     "type": "Joint"
+    },
+    "type": "Joint"
+   },
+   "source": {
+    "at_m": [
+     0.563,
+     2.8615005,
+     -0.472
+    ],
+    "elements": [
+     "AftStrut"
+    ],
+    "incidence_deg": 0.0,
+    "kind": "foil_file",
+    "path": "assets/aft_260706.foil",
+    "sha256": "994ee930c8299ed8905d6b5c97426790e717c7473e34328daeb44c3329bdc964"
+   },
+   "type": "Strut"
+  },
+  {
+   "axis": [
+    1.0,
+    0.0,
+    0.0
+   ],
+   "declared_at": "vessels/poc/poc.py, turned to body axes",
+   "diameter_m": 0.55,
+   "limits_revps": [
+    0.0,
+    29.17
+   ],
+   "name": "prop_stbd",
+   "on": null,
+   "open_water": {
+    "declared_at": "vessels/poc/poc.py",
+    "j_range": [
+     0.5,
+     1.3499999999999996
+    ],
+    "kq": [
+     0.16358080433862407,
+     -0.21768719878144485,
+     0.16082014557627033,
+     -0.0629459604613188
+    ],
+    "kt": [
+     0.8434755113505128,
+     -1.0539597645681034,
+     0.648367317455313,
+     -0.24576993636989136
+    ],
+    "type": "OpenWater",
+    "wake_fraction": 0.02
+   },
+   "position_m": [
+    5.371,
+    1.8666055,
+    1.926735
+   ],
+   "type": "Propeller"
+  },
+  {
+   "declared_at": "vessels/poc/poc.py, turned to body axes",
+   "name": "pod_stbd",
+   "nose_m": [
+    7.785,
+    1.8666055,
+    1.926735
+   ],
+   "on": null,
+   "stations": [
+    [
+     0.0,
+     0.000226779046
+    ],
+    [
+     0.098839930218,
+     0.115020598322
+    ],
+    [
+     0.197679860436,
+     0.151970098011
+    ],
+    [
+     0.296519790655,
+     0.170142778645
+    ],
+    [
+     0.395359720873,
+     0.180612290791
+    ],
+    [
+     0.494199651091,
+     0.186719563769
+    ],
+    [
+     0.593039581309,
+     0.189385070998
+    ],
+    [
+     0.691879511527,
+     0.189728557279
+    ],
+    [
+     0.790719441746,
+     0.189728557279
+    ],
+    [
+     0.889559371964,
+     0.189728557279
+    ],
+    [
+     0.988399302182,
+     0.189728557279
+    ],
+    [
+     1.0872392324,
+     0.189728557279
+    ],
+    [
+     1.186079162618,
+     0.189728557279
+    ],
+    [
+     1.284919092837,
+     0.189728557279
+    ],
+    [
+     1.383759023055,
+     0.189728557279
+    ],
+    [
+     1.482598953273,
+     0.189728557279
+    ],
+    [
+     1.581438883491,
+     0.189728557279
+    ],
+    [
+     1.680278813709,
+     0.186875314104
+    ],
+    [
+     1.779118743928,
+     0.1823456305
+    ],
+    [
+     1.877958674146,
+     0.169850128394
+    ],
+    [
+     1.976798604364,
+     0.153622281563
+    ],
+    [
+     2.075638534582,
+     0.127487664
+    ],
+    [
+     2.1744784648,
+     0.093945726894
+    ],
+    [
+     2.273318395019,
+     0.055085299146
+    ]
+   ],
+   "type": "Pod"
+  },
+  {
+   "declared_at": "vessels/poc/poc.py, turned to body axes",
+   "ends_on": null,
+   "flaps": [],
+   "name": "elevator_port",
+   "on": {
+    "at_m": [
+     0.471,
+     -2.8615005,
+     -0.5619999999999999
+    ],
+    "axis": [
+     0.0,
+     1.0,
+     0.0
+    ],
+    "declared_at": "vessels/poc/poc.py, turned to body axes",
+    "limits_rad": [
+     -0.06981317007977318,
+     0.17453292519943295
+    ],
+    "name": "rake_port",
+    "parent": {
+     "at_m": [
+      0.471,
+      -2.8615005,
+      -0.5619999999999999
+     ],
+     "axis": [
+      0.0,
+      0.0,
+      -0.983
+     ],
+     "declared_at": "vessels/poc/poc.py, turned to body axes",
+     "limits_rad": [
+      -0.6108652381980153,
+      0.6108652381980153
+     ],
+     "name": "yaw_port",
+     "parent": null,
+     "type": "Joint"
+    },
+    "type": "Joint"
+   },
+   "source": {
+    "at_m": [
+     0.563,
+     -2.8615005,
+     -0.472
+    ],
+    "elements": [
+     "AftElevatorPort",
+     "AftElevatorStbd"
+    ],
+    "incidence_deg": 0.0,
+    "joint_angle_deg": 0.05,
+    "joint_gap_m": 2e-05,
+    "kind": "foil_file",
+    "path": "assets/aft_260706.foil",
+    "sha256": "994ee930c8299ed8905d6b5c97426790e717c7473e34328daeb44c3329bdc964"
+   },
+   "type": "Foil"
+  },
+  {
+   "declared_at": "vessels/poc/poc.py, turned to body axes",
+   "end_gap_m": {
+    "last": 0.06
+   },
+   "ends_on": {
+    "last": "elevator_port"
+   },
+   "name": "rudder_port",
+   "on": {
+    "at_m": [
+     0.471,
+     -2.8615005,
+     -0.5619999999999999
+    ],
+    "axis": [
+     0.0,
+     1.0,
+     0.0
+    ],
+    "declared_at": "vessels/poc/poc.py, turned to body axes",
+    "limits_rad": [
+     -0.06981317007977318,
+     0.17453292519943295
+    ],
+    "name": "rake_port",
+    "parent": {
+     "at_m": [
+      0.471,
+      -2.8615005,
+      -0.5619999999999999
+     ],
+     "axis": [
+      0.0,
+      0.0,
+      -0.983
+     ],
+     "declared_at": "vessels/poc/poc.py, turned to body axes",
+     "limits_rad": [
+      -0.6108652381980153,
+      0.6108652381980153
+     ],
+     "name": "yaw_port",
+     "parent": null,
+     "type": "Joint"
+    },
+    "type": "Joint"
+   },
+   "source": {
+    "at_m": [
+     0.563,
+     -2.8615005,
+     -0.472
+    ],
+    "elements": [
+     "AftStrut"
+    ],
+    "incidence_deg": 0.0,
+    "kind": "foil_file",
+    "path": "assets/aft_260706.foil",
+    "sha256": "994ee930c8299ed8905d6b5c97426790e717c7473e34328daeb44c3329bdc964"
+   },
+   "type": "Strut"
+  },
+  {
+   "axis": [
+    1.0,
+    0.0,
+    0.0
+   ],
+   "declared_at": "vessels/poc/poc.py, turned to body axes",
+   "diameter_m": 0.55,
+   "limits_revps": [
+    0.0,
+    29.17
+   ],
+   "name": "prop_port",
+   "on": null,
+   "open_water": {
+    "declared_at": "vessels/poc/poc.py",
+    "j_range": [
+     0.5,
+     1.3499999999999996
+    ],
+    "kq": [
+     0.16358080433862407,
+     -0.21768719878144485,
+     0.16082014557627033,
+     -0.0629459604613188
+    ],
+    "kt": [
+     0.8434755113505128,
+     -1.0539597645681034,
+     0.648367317455313,
+     -0.24576993636989136
+    ],
+    "type": "OpenWater",
+    "wake_fraction": 0.02
+   },
+   "position_m": [
+    5.371,
+    -1.8666055,
+    1.926735
+   ],
+   "type": "Propeller"
+  },
+  {
+   "declared_at": "vessels/poc/poc.py, turned to body axes",
+   "name": "pod_port",
+   "nose_m": [
+    7.785,
+    -1.8666055,
+    1.926735
+   ],
+   "on": null,
+   "stations": [
+    [
+     0.0,
+     0.000226779046
+    ],
+    [
+     0.098839930218,
+     0.115020598322
+    ],
+    [
+     0.197679860436,
+     0.151970098011
+    ],
+    [
+     0.296519790655,
+     0.170142778645
+    ],
+    [
+     0.395359720873,
+     0.180612290791
+    ],
+    [
+     0.494199651091,
+     0.186719563769
+    ],
+    [
+     0.593039581309,
+     0.189385070998
+    ],
+    [
+     0.691879511527,
+     0.189728557279
+    ],
+    [
+     0.790719441746,
+     0.189728557279
+    ],
+    [
+     0.889559371964,
+     0.189728557279
+    ],
+    [
+     0.988399302182,
+     0.189728557279
+    ],
+    [
+     1.0872392324,
+     0.189728557279
+    ],
+    [
+     1.186079162618,
+     0.189728557279
+    ],
+    [
+     1.284919092837,
+     0.189728557279
+    ],
+    [
+     1.383759023055,
+     0.189728557279
+    ],
+    [
+     1.482598953273,
+     0.189728557279
+    ],
+    [
+     1.581438883491,
+     0.189728557279
+    ],
+    [
+     1.680278813709,
+     0.186875314104
+    ],
+    [
+     1.779118743928,
+     0.1823456305
+    ],
+    [
+     1.877958674146,
+     0.169850128394
+    ],
+    [
+     1.976798604364,
+     0.153622281563
+    ],
+    [
+     2.075638534582,
+     0.127487664
+    ],
+    [
+     2.1744784648,
+     0.093945726894
+    ],
+    [
+     2.273318395019,
+     0.055085299146
+    ]
+   ],
+   "type": "Pod"
   }
  ],
  "type": "Craft"

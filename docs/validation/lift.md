@@ -52,6 +52,8 @@ The run: commit b17ca7c with the changes of the commit of this record (scripts/v
 
 Command: `systemd-run --user --scope -q -p MemoryMax=8G -p MemorySwapMax=0 pixi run python scripts/validate_lift.py --store <kept tables> --parts c5`. No CFD case runs: the RANS slopes are those of `docs/validation/rans_section.md` section 3 (file `tests/validation/data/rans_section/record.json`, key `slopes`, the cases of `owner_checks`). The table slopes come from `fit_viscous_line` (the fit of part A) on the `tripped` setting (the RANS is fully turbulent), at the Reynolds number of the case, read linearly in `log10 Re` between the Reynolds nodes and at the end node outside the axis (as `read_factors`). Slopes per degree. The flap slope of a table is `a_v tau_v`. `store` is the table that the RANS record names (the store of the hinge tables, the same file as the kept table of the MiniPOC craft file); `typed` is the frozen typed table of the MiniPOC of C4 and C7 (the same section, another make). Tool of the tables: `neuralfoil 0.3.3 xlarge`; `scripts/make_tables.py, neuralfoil 0.3.3 xlarge, aerosandbox 4.2.10`.
 
+The POC rows are the section of the front-foil craft `tests/data/crafts/poc_front_b/poc_front_b.py` (file B; it was `vessels/poc/poc.py` until 2026-12-21, when that file became the full POC on file C).
+
 The two methods differ: the RANS slope is a central difference over +-2 deg about 0; the table slope is a least-squares line over incidence -4 to +4 deg and flap -5 to +5 deg. No band (decision D5): this is a record of the input that A and B use.
 
 | RANS case (section, hinge, Re) | Table | Lift slope: table / RANS = ratio | Flap slope: table / RANS = ratio | Reynolds axis of the table | Fit notes |

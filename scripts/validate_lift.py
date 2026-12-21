@@ -1390,6 +1390,10 @@ def _c5_section(record: dict[str, Any]) -> list[str]:
         "frozen typed table of the MiniPOC of C4 and C7 (the same section, another make). Tool "
         "of the tables: " + "; ".join(f"`{t}`" for t in tool) + ".",
         "",
+        ("The POC rows are the section of the front-foil craft "
+         "`tests/data/crafts/poc_front_b/poc_front_b.py` (file B; it was `vessels/poc/poc.py` "
+         "until 2026-12-21, when that file became the full POC on file C)."),
+        "",
         ("The two methods differ: the RANS slope is a central difference over +-2 deg about 0; "
         "the table slope is a least-squares line over incidence -4 to +4 deg and flap -5 to "
         "+5 deg. No band (decision D5): this is a record of the input that A and B use."),
