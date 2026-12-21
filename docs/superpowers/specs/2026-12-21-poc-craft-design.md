@@ -296,8 +296,14 @@ Interface, on `FoilFile.foil` and `FoilFile.strut`:
     that is not the middle joint takes the element on the side of the middle of the part, and
     a part that is a mirror about its middle gets a mirror lattice. The joint in the middle of
     an even count (`2 j = n`) has no side of the middle: it keeps the element after it.
-  - The rule counts elements. It has no threshold in `eta`: the middle joint of the POC wing
-    is at `eta` 0.5000036, and a rule on `eta > 0.5` would be decided by 3.6e-6.
+  - The rule counts elements. The side has no threshold in `eta`: the middle joint of the POC
+    wing is at `eta` 0.5000036, and a rule on `eta > 0.5` would be decided by 3.6e-6.
+  - A row of the lattice is at a joint when its `eta` is within `SAME_ETA` (1e-9) of the
+    joint: the value by which the lattice merges two hard points (the final review,
+    2026-12-21). With an exact test, a flap end 3e-10 from a joint took the place of the
+    joint in the lattice and its row got the wrong element (0.129 mm at the leading edge,
+    0.391 mm at the trailing edge on the POC wing, with no message). A row exactly at a
+    joint keeps its bits.
   - There is no blend: the node line has the value of one element of the file.
   - The shape does not change: `station`, `mean_surface`, `surface`, `chord_line` and `airfoil`
     give the value of the element after each break, and the loft holds the two sides of a
