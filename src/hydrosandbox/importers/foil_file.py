@@ -363,9 +363,11 @@ class FoilSource(ShapeSource, kind="foil_file"):
     def from_document(cls, path: str, sha256: str, values: Mapping[str, Any]) -> Self:
         """The source of a document. Refuses a key that is not one of the five values, and a
         missing one of the first three (the two joint tolerances are optional)."""
-        known = ("elements", "at_m", "incidence_deg", "joint_gap_m", "joint_angle_deg")
+        required = ("elements", "at_m", "incidence_deg")
+        optional = ("joint_gap_m", "joint_angle_deg")
+        known = (*required, *optional)
         unknown = sorted(key for key in values if key not in known)
-        missing = [key for key in known[:3] if key not in values]
+        missing = [key for key in required if key not in values]
         if unknown or missing:
             raise InvalidDefinition(
                 f"the .foil source document has the unknown key(s) {unknown} and lacks "
@@ -968,19 +970,31 @@ class SplineShape(Shape):
             pieces[k + 1].reversed = nearer == 1
 
     @property
+    def _strict(self) -> bool:
+        """True when the source has the two default tolerances (`JOINT_M`, 0.0)."""
+        return self.source.joint_gap_m == JOINT_M and self.source.joint_angle_deg == 0.0
+
+    @property
     def _gap_text(self) -> str:
-        """The limit of a gap in a refusal: the text of today at the default `JOINT_M`, else the
-        argument and its declared value."""
-        gap = self.source.joint_gap_m
-        return f"{JOINT_M:g} m" if gap == JOINT_M else f"joint_gap_m={gap:g} m"
+        """The limit of a gap in a refusal: the text of today at the two defaults, else the
+        argument and its value."""
+        return f"{JOINT_M:g} m" if self._strict else f"joint_gap_m={self.source.joint_gap_m:g} m"
 
     def _joint(self, before: _Piece, after: _Piece, gap_m: float) -> None:
+        """Refuse two neighbours whose leading edges are more than `joint_gap_m` apart. At the
+        two defaults the text is the text of today. Else the text also tells the other fix: a
+        part with the right order needs a larger `joint_gap_m` (a declared angle with an
+        incidence moves the two leading edges apart, module docstring)."""
         if gap_m > self.source.joint_gap_m:
+            hint = "" if self._strict else (
+                f"; when the order is right, the joint needs joint_gap_m={gap_m:.6g} m or more "
+                "(with joint_angle_deg and an incidence the two leading edges move apart)")
             raise refused(
                 self.owner,
                 f"the elements {before.name!r} and {after.name!r} do not meet: the nearest ends "
                 f"of their leading edges are {gap_m:.6g} m apart, more than {self._gap_text}; "
-                "give the elements in the order of the span, each next to the one before it",
+                f"give the elements in the order of the span, each next to the one before it"
+                f"{hint}",
                 self.declared_at, field="source", elements=[before.name, after.name],
                 distance_m=gap_m,
             )
@@ -1090,7 +1104,7 @@ class SplineShape(Shape):
         defaults gives none, and this property then reads no geometry: each joint above the
         strict values is refused there."""
         source = self.source
-        if source.joint_gap_m == JOINT_M and source.joint_angle_deg == 0.0:
+        if self._strict:
             return ()
         return tuple(
             f"the joint of the elements {m.before!r} and {m.after!r} is inside its declared "

@@ -14,6 +14,7 @@ import itertools
 import json
 import pickle
 import shutil
+from typing import cast
 
 import numpy as np
 import pytest
@@ -450,8 +451,14 @@ def test_a_permitted_angle_with_an_incidence_moves_the_leading_edges_and_needs_a
     file = hs.FoilFile(KINKED, at_m=AT_M)
     wing = file.foil("wing", ("Inner", "Outer"), incidence_deg=2.0,
                      joint_angle_deg=1.01 * KINK_DEG)
-    with pytest.raises(hs.InvalidDefinition, match=r"more than 1e-09 m; give the elements"):
+    with pytest.raises(hs.InvalidDefinition, match=(
+            r"'Inner' and 'Outer' do not meet: the nearest ends of their leading edges are "
+            r"(?P<gap>[0-9.e-]+) m apart, more than joint_gap_m=1e-09 m; give the elements in the "
+            r"order of the span, each next to the one before it; when the order is right, the "
+            r"joint needs joint_gap_m=(?P=gap) m or more \(with joint_angle_deg and an incidence "
+            r"the two leading edges move apart\)")) as error:
         _ = wing.shape.length_m
+    assert float(cast(float, error.value.data["distance_m"])) > 1e-9
     wider = file.foil("wing", ("Inner", "Outer"), incidence_deg=2.0,
                       joint_angle_deg=1.01 * KINK_DEG, joint_gap_m=1e-3)
     (measure,) = spline(wider).joint_measures

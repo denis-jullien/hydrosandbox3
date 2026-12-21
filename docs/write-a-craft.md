@@ -381,7 +381,8 @@ def front_parts(file: hs.FoilFile, incidence_deg: float) -> tuple[hs.Foil, list[
   of the elevator of the POC aft file are 1.26e-5 m apart at 0.0304 degrees: write
   `joint_gap_m=2e-5` and `joint_angle_deg=0.05`, with the two measured values in the comment.
   At the joint the shape takes the section of the element after it: there is no blend. Each
-  joint inside the tolerance gives a build note in the mesh report and in `hs.describe`. A value
+  joint inside the tolerance and above the strict values gives a build note in the mesh report
+  and in `hs.describe` (with a solve). A value
   that is too large lets a real fault of the file through (a wrong order of the elements, a
   kink of the dihedral) with a note only. With an incidence, a joint at an angle also moves the
   two leading edges apart, so it needs `joint_gap_m` too.
