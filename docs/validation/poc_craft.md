@@ -22,7 +22,6 @@ Steps (README, "The drag tables step"):
    `~/claude-scratch/2026-12-21/poc-craft/tables/` (`job<n>-<key>.json`, `job<n>-<key>.log`,
    `progress.log`).
 3. One job at a time: `systemd-run --user --scope -q -p MemoryMax=16G -p MemorySwapMax=0 pixi run -e tables make-tables <jobs file>`.
-   XFOIL 6.99 and `cc` were on the machine.
 
 The tables hold NeuralFoil 0.3.3 (size xlarge) values for lift, drag and moment. The table of the
 flapped section also holds the hinge moment from XFOIL (`scripts/xfoil_hinge.py`). All 4 tables
@@ -53,10 +52,38 @@ four ranges are of NeuralFoil and the grid of the maker (factor 2 to the power 0
 The incidence range of all four tables is -16 to 20 deg. This range is given by the maker, not by
 a run of XFOIL.
 
-Confidence of NeuralFoil (the field `confidence` of the table; the minimum over the whole table,
-free and tripped): `ab3d29d070b9db0b` 0.0004, `bb95c3d79c565093` 0.034, `47bcc1a857b58ab4` 0.007,
-`3641f46e910ac018` 0.511. A low value is at the ends of the incidence axis, at the
-flap ends or at the Reynolds ends; this document does not map them.
+Confidence of NeuralFoil (the field `confidence` of the table). There are two minima for each
+table:
+- The minimum of the whole table file, free and tripped, over all the incidences. Source: the
+  `.npz` file.
+- The minimum of the branch of the solve. The solve of the craft uses the tripped setting (the
+  health line `viscous_setting`). The branch of a cell holds only the part of the incidence sweep
+  from the smallest to the largest lift (`branch_of`). Source: the job log (line `tripped`). The
+  cell comes from `branch_of` on the `.npz` file
+  (`~/claude-scratch/2026-12-21/poc-craft/task9/minima.py`).
+
+| Table | Whole file: minimum, cell | Tripped branch: minimum, cell |
+|---|---|---|
+| `ab3d29d070b9db0b` (`POC_main_260723`) | 0.0004: tripped, flap 15 deg, Re 1.995e7, incidence 20 deg | 0.040: flap 15 deg, Re 1.995e7, incidence 16.5 deg |
+| `bb95c3d79c565093` (`StrutSec`) | 0.034: tripped, Re 2.966e6, incidence 20 deg | 0.242: Re 2.966e6, incidence 16.5 deg |
+| `47bcc1a857b58ab4` (`RudderSec`) | 0.007: tripped, Re 1.763e6, incidence 20 deg | 0.183: Re 1.763e6, incidence -13.5 deg |
+| `3641f46e910ac018` (`minipoc_aft_elev_v3_root_top`) | 0.511: tripped, Re 9.976e6, incidence 20 deg | 0.511: Re 9.976e6, incidence 20 deg |
+
+The solve reads the branch minimum. Each tripped branch minimum below 0.5 gives one health line
+`drag_table_low_confidence` (the limit `CONFIDENCE_NOTE` 0.5 of
+`src/hydrosandbox/solver/drag_tables.py`): the main section, the strut and the rudder.
+
+Open sweep ends (job log, lines `free` and `tripped`; the cells are the pairs of a flap node and a
+Reynolds node). A cell is open on one side when the smallest or the largest lift of its sweep is
+at an end of the incidence axis. Then the sweep does not reach the stall on that side, and outside
+the sweep the drag is the end value. This is a stated limit of each table.
+
+| Table | Cells | Free: open low, open high | Tripped: open low, open high |
+|---|---|---|---|
+| `ab3d29d070b9db0b` (`POC_main_260723`) | 42 | 40, 14 | 39, 14 |
+| `bb95c3d79c565093` (`StrutSec`) | 6 | 6, 3 | 6, 3 |
+| `47bcc1a857b58ab4` (`RudderSec`) | 7 | 6, 2 | 5, 2 |
+| `3641f46e910ac018` (`minipoc_aft_elev_v3_root_top`) | 7 | 7, 2 | 7, 2 |
 
 ### 1.1 Points with no convergence
 
@@ -70,8 +97,9 @@ hinge step:
 - 12 holes were filled by the maker (`ch_filled` 12), 0 cells are empty (`ch_empty` 0).
 - 835 of 3066 cells (27 %) have no value (NaN in `ch` and `ch_cl`): XFOIL gave no converged
   point there, and the maker did not fill them.
-- Largest `|ch_cl - cl|`: 0.0130 within 5 deg at the flap node nearest 0 (`ch_cl_gap` 0.01303);
-  0.1111 over the whole table at flap 15 deg, Re 1.371e7, incidence 2 deg.
+- Largest `|ch_cl - cl|` (job log): 0.0130 within 5 deg at the flap node nearest 0 (the field
+  `ch_cl_gap` of the table); 0.1111 over the whole table at flap 15 deg, Re 1.371e7, incidence
+  2 deg.
 
 The cells with no value, by flap node (of 511 each): -9.00 deg 151, -4.20 deg 112, 0.60 deg 145,
 5.40 deg 131, 10.20 deg 134, 15.00 deg 162. By Reynolds node (of 438 each, 2.097e6 first): 111,
@@ -91,7 +119,12 @@ The incidence band where each flap node has a hinge value at all Reynolds number
 
 (The first and last values of the incidence of the cells with a value; a cell with no value can be
 inside the range.) The hinge moment is a limit of the table outside these bands: the table gives
-no hinge value there. The bands are a stated limit; this document makes no claim on how a flight uses a cell with no value. The 3 tables with no flap have no hinge.
+no hinge value there.
+
+The bands are a stated limit. This document makes no claim on how a flight uses a cell with no
+value.
+
+The 3 tables with no flap have no hinge.
 
 Table with no hinge and no XFOIL point: `StrutSec`, `RudderSec` and
 `minipoc_aft_elev_v3_root_top` have 0 XFOIL points. Their count of points with no convergence
@@ -112,3 +145,237 @@ the environment (`HS_STORE`, `HS_STORE_SIFLY`, `HS_STORE_POC`):
   each (leading edges 1.26e-05 m apart, 0.0304 deg, `joint_gap_m` 2e-05 m, `joint_angle_deg`
   0.05). The build gives no other note and no health line (a health line comes in a march, not
   in the build).
+
+## 2. The acceptance at 25 kt: how the numbers were made
+
+Sections 2 to 6 hold the results of items 2 to 7 of spec 6.9 (Task 9 of the plan).
+
+Each number in sections 2 to 6 comes from the record file
+`~/claude-scratch/2026-12-21/poc-craft/task9/poc_craft_record.json`. The record file is not in
+the repository. The script `scripts/poc_craft_record.py` makes it:
+
+    HS_STORE_POC=~/claude-scratch/stores/xfoil/poc \
+      pixi run python scripts/poc_craft_record.py --store $HS_STORE_POC --out <record file>
+
+The script loads `vessels/poc/poc.py` with the solve of the file (dt 10 ms, band 15 to 35 kt,
+free surface "wave", `tables="kept"`) and builds the simulator with the store of the POC. It ran
+on the branch `poc-craft` at commit `3a3e4b5b` (the node line rule at a joint, section 4.1), in
+26 s. Body axes: +x forward, +y starboard, +z down. Forces in N, moments in N m about the body
+origin (the point of the trim rows, `hs.rows`).
+
+The tests are in `tests/vessels/test_poc_flight.py` (7 tests, marks `gpu` and `plant_run`; they
+need `HS_STORE_POC`). A test process uses the coarse wave table (`tests/conftest.py`), so the
+values in the comments of the tests differ a little from the values of this document (for
+example the roll row of the trim: +5.857 N m in the test, +5.844 N m here).
+
+## 3. The mesh (item 2)
+
+`hs.mesh(craft, solve)`: 58 gates, 0 failed. No warning and no junction note.
+
+Each of the four strut ends has a junction record:
+
+| Part | End | Other part | Node line | Moved |
+|---|---|---|---|---|
+| `front_strut_port` | 1 | `front_foil` | 5 | 0.16280 m |
+| `front_strut_stbd` | 1 | `front_foil` | 13 | 0.16281 m |
+| `rudder_stbd` | 1 | `elevator_stbd` | 8 | 0.04980 m |
+| `rudder_port` | 1 | `elevator_port` | 8 | 0.04980 m |
+
+The lattice has 364 bound rings and 82 strips (the front foil 18 strips of 6 rings).
+
+Build notes: 4, all of rule 2 (a joint inside its declared tolerance). The two joints of the
+front foil: leading edges 0.000129 m apart, chords differ by 0.00052 m, trailing edges 0.000391 m
+apart (`joint_gap_m` 0.001 m). The joint of each elevator: leading and trailing edges 1.26e-05 m
+apart, a turn of 0.0304 deg (`joint_gap_m` 2e-05 m, `joint_angle_deg` 0.05).
+
+## 4. The captive cases (items 3 and 4)
+
+Captive at 25 kt (12.861 m/s), pitch 0, the body origin 1.0 m above calm water, rake 0, yaw 0.
+The strip force is the lattice force plus the section drag of the strip.
+
+Item 3, flaps at 0:
+- Each strip of the front foil lifts up: the force z of a strip is from -17537.5 N (beside the
+  centre plane) to -7131.3 N (the narrow strip beside a strut junction).
+- The port and the starboard strips are mirror images within 0.528 N (x and z equal, y
+  opposite). The lift of the port half is 121923.3 N, of the starboard half 121921.5 N.
+- Each elevator lifts up at rake 0: force z -3380.7 N (port) and -3381.0 N (starboard). The
+  draft had -3025 and -2903 N.
+- Total roll moment +4.93 N m.
+
+Item 4, both flaps at +5 deg:
+- The lift of each side grows: port 121923.3 to 196088.1 N, starboard 121921.5 to 196085.2 N.
+- The strips stay mirror images within 0.855 N.
+- The roll moment is +7.89 N m. The tolerance of the roll row of the trim is 22.04 N m: inside.
+- The elevators then give a force down: +1918.4 N (port) and +1917.9 N (starboard). Item 4
+  does not ask for this value, and its cause was not measured.
+
+Item 4, one flap at +5 deg: the port flap gives +98447.9 N m and the starboard flap -98434.9 N m.
+More lift on the port side (y < 0, a force toward -z) gives a roll moment y Fz > 0 about +x (the
+starboard side goes down). So the sign is that of more lift on the side of the flap.
+
+The health lines of each captive case are of three kinds: `viscous_setting`,
+`drag_table_low_confidence` and `drag_table_open_sweep` (section 5.3).
+
+### 4.1 Before and after the node line rule at a joint
+
+The first acceptance run (Task 9, 2026-12-21) failed item 4: with both flaps at +5 deg the roll
+moment was +28.44 N m, above 22.04 N m. The front foil gave the roll (+30.69 N m), and its viscous
+part was 0. The lattice was a mirror to 0.053 mm at each node line except one: at the starboard
+joint of the inboard and the outboard element the node line had the chord of the outboard element
+(0.888000 m), and at the port joint the chord of the inboard element (0.888520 m). The two strip
+pairs beside that node line gave 11.3 of 18.7 N m of roll at flaps 0.
+
+Denis ruled on 2026-12-21 (spec 6.2, "The node line of the lattice at a joint"; commit
+`3a3e4b5b`): for a part that declares a joint tolerance, the node line at joint j of n takes the
+element before the joint when 2j > n. On the POC only the node line at the starboard joint of the
+wing moves. The shape, the loft and the section tables do not change.
+
+| Value | Before the rule | After the rule |
+|---|---|---|
+| Roll row of the 25 kt trim | +18.55 N m | +5.84 N m |
+| Yaw row of the 25 kt trim | -20.43 N m | -2.01 N m |
+| Sway row of the 25 kt trim | -2.531 N | -0.231 N |
+| Captive roll, flaps 0 | +17.34 N m | +4.93 N m |
+| Captive roll, both flaps +5 deg | +28.44 N m | +7.89 N m |
+| Strip mirror error, flaps 0 / +5 deg | 3.42 / 5.50 N | 0.528 / 0.855 N |
+| Yaw row of the 18 kt / 20 kt trim | -25.21 / -22.92 N m | -2.31 / -1.98 N m |
+| Sway row of the 18 kt / 20 kt trim | -3.47 / -3.05 N | -0.33 / -0.27 N |
+
+The "before" values come from the record of the first run (record file of the same script,
+`task9/poc_craft_record_before_joint_rule.json`). The strip places of the front foil are a mirror
+within 4.6e-5 m before and after the rule.
+
+A roll row of about +5.8 N m stays at the 25 kt trim (and +6.3 to +6.9 N m in the band, section
+6). Its cause was not measured. At the trim the front foil gives +6.83 N m of it.
+
+## 5. The trim at 25 kt (item 5)
+
+The trim: 25 kt (12.861 m/s), pitch 0, the body origin 1.0 m above calm water, the two sides
+tied, yaw 0; flaps, rakes and shafts free. With pitch 0 the base line is 1.0 m above the water at
+each x. The trim solved in 607 steps with 2 corrections and no fall back (conditioning 0.168,
+weakest unknown `rake_port_cmd`). Weight 294199.5 N, buoyancy 11562.2 N.
+
+| Row | Left | Tolerance | Inside |
+|---|---|---|---|
+| force_x | +0.0454 N | 2.942 N | yes |
+| force_y | -0.2308 N | 2.942 N | yes |
+| force_z | +0.0690 N | 2.942 N | yes |
+| moment_x (roll) | +5.844 N m | 22.04 N m | yes |
+| moment_y (pitch) | +1.210 N m | 22.04 N m | yes |
+| moment_z (yaw) | -2.007 N m | 22.04 N m | yes |
+
+The controls (the same on both sides):
+
+| Control | Value | Limits | Distance to the nearer limit |
+|---|---|---|---|
+| Flap | 1.216 deg | -9 to 15 deg | 10.216 deg |
+| Rake | 0.434 deg | -4 to 10 deg | 4.434 deg |
+| Yaw | 0 (pinned) | -35 to 35 deg | 35 deg |
+| Shaft | 23.247 rev/s | 0 to 29.17 rev/s | 5.923 rev/s |
+
+With no section tables (Task 7) the shaft was 19.89 rev/s and the flap 1.50 deg. The section drag
+and the pod drag give the difference.
+
+### 5.1 The loads of each part at the trim
+
+One step from the trim state, the six body velocities held. Lattice force plus section drag.
+All values are finite.
+
+| Part | Fx | Fy | Fz | Mx |
+|---|---|---|---|---|
+| `front_foil` | -12879.8 | -0.0 | -280508.2 | +6.8 |
+| `front_strut_port` | -1446.6 | -6590.3 | +2593.6 | +5576.2 |
+| `front_strut_stbd` | -1446.6 | +6590.0 | +2593.6 | -5575.9 |
+| `elevator_stbd` | -816.4 | +33.9 | -3659.8 | -11181.9 |
+| `rudder_stbd` | -790.5 | -1832.9 | +1.5 | +3149.3 |
+| `elevator_port` | -816.4 | -33.9 | -3659.4 | +11180.3 |
+| `rudder_port` | -790.5 | +1833.0 | +1.4 | -3149.3 |
+| `prop_stbd`, `prop_port` | +10094.3 each | 0 | 0 | 0 |
+| `pod_stbd`, `pod_port` | -600.9 each | 0 | 0 | 0 |
+
+### 5.2 The aft unit: the elevator and the rudder at the trim
+
+No mesh gate reads the step of 1.47 mm between the end of the elevator ring and the rudder foot
+(spec 6.3, Denis 2026-12-21). So this record states the loads of the aft unit at the trim:
+
+- Elevator lift: 3659.8 N (starboard) and 3659.4 N (port).
+- Rudder side force: -1832.9 N (starboard) and +1833.0 N (port). Each is toward the centre plane.
+
+A statement, not a ruling: these values are finite and in proportion. The reasons:
+- The two sides agree to 0.4 N (elevator) and 0.03 N (rudder).
+- The elevator lift at the trim (rake 0.434 deg) is 8 % more than in the captive case at rake 0
+  (3380.7 N, section 4). This has the sign of the rake.
+- The rudder side force has the same sign as in the captive case (1220.4 N toward the centre
+  plane at flaps 0) and as in the trim with no tables (Task 7, about 1920 N).
+
+This document does not explain the size of the rudder side force (the area of the parts was not
+measured).
+
+### 5.3 The health lines and the build notes of the trim
+
+The trim has 20 health lines, all build notes, of three kinds:
+- `viscous_setting`: the tripped setting, viscosity 1.189e-06 m2/s, 4 tables.
+- `drag_table_low_confidence` (5 lines): `front_foil` 0.0398 at flap 15 deg, Re 2e7; each front
+  strut 0.242 at Re 2.97e6; each rudder 0.183 at Re 1.76e6 (the tripped branch minima of
+  section 1).
+- `drag_table_open_sweep` (14 lines, low and high for each of the 7 lifting parts): main section
+  39 and 14 of 42 cells, strut 6 and 3 of 6, elevator 7 and 2 of 7, rudder 5 and 2 of 7.
+
+One step from the trim gives the same lines and one more kind: `wave_part_unsteady` (the steady
+wave part in unsteady motion is a stated limit, free-surface design 12).
+
+These four kinds are all in `docs/validation/minipoc_loop.md` (the plant lines of `mp_rt_lqi`).
+No line of a new kind comes at the trim. The build notes of the mesh are those of section 3.
+
+## 6. The propeller and the band (items 6 and 7)
+
+### 6.1 The propeller at the trim
+
+J at the trim is 0.9858 (`(1 - w) U / (n D)`, w 0.02, D 0.55 m; `PropellerLoad.advance_ratio`
+gives the same value). It is inside the curve, J 0.5 to 1.35. The shaft speed 23.247 rev/s is
+below 29.17 rev/s. Thrust 10094.3 N, torque 1253.8 N m and power 183.1 kW on each propeller.
+
+The shaft speeds at the ends of the curve (`n = 0.98 U / (J 0.55)`):
+
+| Speed | Shaft at J 1.35 | Shaft at J 0.5 | J at 29.17 rev/s |
+|---|---|---|---|
+| 15 kt | 10.185 rev/s | 27.499 rev/s | 0.4714 |
+| 25 kt | 16.975 rev/s | 45.832 rev/s | 0.7856 |
+| 35 kt | 23.765 rev/s | 64.165 rev/s | 1.0999 |
+
+At 25 kt the J 1.35 end (16.975 rev/s) is 27 % below the trim shaft speed. Project 3 must know
+this margin. At 15 kt the shaft limit gives J 0.47, below the end of the curve (the curve is
+held at its end values outside J 0.5 to 1.35, spec section 7).
+
+### 6.2 The band
+
+The trim of section 5 at 18, 20, 30 and 35 kt (pitch 0, height 1.0 m, flaps free). The trim
+solver does not stop at a limit. Each trim solved with no fall back.
+
+| Speed | Flap (to the stop) | Rake (to the stop) | Shaft (to 29.17) | J | Steps |
+|---|---|---|---|---|---|
+| 18 kt | 10.813 deg (4.187) | 3.663 deg (6.337) | 21.465 rev/s (7.705) | 0.7687 | 903 |
+| 20 kt | 6.880 deg (8.120) | 2.382 deg (6.382) | 21.430 rev/s (7.740) | 0.8555 | 749 |
+| 25 kt | 1.216 deg (10.216) | 0.434 deg (4.434) | 23.247 rev/s (5.923) | 0.9858 | 607 |
+| 30 kt | -1.688 deg (7.312) | -0.584 deg (3.416) | 26.278 rev/s (2.892) | 1.0465 | 454 |
+| 35 kt | -3.387 deg (5.613) | -1.040 deg (2.960) | 29.825 rev/s (-0.655) | 1.0757 | 394 |
+
+The rows of the band are all inside their tolerances (2.942 N and 22.04 N m):
+
+| Speed | force_x | force_y | force_z | moment_x | moment_y | moment_z |
+|---|---|---|---|---|---|---|
+| 18 kt | -0.12 | -0.33 | +0.57 | +6.94 | -2.85 | -2.31 |
+| 20 kt | +1.45 | -0.27 | +0.89 | +6.59 | +2.29 | -1.98 |
+| 30 kt | -1.69 | -0.26 | +0.71 | +6.32 | +9.28 | -1.87 |
+| 35 kt | -0.01 | -0.28 | +0.03 | +6.45 | +0.37 | -1.79 |
+
+- The flap is inside its stops at each of the four speeds. So the lowest of these speeds at
+  which the flap is inside its stops is 18 kt (10.813 deg, 4.187 deg from the stop of 15 deg).
+  Speeds below 18 kt were not trimmed.
+- At 35 kt the shaft needs 29.825 rev/s, 0.655 rev/s beyond its limit of 29.17 rev/s. The trim
+  gives the line `trim_outside_limits` for each propeller ("outside its limits (0, 29.17) rev/s;
+  the trim does not clip it"). This is a fact of the craft at 35 kt and pitch 0, not a failure
+  of the acceptance (spec 6.9 item 7).
+- At 35 kt the trim also gives one line `wake_on_plane`: "2 free wake nodes were above the plane
+  and were put on the plane (rule of free-surface design 5.7, no source)".
+- At 18, 20 and 30 kt the lines are of the three kinds of section 5.3 only.
