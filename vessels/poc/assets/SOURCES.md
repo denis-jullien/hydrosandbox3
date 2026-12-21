@@ -11,3 +11,12 @@ What the file is: a Gomboc foil assembly (JSON, `Version` 3) of the POC front fo
 and the four wing elements `WingOBPort`, `WingIBPort`, `WingIBStbd`, `WingOBStbd`. The craft file
 uses the four wing elements only. The Gomboc project reads this file for the beam version B
 (`VPP/Configurations/BeamVersion/M.bic:32`, pattern `26061*front_B.foil`).
+
+## Files for the full POC craft (Gomboc clone head 4be11b2)
+
+| file | source path in the clone | sha256 | bytes |
+|---|---|---|---|
+| `260723_elliptic_front_C.foil` | `GombocRoot/FrontFoil/260723_elliptic_front_C.foil` | `b350d716dd1f5dfa34d8f558bb243c3f242cf7a400d7f2aa7dbef5742c2c30d1` | 5064403 |
+| `aft_260706.foil` | `GombocRoot/AftFoil/AftFoil03/aft_260706.foil` | `994ee930c8299ed8905d6b5c97426790e717c7473e34328daeb44c3329bdc964` | 80006 |
+
+Both files are byte copies. Do not edit them. A test (`tests/vessels/test_poc_assets.py`) checks the hashes.
