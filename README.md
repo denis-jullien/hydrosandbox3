@@ -2615,8 +2615,11 @@ section from the mean surface of the other part is refused; an end that is not d
 nearer than that gives a `hs.JunctionWarning` and is a free tip. A declared end with a stated
 length (`end_gap_m`, rule 3 of the POC craft design, 6.3) is continued straight along its span
 until it meets the mean surface of the other part, by that length at most (an end that passes
-through the other part is cut back to it), else it is refused with the length along the span
-that it needs; the foot snap moves it there (`moved_m` of its junction record). Its place and the
+through the other part is cut back to it); the foot snap moves it there (`moved_m` of its
+junction record). The stated length must reach each lattice node of the end row whose line
+along the span meets the other part (a node aft of the trailing edge of the other part asks for
+no length; Denis 2026-12-21, stop S1 of the POC craft plan); else the mesh refuses the end with
+the largest length along the span over these nodes. Its place and the
 weld of the snap keep the limit of 0.05 of the end chord, measured from the continued end, so a
 long stated length does not put the end on a far break. One declaration makes a junction
 (ruling T22 of the plan of stage 2): when the place of a declared end is an end of the other part

@@ -27,10 +27,11 @@ gets no free tip width.
   crossing with the mean surface of the other part, when the move is not more than the stated
   length. The nearest crossing is in either sense: an end that passes through the other part is
   cut back to its mean surface. A point with no crossing takes the move of the nearest point (by
-  chord index) that has one. The moved points are the line of the continued end. An end with no
-  crossing for each point is refused, with the distance and the length along the span that the
-  end needs (or the statement that its line does not meet the other part). An end with no entry
-  keeps the rule above.
+  chord index) that has one. The moved points are the line of the continued end. When no point
+  has a crossing within the stated length, the crossings at any length give the line of the
+  continued end. An end whose line does not meet the other part at any length is refused. The
+  snap (below) refuses an end with a stated length that does not reach each node of its end row
+  that is over the other part. An end with no entry keeps the rule above.
 - The place on the other part: each own station, corner and break of the other part
   (`Shape.stations`, `Shape.corners`, `Shape.breaks`) whose line is not farther than
   `JUNCTION_FRACTION` times the end chord from the line of the end (the smallest distance from
@@ -61,6 +62,18 @@ welds them onto a node line of it at a hard point of its strip layout, and makes
 record of each welded end. The node move and the ring move of an end reach `reach_m`: the
 stated length of a continued end, else `JUNCTION_FRACTION` times the end chord. The weld keeps
 `JUNCTION_FRACTION` times the end chord for each end.
+
+For an end with a stated length the stated length must reach each node of the end row that is
+over the other part (stop S1 of the POC craft plan, Denis 2026-12-21; design 6.3). A node is
+over the other part when its line along the span (the line of the node move) meets the node
+grid of the other part, as built, at any length. When one of these nodes needs more than the
+stated length, the part is refused (`InvalidDefinition`), and the text gives the largest length
+over these nodes: one correction is enough. A node whose line does not meet the other part (a
+foot node aft of the trailing edge of the other part) asks for no length. The check reads the
+lattice nodes, not the points of the line of the end of `declared_junctions`: the solver reads
+the lattice. So the refusal comes from the mesh (`hs.mesh`, `hs.mesh_unchecked`, `hs.describe`
+with a solve), not from `declared_junctions`. Stated limit: a node line that meets the other
+part far from the end (a far part of a curved other part) counts as over it.
 """
 
 from __future__ import annotations
@@ -133,7 +146,9 @@ class Junction:
     junction end, `end` is 0 (its first station) or 1 (its last station), `other` is the part B
     that the end is on, `line` is the span node index of the node line of B that the end is on,
     `moved_m` is the largest move of a node of the end by the foot snap (for an end with a
-    stated length, `end_gap_m`, this is the continuation of the end), and `lean_rad` is the
+    stated length, `end_gap_m`, this is the continuation of the end: each node of the end row
+    that is over the other part reaches it, so it is the length of the node that needs the
+    most, with the weld), and `lean_rad` is the
     largest angle, over the nodes of the end row, between the line from the node at the nearest
     hard point of the strip layout to the node of the end before the snap and the same line after
     it (a value in the gate report; no limit, no gate; design 19.25, decision 9)."""
@@ -217,8 +232,9 @@ def declared_junctions(
     docstring). Each part of `ends_on` of a part must be in `parts` (a `Craft` makes sure of
     this). The place and the texts read the part of `parts` with the name of the declared part.
     A declared end that is too far from the other part is refused (`InvalidDefinition`) with
-    the distance, the two part names and the site of the declaration; for an end with a stated
-    length (`end_gap_m`), the text also has the stated length. `shapes` holds the shape
+    the distance, the two part names and the site of the declaration. An end with a stated
+    length (`end_gap_m`) is refused here only when its line does not meet the other part; the
+    snap (`snap_joined_ends`) refuses a stated length that is too short. `shapes` holds the shape
     to read for each part, by name (the mesh gives the shapes that it reads, `Shape.sampled`);
     None reads `part.shape`. `tolerance` is the tolerance of the surface stations of a shape that
     is not typed (`surface_eta`). Each caller in the package gives `hs.Solve.loft_tolerance` of
@@ -259,33 +275,27 @@ def declared_junctions(
                 )
                 hit = np.flatnonzero(source >= 0)
                 if hit.size == 0:
-                    far, met = _line_moves(
+                    # No point meets the other part within the stated length: the place comes
+                    # from the crossings at any length, and the snap refuses the end with the
+                    # length that each node of its end row needs (`snap_joined_ends`).
+                    moves, source = _line_moves(
                         points, _unit(points - inner), [surfaces[other.name]], np.inf
                     )
-                    along_m = (float(np.min(np.linalg.norm(far[met >= 0], axis=1)))
-                               if np.any(met >= 0) else None)
-                    head = (
-                        f"ends_on[{end_name!r}]: the {end_name} end is {distance_m:.4g} m "
-                        f"({distance_m / chord_m:.3g} x its chord) from the mean surface of "
-                        f"{shape_of[other.name].owner}; its line along the span "
-                    )
-                    tail = (
-                        "does not meet that surface; move the end onto "
-                        f"{other.name!r} or do not declare it" if along_m is None else
-                        f"meets that surface {along_m:.4g} m from the end, more than "
-                        f"end_gap_m[{end_name!r}] = {gap_m:g} m; give end_gap_m[{end_name!r}] "
-                        f"above {along_m:.4g} m or move the end onto {other.name!r}"
-                    )
+                    hit = np.flatnonzero(source >= 0)
+                if hit.size == 0:
                     raise refused(
                         owner,
-                        head + tail,
+                        f"ends_on[{end_name!r}]: the {end_name} end is {distance_m:.4g} m "
+                        f"({distance_m / chord_m:.3g} x its chord) from the mean surface of "
+                        f"{shape_of[other.name].owner}; its line along the span does not meet "
+                        f"that surface; move the end onto {other.name!r} or do not declare it",
                         part.declared_at,
                         field="end_gap_m",
                         end=end_name,
                         part=part.name,
                         other=other.name,
                         distance_m=distance_m,
-                        along_span_m=along_m,
+                        along_span_m=None,
                         end_gap_m=gap_m,
                     )
                 continued = points + moves[_nearest_of(hit, len(points))]
@@ -604,7 +614,10 @@ def snap_joined_ends(
     1. Each node of the end row moves along its line (the direction from its inner neighbour
        node to it) to the nearest crossing (both senses) of that line with the triangles
        (`grid_triangles`) of the node grid of the other part of the end, as built, when the
-       move is not more than the reach. No crossing: no move, a note and no record. When the
+       move is not more than the reach. For an end with a stated length, a node whose line
+       has a crossing at any length is over the other part; when one of these nodes needs more
+       than the stated length, the part is refused (`InvalidDefinition`, module docstring) with
+       the largest length over these nodes. No crossing: no move, a note and no record. When the
        end line is the weld line of a record of another part (an end on an end: an L junction
        on a cambered foil), the note says that this part is joined on the end.
     2. Two parts on different frames: a note and no record. Else the node line of the other part
@@ -672,10 +685,29 @@ def snap_joined_ends(
             chord_m = float(np.linalg.norm(points[-1] - points[0]))
             limit_m = JUNCTION_FRACTION * chord_m
             reach = reach_m(part, end, chord_m)
+            stated = _stated(part, end) is not None
             step, source = _line_moves(
-                points, _unit(points - built[inner]), [surfaces[other.name]], reach
+                points, _unit(points - built[inner]), [surfaces[other.name]],
+                np.inf if stated else reach,
             )
             hit = np.flatnonzero(source >= 0)
+            if stated and hit.size:
+                need_m = float(np.max(np.linalg.norm(step[hit], axis=1)))
+                if need_m > reach:
+                    distance_m = _surface_distance(points, surfaces[name])
+                    raise refused(
+                        owner_text(type(part).__name__.lower(), part.name),
+                        _stated_reach_text(end, len(points), hit.size, distance_m / chord_m,
+                                           distance_m, need_m, reach, shape_of[name].owner, name),
+                        part.declared_at,
+                        field="end_gap_m",
+                        end=END_NAMES[end],
+                        part=part.name,
+                        other=name,
+                        distance_m=distance_m,
+                        along_span_m=need_m,
+                        end_gap_m=reach,
+                    )
             if hit.size == 0:
                 no_lattice.append((len(notes), part.name, end))
                 notes.append(f"{label}: no lattice of another part under it")
@@ -742,6 +774,33 @@ def snap_joined_ends(
                 "the wake rule); no lattice of another part under this end"
             )
     return snapped, tuple(records), tuple(notes), tuple(snapped_ends)
+
+
+def _stated_reach_text(
+    end: int,
+    nodes: int,
+    over: int,
+    ratio: float,
+    distance_m: float,
+    need_m: float,
+    gap_m: float,
+    other_owner: str,
+    other: str,
+) -> str:
+    """The text of the refusal of an end with a stated length (`end_gap_m`) that does not reach
+    each node of its end row that is over the other part (`snap_joined_ends`, 1). The end row has
+    `nodes` nodes, `over` of them are over the other part, and `need_m` is the largest length
+    that one of them needs. `distance_m` is the distance of the end row from the other lattice,
+    `ratio` that distance over the end chord."""
+    end_name = END_NAMES[end]
+    return (
+        f"ends_on[{end_name!r}]: the {end_name} end is {distance_m:.4g} m "
+        f"({ratio:.3g} x its chord) from the lattice of {other_owner}; {over} of "
+        f"the {nodes} nodes of its end row are over that lattice, and the line along the "
+        f"span of each of them meets it not more than {need_m:.4g} m from the end, more than "
+        f"end_gap_m[{end_name!r}] = {gap_m:g} m; give end_gap_m[{end_name!r}] above "
+        f"{need_m:.4g} m or move the end onto {other!r}"
+    )
 
 
 def _unit(vectors: NDArray[np.float64]) -> NDArray[np.float64]:

@@ -265,11 +265,14 @@ Each place is in the axes of the file, with each joint at zero angle.
   measured length (`moved` in the `junction` line, and `continued` in `hs.describe` with a
   solve). A break or a station of the other part is the place of the end only when it is not
   more than 0.05 of the end chord from the continued end, so a long stated gap does not move
-  the end onto a far break. An end that needs more than the stated length is refused with the
-  length along the span that it needs. Write the smallest round value above the length along
-  the span (the `moved` of the `junction` line, or the length in the refusal), not above the
-  distance to the other part: the two differ when the end is not square to the other part. Put
-  the measured value in a comment. Give a length only for an end of `ends_on`.
+  the end onto a far break. The stated length must reach each node of the end row (the lattice)
+  that is over the other part: a node whose line along the span meets the other part. A node
+  aft of the trailing edge of the other part asks for no length. An end that needs more than
+  the stated length is refused by the mesh with the length along the span that the farthest of
+  these nodes needs, so one correction is enough. Write the smallest round value above the
+  length along the span (the `moved` of the `junction` line, or the length in the refusal), not
+  above the distance to the other part: the two differ when the end is not square to the other
+  part. Put the measured value in a comment. Give a length only for an end of `ends_on`.
 - **The other side.** `hs.reflected(strut_stbd, name="strut_port")` gives the reflection of the
   starboard strut about the plane y = 0. It works on a foil or a strut of typed sections.
   Give a name to the reflection. The rules (the names of the flaps and joints, the ends, the

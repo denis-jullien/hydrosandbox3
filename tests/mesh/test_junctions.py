@@ -14,7 +14,12 @@ from helpers import BODY_PART, tee
 import hydrosandbox as hs
 from hydrosandbox.definition.shape import Corner
 from hydrosandbox.definition.typed_shape import TypedShape
-from hydrosandbox.mesh.junctions import JUNCTION_FRACTION, declared_junctions
+from hydrosandbox.mesh.junctions import (
+    JUNCTION_FRACTION,
+    declared_junctions,
+    grid_triangles,
+    point_triangle_distances,
+)
 
 AF = hs.Airfoil.naca4("0012")
 CHORD = 0.12
@@ -466,20 +471,95 @@ def test_a_stated_gap_gives_the_place_at_the_crossing():
 
 
 def test_a_stated_gap_that_is_too_short_is_refused_with_the_length_along_the_span():
+    # Stop S1 (Denis 2026-12-21): the length is measured on the lattice nodes of the end row, so
+    # the refusal comes from the mesh (before: from `declared_junctions`, with the first
+    # crossing of the line of the end). Here each node needs 0.15 m.
     wing = wide_wing()
+    parts = [wing, high_strut(wing, {"last": 0.14})]
+    assert declared_junctions(parts).places("wing") == pytest.approx((0.65,), abs=1e-9)
     with pytest.raises(hs.InvalidDefinition, match="end_gap_m") as caught:
-        declared_junctions([wing, high_strut(wing, {"last": 0.14})])
+        hs.mesh_unchecked(hs.Craft("short", parts, body=BODY_PART), PLAN)
     assert str(caught.value).startswith(
-        "strut 'strut': ends_on['last']: the last end is 0.15 m (0.375 x its chord) from the mean "
-        "surface of foil 'wing'; its line along the span meets that surface 0.15 m from the end, "
-        "more than end_gap_m['last'] = 0.14 m; give end_gap_m['last'] above 0.15 m or move the "
-        "end onto 'wing', declared at ")
+        "strut 'strut': ends_on['last']: the last end is 0.15 m (0.375 x its chord) from the "
+        "lattice of foil 'wing'; 13 of the 13 nodes of its end row are over that lattice, and the "
+        "line along the span of each of them meets it not more than 0.15 m from the end, more "
+        "than end_gap_m['last'] = 0.14 m; give end_gap_m['last'] above 0.15 m or move the end "
+        "onto 'wing', declared at ")
     data = caught.value.data
     assert (data["field"], data["end"], data["part"], data["other"]) == (
         "end_gap_m", "last", "strut", "wing")
     assert data["distance_m"] == pytest.approx(0.15, abs=1e-9)
     assert data["along_span_m"] == pytest.approx(0.15, abs=1e-9)
     assert data["end_gap_m"] == 0.14
+
+
+# Stop S1 (Denis 2026-12-21, design 6.3): the stated length must reach each node of the end row
+# that is over the other part (its line along the span meets the other part). The made case:
+# the wing of above with a twist of 0.1 rad (its trailing edge 0.05 m lower), so each of the
+# 13 nodes of the end row of the strut (12 rings along the chord: x 0, -0.4 / 12, ... -0.4 m)
+# needs 0.15 m + |x| tan(0.1).
+
+TWIST_RAD = 0.1
+
+
+def twisted_wing():
+    return hs.Foil("wing", sections=tuple(hs.Section((0.0, y_m, 0.0), WING_CHORD, AF, TWIST_RAD)
+                                          for y_m in (-1.0, 1.0)))
+
+
+def aft_strut(on, end_gap_m, x_m=0.0):
+    """`high_strut` with its leading edge at `x_m`."""
+    return hs.Strut("strut", sections=(hs.Section((x_m, 0.3, -0.65), STRUT_CHORD, AF),
+                                       hs.Section((x_m, 0.3, -0.15), STRUT_CHORD, AF)),
+                    ends_on={"last": on}, end_gap_m=end_gap_m)
+
+
+def wing_distances(made, part="strut"):
+    """The distance of each node of the end row of `part` to the lattice of the wing."""
+    surface = grid_triangles(np.asarray(made.lattices["wing"].nodes))[0]
+    return point_triangle_distances(np.asarray(made.lattices[part].nodes[-1]), surface)[1].min(axis=1)
+
+
+def test_a_stated_gap_that_reaches_only_the_first_node_is_refused_with_the_length_of_each_node():
+    wing = twisted_wing()
+    first, full = 0.15, 0.15 + STRUT_CHORD * math.tan(TWIST_RAD)      # 0.15 and 0.1901 m
+    parts = [wing, aft_strut(wing, {"last": 0.17})]                   # between the two
+    assert len(declared_junctions(parts).ends) == 1                   # the first crossing is reached
+    with pytest.raises(hs.InvalidDefinition, match="end_gap_m") as caught:
+        hs.mesh_unchecked(hs.Craft("twisted", parts, body=BODY_PART), PLAN)
+    text = str(caught.value)
+    assert "13 of the 13 nodes of its end row are over that lattice" in text
+    assert f"give end_gap_m['last'] above {full:.4g} m" in text
+    assert f"above {first:.4g} m" not in text and f"not more than {full:.4g} m" in text
+    assert caught.value.data["along_span_m"] == pytest.approx(full, abs=1e-9)
+    assert caught.value.data["end_gap_m"] == 0.17
+    made = hs.mesh_unchecked(hs.Craft("twisted", [wing, aft_strut(wing, {"last": 0.20})],
+                                      body=BODY_PART), PLAN)
+    (record,) = made.junctions
+    assert (record.part, record.end, record.other) == ("strut", 1, "wing")
+    assert record.moved_m == pytest.approx(full, abs=1e-9)
+    assert wing_distances(made).max() <= 1e-12                        # each node on the wing
+    assert made.junction_notes == ()
+
+
+def test_a_foot_with_nodes_aft_of_the_other_part_needs_a_length_for_the_nodes_over_it_only():
+    # The strut leading edge at x -0.32 m: the first 6 of its 13 end-row nodes (x -0.32 to
+    # -0.4867 m) are over the wing (trailing edge at x -0.5 m), the 7 nodes from x -0.52 m aft are
+    # not. The nodes over the wing need from 0.1821 m to 0.15 m + 0.4867 tan(0.1) = 0.1988 m:
+    # 0.19 m is refused with 0.1988 m, 0.20 m loads.
+    wing = twisted_wing()
+    full = 0.15 + (0.32 + 0.4 * 5 / 12) * math.tan(TWIST_RAD)
+    with pytest.raises(hs.InvalidDefinition, match="6 of the 13 nodes of its end row") as caught:
+        hs.mesh_unchecked(hs.Craft("aft", [wing, aft_strut(wing, {"last": 0.19}, -0.32)],
+                                   body=BODY_PART), PLAN)
+    assert caught.value.data["along_span_m"] == pytest.approx(full, abs=1e-9)
+    made = hs.mesh_unchecked(hs.Craft("aft", [wing, aft_strut(wing, {"last": 0.20}, -0.32)],
+                                      body=BODY_PART), PLAN)
+    (record,) = made.junctions
+    assert record.moved_m == pytest.approx(full, abs=1e-9)
+    distance = wing_distances(made)
+    assert distance[:6].max() <= 1e-12 and distance[6:].min() > 0.01
+    assert made.junction_notes == ()
 
 
 def test_a_stated_end_whose_line_does_not_meet_the_other_part_is_refused():
@@ -531,6 +611,9 @@ def test_a_far_break_is_not_the_place_of_a_continued_end():
 
 
 POC_AFT = Path(__file__).resolve().parents[2] / "vessels" / "poc" / "assets" / "aft_260706.foil"
+POC_FRONT = POC_AFT.parent / "260723_elliptic_front_C.foil"
+GOMBOC_AXES = hs.Axes(forward="+x", starboard="-y", down="-z")
+POC_SOLVE = hs.Solve(dt_s=0.01, reference_speed_ms=12.861, speed_range_ms=(7.717, 18.006))
 
 
 def test_the_real_rudder_stands_on_the_centre_joint_of_the_elevator():
@@ -556,3 +639,61 @@ def test_the_real_rudder_stands_on_the_centre_joint_of_the_elevator():
     assert made.of(elevator).eta[record.line] == joint.eta
     assert np.count_nonzero(np.abs(made.of(elevator).eta - joint.eta) <= 1e-3) == 1
     assert made.junction_notes == ()
+
+
+def test_the_real_rudder_has_one_foot_node_over_the_elevator_and_loads_as_before():
+    # Stop S1: the 4 aft nodes of the rudder foot are aft of the elevator trailing edge (their
+    # lines along the span do not meet it): they ask for no length. The leading node needs
+    # less than 0.06 m. The place of the file and the solve of design 6.5.
+    file = hs.FoilFile(POC_AFT, at_m=(0.563, 2.8615005, 0.472))
+    elevator = file.foil("elevator", ("AftElevatorPort", "AftElevatorStbd"),
+                         joint_gap_m=2e-5, joint_angle_deg=0.05)
+    rudder = file.strut("rudder", "AftStrut", ends_on={"last": elevator},
+                        end_gap_m={"last": 0.06})
+    made = hs.mesh_unchecked(hs.Craft("poc_aft", [elevator, rudder], axes=GOMBOC_AXES,
+                                      body=BODY_PART), POC_SOLVE)
+    (record,) = made.junctions
+    assert (record.part, record.other, record.line) == ("rudder", "elevator", 8)
+    assert record.moved_m == pytest.approx(0.0498, abs=1e-4)
+    surface = grid_triangles(np.asarray(made.lattices["elevator"].nodes))[0]
+    foot = np.asarray(made.lattices["rudder"].nodes[-1])
+    distance = point_triangle_distances(foot, surface)[1].min(axis=1)
+    assert foot.shape[0] == 5 and distance[0] <= 1e-9 and distance[1:].min() > 0.05
+    assert made.junction_notes == ()
+
+
+# The real front file (Gomboc 4be11b2, file C) as in design 6.5. Only 2 of the 7 nodes of the
+# end row of each front strut are over the wing chord; at 5 degrees the first one needs
+# 0.1755 m and the second 0.2011 m (lattice nodes; on the 17 points of the definition line
+# 0.1754 m and 0.2023 m: the lattice decides).
+
+
+def poc_front(incidence_deg, end_gap_m):
+    file = hs.FoilFile(POC_FRONT, at_m=(6.285, 2.78381935, 0.075))
+    flaps = tuple(hs.Flap(f"flap_{side.lower()}", limits_deg=(-9, 15),
+                          elements=(f"WingIB{side}", f"WingOB{side}")) for side in ("Port", "Stbd"))
+    wing = file.foil("wing", ("WingOBPort", "WingIBPort", "WingIBStbd", "WingOBStbd"),
+                     incidence_deg=incidence_deg, flaps=flaps, joint_gap_m=1e-3)
+    struts = [file.strut(f"strut_{side.lower()}", f"Strut{side}", ends_on={"last": wing},
+                         end_gap_m={"last": end_gap_m}) for side in ("Port", "Stbd")]
+    return hs.Craft("poc_front", [wing, *struts], axes=GOMBOC_AXES, body=BODY_PART)
+
+
+def test_the_real_front_strut_with_0_16_m_at_5_degrees_is_refused_with_the_length_of_each_node():
+    with pytest.raises(hs.InvalidDefinition, match="end_gap_m") as caught:
+        hs.mesh_unchecked(poc_front(5.0, 0.16), POC_SOLVE)
+    assert "2 of the 7 nodes of its end row are over that lattice" in str(caught.value)
+    assert caught.value.data["along_span_m"] == pytest.approx(0.2011, abs=1e-3)
+
+
+@pytest.mark.parametrize("incidence_deg", [-5.0, 0.0, 2.0, 5.0])
+def test_the_real_front_struts_with_0_21_m_have_each_node_over_the_wing_on_it(incidence_deg):
+    made = hs.mesh_unchecked(poc_front(incidence_deg, 0.21), POC_SOLVE)
+    assert sorted((j.part, j.other) for j in made.junctions) == [
+        ("strut_port", "wing"), ("strut_stbd", "wing")]
+    assert made.junction_notes == ()
+    for part in ("strut_port", "strut_stbd"):
+        distance = wing_distances(made, part)
+        assert distance.shape == (7,), distance
+        on = distance <= 1e-6
+        assert np.count_nonzero(on) == 2 and distance[~on].min() > 0.05, (part, distance)
