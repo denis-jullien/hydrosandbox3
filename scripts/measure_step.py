@@ -1,7 +1,7 @@
 """Measure the wall time of `sim.advance` at a held trim, and split it.
 
     pixi run python scripts/measure_step.py --store FOLDER --out FILE.json \
-        [--craft minipoc boat kitefoil] [--speeds 6 4.5 8] [--steps 1000] [--warm 100] \
+        [--craft minipoc boat kitefoil poc] [--speeds 6 4.5 8] [--steps 1000] [--warm 100] \
         [--lift factors] [--free-surface image --height-m H]
 
 Each case builds a craft, solves its trim and holds the body velocities (so the flight does not
@@ -18,6 +18,14 @@ an upper estimate: the patched pass adds a synchronize and timers. The cases:
   corrections; default: the value of the craft file).
 - `boat`: the reference boat at 6 m/s. A stand-in thrust comes from outside.
 - `kitefoil`: the frozen typed kitefoil at 4 m/s, a stand-in thrust from outside.
+- `poc`: the craft file `vessels/poc/poc.py` with its kept section tables (the store of
+  `--store`, the folder of `HS_STORE_POC`), with the solve of the file and the trim of the run
+  file `vessels/poc/plant.py`: 25 kt (12.861 m/s), pitch 0, the body origin 1.0 m above calm
+  water, the two sides tied, yaw 0 (POC craft design 6.9 items 5 and 8). The free surface is
+  that of the solve of the file; `--lift` and `--free-surface` do not change it. The propellers
+  give the thrust. Its JSON case also gives the free surface, the height, the wave table (file
+  and key, when the free surface is `"wave"`) and the counts of the bound rings, the strips and
+  the wake rows. It is not in the default of `--craft`: its store has no tables of the MiniPOC.
 
 With no `--lift` the boat and the kitefoil have no section tables (the cases of the step-time
 record `docs/validation/step_time.md`). With `--lift` they get their section tables, so that the
@@ -35,9 +43,10 @@ wave` at a ride height (`--height-m 0.15`). With `"wave"` the build reads the de
 (`wave_table.DEFAULT_FILE`, the full table), and the JSON gives its file and key. The boat and
 the kitefoil take no free surface here.
 
-The boat and the kitefoil run at their own trim speed only. One line is printed for each case.
-The JSON has the step percentiles, the split, and the run (commit, load, GPU, Warp version).
-Exit code 2: the kept tables of the MiniPOC are missing (the message gives the command).
+The boat, the kitefoil and the POC run at their own trim speed only. One line is printed for
+each case. The JSON has the step percentiles, the split, and the run (commit, load, GPU, Warp
+version). Exit code 2: the kept tables of the MiniPOC or of the POC are missing (the message
+gives the command).
 """
 
 from __future__ import annotations
@@ -55,7 +64,11 @@ from typing import Any
 import numpy as np
 
 ROOT = Path(__file__).resolve().parents[1]
-CASES = ("minipoc", "boat", "kitefoil")
+CASES = ("minipoc", "boat", "kitefoil", "poc")
+DEFAULT_CASES = ("minipoc", "boat", "kitefoil")
+KNOT_MS = 1852.0 / 3600.0  # one knot in m/s (1852 m in one nautical mile, 3600 s in one hour)
+POC_SPEED_MS = 25 * KNOT_MS  # the trim of `vessels/poc/plant.py` (POC craft design 6.9 item 5)
+POC_HEIGHT_M = 1.0
 BOAT_SPEED_MS = 6.0
 KITEFOIL_SPEED_MS = 4.0
 
@@ -72,10 +85,13 @@ def percentiles(ms: Sequence[float]) -> dict[str, float]:
 
 
 class Case:
-    """One case: a simulator, its trim, and the wrench from outside (None: no wrench)."""
+    """One case: a simulator, its trim, the wrench from outside (None: no wrench) and the facts
+    that the JSON case also gives (None: no facts)."""
 
-    def __init__(self, sim: Any, trim: Any, outside: Any, speed: float) -> None:
+    def __init__(self, sim: Any, trim: Any, outside: Any, speed: float,
+                 facts: dict[str, Any] | None = None) -> None:
         self.sim, self.trim, self.outside, self.speed = sim, trim, outside, speed
+        self.facts = facts
 
 
 def _minipoc(store_folder: Path, speeds: Sequence[float], lift: str | None,
@@ -147,6 +163,50 @@ def _kitefoil(store_folder: Path, lift: str | None) -> list[tuple[str, Case]]:
              Case(sim, trim, sim.thrust_of(trim), KITEFOIL_SPEED_MS))]
 
 
+def _poc(store_folder: Path) -> list[tuple[str, Case]]:
+    import hydrosandbox as hs
+    from hydrosandbox.sim.simulator import default_wake_length_m
+    from hydrosandbox.solver.device.wake import wake_capacity
+    from hydrosandbox.solver.reference.step import FlowSettings
+    from hydrosandbox.store import Store
+
+    loaded = hs.load(ROOT / "vessels" / "poc" / "poc.py", params={})
+    craft, solve = loaded.craft, loaded.solve
+    if solve is None:
+        raise ValueError("measure_step: the POC craft file has no solve")
+    made = hs.mesh(craft, solve)
+    sim = hs.build(craft, made, solve, store=Store(store_folder))
+    # The trim of the run file: the starboard command of each pair follows the port command.
+    pairs = [(craft.thing(f"{name}_port"), craft.thing(f"{name}_stbd"))
+             for name in ("flap", "yaw", "rake", "prop")]
+    ties = {stbd.command: port.command for port, stbd in pairs}
+    trim = sim.trim_problem(motion=hs.STRAIGHT, ties=ties).solve(
+        {hs.flight.speed: POC_SPEED_MS, hs.flight.height: POC_HEIGHT_M, hs.flight.pitch: 0.0,
+         pairs[1][0].command: 0.0})
+    # The counts of the lattice (`scripts/poc_craft_record.py`, `mesh`) and the rows of the wake
+    # buffer (`scripts/identification_record.py`, `wake_rows`).
+    counts = [lattice.collocation.shape[:2] for lattice in made.lattices.values()]
+    wake_length = (solve.wake_length_m if solve.wake_length_m is not None
+                   else default_wake_length_m(sim.layout))
+    settings = FlowSettings(dt_s=solve.dt_s, te_fraction=solve.te_fraction,
+                            wake_length_m=wake_length, wake_core=solve.wake_core,
+                            density_kgm3=solve.density_kgm3, free_wake_m=solve.free_wake_m)
+    facts: dict[str, Any] = {
+        "free_surface": solve.free_surface,
+        "height_m": POC_HEIGHT_M,
+        "dt_s": solve.dt_s,
+        "bound_rings": int(sum(a * b for a, b in counts)),
+        "strips": int(sum(a for a, _ in counts)),
+        "wake_rows": wake_capacity(settings, solve.speed_range_ms[0]),
+    }
+    if solve.free_surface == "wave":
+        from hydrosandbox.solver import wave_table
+
+        facts["wave_table"] = {"file": str(wave_table.DEFAULT_FILE),
+                               "key": wave_table.stored_key(wave_table.DEFAULT_FILE)}
+    return [(f"poc {POC_SPEED_MS:g} m/s", Case(sim, trim, None, POC_SPEED_MS, facts))]
+
+
 def measure(case: Case, warm: int, steps: int) -> dict[str, Any]:
     """The step percentiles and the split of `case`. The split is the mean of a second pass."""
     import warp as wp
@@ -216,7 +276,7 @@ def main(argv: list[str] | None = None) -> int:
     parser = argparse.ArgumentParser(description=(__doc__ or "").splitlines()[0])
     parser.add_argument("--store", type=Path, required=True, help="folder of the kept tables")
     parser.add_argument("--out", type=Path, required=True, help="the JSON file to write")
-    parser.add_argument("--craft", nargs="+", choices=CASES, default=list(CASES))
+    parser.add_argument("--craft", nargs="+", choices=CASES, default=list(DEFAULT_CASES))
     parser.add_argument("--speeds", nargs="+", type=float, default=[6.0, 4.5, 8.0],
                         help="speeds of the MiniPOC (m/s)")
     parser.add_argument("--steps", type=int, default=1000)
@@ -241,6 +301,7 @@ def main(argv: list[str] | None = None) -> int:
                                     args.height_m),
         "boat": lambda: _boat(args.lift),
         "kitefoil": lambda: _kitefoil(args.store, args.lift),
+        "poc": lambda: _poc(args.store),
     }
     document: dict[str, Any] = {"run": None, "lift": args.lift,
                                 "free_surface": args.free_surface, "height_m": args.height_m,
@@ -259,6 +320,7 @@ def main(argv: list[str] | None = None) -> int:
         for label, case in cases:
             result = measure(case, args.warm, args.steps)
             result["craft"] = name
+            result.update(case.facts or {})
             document["cases"][label] = result
             p, s = result["percentiles"], result["split"]
             print(f"{label}: p50 {p['p50']:.3f} p90 {p['p90']:.3f} p99 {p['p99']:.3f} "

@@ -379,3 +379,92 @@ The rows of the band are all inside their tolerances (2.942 N and 22.04 N m):
 - At 35 kt the trim also gives one line `wake_on_plane`: "2 free wake nodes were above the plane
   and were put on the plane (rule of free-surface design 5.7, no source)".
 - At 18, 20 and 30 kt the lines are of the three kinds of section 5.3 only.
+
+## 7. The run file (item 9)
+
+The run file `vessels/poc/plant.py` (spec 6.10, Task 10 of the plan) loads `vessels/poc/poc.py`,
+builds the simulator with the store of `HS_STORE` and no sensors, and solves the trim of
+section 5 with the same calls as `tests/vessels/test_poc_flight.py`. The run:
+
+- The states: the 13 values of the true state, then the angle of each flap and joint and the
+  speed of each propeller, in the order of the craft (21 states). Each scale is 1.
+- The controls: the 8 controls of the craft, in the order of the craft: `flap_port_cmd`,
+  `flap_stbd_cmd`, `yaw_stbd_cmd`, `rake_stbd_cmd`, `yaw_port_cmd`, `rake_port_cmd`,
+  `prop_stbd_cmd`, `prop_port_cmd`. Each scale is 1 (rad and rev/s).
+- The controller period: 0.05 s, the sample period of the FS2 POC controller
+  (`fcs_vessels/poc/control.py:45`). With dt 0.01 s this is 5 plant steps.
+- The controller point: the centre of gravity of the craft, body (6.518, 0, -1.1411744) m from
+  the body origin. The run file reads it from the body of the craft (`craft.body.cg_m`).
+
+The values of this section come from the record file
+`~/claude-scratch/2026-12-21/poc-craft/measure/plant_run_1s.json`. The script
+`~/claude-scratch/2026-12-21/poc-craft/task10/flight_record.py` made it (not in the repository).
+It loads the run file with `HS_STORE` set to the store of the POC
+(`~/claude-scratch/stores/xfoil/poc`) and flies the run in the plant core (`hs.plant.Plant`).
+It ran on the branch `poc-craft` at commit `b412a6f5` with the files of Task 10 not yet
+committed, outside a test process (so with the full wave table).
+
+The trim of the run: flap 1.216 deg, rake 0.434 deg, shaft 23.247 rev/s (the values of
+section 5). The rule of the plant (`hs.plant.findings_of`) gives no stop for the trim. Its 20
+notes are the build notes of section 5.3 (`viscous_setting`, `drag_table_low_confidence`,
+`drag_table_open_sweep`).
+
+The open-loop flight: the plant gets the command of the trim one time in each controller
+period (at steps 0, 5, 10 and so on) and makes 100 steps (1 s of plant time). The record file
+holds the last record and the totals: after step 100 the command is active and the record has
+no note, so the run did not stop. The checks of each step (each step active, no note
+"faulted", each state finite) are in the test
+`test_the_run_flies_open_loop_for_one_second_with_no_stop`; it runs with the coarse wave table
+(`tests/conftest.py`). After 1 s:
+
+| Value | At the start | After 1 s |
+|---|---|---|
+| Height of the body origin (NED z) | -1.0 m | -0.99999973 m |
+| Surge | 12.861111 m/s | 12.861109 m/s |
+| Sway | 0 | +2.16e-5 m/s |
+| Roll rate | 0 | +5.50e-6 rad/s |
+| Flap angle (each) | 0.021220 rad (1.216 deg) | 0.021220 rad |
+| Shaft speed (each) | 23.247 rev/s | 23.247 rev/s |
+
+The health lines of the 100 steps: 100 `viscous_setting`, 500 `drag_table_low_confidence`,
+1400 `drag_table_open_sweep` and 100 `wave_part_unsteady` lines. These are the kinds of section
+5.3; no line of a new kind comes.
+
+The tests are in `tests/vessels/test_poc_plant.py` (4 tests). Three of them need
+`HS_STORE_POC` (marks `gpu` and `plant_run`); they load the run file one time with `HS_STORE`
+set to it. The refusal test (no `HS_STORE`) needs no store.
+
+## 8. The step time on the real craft (item 8)
+
+The step time of the real craft: flaps, propellers, pods and the kept section tables, at the
+trim of section 5 (the trim of the run file). The script `scripts/measure_step.py`, case `poc`:
+
+    systemd-run --user --scope -q -p MemoryMax=16G -p MemorySwapMax=0 \
+      pixi run python scripts/measure_step.py --store ~/claude-scratch/stores/xfoil/poc \
+      --craft poc --out ~/claude-scratch/2026-12-21/poc-craft/measure/step_real.json
+
+The case uses the solve of the craft file: dt 0.01 s, free surface "wave" with the full wave
+table (key `df5ad192...`), the body origin 1.0 m above calm water. The six body velocities are
+held. 100 steps to warm up, then 1000 timed steps. Each number of this section comes from
+`~/claude-scratch/2026-12-21/poc-craft/measure/step_real.json` (not in the repository), except
+the GPU memory of the last paragraph (from `nvidia-smi`). The values of the run are those of
+the case `poc` in the file; the fields `free_surface` ("none") and `height_m` (null) at the top
+of the file are the flags of the MiniPOC case, not the values of this run. It ran on the
+branch `poc-craft` at commit `b412a6f5` with the files of Task 10 not yet committed.
+
+The mesh: 364 bound rings, 82 strips, 277 wake rows (the counts of the draft, design 4.3).
+
+| | p50 | p90 | p99 | mean |
+|---|---|---|---|---|
+| Step time | 6.340 ms | 6.376 ms | 6.427 ms | 6.346 ms |
+
+The median and the p99 are below the time step of 10 ms (median 63 % of it, p99 64 %). The split
+of the mean step (a second pass with a synchronize after the graph): graph 5.764 ms, inputs
+0.099 ms, other host work 2.050 ms, overlap 1.566 ms.
+
+The draft with no pods and no tables had 6.166 ms (design 4.3). The real craft is 0.174 ms
+(2.8 %) slower. This document does not split the difference into the pods and the tables.
+
+The run: RTX 5060 Ti, Warp 1.19.0, load average 0.52. On the GPU before the run (`nvidia-smi`):
+the desktop (Zed, 194 MiB) and the search server of the corpus (202 MiB, GPU use 0 %); no
+other compute job.
