@@ -325,6 +325,20 @@ Interface, on `Foil` and `Strut` (typed and from a file):
   the place. With no candidate the place is the crossing. The stated length is only how far
   an end can be continued; it does not widen the search for a break. So a longer stated
   length cannot move a junction onto a break that is far from the crossing.
+- The crossing of a continued end, exactly (Denis 2026-12-21, stop S2): the station line of
+  the other part under the foremost point of the continued end line that is over the other
+  part (the first such point in the order of the chord points, from the leading edge). A
+  continued end can cross several station lines of the other part (the POC front strut:
+  4 of its 17 chord points are over the wing, and the stations under them cover 1.4 mm at
+  -5 degrees, 7.7 mm at 2 degrees and 10.7 mm at 5 degrees). The search of today took the
+  station under one of these points with no rule, so the port and the starboard strut got
+  places 7.7 mm off a mirror at 2 degrees, and the trim at 25 kt had a roll row of +535 N m
+  against 22 N m. With this rule the two places are a mirror within 0.03 mm, and a scratch
+  measure of the same trim gave a roll row of +18.3 N m. Stated limits: a mesh rule with no
+  source; the nodes of the end row aft of that point move sideways by the width of the
+  station range (10.7 mm at 5 degrees on the POC); when the foremost point of an end is at
+  the leading edge of the other part, the place can step by one point with a parameter. An
+  end with no stated length keeps the search of today, bit for bit.
 - The stated length must reach every reader of the reach: the distance check of
   `declared_junctions`, and the node move, the weld and the ring move of
   `snap_joined_ends`. An end that the snap does not reach gives "no lattice of another part
