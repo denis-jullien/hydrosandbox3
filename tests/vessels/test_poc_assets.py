@@ -14,6 +14,7 @@ ROOT = Path(__file__).resolve().parents[2]
 
 HASHES = {
     "260723_elliptic_front_C.foil": "b350d716dd1f5dfa34d8f558bb243c3f242cf7a400d7f2aa7dbef5742c2c30d1",
+    "poc_propeller_cfd_curves.csv": "378148fc5dfdb7b5caa45e3cb3abbc3a96c0956ad8ea06a912cfbd7fdb8198f3",
     "aft_260706.foil": "994ee930c8299ed8905d6b5c97426790e717c7473e34328daeb44c3329bdc964",
 }
 
