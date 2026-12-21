@@ -18,6 +18,7 @@ from hydrosandbox.mesh.junctions import (
     JUNCTION_FRACTION,
     declared_junctions,
     grid_triangles,
+    point_segment_distances,
     point_triangle_distances,
 )
 
@@ -539,6 +540,9 @@ def test_a_stated_gap_that_reaches_only_the_first_node_is_refused_with_the_lengt
     assert (record.part, record.end, record.other) == ("strut", 1, "wing")
     assert record.moved_m == pytest.approx(full, abs=1e-9)
     assert wing_distances(made).max() <= 1e-12                        # each node on the wing
+    line = np.asarray(made.lattices["wing"].nodes[record.line])       # and on its node line
+    foot = np.asarray(made.lattices["strut"].nodes[-1])
+    assert point_segment_distances(foot, line[:-1], line[1:]).min(axis=1).max() <= 1e-12
     assert made.junction_notes == ()
 
 
@@ -682,8 +686,10 @@ def poc_front(incidence_deg, end_gap_m):
 def test_the_real_front_strut_with_0_16_m_at_5_degrees_is_refused_with_the_length_of_each_node():
     with pytest.raises(hs.InvalidDefinition, match="end_gap_m") as caught:
         hs.mesh_unchecked(poc_front(5.0, 0.16), POC_SOLVE)
-    assert "2 of the 7 nodes of its end row are over that lattice" in str(caught.value)
+    text = str(caught.value)
+    assert "2 of the 7 nodes of its end row are over that lattice" in text
     assert caught.value.data["along_span_m"] == pytest.approx(0.2011, abs=1e-3)
+    assert f"give end_gap_m['last'] above {caught.value.data['along_span_m']:.4g} m" in text
 
 
 @pytest.mark.parametrize("incidence_deg", [-5.0, 0.0, 2.0, 5.0])

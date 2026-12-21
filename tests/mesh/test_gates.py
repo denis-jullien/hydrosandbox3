@@ -510,16 +510,18 @@ def yawed(lat, angle_rad):
                                collocation=turned(lat.collocation))
 
 
-def test_a_ring_edge_in_the_plane_of_a_panel_is_not_a_crossing():
+@pytest.mark.parametrize("angle_rad", [1e-4, -1e-4])
+def test_a_ring_edge_in_the_plane_of_a_panel_is_not_a_crossing(angle_rad):
     made, foil, strut = aft_unit()
     assert made.report.passed, made.report.table()
     (record,) = made.junctions
     edge = np.asarray(foil.ring_nodes[record.line, 3:5])             # the last ring edge on the line
     assert np.allclose(edge[:, 1], 0.0, rtol=0.0, atol=1e-15)        # in the plane of the strut (y 0)
-    # A turn of 1e-4 rad puts the two ends 1.75e-6 m and -1.25e-6 m from the plane of the strut:
-    # "opposite sides" by round-off size, as the real aft unit (+1.16e-6 m and -3.95e-7 m).
-    turned = yawed(strut, 1e-4)
-    normal = np.array([-np.sin(1e-4), np.cos(1e-4), 0.0])
+    # A turn of 1e-4 rad (either sense) puts the two ends 1.75e-6 m and 1.25e-6 m from the plane
+    # of the strut, on opposite sides: "opposite sides" by round-off size, as the real aft unit
+    # (+1.16e-6 m and -3.95e-7 m).
+    turned = yawed(strut, angle_rad)
+    normal = np.array([-np.sin(angle_rad), np.cos(angle_rad), 0.0])
     plane = (edge - np.asarray(turned.nodes[-1, 0])) @ normal
     assert plane[0] * plane[1] < 0.0 and np.abs(plane).max() < 2e-6
     row = gates.junction_clearance(foil, [turned])
