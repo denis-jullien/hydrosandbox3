@@ -520,7 +520,7 @@ are not in the repository (`~/claude-scratch/2026-12-21/poc-craft/`).
 | 7 | The band at 18, 20, 30 and 35 kt | reported (design 6.9: a control beyond its limit is not a failure) | each trim solves, all rows inside; the lowest of these speeds with the flap inside its stops: 18 kt (10.813 deg); 35 kt: shaft 29.825 rev/s, 0.655 rev/s beyond 29.17 (`trim_outside_limits`), and one line `wake_on_plane` (an open point, section 11.5) | 6.2 | `scripts/poc_craft_record.py` (block `band`) |
 | 8 | Step time on the real craft | pass | p50 6.340 ms, p99 6.427 ms, of 10 ms | 8 | `scripts/measure_step.py --craft poc` (section 8) |
 | 9 | The run file builds its run and flies 1 s open loop with no stop | pass | 100 steps, no stop, no line of a kind outside the four of section 7 | 7 | `~/claude-scratch/2026-12-21/poc-craft/task10/flight_record.py`; `tests/vessels/test_poc_plant.py::test_the_run_flies_open_loop_for_one_second_with_no_stop` |
-| 10 | The whole test tier one time at the end: `test-all`, `test-ros` | not run yet | none | 12 | `pixi run test-all`; `pixi run -e ros test-ros` |
+| 10 | The whole test tier one time at the end: `test-all`, `test-ros` | pass | on `0370b9f1`: `test-all` 4756 passed, 1 skipped, 24 xfailed (772.58 s); `test-ros` 170 passed (85.46 s); the same skip and xfail counts as the last whole run on `main` | 12 | `pixi run test-all`; `pixi run -e ros test-ros` |
 
 Where the numbers were made. Sections 2 to 6 ran at commit `3a3e4b5b`, sections 7 and 8 at
 commit `b412a6f5` with the files of Task 10 not yet committed. From `3a3e4b5b` to `36c19df4`
@@ -1088,7 +1088,37 @@ rule.
 
 ## 12. The whole test tiers (item 10)
 
-The whole tiers run one time on the final tree; the counts are added then.
+The whole tiers ran one time, on the final tree: head `0370b9f1` (after the fix wave of the
+final review, section 14). The controller ran them with the environment variables `HS_STORE`,
+`HS_STORE_SIFLY`, `HS_STORE_POC` and `FCS_SANDBOX2` set. The logs are in
+`~/claude-scratch/2026-12-21/poc-craft/tier/` (not in the repository); `head.txt` gives the head
+and the exit codes.
+
+| Tier | Command | Result | Time | Exit code | Log |
+|---|---|---|---|---|---|
+| test-all | `pixi run test-all` | 4756 passed, 1 skipped, 24 xfailed | 772.58 s | 0 | `test-all.log` |
+| test-ros | `pixi run -e ros test-ros` | 170 passed | 85.46 s | 0 (second start) | `test-ros.log` |
+
+`test-all.log` also gives "reference results: 79 read, 82 computed".
+
+Comparison with the last whole run on `main` (`docs/validation/minipoc_loop.md:518-519`, head
+`ab3a8b85`): `test-all` 4617 passed, 1 skipped, 24 xfailed; `test-ros` 170 passed. This branch
+has 139 more passed tests in `test-all`, the same skip count (1) and the same xfail count (24).
+`test-ros` has the same count (170).
+
+The one skip. The quiet run does not name it. The likely skip is
+`tests/test_flight.py:19` (`pytest.importorskip("fcs_poc_pycontrol")`): the module
+`fcs_poc_pycontrol` is not in the default environment (`importlib.util.find_spec` gives None).
+This was found from the absent module, not from a run with `-rs`. The skip count is that of
+`main`, so this branch adds no skip. `HS_STORE_POC` was set; the POC tests skip only when it is
+not set, and a skip of them would make the skip count larger than 1.
+
+The first start of `test-ros` (`test-ros-first-build.log`) stopped with 7 errors at collection
+in 0.50 s (`ModuleNotFoundError` for `hs_interfaces`, `hs_plant` and `hs_scene`); no test ran.
+It was the first ROS build in this worktree: pixi activated the environment before the packages
+were built (the warning "Could not find activation scripts: .../.cache/ros/install/setup.bash"),
+so this is a setup effect of a new worktree, not a test failure; the second start, after the
+build, is the run of the table (exit code 2, then 0, in `head.txt`).
 
 ## 13. The check of the learnings
 
@@ -1142,8 +1172,8 @@ Three points go to the owner:
 
 1. The `SAME_ETA` finding and its fix (above). The count rule still decides the side with no
    threshold in `eta`; a row is at a joint within `SAME_ETA`, the value by which the lattice
-   merges hard points. Design 6.2 says "It has no threshold in `eta`"; that sentence is about
-   the side.
+   merges hard points. Design 6.2 says "The side has no threshold in `eta`", and its next
+   bullet gives the `SAME_ETA` rule of a row at a joint.
 2. A stated end with no end-row node over the other part gets a note and no junction record
    (open point 14, P85). The reviewer's view: refuse an end with `end_gap_m` in that case. Open.
 3. One joint rule for each part (open point 5, P131). The reviewer's view: one rule (one code
