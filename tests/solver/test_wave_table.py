@@ -262,12 +262,11 @@ def test_a_read_out_of_range_is_clamped_and_counted(coarse):
     assert np.all(np.isfinite(on_end)) and np.all(np.isfinite(nan))
 
 
-def _extents(path: str) -> tuple[float, float, float]:
-    """(largest |dx|, largest |dy|, deepest depth) in m of the craft file `path` at rest, as the
+def _extents(loaded: hs.Loaded) -> tuple[float, float, float]:
+    """(largest |dx|, largest |dy|, deepest depth) in m of the loaded craft file at rest, as the
     module docstring defines them: sources the spanwise bound segment middles of the lifting parts
     that are not struts, receivers their collocation points and segment middles; the depth with
     the top of the struts at the calm plane (no strut: the body origin at the plane)."""
-    loaded = hs.load(path)
     assert loaded.solve is not None
     lay = layout(loaded.craft, mesh_unchecked(loaded.craft, loaded.solve))
     geo = lay.geometry()
@@ -292,7 +291,8 @@ def test_the_crafts_fit_the_full_table_above_their_p4_speed(craft):
     set the range; it is checked against it (the full craft: P4 speed 5.48 m/s, from a), and its
     P4 speed is below the low end of the speed range of its solve (7.717 m/s, design
     2026-12-21-poc-craft 6.8)."""
-    dx, dy, depth = _extents(f"vessels/{craft}/{craft}.py")
+    loaded = hs.load(f"vessels/{craft}/{craft}.py")
+    dx, dy, depth = _extents(loaded)
     if craft in wt.CRAFT_EXTENTS:
         assert (dx, dy, depth) == pytest.approx(wt.CRAFT_EXTENTS[craft], abs=1e-4)
     g = wt.FULL_GRID
@@ -303,7 +303,6 @@ def test_the_crafts_fit_the_full_table_above_their_p4_speed(craft):
     assert counts == {"clamped": 0}
     assert 2.0 * wt.k0_of(wt.U_TOP_MS) * wt.DEPTH_FLOOR_M >= g.z_min * (1.0 - 1e-12)
     if craft == "poc":
-        loaded = hs.load(f"vessels/{craft}/{craft}.py")
         assert loaded.solve is not None
         assert wt.min_speed_ms(g, dx, dy, 2.0 * depth) < loaded.solve.speed_range_ms[0]
 

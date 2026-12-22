@@ -80,8 +80,9 @@ def aft_unit(side: str, y_m: float) -> tuple[list[hs.Part], hs.Joint, hs.Joint]:
     elevator = file.foil(f"elevator_{side}", on=rake,
                          elements=("AftElevatorPort", "AftElevatorStbd"),
                          joint_gap_m=2e-5, joint_angle_deg=0.05)
-    # The rudder foot is continued 0.0498 m to the elevator (measured); in the boat the pod
-    # fills this space (Denis 2026-12-21). 0.06 m: the next round value above.
+    # The mesh needs 0.0498 m along the span to join the rudder foot to the elevator (the length
+    # that the refusal would name, measured at each incidence on 2026-12-22); in the boat the pod
+    # fills this space (Denis 2026-12-21). 0.06 m: the next round value above 0.0498 m.
     rudder = file.strut(f"rudder_{side}", "AftStrut", on=rake,
                         ends_on={"last": elevator}, end_gap_m={"last": 0.06})
     return [elevator, rudder], yaw, rake

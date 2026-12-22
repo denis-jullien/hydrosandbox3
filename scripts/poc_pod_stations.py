@@ -44,23 +44,31 @@ def cut_area(triangles: NDArray[np.float64], x: float) -> float:
     terms of the segments, which is right for one loop or for more loops.
     """
     side = triangles[:, :, 0] - x
+    above = side > 0.0
+    crossing = above.any(axis=1) & ~above.all(axis=1)
+    tri, s, up = triangles[crossing], side[crossing], above[crossing]
+    # The two edges of each triangle that cross the plane, in the order (0, 1), (1, 2), (2, 0).
+    edges = ((0, 1), (1, 2), (2, 0))
+    with np.errstate(divide="ignore", invalid="ignore"):  # edges with no crossing are not used
+        cut = np.stack(
+            [s[:, a] / (s[:, a] - s[:, b]) for a, b in edges], axis=1)[:, :, None]
+        points = np.stack(
+            [tri[:, a] + cut[:, k] * (tri[:, b] - tri[:, a]) for k, (a, b) in enumerate(edges)],
+            axis=1)
+    on_edge = np.stack([up[:, a] != up[:, b] for a, b in edges], axis=1)
+    order = np.argsort(~on_edge, axis=1, kind="stable")[:, :2]
+    rows = np.arange(len(tri))
+    p, q = points[rows, order[:, 0]], points[rows, order[:, 1]]
+    normal = np.cross(tri[:, 1] - tri[:, 0], tri[:, 2] - tri[:, 0])
+    # The in-plane direction of the segment for a body on its left in the (y, z) plane.
+    direction = np.cross(normal, np.array([1.0, 0.0, 0.0]))
+    flip = np.einsum("ij,ij->i", q - p, direction) < 0.0
+    p, q = np.where(flip[:, None], q, p), np.where(flip[:, None], p, q)
+    terms = 0.5 * (p[:, 1] * q[:, 2] - p[:, 2] * q[:, 1])
+    # A plain left-to-right sum, as the loop had it, so that the digits stay the same.
     total = 0.0
-    for tri, s in zip(triangles, side, strict=True):
-        above = s > 0.0
-        if above.all() or not above.any():
-            continue
-        points = []
-        for a, b in ((0, 1), (1, 2), (2, 0)):
-            if above[a] != above[b]:
-                t = s[a] / (s[a] - s[b])
-                points.append(tri[a] + t * (tri[b] - tri[a]))
-        p, q = points
-        normal = np.cross(tri[1] - tri[0], tri[2] - tri[0])
-        # The in-plane direction of the segment for a body on its left in the (y, z) plane.
-        direction = np.cross(normal, np.array([1.0, 0.0, 0.0]))
-        if np.dot(q - p, direction) < 0.0:
-            p, q = q, p
-        total += 0.5 * (p[1] * q[2] - p[2] * q[1])
+    for term in terms:
+        total += term
     return abs(total)
 
 

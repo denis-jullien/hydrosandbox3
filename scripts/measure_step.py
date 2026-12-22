@@ -22,7 +22,8 @@ an upper estimate: the patched pass adds a synchronize and timers. The cases:
   `--store`, the folder of `HS_STORE_POC`), with the solve of the file and the trim of the run
   file `vessels/poc/plant.py`: 25 kt (12.861 m/s), pitch 0, the body origin 1.0 m above calm
   water, the two sides tied, yaw 0 (POC craft design 6.9 items 5 and 8). The free surface is
-  that of the solve of the file; `--lift` and `--free-surface` do not change it. The propellers
+  that of the solve of the file; the script refuses `--speeds`, `--lift` and `--free-surface`
+  with `--craft poc` alone. The propellers
   give the thrust. Its JSON case also gives the free surface, the height, the wave table (file
   and key, when the free surface is `"wave"`) and the counts of the bound rings, the strips and
   the wake rows. It is not in the default of `--craft`: its store has no tables of the MiniPOC.
@@ -69,6 +70,7 @@ DEFAULT_CASES = ("minipoc", "boat", "kitefoil")
 KNOT_MS = 1852.0 / 3600.0  # one knot in m/s (1852 m in one nautical mile, 3600 s in one hour)
 POC_SPEED_MS = 25 * KNOT_MS  # the trim of `vessels/poc/plant.py` (POC craft design 6.9 item 5)
 POC_HEIGHT_M = 1.0
+MINIPOC_SPEEDS_MS = [6.0, 4.5, 8.0]
 BOAT_SPEED_MS = 6.0
 KITEFOIL_SPEED_MS = 4.0
 
@@ -194,6 +196,7 @@ def _poc(store_folder: Path) -> list[tuple[str, Case]]:
     facts: dict[str, Any] = {
         "free_surface": solve.free_surface,
         "height_m": POC_HEIGHT_M,
+        "lift": solve.lift,
         "dt_s": solve.dt_s,
         "bound_rings": int(sum(a * b for a, b in counts)),
         "strips": int(sum(a for a, _ in counts)),
@@ -277,8 +280,8 @@ def main(argv: list[str] | None = None) -> int:
     parser.add_argument("--store", type=Path, required=True, help="folder of the kept tables")
     parser.add_argument("--out", type=Path, required=True, help="the JSON file to write")
     parser.add_argument("--craft", nargs="+", choices=CASES, default=list(DEFAULT_CASES))
-    parser.add_argument("--speeds", nargs="+", type=float, default=[6.0, 4.5, 8.0],
-                        help="speeds of the MiniPOC (m/s)")
+    parser.add_argument("--speeds", nargs="+", type=float, default=None,
+                        help=f"speeds of the MiniPOC (m/s; default {MINIPOC_SPEEDS_MS})")
     parser.add_argument("--steps", type=int, default=1000)
     parser.add_argument("--warm", type=int, default=100)
     parser.add_argument("--lift", choices=("lattice", "factors", "coupled"), default=None,
@@ -293,11 +296,15 @@ def main(argv: list[str] | None = None) -> int:
     args = parser.parse_args(argv)
     if args.free_surface != "none" and (args.height_m is None or args.craft != ["minipoc"]):
         parser.error("--free-surface needs --height-m and --craft minipoc only")
+    if args.craft == ["poc"] and (args.speeds is not None or args.lift is not None):
+        parser.error("--speeds and --lift do not change the case poc (its speed, trim and solve "
+                     "are those of the craft file and the run file); do not give them")
+    speeds = MINIPOC_SPEEDS_MS if args.speeds is None else args.speeds
 
     from hydrosandbox.errors import MissingKeys
 
     builders: dict[str, Callable[[], list[tuple[str, Case]]]] = {
-        "minipoc": lambda: _minipoc(args.store, args.speeds, args.lift, args.free_surface,
+        "minipoc": lambda: _minipoc(args.store, speeds, args.lift, args.free_surface,
                                     args.height_m),
         "boat": lambda: _boat(args.lift),
         "kitefoil": lambda: _kitefoil(args.store, args.lift),
@@ -326,6 +333,13 @@ def main(argv: list[str] | None = None) -> int:
             print(f"{label}: p50 {p['p50']:.3f} p90 {p['p90']:.3f} p99 {p['p99']:.3f} "
                   f"mean {p['mean']:.3f} ms; graph {s['graph_ms']:.3f} inputs {s['inputs_ms']:.3f} "
                   f"other {s['other_ms']:.3f} overlap {s['overlap_ms']:.3f} ms", flush=True)
+    if args.craft == ["poc"]:
+        # The top fields tell the settings of the run: here those of the solve of the POC file.
+        (poc_result,) = document["cases"].values()
+        for key in ("lift", "free_surface", "height_m"):
+            document[key] = poc_result[key]
+        if "wave_table" in poc_result:
+            document["wave_table"] = poc_result["wave_table"]
     document["run"] = _run_record()
     args.out.parent.mkdir(parents=True, exist_ok=True)
     args.out.write_text(json.dumps(document, indent=1) + "\n")

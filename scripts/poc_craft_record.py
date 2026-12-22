@@ -59,9 +59,10 @@ ROW_NAMES = ("force_x", "force_y", "force_z", "moment_x", "moment_y", "moment_z"
 VELOCITIES = (hs.flight.surge, hs.flight.sway, hs.flight.heave, hs.flight.roll_rate,
               hs.flight.pitch_rate, hs.flight.yaw_rate)
 KNOWN_KINDS = ("viscous_setting", "drag_table_low_confidence", "drag_table_open_sweep",
-               "wave_part_unsteady", "radar_acquiring")
-"""The kinds of the health lines of `docs/validation/minipoc_loop.md` (the plant lines of the
-flight `mp_rt_lqi`). A line of another kind at the trim of item 5 is a stop (spec 6.9 item 5)."""
+               "wave_part_unsteady")
+"""The kinds of the health lines of `docs/validation/minipoc_loop.md` that the POC can give
+(the plant lines of the flight `mp_rt_lqi`; the POC has no radar, so `radar_acquiring` is not
+here). A line of another kind at the trim of item 5 is a stop (spec 6.9 item 5)."""
 
 
 def line_record(line: Any) -> dict[str, Any]:

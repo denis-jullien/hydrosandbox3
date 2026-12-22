@@ -47,6 +47,8 @@ def _plain(params: dict[str, float]) -> tuple[hs.Craft, hs.Solve]:
     """The craft and the solve of the file with no drag tables."""
     each = hs.load(CRAFT_FILE, params=params)
     assert each.solve is not None
+    if "mass_kg" in params:
+        assert each.craft.body.mass_kg == params["mass_kg"]
     return each.craft, each.solve.with_(tables=None)
 
 

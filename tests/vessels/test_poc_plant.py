@@ -49,7 +49,10 @@ def run() -> Run:
 def test_the_run_has_8_controls_and_the_period_of_the_fs2_controller(run):
     sim = run.simulator
     assert [e.control for e in run.controls] == list(CONTROLS)
-    things = [str(t.speed if isinstance(t, hs.Propeller) else t.angle) for t in sim.craft.things()]
+    # The 8 things of the craft file, in its order: the flap, joint and propeller names of
+    # `vessels/poc/poc.py` (read from one run of the run file).
+    things = ["flap_port.angle", "flap_stbd.angle", "yaw_stbd.angle", "rake_stbd.angle",
+              "yaw_port.angle", "rake_port.angle", "prop_stbd.speed", "prop_port.speed"]
     assert [e.source for e in run.states] == [*TRUTH_NAMES, *things]
     assert len(run.states) == 13 + 8
     assert all(e.scale == 1.0 for e in (*run.states, *run.controls))

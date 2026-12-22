@@ -52,6 +52,17 @@ comment gives the measured value)."""
 SHAFT_LIMIT_REVPS = 29.17
 """The shaft limit of the craft file (3500 rpm, gear ratio 2.0: `Propeller01.bic:13-28`)."""
 
+OTHER_SIDE_LIFT_SHARE = 0.2
+"""The largest share of the lift change of the flapped side that the other side may show with
+one flap at +5 deg (no source). Measured in the record of Task 9: the other side changes by
++7198 N (port flap) and +7200 N (starboard flap) against +67148 N and +67147 N on the flapped side, a share
+of 0.107 (the strut and the centre of the foil carry the flow of one side to the other). The
+limit is about twice the measured share: a flap command that moves both flaps gives a share
+of 1."""
+
+ROLL_GUARD_NM = 12.0
+"""The guard limit of the roll row of the 25 kt trim, N m (no source; see the trim test)."""
+
 MIRROR_N = 1.0
 """The largest difference of a strip force of the front foil and that of its mirror strip, N.
 Measured: 0.53 N with the flaps at 0 and 0.87 N with both flaps at +5 deg. Before the node line
@@ -165,7 +176,7 @@ def test_both_flaps_at_5_degrees_add_lift_on_each_side(poc, level, trim):
     assert abs(roll) <= trim.tolerance_of(rows.moment_x)
 
 
-def test_one_flap_at_5_degrees_rolls_away_from_its_side(poc):
+def test_one_flap_at_5_degrees_rolls_away_from_its_side(poc, level):
     # More lift on the port side (y < 0, force toward -z) gives a roll moment y Fz > 0 about +x:
     # the starboard side goes down. On the starboard side the sign is opposite.
     port = float(poc.captive(FLAP_RAD, 0.0).total_wrench_body[3])
@@ -175,6 +186,13 @@ def test_one_flap_at_5_degrees_rolls_away_from_its_side(poc):
     # of the symmetric case is +7.99 N m), so a flap that does not move the lift fails.
     print("roll port flap", port, "starboard flap", stbd)
     assert port > ROLL_ONE_FLAP_FLOOR_NM and stbd < -ROLL_ONE_FLAP_FLOOR_NM
+    # The other flap stays at 0: its side lift changes by a small share of the flapped side.
+    before = np.array(_side_lift(poc, poc.front_strips(level)))
+    port_side = np.array(_side_lift(poc, poc.front_strips(poc.captive(FLAP_RAD, 0.0)))) - before
+    stbd_side = np.array(_side_lift(poc, poc.front_strips(poc.captive(0.0, FLAP_RAD)))) - before
+    print("side lift change, port flap", port_side, "starboard flap", stbd_side)
+    assert abs(port_side[1]) < OTHER_SIDE_LIFT_SHARE * port_side[0]
+    assert abs(stbd_side[0]) < OTHER_SIDE_LIFT_SHARE * stbd_side[1]
 
 
 def test_the_trim_at_25_kt_holds_its_six_rows(trim):
@@ -186,6 +204,9 @@ def test_the_trim_at_25_kt_holds_its_six_rows(trim):
     for name in ("force_x", "force_y", "force_z", "moment_x", "moment_y", "moment_z"):
         row = getattr(rows, name)
         assert abs(trim.row_left(row)) <= trim.tolerance_of(row), name
+    # A test limit with no source, between the measured +5.84 N m and the +18.3 N m of the tree
+    # before the node line rule (design 6.2), so the loss of the rule fails this test.
+    assert abs(trim.row_left(rows.moment_x)) < ROLL_GUARD_NM
 
 
 def test_the_propeller_at_the_trim_is_inside_its_curve(poc, trim):
