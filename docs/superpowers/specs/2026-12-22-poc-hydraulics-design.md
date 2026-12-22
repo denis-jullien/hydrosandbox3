@@ -1,6 +1,7 @@
 # The POC hydraulics in the plant
 
-Date: 2026-12-22. State: written, waits for the approval of Denis.
+Date: 2026-12-22. State: approved by Denis on 2026-12-22, with the four
+recommended answers of section 8. Plan: `docs/superpowers/plans/2026-12-22-poc-hydraulics.md`.
 
 Names: HS is this repository. FS2 is fcs-sandbox2, branch `hs3-contract`. The FMU is the Hopsan
 model of the POC flight-control hydraulics, exported as an FMI 2.0 co-simulation unit. "The
@@ -58,8 +59,9 @@ Denis asked for the FMU and approved this direction on 2026-12-22. It replaces t
 - A joint or a flap with no actuator takes its command at once in `advance`, with the rate
   `(command - value) / dt` (`sim/actuators.py`, `at_once`). So the angle of the FMU can enter HS
   as the command of such a thing, and `advance` does not change.
-- The actuation id is not an id of a trim: a trim of the lag craft is valid for the craft with no
-  lags (`Simulator.state`).
+- The list of the actuators and of what they drive is a part of the mechanism id of a craft
+  (`CraftIds`), and a trim holds that id. So a trim of the craft with lags is not valid for the
+  craft with no lags: the run with the drive makes its own trim, from the same pins and ties.
 - HS gives the loads: `Outputs.flap_load_of(flap).section_nm` and
   `Outputs.joint_load_of(joint).total_nm`, both positive in the direction of a positive angle.
 - On the POC the propellers and the pods are not on the rake or yaw joints. Their thrust is not a
@@ -183,8 +185,8 @@ the plant as a fault with a health line that names the drive.
 ### 5.6 The run file
 
 `vessels/poc/plant_hydraulic.py` is the POC run with the drive. The part that it shares with
-`plant.py` (the solve, the trim, the periods, the controller point) moves to one function that both
-call. The loop gate gets the vessel name `poc_hydraulic`.
+`plant.py` (the solve, the trim, the periods, the controller point) moves to one function in
+`vessels/poc/trimmed.py` that both call. The loop gate gets the vessel name `poc_hydraulic`.
 
 The lags stay in `poc.py` for the trim, the linearization, the identification record and
 `plant.py`.
