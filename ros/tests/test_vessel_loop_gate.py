@@ -1,8 +1,8 @@
-"""The analysis helpers of the gate scripts on plain data (no flight, no FS2): the start of
-epoch 1 by content, a window of the plant steps with no timing message, the raw-file round trip,
-the in-flight rule, the command line of the vessels, the height of the controller point, the
+"""The analysis helpers of the gate scripts on plain data (no flight, no FS2): a window of the
+plant steps with no timing message, the command of the trim, the raw-file round trip, the
+in-flight rule, the command line of the vessels, the height of the controller point, the
 parameter sets and `compare` of a new result against an old one, of
-`ros/scripts/vessel_loop_gate.py` (MiniPOC loop plan, Task 9)."""
+`ros/scripts/gate_parts.py` and `ros/scripts/vessel_loop_gate.py` (MiniPOC loop plan, Task 9)."""
 
 import argparse
 import copy
@@ -11,29 +11,15 @@ import math
 import sys
 from pathlib import Path
 from types import SimpleNamespace
-from typing import Any
+from typing import Any, cast
 
 import pytest
 
 sys.path.insert(0, str(Path(__file__).resolve().parents[1] / "scripts"))
-import loop_gate
+import gate_parts
 import vessel_loop_gate as gate
 
 DATA = Path(__file__).resolve().parent / "data"
-
-
-def _items(*t_ns: int) -> list[tuple[float, SimpleNamespace]]:
-    return [(float(i), SimpleNamespace(t_ns=t)) for i, t in enumerate(t_ns)]
-
-
-def test_epoch_1_starts_at_the_first_t_ns_0_after_a_later_one():
-    # Epoch 0 (0, a copy of 0, 50 ms, 100 ms), then epoch 1 (0, 50 ms).
-    assert gate._epoch1_start(_items(0, 0, 50, 100, 0, 50)) == 4
-
-
-def test_epoch_1_needs_a_message_of_epoch_0_after_t_ns_0():
-    with pytest.raises(RuntimeError, match="t_ns 0 after"):
-        gate._epoch1_start(_items(0, 0, 0))
 
 
 def _timing(stamp_s: float, steps: int, late: int) -> SimpleNamespace:
@@ -48,25 +34,49 @@ def _timing(stamp_s: float, steps: int, late: int) -> SimpleNamespace:
     return SimpleNamespace(header=header, status=[status])
 
 
-def _realtime(windows: dict[str, tuple[float, float]]) -> dict:
-    probe = loop_gate.Probe.__new__(loop_gate.Probe)  # no ROS node: the analysis reads `got`
-    probe.got = {"/diagnostics": [(0.0, _timing(0.0, 0, 0)), (1.0, _timing(1.0, 200, 1)),
-                                  (2.0, _timing(2.0, 400, 3))],
-                 "/fcs/mpc/state": [(0.0, SimpleNamespace(t_ns=0, x=[0.0, 0.0, -0.2]))]}
-    a = argparse.Namespace(label="t", period=0.05, sea=None, change_at=None)
-    return loop_gate._realtime_result(a, probe, 0, 0, 0.0, 2.0, "", trim_down_m=-0.2,
-                                      windows=windows)
+def _step_times(windows: dict[str, tuple[float, float]],
+                heights: tuple[tuple[float, float], ...] = ((0.0, 0.2),)) -> dict:
+    diagnostics = [(0.0, _timing(0.0, 0, 0)), (1.0, _timing(1.0, 200, 1)),
+                   (2.0, _timing(2.0, 400, 3))]
+    return gate_parts.step_times(
+        diagnostics, list(heights), label="t", period_s=0.05, sea=None, change_at_s=None,
+        first_step_after_s=0.0, wall_s=2.0, gpu="", trim_height_m=0.2, windows=windows)
 
 
 def test_a_window_with_a_timing_message_counts_its_steps():
-    out = _realtime({"part": (0.0, 1.5)})
+    out = _step_times({"part": (0.0, 1.5)})
     assert (out["part"]["steps"], out["part"]["late_steps"]) == (200, 1)
     assert (out["whole"]["steps"], out["whole"]["late_steps"]) == (400, 3)
 
 
 def test_a_window_with_no_timing_message_has_no_step():
-    out = _realtime({"early": (0.0, 0.5)})
+    out = _step_times({"early": (0.0, 0.5)})
     assert out["early"]["steps"] == 0 and math.isnan(out["early"]["mean_step_ms"])
+
+
+def test_the_time_in_the_band_ends_at_the_first_height_more_than_5_cm_from_the_trim():
+    assert _step_times({})["in_band_until_s"] is None
+    out = _step_times({}, ((0.0, 0.2), (1.0, 0.24), (1.5, 0.26), (2.0, 0.2)))
+    assert out["in_band_until_s"] == 1.5
+    assert (out["in_band"]["steps"], out["out_of_band"]["steps"]) == (200, 200)
+    with pytest.raises(RuntimeError, match="step 0"):
+        _step_times({}, ((0.05, 0.2),))
+
+
+def test_the_command_of_the_trim_is_the_answer_of_the_true_state_of_step_0_only():
+    from builtin_interfaces.msg import Time
+    from hs_interfaces.msg import ActuatorCommand, PlantTruth
+
+    zero = PlantTruth(stamp=Time(), epoch=1, step=0, command_names=["b", "a"],
+                      command_values=[2.0, 1.0])
+    assert gate_parts.trim_answer(zero) == ActuatorCommand(
+        stamp=Time(), epoch=1, answers_step=0, names=["b", "a"], values=[2.0, 1.0])
+    assert gate_parts.trim_answer(PlantTruth(step=1)) is None
+
+
+def test_the_stale_limit_of_the_gate_is_the_default_timeout_of_the_plant():
+    source = Path(__file__).resolve().parents[1] / "src/hs_plant/hs_plant/plant_node.py"
+    assert f'"command_timeout_s", {gate.COMMAND_TIMEOUT_S}' in source.read_text()
 
 
 def test_a_message_goes_to_plain_data_and_back():
@@ -75,27 +85,18 @@ def test_a_message_goes_to_plain_data_and_back():
     status = DiagnosticStatus(level=DiagnosticStatus.WARN, name="n", message="m",
                               values=[KeyValue(key="k", value="v")])
     back = gate._object(gate._plain(status))
-    assert (gate._level(back), back.name, gate._values(back)) == (1, "n", {"k": "v"})
+    assert (gate._level(back), back.name, gate_parts._values(back)) == (1, "n", {"k": "v"})
 
 
-def test_the_parser_takes_the_direct_loop_and_a_strategy():
-    a = gate.parse(["first-loop", "--vessel", "sifly", "--folder", "/x", "--loop", "direct",
-                    "--strategy", "lqi"])
-    assert (a.loop, a.strategy) == ("direct", "lqi")
-    a = gate.parse(["first-loop", "--vessel", "sifly", "--folder", "/x"])
-    assert (a.loop, a.strategy, a.raise_at_step) == ("contract", "tracking", None)
+def test_the_parser_takes_a_strategy_and_has_no_loop_option():
+    a = gate.parse(["first-loop", "--vessel", "sifly", "--folder", "/x", "--strategy", "lqi"])
+    assert (a.strategy, a.raise_at_step) == ("lqi", None)
+    with pytest.raises(SystemExit):
+        gate.parse(["first-loop", "--vessel", "sifly", "--folder", "/x", "--loop", "direct"])
 
 
-def test_the_launch_of_the_direct_loop_starts_the_plant_only():
-    run = Path("/r/plant.py")
-    assert gate.launch_arguments("direct", run, "lockstep") == [
-        "run:=/r/plant.py", "mode:=lockstep", "controller:=direct"]
-    assert gate.launch_arguments("contract", run, "realtime", "realtime_factor:=1.0") == [
-        "run:=/r/plant.py", "mode:=realtime", "realtime_factor:=1.0", "controller:=none"]
-
-
-def test_the_direct_node_gets_the_strategy_and_the_setpoint_of_the_trim():
-    a = argparse.Namespace(vessel="sifly", loop="direct", strategy="lqi", raise_at_step=None,
+def test_the_node_gets_the_strategy_and_the_setpoint_of_the_trim():
+    a = argparse.Namespace(vessel="sifly", strategy="lqi", raise_at_step=None,
                            cache_dir=None, set=[])
     command = gate.node_command(a, {"height_m": 0.2, "surge_ms": 5.99})
     assert command[:4] == ["ros2", "run", "fcs_controller_node", "sifly"]
@@ -103,16 +104,8 @@ def test_the_direct_node_gets_the_strategy_and_the_setpoint_of_the_trim():
                            "-p", "speed:=5.99", "-p", "turn_rate:=0.0"]
 
 
-def test_the_contract_node_gets_its_cache_dir_only():
-    a = argparse.Namespace(vessel="sifly", loop="contract", strategy="tracking",
-                           raise_at_step=None, cache_dir=None, set=[])
-    assert gate.node_command(a, {}) == ["ros2", "run", "fcs_controller_node", "sifly_contract"]
-    a.cache_dir = Path("/c")
-    assert gate.node_command(a, {})[4:] == ["--ros-args", "-p", "cache_dir:=/c"]
-
-
 def test_a_raise_runs_the_test_entry_point_of_fs2():
-    a = argparse.Namespace(vessel="sifly", loop="direct", strategy="tracking", raise_at_step=400,
+    a = argparse.Namespace(vessel="sifly", strategy="tracking", raise_at_step=400,
                            cache_dir=None, set=[])
     command = gate.node_command(a, {"height_m": 0.2, "surge_ms": 5.99})
     assert command[:3] == ["python", str(gate.RAISE_ENTRY), "400"]
@@ -138,8 +131,8 @@ def _q(pitch_rad: float) -> tuple[float, float, float, float]:
     return (math.cos(pitch_rad / 2), 0.0, math.sin(pitch_rad / 2), 0.0)
 
 
-def test_the_minipoc_direct_node_gets_the_height_of_the_controller_point():
-    a = argparse.Namespace(vessel="minipoc", loop="direct", strategy="lqi", raise_at_step=None,
+def test_the_minipoc_node_gets_the_height_of_the_controller_point():
+    a = argparse.Namespace(vessel="minipoc", strategy="lqi", raise_at_step=None,
                            cache_dir=None, set=[])
     command = gate.node_command(a, {"height_m": 0.2, "surge_ms": 6.0})
     assert command[:4] == ["ros2", "run", "fcs_controller_node", "minipoc"]
@@ -186,26 +179,17 @@ def test_the_vessel_is_necessary():
 
 
 def test_the_run_is_the_run_of_the_vessel_by_default():
-    a = gate.parse(["first-loop", "--vessel", "minipoc", "--loop", "direct", "--folder", "/x"])
+    a = gate.parse(["first-loop", "--vessel", "minipoc", "--folder", "/x"])
     assert a.run == gate.VESSELS["minipoc"].run
     a = gate.parse(["first-loop", "--vessel", "sifly", "--folder", "/x", "--run", "/r/p.py"])
     assert a.run == Path("/r/p.py")
 
 
-def test_the_parser_refuses_the_contract_loop_for_the_minipoc():
-    for flown in ("first-loop", "realtime", "start"):
-        with pytest.raises(SystemExit):
-            gate.parse([flown, "--vessel", "minipoc", "--folder", "/x"])
-    # A gate with no flight takes the vessel with no contract node.
-    a = gate.parse(["compare", "a.json", "b.json", "--vessel", "minipoc", "--folder", "/x"])
-    assert a.vessel == "minipoc"
-
-
 def test_the_parser_refuses_a_raise_for_the_minipoc():
     with pytest.raises(SystemExit):
-        gate.parse(["first-loop", "--vessel", "minipoc", "--loop", "direct", "--folder", "/x",
+        gate.parse(["first-loop", "--vessel", "minipoc", "--folder", "/x",
                     "--raise-at-step", "400"])
-    a = gate.parse(["first-loop", "--vessel", "sifly", "--loop", "direct", "--folder", "/x",
+    a = gate.parse(["first-loop", "--vessel", "sifly", "--folder", "/x",
                     "--raise-at-step", "400"])
     assert a.raise_at_step == 400
 
@@ -219,16 +203,17 @@ def test_a_set_is_parsed_to_name_value_and_time():
             gate.parse_set(bad)
 
 
-def test_the_parser_takes_sets_for_the_direct_loop_only():
-    a = gate.parse(["realtime", "--vessel", "minipoc", "--loop", "direct", "--folder", "/x",
+def test_the_parser_takes_sets_for_the_flown_gates_only():
+    a = gate.parse(["realtime", "--vessel", "minipoc", "--folder", "/x",
                     "--set", "height=0.25@20", "--set", "speed=7@30"])
     assert a.set == [("height", 0.25, 20.0), ("speed", 7.0, 30.0)]
-    assert gate.parse(["realtime", "--vessel", "minipoc", "--loop", "direct",
+    assert gate.parse(["realtime", "--vessel", "minipoc",
                        "--folder", "/x"]).set == []
     with pytest.raises(SystemExit):
-        gate.parse(["realtime", "--vessel", "sifly", "--folder", "/x", "--set", "height=0.25@20"])
+        gate.parse(["compare", "a.json", "b.json", "--vessel", "sifly", "--folder", "/x",
+                    "--set", "height=0.25@20"])
     with pytest.raises(SystemExit):
-        gate.parse(["first-loop", "--vessel", "sifly", "--loop", "direct", "--folder", "/x",
+        gate.parse(["first-loop", "--vessel", "sifly", "--folder", "/x",
                     "--set", "height=bad@20"])
 
 
@@ -242,7 +227,7 @@ def test_a_set_request_holds_one_double_parameter():
     assert parameter.value.double_value == 0.25
 
 
-def test_the_set_service_is_that_of_the_direct_node():
+def test_the_set_service_is_that_of_the_node():
     assert gate.set_service("minipoc") == "/fcs_minipoc_controller/set_parameters"
     assert gate.set_service("sifly") == "/fcs_sifly_controller/set_parameters"
 
@@ -380,7 +365,7 @@ def test_a_raw_file_of_another_vessel_is_refused():
 
 
 def test_the_true_state_of_step_0_of_epoch_1_that_comes_during_the_reset_is_kept():
-    """The marks, the reset and the readers of the direct lockstep gate (`_mark_and_reset`,
+    """The marks, the reset and the readers of the lockstep gate (`_mark_and_reset`,
     `_epoch1_messages`). The plant publishes step 0 of epoch 1 before the answer of the reset
     service, and `Probe.reset` spins: the row comes into `got` during `reset`. Messages of epoch
     0 also come after the marks. The test fails when the reset comes before the marks, and when
@@ -400,7 +385,7 @@ def test_the_true_state_of_step_0_of_epoch_1_that_comes_during_the_reset_is_kept
         got["/fcs/actuators/command"].append((0.2, command(0, 1)))
         got[gate.STEP_TOPIC].append((0.2, truth(0, 1)))
 
-    marks = gate._mark_and_reset(SimpleNamespace(got=got, reset=reset))
+    marks = gate._mark_and_reset(cast(Any, SimpleNamespace(got=got, reset=reset)))
     # After the answer of the reset: the command and the tick of step 0 of epoch 1.
     got["/fcs/actuators/command"].append((0.4, command(1, 0)))
     got[gate.STEP_TOPIC].append((0.4, truth(1, 0)))
@@ -410,8 +395,8 @@ def test_the_true_state_of_step_0_of_epoch_1_that_comes_during_the_reset_is_kept
     assert [(m.epoch, m.step) for m in ticks] == [(1, 0)]
 
 
-def test_the_poc_direct_node_flies_lqi_by_default():
-    a = gate.parse(["first-loop", "--vessel", "poc", "--loop", "direct", "--folder", "/x"])
+def test_the_poc_node_flies_lqi_by_default():
+    a = gate.parse(["first-loop", "--vessel", "poc", "--folder", "/x"])
     assert a.strategy == "lqi"
     facts = {"height_m": 2.72875, "surge_ms": 12.8611}
     command = gate.node_command(a, facts)
@@ -422,7 +407,7 @@ def test_the_poc_direct_node_flies_lqi_by_default():
 
 def test_the_sifly_and_the_minipoc_keep_tracking_by_default():
     for vessel in ("sifly", "minipoc"):
-        a = gate.parse(["first-loop", "--vessel", vessel, "--loop", "direct", "--folder", "/x"])
+        a = gate.parse(["first-loop", "--vessel", vessel, "--folder", "/x"])
         assert a.strategy == "tracking"
         assert gate.VESSELS[vessel].strategies == ("tracking", "lqi")
     assert gate.VESSELS["poc"].strategies == ("lqi",)
@@ -431,43 +416,33 @@ def test_the_sifly_and_the_minipoc_keep_tracking_by_default():
 def test_the_parser_refuses_a_strategy_that_the_vessel_does_not_name():
     for strategy in ("tracking", "mpc"):
         with pytest.raises(SystemExit):
-            gate.parse(["first-loop", "--vessel", "poc", "--loop", "direct", "--folder", "/x",
+            gate.parse(["first-loop", "--vessel", "poc", "--folder", "/x",
                         "--strategy", strategy])
     with pytest.raises(SystemExit):
-        gate.parse(["first-loop", "--vessel", "sifly", "--loop", "direct", "--folder", "/x",
+        gate.parse(["first-loop", "--vessel", "sifly", "--folder", "/x",
                     "--strategy", "mpc"])
-    a = gate.parse(["first-loop", "--vessel", "poc", "--loop", "direct", "--folder", "/x",
+    a = gate.parse(["first-loop", "--vessel", "poc", "--folder", "/x",
                     "--strategy", "lqi"])
     assert a.strategy == "lqi"
 
 
-def test_the_parser_refuses_the_contract_loop_and_a_raise_for_the_poc():
-    for flown in ("first-loop", "realtime", "start"):
-        with pytest.raises(SystemExit):
-            gate.parse([flown, "--vessel", "poc", "--folder", "/x"])
+def test_the_parser_refuses_a_raise_for_the_poc():
     with pytest.raises(SystemExit):
-        gate.parse(["first-loop", "--vessel", "poc", "--loop", "direct", "--folder", "/x",
-                    "--raise-at-step", "400"])
-
-
-def test_a_given_strategy_is_refused_in_the_contract_loop_also_tracking():
-    for strategy in ("tracking", "lqi"):
-        with pytest.raises(SystemExit):
-            gate.parse(["first-loop", "--vessel", "sifly", "--folder", "/x",
-                        "--strategy", strategy])
-    a = gate.parse(["first-loop", "--vessel", "sifly", "--folder", "/x"])
-    assert a.strategy == "tracking"
+        gate.parse(["first-loop", "--vessel", "poc", "--folder", "/x", "--raise-at-step", "400"])
 
 
 def test_the_gates_with_no_flight_never_see_a_none_strategy():
     for vessel in ("sifly", "minipoc", "poc"):
-        for loop in ("contract", "direct"):
-            for gate_name in ("compare", "reevaluate", "realtime-again"):
-                if loop == "direct" and gate_name == "reevaluate":
-                    continue  # the parser refuses it (it reads a contract-loop result)
-                a = gate.parse([gate_name, "a.json", "--vessel", vessel, "--loop", loop,
-                                "--folder", "/x"])
-                assert a.strategy is not None
+        for name in ("compare", "realtime-again"):
+            a = gate.parse([name, "a.json", "--vessel", vessel, "--folder", "/x"])
+            assert a.strategy is not None
+
+
+def test_realtime_again_refuses_a_raw_file_of_the_removed_loop(tmp_path):
+    raw = tmp_path / "raw.json"
+    raw.write_text(json.dumps({"args": {"vessel": "sifly"}}))
+    with pytest.raises(ValueError, match="contract loop"):
+        gate.gate_realtime_again(argparse.Namespace(results=[raw], vessel="sifly"))
 
 
 def test_the_set_service_of_the_poc():

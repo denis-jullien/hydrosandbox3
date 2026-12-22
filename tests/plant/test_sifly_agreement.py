@@ -2,13 +2,15 @@
 
 The reduced model of the tracking MPC of fcs-sandbox2 (FS2) and the HS SiFly craft must agree on
 each item of the table of design 7. The two environments cannot import each other, so the FS2
-script `packages/fcs-apps/ros/export_contract_model.py` (branch `hs3-contract`) writes the facts
+script `packages/fcs-apps/ros/export_sifly_model.py` (branch `hs3-contract`) writes the facts
 of the model to `controller_model.json`, and this test reads it. The file stays outside the
 repository (design open point 12: it holds data of a confidential model). Its path is the
 variable `FCS_SIFLY_CONTROLLER_MODEL` (default `MODEL_DEFAULT`, design 7).
 
-One test for each row of the table of design 7, with the tolerance of the row. The row "Shaft
-ramp 100 rev/s^2 and 5 kW" is a stated gap with no test (SiFly design F4).
+One test for each row of the table of design 7 that compares the physics, with the tolerance of
+the row. The rows on the layout of the vectors of the firmware contract have no test: that loop is
+removed (2026-12-22). The row "Shaft ramp 100 rev/s^2 and 5 kW" is a stated gap with no test
+(SiFly design F4).
 
 Confidential values: no value of the model is in this file, and no assert message gives one. A
 message gives the HS value and the name of the item. The sign test writes the HS derivatives and
@@ -19,7 +21,7 @@ The test needs the SiFly run file (mark `plant_run`): it is skipped when `HS_STO
 set (the run file is loaded with `HS_STORE` set to that folder, as `tests/plant/test_run.py`) or
 when the model file is not there. A skip is not a pass: the gate of the first closed loop
 (design 8.3) needs a run of this test with the store and the model file. A missing key of the
-model file, or a missing firmware file `sifly.yaml`, fails the test.
+model file fails the test.
 
 Body axes: +x forward, +y starboard, +z down. NED world.
 """
@@ -42,8 +44,7 @@ from numpy.typing import NDArray
 
 import hydrosandbox as hs
 from hydrosandbox.export.scene import Scene, mass_totals, scene
-from hydrosandbox.plant import TRUTH_NAMES, Plant, Run, load_run
-from hydrosandbox.plant.standin import StandIn
+from hydrosandbox.plant import Plant, Run, Truth, load_run
 from hydrosandbox.sim.body import quaternion, roll_pitch, rotation
 from hydrosandbox.sim.linearize import Jacobian
 
@@ -54,13 +55,9 @@ MODEL_DEFAULT = Path.home() / "claude-scratch" / "sifly-controller-model" / "con
 """The default path of the model file (design 7, the call of the writer)."""
 MODEL_FILE = Path(os.environ.get("FCS_SIFLY_CONTROLLER_MODEL", str(MODEL_DEFAULT)))
 MODEL_FORMAT = "fcs-sandbox2 sifly controller model 1"
-"""The `format` of the file that `export_contract_model.py` writes (FS2 `5145f944`)."""
+"""The `format` of the file that `export_sifly_model.py` writes (FS2 `5145f944`)."""
 AGREEMENT_FILE = "hs_agreement_derivatives.json"
 """The side-by-side file of the sign test, in the folder of the model file."""
-INTERFACES_DEFAULT = ("/home/denis/chGit/fcs-poc-software-workspace/fcs-poc-software/interfaces/"
-                      "product_interfaces")
-"""The default of `FCS_INTERFACES_SRC` of the `ros` environment of `pixi.toml`."""
-
 SKIP_TEXT = ("A skip is not a pass: the gate of the first closed loop (controller design 8.3) "
              "needs a run of this test with the SiFly store and the model file.")
 
@@ -77,26 +74,12 @@ pytestmark = [
 ]
 
 CONTROLS = ("elevator_p_cmd", "elevator_s_cmd", "shaft_cmd")
-"""The controls of the run file in the contract order (design 5.3)."""
-FIRMWARE_PAIRS = (("elevator_p_cmd", "elevator_p_cmd"), ("elevator_s_cmd", "elevator_s_cmd"),
-                  ("shaft_cmd", "shaft_speed"))
-"""(run-file control, firmware control of `sifly.yaml`) by index (design 7, row "Controls by
-index"): a new or moved firmware control fails the test."""
+"""The controls of the SiFly craft in its order (design 5.3)."""
 MODEL_PAIRS = (("elevator_p_cmd", "elevator_P"), ("elevator_s_cmd", "elevator_S"),
                ("shaft_cmd", "shaft"))
-"""(run-file control, plant name of the model control) by index (design 7)."""
+"""(control of the craft, plant name of the model control) by index (design 7)."""
 PANELS = (("elevator_p", "elevator_P"), ("elevator_s", "elevator_S"))
 """(HS moving panel, name of the panel in the model file)."""
-STATE_BLOCKS: Mapping[str, tuple[str, ...]] = {
-    "flight.position": TRUTH_NAMES[0:3],
-    "flight.q": TRUTH_NAMES[3:7],
-    "flight.nu": TRUTH_NAMES[7:13],
-    "elevator_P.angle": ("elevator_p.angle",),
-    "elevator_S.angle": ("elevator_s.angle",),
-    "shaft.speed": ("shaft.speed",),
-}
-"""The HS state sources of each block of the state of the model (design 7, row "States by
-index")."""
 ROWS = ["force_x", "force_y", "force_z", "moment_x", "moment_y", "moment_z"]
 """The six rows of the wrench (`hydrosandbox.sim.trim.rows`; the rows of the model file)."""
 EXPECTED_SIGNS = (
@@ -105,7 +88,7 @@ EXPECTED_SIGNS = (
     ("moment_x", 0, 1.0), ("moment_x", 1, -1.0),
     ("force_x", 2, 1.0),
 )
-"""(row, contract index of the control, expected sign): the table "The sign test" of design 7."""
+"""(row, index of the control in `CONTROLS`, expected sign): the table "The sign test" of design 7."""
 
 
 class Facts:
@@ -145,11 +128,9 @@ def sc(run: Run) -> Scene:
 
 
 @pytest.fixture(scope="module")
-def state0(run: Run) -> tuple[float, ...]:
-    """The state of step 0: `StandIn.state_due` of `Plant(run).record` (design 7)."""
-    out = StandIn(run).state_due(Plant(run).record)
-    assert out is not None
-    return out.x
+def truth0(run: Run) -> Truth:
+    """The true state of step 0 of `Plant(run)`."""
+    return Plant(run).record.truth
 
 
 @pytest.fixture(scope="module")
@@ -160,19 +141,6 @@ def craft_module() -> ModuleType:
     found = importlib.util.module_from_spec(spec)
     spec.loader.exec_module(found)
     return found
-
-
-def firmware_controls() -> list[str]:
-    """The `controls` of the firmware file `$FCS_INTERFACES_SRC/../vessel/sifly.yaml` (read
-    only). The default environment has no YAML reader, so this reads the one-line flow list of
-    the file (`controls: [a, b, c]`); another form fails the test."""
-    path = Path(os.environ.get("FCS_INTERFACES_SRC", INTERFACES_DEFAULT)).parent / "vessel" / \
-        "sifly.yaml"
-    lines = [line for line in path.read_text().splitlines() if line.startswith("controls:")]
-    assert len(lines) == 1, (path, lines)
-    listed = lines[0].removeprefix("controls:").strip()
-    assert listed.startswith("[") and listed.endswith("]"), (path, listed)
-    return [name.strip() for name in listed[1:-1].split(",")]
 
 
 def misses(name: str, hs_value: object, model_value: object, tolerance: float, *,
@@ -197,27 +165,8 @@ def misses(name: str, hs_value: object, model_value: object, tolerance: float, *
 
 
 def test_controls_by_index(run, facts):
-    assert [(e.control, e.scale) for e in run.controls] == [(name, 1.0) for name in CONTROLS]
-    firmware = firmware_controls()
-    assert len(firmware) == 3
-    assert tuple(zip(CONTROLS, firmware, strict=True)) == FIRMWARE_PAIRS
+    assert tuple(control.name for control in run.simulator.craft.controls()) == CONTROLS
     assert tuple(zip(CONTROLS, facts["controls"], strict=True)) == MODEL_PAIRS
-
-
-def test_states_by_index(run, facts):
-    sources = [e.source for e in run.states]
-    assert sources == [*TRUTH_NAMES, "elevator_p.angle", "elevator_s.angle", "shaft.speed",
-                       *(f"{name}.applied" for name in CONTROLS)]
-    assert all(e.scale == 1.0 for e in run.states)
-    assert facts["contract_n_x"] == len(sources) == 19
-    assert facts["states"] == list(STATE_BLOCKS)
-    layout = facts["state_layout"]
-    assert list(layout) == list(STATE_BLOCKS)
-    for block, names in STATE_BLOCKS.items():
-        start, stop = layout[block]
-        assert tuple(sources[start:stop]) == names, block
-    start, stop = facts["contract_applied"]
-    assert sources[start:stop] == [f"{name}.applied" for name in CONTROLS]
 
 
 def test_period(run, facts):
@@ -226,7 +175,6 @@ def test_period(run, facts):
     found += misses("controller_period_s against a whole count of dt_s", period,
                     round(period / dt) * dt, 1e-12)
     assert not found, found
-    assert run.stale_periods == 2
 
 
 def test_units_of_u(run, facts):
@@ -251,26 +199,27 @@ def test_axes_and_quaternion_across_the_two_sides(facts):
     for k, axis in enumerate("xyz"):
         found += misses(f"NED image of body {axis}", turn[:, k], reference["images"][axis], 1e-12)
     assert not found, found
-    # down = -height: the state holds the down position of the body origin (x2), and the model
-    # gives its height as -x[down].
-    assert TRUTH_NAMES[2] == "down_m"
+    # down = -height: the true state holds the down position of the body origin
+    # (`Truth.position_ned_m`), and the model gives its height as -x[down]. The order of nu is that
+    # of `Truth.velocity_body_ms` and `Truth.rate_body_rads`.
     assert facts["height_is_minus_down"] is True
     assert facts["nu_order"] == ["u", "v", "w", "p", "q", "r"]
-    assert TRUTH_NAMES[7:13] == ("u_ms", "v_ms", "w_ms", "p_rads", "q_rads", "r_rads")
 
 
-def test_axes_and_quaternion_inside_hs(run, state0):
-    # x[7] is the surge u of the trim (design 7, row corrected 2026-12-17, decision of Denis: the
-    # first wording named the speed U). The run file pins the speed U = |nu[0:3]|
+def test_axes_and_quaternion_inside_hs(run, truth0):
+    # The surge of the true state is the surge u of the trim (design 7, row corrected
+    # 2026-12-17, decision of Denis: the first wording named the speed U). The run file pins the speed U = |nu[0:3]|
     # (`flight.speed`); the trim gives its surge (`flight.surge`), and the level path makes it
     # U cos(pitch) (`TrimProblem.point`). The test pins both readings: the bar 1e-12 of the
     # second reading is the word of the team lead of plan Task 8 (not a bar of design 7).
-    trim, x = run.trim, state0
+    trim = run.trim
     pitch, speed, surge = trim[hs.flight.pitch], trim[hs.flight.speed], trim[hs.flight.surge]
-    found = misses("pitch of x[3:7]", roll_pitch(np.array(x[3:7]))[1], pitch, 1e-6)
-    found += misses("x[2] against -(trim height)", x[2], -trim[hs.flight.height], 1e-6)
+    found = misses("pitch of the quaternion",
+                   roll_pitch(np.array(truth0.quaternion_wxyz))[1], pitch, 1e-6)
+    found += misses("down against -(trim height)", truth0.position_ned_m[2],
+                    -trim[hs.flight.height], 1e-6)
     found += misses("trim surge against U cos(trim pitch)", surge, speed * math.cos(pitch), 1e-12)
-    found += misses("x[7] against the trim surge", x[7], surge, 1e-6)
+    found += misses("true surge against the trim surge", truth0.velocity_body_ms[0], surge, 1e-6)
     assert not found, found
 
 
@@ -392,7 +341,7 @@ def test_trim_against_setpoints(run, facts):
 
 
 def hs_matrix(jacobian: Jacobian) -> NDArray[np.float64]:
-    """The six rows of `jacobian` over the three commands, in the contract order (6, 3)."""
+    """The six rows of `jacobian` over the three commands, in the order of `CONTROLS` (6, 3)."""
     columns = [column.name for column in jacobian.columns]
     return np.array(jacobian.matrix[:, [columns.index(name) for name in CONTROLS]])
 

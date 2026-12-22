@@ -56,19 +56,11 @@ trim = sim.trim_problem(motion=hs.STRAIGHT, ties=ties).solve(
     {hs.flight.speed: SPEED_MS, hs.flight.height: HEIGHT_M, hs.flight.pitch: 0.0,
      yaws[0].command: 0.0})
 
-# The controller contract (design 6.10): the true state, then the angle of each joint and flap
-# and the speed of each propeller; each control of the craft with scale 1 (rad and rev/s). The
-# controller period 0.05 s is the sample period of the FS2 POC controller (FS2
+# The controller period 0.05 s is the sample period of the FS2 POC controller (FS2
 # fcs_vessels/poc/control.py:45, SAMPLE), 5 steps of 0.01 s. The controller point is the origin of
 # the FS2 POC model (CONTROLLER_POINT_M).
-things = tuple(
-    hs.plant.StateEntry(str(t.speed if isinstance(t, hs.Propeller) else t.angle))
-    for t in craft.things()
-)
 run = hs.plant.Run(
     sim, trim,
-    states=(*(hs.plant.StateEntry(name) for name in hs.plant.TRUTH_NAMES), *things),
-    controls=tuple(hs.plant.ControlEntry(control.name, 1.0) for control in craft.controls()),
     controller_period_s=0.05,
     controller_point_m=CONTROLLER_POINT_M,
 )

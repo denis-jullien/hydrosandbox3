@@ -24,7 +24,7 @@ def sigterm_as_interrupt() -> None:
     see a context that is still ok and wait again. After that only a timer or a new message wakes
     it. For SIGINT the first handler is Python's, so a KeyboardInterrupt is pending and the wait
     that wakes raises it. For SIGTERM the first handler was SIG_DFL, which rclpy does not call:
-    a node with no timer (the trim controller) stayed until a second SIGTERM. With this handler
+    a node with no timer stayed until a second SIGTERM. With this handler
     set first, the KeyboardInterrupt is pending before the guard condition is triggered."""
     signal.signal(signal.SIGTERM, signal.default_int_handler)
 

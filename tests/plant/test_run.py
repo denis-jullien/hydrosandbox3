@@ -23,14 +23,7 @@ from trim_craft import minipoc_craft, solve
 
 import hydrosandbox as hs
 from hydrosandbox.errors import InvalidDefinition
-from hydrosandbox.plant import (
-    TRUTH_NAMES,
-    ControlEntry,
-    Run,
-    StateEntry,
-    findings_of,
-    load_run,
-)
+from hydrosandbox.plant import Plant, Run, findings_of, load_run
 from hydrosandbox.sensors.element import Status
 
 pytestmark = pytest.mark.gpu
@@ -47,23 +40,12 @@ def made() -> tuple[hs.Simulator, hs.Trim]:
     return setup.sim, solve(setup).trim
 
 
-def _controls(sim: hs.Simulator) -> tuple[ControlEntry, ...]:
-    return tuple(ControlEntry(control.name) for control in sim.craft.controls())
-
-
-def test_run_takes_the_truth_the_things_and_each_control(made):
-    sim, trim = made
-    things = tuple(StateEntry(str(t.speed if isinstance(t, hs.Propeller) else t.angle))
-                   for t in sim.craft.things())
-    run = Run(sim, trim, states=(*(StateEntry(name) for name in TRUTH_NAMES), *things),
-              controls=_controls(sim))
-    assert len(run.states) == 13 + len(things)
+def test_the_defaults_of_a_run(made):
+    run = Run(*made)
     # The default period: the MPC period of the firmware, 20 ms (ruling P18, Denis 2026-12-16;
     # `fw/a55-mpc/Kconfig` FCS_MPC_PERIOD_MS at 86d15a9).
     assert run.controller_period_s == 0.02
-    assert run.stale_periods == 2
     assert run.sea is None
-    assert Run(sim, trim).controls == ()
 
 
 def test_run_refuses_a_trim_of_another_simulator(made):
@@ -78,20 +60,6 @@ def test_run_refuses_a_controller_period_that_is_no_whole_count_of_steps(made, p
     sim, trim = made
     with pytest.raises(InvalidDefinition, match="controller_period_s"):
         Run(sim, trim, controller_period_s=period_s)
-
-
-@pytest.mark.parametrize("periods", [1, 0, -1, 2.0, True])
-def test_run_refuses_a_stale_limit_below_2_periods_or_that_is_not_an_int(made, periods):
-    sim, trim = made
-    with pytest.raises(InvalidDefinition, match="stale_periods") as caught:
-        Run(sim, trim, stale_periods=periods)  # pyright: ignore[reportArgumentType]
-    assert caught.value.data["field"] == "stale_periods"
-
-
-def test_run_takes_a_stale_limit_of_2_or_more_periods(made):
-    sim, trim = made
-    assert Run(sim, trim, stale_periods=2).stale_periods == 2
-    assert Run(sim, trim, stale_periods=5).stale_periods == 5
 
 
 def test_run_takes_a_controller_period_of_one_step(made):
@@ -112,81 +80,6 @@ def test_run_refuses_a_controller_point_that_is_not_3_finite_values(made, point)
     sim, trim = made
     with pytest.raises(InvalidDefinition, match="controller_point_m"):
         Run(sim, trim, controller_point_m=point)
-
-
-def test_run_refuses_more_than_32_states(made):
-    sim, trim = made
-    with pytest.raises(InvalidDefinition, match="33 states.*at most 32"):
-        Run(sim, trim, states=(StateEntry("north_m"),) * 33)
-
-
-def test_run_refuses_more_than_8_controls(made):
-    sim, trim = made
-    with pytest.raises(InvalidDefinition, match="9 controls.*at most 8"):
-        Run(sim, trim, controls=(*_controls(sim), ControlEntry("flap_port_cmd")))
-
-
-@pytest.mark.parametrize("source", ["speed_ms", "flap_port.speed", "prop_port.angle",
-                                    "no_thing.angle", "flap_port.rate"])
-def test_run_refuses_an_unknown_source(made, source):
-    sim, trim = made
-    with pytest.raises(InvalidDefinition, match=f"source {source!r}"):
-        Run(sim, trim, states=(StateEntry("north_m"), StateEntry(source)))
-
-
-def test_run_takes_the_applied_command_of_each_control_as_a_source(made):
-    # Controller design 6.1 item 3 (D4): "<control>.applied" for each control of the craft.
-    sim, trim = made
-    applied = tuple(StateEntry(f"{control.name}.applied", 0.5)
-                    for control in sim.craft.controls())
-    run = Run(sim, trim, states=(StateEntry("north_m"), *applied))
-    assert [e.source for e in run.states[1:]] == [f"{c.name}.applied"
-                                                  for c in sim.craft.controls()]
-
-
-@pytest.mark.parametrize("source", ["flap_port.applied", "nope.applied", "applied",
-                                    "flap_port_cmd.applied.applied"])
-def test_run_refuses_an_applied_source_that_is_not_a_control(made, source):
-    sim, trim = made
-    with pytest.raises(InvalidDefinition, match=f"source {source!r}") as caught:
-        Run(sim, trim, states=(StateEntry(source),))
-    assert caught.value.data["field"] == "states"
-    assert "prop_stbd_cmd.applied" in caught.value.message  # the refusal lists the names
-
-
-@pytest.mark.parametrize("scale", [0.0, math.nan, math.inf, -math.inf, "2"])
-def test_run_refuses_a_scale_that_is_not_a_finite_number_or_is_0(made, scale):
-    # Final review of the ROS node: a control scale 0 gave a ZeroDivisionError in the trim
-    # controller, a NaN scale NaN values and a fallback with no end and no message.
-    sim, trim = made
-    with pytest.raises(InvalidDefinition, match="scale") as caught:
-        Run(sim, trim, states=(StateEntry("north_m", scale),))  # pyright: ignore[reportArgumentType]
-    assert caught.value.data["field"] == "states"
-    controls = _controls(sim)
-    bad = (dataclasses.replace(controls[0], scale=scale), *controls[1:])
-    with pytest.raises(InvalidDefinition, match="scale") as caught:
-        Run(sim, trim, controls=bad)
-    assert caught.value.data["field"] == "controls"
-
-
-def test_run_refuses_an_unknown_control(made):
-    sim, trim = made
-    with pytest.raises(InvalidDefinition, match="control 'flap_cmd'"):
-        Run(sim, trim, controls=(*_controls(sim)[:-1], ControlEntry("flap_cmd")))
-
-
-def test_run_refuses_a_control_named_two_times(made):
-    sim, trim = made
-    controls = _controls(sim)
-    with pytest.raises(InvalidDefinition, match=f"{controls[0].control!r} .*two times"):
-        Run(sim, trim, controls=(*controls[:-1], controls[0]))
-
-
-def test_run_refuses_controls_that_do_not_name_each_control_of_the_craft(made):
-    sim, trim = made
-    controls = _controls(sim)
-    with pytest.raises(InvalidDefinition, match=f"do not name .*{controls[-1].control}"):
-        Run(sim, trim, controls=controls[:-1])
 
 
 BOAT_RUN = """
@@ -260,8 +153,6 @@ def golden_echo_width_m() -> float:
 def test_the_minipoc_run_file_loads_and_its_trim_holds_100_steps():
     run = load_run(RUN_FILE)
     sim = run.simulator
-    assert len(run.states) == 13 + len(sim.craft.things())
-    assert {entry.control for entry in run.controls} == {c.name for c in sim.craft.controls()}
     assert sim.sensors is not None
     width = next(model.echo_width_m for model in sim.sensors.models
                  if isinstance(model, hs.A121Model))
@@ -335,16 +226,13 @@ needs_sifly_store = pytest.mark.skipif(
 
 @pytest.mark.plant_run
 @needs_sifly_store
-def test_the_sifly_run_file_loads_in_contract_order(sifly_run):
+def test_the_sifly_run_file_loads_with_the_names_that_the_fs2_link_reads(sifly_run):
     run = sifly_run
     sim = run.simulator
-    # 19 states (controller design 6.1 item 3, D4): x16 to x18 are the applied commands.
-    assert [e.source for e in run.states] == [
-        *TRUTH_NAMES, "elevator_p.angle", "elevator_s.angle", "shaft.speed",
-        "elevator_p_cmd.applied", "elevator_s_cmd.applied", "shaft_cmd.applied"]
-    assert len(run.states) == 19
-    assert [e.control for e in run.controls] == ["elevator_p_cmd", "elevator_s_cmd", "shaft_cmd"]
-    assert all(e.scale == 1.0 for e in (*run.states, *run.controls))
+    # The names of FS2 (`fcs_vessels/sifly`, the plant link), in the order of the craft.
+    plant = Plant(run)
+    assert plant.control_names == ("elevator_p_cmd", "elevator_s_cmd", "shaft_cmd")
+    assert set(plant.record.actuators) == {"elevator_p.angle", "elevator_s.angle", "shaft.speed"}
     assert run.controller_period_s == 0.05
     assert round(0.05 / sim.solve.dt_s) == 10  # T1: dt 5 ms (sifly.py solve)
     assert sim.sensors is not None

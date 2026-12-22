@@ -557,12 +557,7 @@ and `hs.write_params`).
 
 ## `hydrosandbox.plant`
 
-- `MAX_CONTROLS`: int, `8`
-- `MAX_STATES`: int, `32`
-- `RECOVER_COUNT`: int, `5`
-- `TRUTH_NAMES`: tuple, `('north_m', 'east_m', 'down_m', 'qw', 'qx', 'qy', 'qz', 'u_ms', 'v_ms', 'w_ms...`
 - `class CommandMessage(stamp_s: float, epoch: int, answers_step: int, names: tuple[str, ...], values: tuple[float, ...])`
-- `class ControlEntry(control: str, scale: float = 1.0)`
 - `class Fade(old: Sea | None, new: Sea | None, start_s: float, length_s: float)`
   - `def at(self, time_s: float) -> Sea | None`
   - `def done(self, time_s: float) -> bool`
@@ -580,18 +575,9 @@ and `hs.write_params`).
   - `def reset(self) -> StepRecord`
   - `def waits_for(self) -> int | None`
 - `class Refusal(*values)`
-- `class Run(simulator: Simulator, trim: Trim, sea: Sea | None = None, controller_period_s: float = 0.02, stale_periods: int = 2, states: tuple[StateEntry, ...] = (), controls: tuple[ControlEntry, ...] = (), controller_point_m: tuple[float, float, float] = (0.0, 0.0, 0.0))`
-- `class StandIn(run: Run)`
-  - `property stale_s: float`
-  - `property in_fallback: bool`
-  - `def state_due(self, record: StepRecord) -> StateOut | None`
-  - `def setpoint(self, *, state_seq: int, u: Sequence[float], n_u: int, status: int, now_s: float) -> None`
-  - `def command(self, record: StepRecord) -> CommandMessage`
-- `class StateEntry(source: str, scale: float = 1.0)`
-- `class StateOut(seq: int, t_ns: int, x: tuple[float, ...])`
+- `class Run(simulator: Simulator, trim: Trim, sea: Sea | None = None, controller_period_s: float = 0.02, controller_point_m: tuple[float, float, float] = (0.0, 0.0, 0.0))`
 - `class StepRecord(epoch: int, step: int, time_s: float, truth: Truth, actuators: Mapping[str, float], command: Mapping[str, float], samples: tuple[Sample, ...], health_lines: tuple[HealthLine, ...], command_active: bool, notes: tuple[str, ...])`
 - `class Truth(position_ned_m: tuple[float, float, float], quaternion_wxyz: tuple[float, float, float, float], velocity_body_ms: tuple[float, float, float], rate_body_rads: tuple[float, float, float])`
-  - `def named(self) -> Mapping[str, float]`
 - `def checked(message: CommandMessage, *, epoch: int, now_s: float, timeout_s: float, base: Command) -> Command | Refusal`
 - `def findings_of(found: Trim | Jacobian) -> Findings`
 - `def joined(parts: Sequence[tuple[Sea | None, float]]) -> Sea | None`

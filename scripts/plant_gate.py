@@ -4,8 +4,8 @@
         pixi run [-e ros] python scripts/plant_gate.py <gate> [--out FILE] [...]
 
 The run is the run file of the MiniPOC (`vessels/minipoc/plant.py`, it needs `HS_STORE`). The
-ROS gates (real time, lockstep, the start of the three processes) are in
-`ros/scripts/loop_gate.py`. Each gate writes its result as JSON to `--out`.
+ROS gates (lockstep and real time with a controller) are in
+`ros/scripts/vessel_loop_gate.py`. Each gate writes its result as JSON to `--out`.
 
 Seas (no source for a sea of the plant: the seas of earlier gates, so the numbers compare):
 
@@ -32,10 +32,10 @@ Gates:
   `Fade.at` alone. Free: `Plant.step` of a plant with `gate450`, against a plant that starts a
   fade to `other450` at time 0, over the same steps.
 - `flight [--sea NAME] [--warm]`: the closed loop of the core with no ROS (`Plant` in lockstep,
-  `StandIn`, the answer of the trim controller in float32), 400 steps (2 s), in calm water or in
-  the sea `NAME` from the start; with `--warm`, `Plant.warm()` before the first step (ruling
-  P19). The true state of each step and each sample, as hex. Run it in each environment, or
-  with and with no `--warm` in two processes, then `compare`.
+  the command of the trim as the answer of each controller instant), 400 steps (2 s), in calm
+  water or in the sea `NAME` from the start; with `--warm`, `Plant.warm()` before the first
+  step (ruling P19). The true state of each step and each sample, as hex. Run it in each
+  environment, or with and with no `--warm` in two processes, then `compare`.
 - `compare A B`: the two `flight` files: bit equal, or the largest difference of each quantity.
 - `load`: the wall time of one `load_run` of the run file in this process, and the Warp kernel
   cache folder (`WARP_CACHE_PATH` moves it).
@@ -271,25 +271,20 @@ def gate_fade(run: Any) -> dict[str, Any]:
 def gate_flight(run: Any, sea: str | None = None, warm: bool = False) -> dict[str, Any]:
     import warp as wp
 
-    from hydrosandbox.plant import Plant, StandIn
+    from hydrosandbox.plant import Plant
 
     if sea is not None:
         run = dataclasses.replace(run, sea=seas()[sea])
-    plant, standin = Plant(run, lockstep=True), StandIn(run)
+    plant = Plant(run, lockstep=True)
     if warm:
         plant.warm()
     message = _trim_message(run.simulator, run.trim)
-    trim = dict(zip(message.names, message.values, strict=True))
-    u = [float(np.float32(trim[e.control] / e.scale)) for e in run.controls]
     record = plant.record
     truths, samples = [], []
     while record.step < FLIGHT_STEPS:
-        state = standin.state_due(record)
-        plant.offer(standin.command(record))
-        if state is not None:
-            standin.setpoint(state_seq=state.seq, u=u, n_u=len(run.controls), status=0,
-                             now_s=record.time_s)
-            plant.offer(standin.command(record))
+        if plant.waits_for() is not None:
+            plant.offer(dataclasses.replace(message, stamp_s=record.time_s,
+                                            answers_step=record.step))
         if not plant.ready():
             raise RuntimeError(f"the plant does not step at step {record.step}: {record.notes}")
         record = plant.step()

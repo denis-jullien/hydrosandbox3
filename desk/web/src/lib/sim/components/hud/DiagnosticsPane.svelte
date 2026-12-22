@@ -1,5 +1,5 @@
 <!--
-  DiagnosticsPane — the statuses of /diagnostics (the plant, the scene node, the stand-in), one row
+  DiagnosticsPane — the statuses of /diagnostics (the plant, the scene node), one row
   each, ERROR first: the name, the level, the message and each key and value. Each message of a node
   replaces all the rows of that node; a node not heard for 3 s shows STALE (sim/stores/diagnostics).
   The rows are keyed by their place: two nodes (of a real boat, of FS2) can send the same status name.

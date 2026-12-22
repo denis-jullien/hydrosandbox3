@@ -110,8 +110,8 @@ RELIABLE_QOS = QoSProfile(depth=10, reliability=ReliabilityPolicy.RELIABLE)
 _CLOCK = QoSProfile(depth=1, reliability=ReliabilityPolicy.BEST_EFFORT)
 """The QoS of the subscription of `rclpy` to `/clock` (rclpy/time_source.py)."""
 COMMAND_QOS = QoSProfile(depth=1, reliability=ReliabilityPolicy.RELIABLE)
-"""The QoS of `/fcs/actuators/command`: the subscription of the plant and the publisher of the M7
-stand-in. Depth 1: only the newest command counts."""
+"""The QoS of `/fcs/actuators/command`: the subscription of the plant. Depth 1: only the newest
+command counts."""
 _LATCHED = QoSProfile(depth=1, reliability=ReliabilityPolicy.RELIABLE,
                       durability=DurabilityPolicy.TRANSIENT_LOCAL)
 """The QoS of `/fcs/sea` (in) and `/fcs/plant/run` (out): a reader that starts later gets the

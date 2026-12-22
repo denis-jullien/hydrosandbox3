@@ -13,7 +13,6 @@ rosidl_generate_interfaces(${PROJECT_NAME}
   "msg/PlantTruth.msg"
   "msg/PlantRun.msg"
   "msg/SeaTable.msg"
-  "msg/TrackingSetpoint.msg"
   "msg/SceneFrame.msg"
   "msg/SceneMesh.msg"
   "msg/SceneLattice.msg"

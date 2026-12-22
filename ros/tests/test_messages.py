@@ -1,6 +1,6 @@
 # ros/tests/test_messages.py
-"""The fields of the messages of `hs_interfaces` and of the two firmware messages that the loop
-uses. Run with `pixi run -e ros test-ros` (it builds the packages first)."""
+"""The fields of the messages of `hs_interfaces`. Run with `pixi run -e ros test-ros` (it builds
+the packages first)."""
 
 import dataclasses
 
@@ -12,11 +12,9 @@ from hs_interfaces.msg import (
     PlantTruth,
     RadarSample,
     SeaTable,
-    TrackingSetpoint,
     Vn300Sample,
 )
 from hs_interfaces.srv import Step
-from product_interfaces.msg import MpcSetpoint, MpcState
 
 from hydrosandbox.sensors.a121 import A121Value
 from hydrosandbox.sensors.vn300 import Vn300Value
@@ -60,9 +58,6 @@ EXPECTED = {
         "mesh_id": "string", "radar_names": "sequence<string>",
         "radar_half_angle_rad": "sequence<double>",
     },
-    TrackingSetpoint: {
-        "height_m": "double", "turn_rate_rads": "double", "surge_ms": "double",
-    },
     SeaTable: {
         "amplitude_m": "sequence<double>", "omega_rads": "sequence<double>",
         "toward_rad": "sequence<double>", "phase_rad": "sequence<double>", "depth_m": "double",
@@ -91,16 +86,6 @@ def test_each_field_of_the_a121_value_is_a_field_of_the_radar_sample():
     fields = RadarSample.get_fields_and_field_types()
     missing = [f.name for f in dataclasses.fields(A121Value) if f.name not in fields]
     assert not missing
-
-
-def test_the_firmware_messages_build_from_the_firmware_checkout():
-    # The firmware defines them (interfaces/product_interfaces/msg); the plant uses them as they
-    # are (spec 5.3).
-    assert MpcState.get_fields_and_field_types() == {
-        "n_x": "uint32", "reserved": "uint32", "t_ns": "uint64", "x": "float[32]"}
-    assert MpcSetpoint.get_fields_and_field_types() == {
-        "status": "uint32", "state_seq": "uint32", "solve_time_us": "uint32", "n_u": "uint32",
-        "t_ns": "uint64", "u": "float[8]"}
 
 
 def test_an_empty_optional_vector_and_a_full_one_are_accepted():

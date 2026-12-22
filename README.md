@@ -2916,12 +2916,15 @@ Start three things from the root of the repository, each in its own terminal, in
 ```sh
 # 1. the zenoh router
 pixi run -e ros ros2 run rmw_zenoh_cpp rmw_zenohd
-# 2. the loop: the plant, the M7 stand-in and the trim controller (the MiniPOC run file needs
-#    HS_STORE, a store with its kept tables)
+# 2. the plant (the MiniPOC run file needs HS_STORE, a store with its kept tables)
 HS_STORE=<store> pixi run -e ros ros2 launch hs_plant loop.launch.py run:=vessels/minipoc/plant.py
 # 3. the desk of the craft file
 pixi run -e studio hs desk vessels/minipoc/minipoc.py
 ```
+
+The plant waits at step 0 until a controller node writes `/fcs/actuators/command`: the page then
+shows the craft at its trim. For a flight, start the controller node of fcs-sandbox2 in a fourth
+terminal ([The closed loop](ros/README.md#the-closed-loop) of `ros/README.md`).
 
 `hs desk <craft file> [--port N] [--bridge-port N] [--no-open]` loads the craft file, then starts
 the scene node `hs_scene` and `foxglove_bridge` (port 8865 by default) in the environment `ros`,

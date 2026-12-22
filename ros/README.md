@@ -14,11 +14,11 @@ section 5). The pixi environment `ros` holds ROS 2 Lyrical from robostack, the m
 The files of `src/hs_plant`:
 
 - `convert.py`: records to messages, and messages to inputs of the core.
-- `diagnostics.py`: the pace of `/diagnostics` that the two nodes use (ruling P20).
+- `diagnostics.py`: the pace of `/diagnostics` that the plant node and the scene node use (ruling
+  P20).
 - `plant_node.py`: the plant node, entry point `plant`.
-- `standin_node.py`: the M7 stand-in node, entry point `standin`.
-- `trim_controller.py`: the trim controller, entry point `trim_controller`.
-- `launch/loop.launch.py`: the three nodes (or two, with `controller:=none`).
+- `entry.py`: the entry point of each node process (one SIGINT or SIGTERM stops the node).
+- `launch/loop.launch.py`: the plant node. It starts no controller.
 
 The files of `src/hs_scene` (live desk design 6.1):
 
@@ -32,16 +32,6 @@ The files of `src/hs_scene` (live desk design 6.1):
   count of lost steps.
 - `scene_node.py`: the scene node `hs_scene`, entry point `scene`.
 - `launch/desk.launch.py`: the scene node and `foxglove_bridge`.
-
-The firmware messages `MpcState` and `MpcSetpoint` come from the package `product_interfaces`
-of the firmware checkout. colcon builds it from that folder; it writes its build and install
-files in `.cache/ros/`, not in the firmware folder. The variable `FCS_INTERFACES_SRC` gives the
-folder (default: the checkout of this machine, `pixi.toml`). To use a different checkout, set it
-in the shell:
-
-```sh
-FCS_INTERFACES_SRC=/path/to/fcs-poc-software/interfaces/product_interfaces pixi run -e ros build-ros
-```
 
 ## Build and test
 
@@ -165,38 +155,33 @@ pixi run -e ros ros2 launch hs_plant loop.launch.py run:=vessels/minipoc/plant.p
 pixi run -e ros ros2 launch hs_plant loop.launch.py run:=vessels/sifly/plant.py
 ```
 
-The run file of the SiFly (`vessels/sifly/plant.py`, SiFly design 5.11) also needs `HS_STORE`:
-the folder of a store with the kept drag tables of the SiFly. It gives the controller period
-50 ms (10 steps of 5 ms) and the default `stale_periods` 2, so its stale limit is 100 ms.
-`ros/scripts/loop_gate.py loop --run
-vessels/sifly/plant.py --seconds 10` is the lockstep run of the record `docs/validation/sifly.md`.
+The run files need `HS_STORE`: the folder of a store with the kept tables of the craft. The run
+file of the SiFly (`vessels/sifly/plant.py`, SiFly design 5.11) gives the controller period 50 ms
+(10 steps of 5 ms).
 
-The launch file starts three nodes, each in its own process: the plant node, the M7 stand-in
-node `hs_m7_standin` and the trim controller `hs_trim_controller`. All three load the run file of
-the argument `run`. The arguments `mode` (`realtime` or `lockstep`) and `realtime_factor` go to
-the plant node. The argument `controller` (ROS controller design 5.6) is `trim` (default: the
-trim controller) or `none` (the plant and the stand-in only: a controller of its own process
-takes the place of the trim controller) or `direct` (the plant node only: no stand-in and no trim
-controller; see "The direct loop" below). Any other value of `controller` stops the launch with
-the reason, before a node starts. The launch file starts no zenoh router: start one before it
-(above).
+The launch file starts the plant node only, in its own process. The arguments are `run`, `mode`
+(`realtime` or `lockstep`) and `realtime_factor`. The launch file starts no zenoh router: start one
+before it (above).
 
-The direct loop: the controller node of fcs-sandbox2 (FS2) writes `/fcs/actuators/command`
-itself, so the launch starts the plant node only. Use the same router as above (terminal 1):
+The controller is a node of its own process. It reads `/fcs/plant/truth` (or the sensor topics) and
+writes one `hs_interfaces/ActuatorCommand` to `/fcs/actuators/command` for each controller instant:
+the `stamp`, the `epoch` and the `step` (as `answers_step`) of the true state that it answers, and
+one value for each control of the craft. `ros/tests/direct_controller.py` is a small example. The
+controller node of fcs-sandbox2 (FS2) does this. Use the same router as above (terminal 1):
 
 ```sh
-# Terminal 2, HS root: the plant node only
-pixi run -e ros ros2 launch hs_plant loop.launch.py run:=vessels/sifly/plant.py controller:=direct [mode:=lockstep]
+# Terminal 2, HS root: the plant node
+pixi run -e ros ros2 launch hs_plant loop.launch.py run:=vessels/sifly/plant.py [mode:=lockstep]
 # Terminal 3, FS2 root (branch hs3-contract): the controller node
 RMW_IMPLEMENTATION=rmw_zenoh_cpp JAX_PLATFORMS=cpu pixi run --locked -e ros ros2 run fcs_controller_node sifly --ros-args -p strategy:=tracking
 ```
 
-The POC in the direct loop: the same, with its run file and its node. `strategy:=lqi` is
+The POC: the same, with its run file and its node. `strategy:=lqi` is
 necessary (the default of the FS2 POC, `mpc`, is refused on the HS plant):
 
 ```sh
-# Terminal 2, HS root: the plant node only
-HS_STORE=<store with the POC tables> pixi run -e ros ros2 launch hs_plant loop.launch.py run:=vessels/poc/plant.py controller:=direct [mode:=lockstep]
+# Terminal 2, HS root: the plant node
+HS_STORE=<store with the POC tables> pixi run -e ros ros2 launch hs_plant loop.launch.py run:=vessels/poc/plant.py [mode:=lockstep]
 # Terminal 3, FS2 root (branch hs3-contract): the controller node
 RMW_IMPLEMENTATION=rmw_zenoh_cpp JAX_PLATFORMS=cpu pixi run --locked -e ros ros2 run fcs_controller_node poc --ros-args -p strategy:=lqi
 ```
@@ -208,7 +193,7 @@ RMW_IMPLEMENTATION=rmw_zenoh_cpp JAX_PLATFORMS=cpu pixi run --locked -e ros ros2
   (`pixi run -e ros printenv RMW_IMPLEMENTATION` in FS2 prints nothing, 2026-12-20), so with no
   prefix ROS uses its default transport, not zenoh, and the node does not join the router.
   `JAX_PLATFORMS=cpu` keeps the node off the shared GPU.
-- The restart rules of the direct loop (flown 2026-12-20, `runs/restart_*` of the command order
+- The restart rules (flown 2026-12-20, `runs/restart_*` of the command order
   work; record 7.5 of `docs/validation/live_desk.md`):
   - A new controller node while the plant runs (for example a stop, an edit and a start, or
     another `strategy`): no call is necessary. A command has no sequence number (command order
@@ -238,10 +223,17 @@ RMW_IMPLEMENTATION=rmw_zenoh_cpp JAX_PLATFORMS=cpu pixi run --locked -e ros ros2
     starts its link again by itself (the test `test_a_new_plant_process_is_flown` of
     `PlantLink`; not flown in a loop).
 - The node runs from the FS2 branch `hs3-contract`, which is local and not pushed (2026-12-20).
-  The same is true for `ros/scripts/vessel_loop_gate.py --loop direct` and record 7 of
+  The same is true for `ros/scripts/vessel_loop_gate.py` and record 7 of
   `docs/validation/live_desk.md`.
 
-Limit: no fallback. When the controller stops, the plant flies its last command. The build of
+Limit: no fallback. With no controller the plant waits at step 0 in the two modes. When the
+controller stops, a plant in real time flies its last command (the note "command stale"), and a
+plant in lockstep waits. A command that does not change has no feedback and does not hold the
+craft: with the command of the trim the MiniPOC left its trim height (by more than 0.05 m) after
+6.0 s in calm water (trim of the run file of 2026-12-20, `docs/validation/minipoc_loop.md` section
+8).
+
+The build of
 the HS overlay (`pixi run -e ros build-ros`) also builds the FS2 package `fcs_interfaces` from
 `FCS_APPS_INTERFACES_SRC` (the message `ControllerStep` of the desk bridge). Its default is the
 FS2 checkout `${FCS_SANDBOX2:-/home/denis/chGit/fcs-sandbox2}`, so HS builds the messages from
@@ -251,117 +243,13 @@ another checkout than the last build needs the folder `.cache/ros/build/fcs_inte
 first: its CMake cache keeps the source folder. The gate scripts set `FCS_SANDBOX2` to the FS2
 worktree to start the node; do not run `build-ros` with that value unless you want that source.
 
-The loop with an outside controller: three terminals (ROS controller design 5.6):
-
-```sh
-# Terminal 1, HS root: the router
-pixi run -e ros ros2 run rmw_zenoh_cpp rmw_zenohd
-# Terminal 2, HS root: the plant and the stand-in, no trim controller
-pixi run -e ros ros2 launch hs_plant loop.launch.py run:=vessels/sifly/plant.py controller:=none [mode:=lockstep]
-# Terminal 3, fcs-sandbox2 root: the adapter (built by the controller plan, Task 6)
-RMW_IMPLEMENTATION=rmw_zenoh_cpp JAX_PLATFORMS=cpu pixi run --locked -e ros ros2 run fcs_controller_node sifly_contract
-```
-
-- Lockstep: start in any order. The plant waits at step 0 for an answer, and the stand-in sends
-  the state of step 0 again for each repeat of step 0 (ruling P14). When the controller is ready
-  it answers that state, and the loop goes on. No reset is necessary.
-- Real time: start the controller first and wait for "ready" on `/diagnostics`; then launch the
-  plant and the stand-in. If the controller was not ready before the plant, call
-  `/fcs/plant/reset` after "ready" (the restart rules below).
-- The setpoints: no HS node publishes `/fcs/controller/setpoint` (only the gate
-  `ros/scripts/vessel_loop_gate.py` does). So these three terminals fly the default setpoint of
-  the FS2 node: height 0.20 m, turn rate 0 and the surge 6.0 m/s, which is 1.67e-3 m/s above the
-  trim surge of the run file (5.99833 m/s; ROS controller design 17.3 items 1 and 9). To fly the
-  trim's own surge, publish the setpoint from a fourth terminal (HS root; the message
-  `hs_interfaces/msg/TrackingSetpoint`, QoS reliable, transient local, depth 1, as the gate; it
-  publishes at 1 Hz until you stop it; this command was not run; its surge is the trim surge of
-  record `docs/validation/sifly_loop.md` section 3, and the gate publishes the value of its own
-  trim, which differs in the 7th digit):
-
-```sh
-pixi run -e ros ros2 topic pub --qos-reliability reliable --qos-durability transient_local \
-  --qos-depth 1 /fcs/controller/setpoint hs_interfaces/msg/TrackingSetpoint \
-  "{height_m: 0.2, turn_rate_rads: 0.0, surge_ms: 5.998328570959138}"
-```
-
-- The stand-in node (design 5.4) makes the `MpcState` of each controller instant from
-  `/fcs/plant/truth` and `/fcs/actuators/state`, takes the `MpcSetpoint` of the controller, and
-  publishes an `ActuatorCommand` after each plant step and after each setpoint. The rules are
-  those of `hydrosandbox.plant.StandIn`: the stale limit `Run.stale_periods` (2)
-  controller periods, 5 fresh setpoints to leave the fallback, the command of the trim as the
-  fallback. With no controller it sends the fallback command after each record, so a plant in
-  real time steps on the command of the trim. That command does not hold the craft: the trim
-  controller and the fallback have no feedback. With the trim of 2026-12-15 (body origin at
-  0.15 m, pitch -0.05 rad) the MiniPOC left its trim height (by more than 0.05 m) after about 7 s
-  in calm water and at once in the gate sea, then dived (measured 2026-12-15,
-  `docs/validation/plant_node.md`). With the trim of the run file of 2026-12-20 (body origin at
-  0.065 m, pitch 0, controller period 0.05 s) it leaves the band of its body origin at 6.0 s in
-  calm water (one `loop_gate.py realtime` flight, 2026-12-20, `docs/validation/minipoc_loop.md`
-  section 8). While the plant waits at
-  step 0 with no answer, the stand-in sends the same state again for each repeat of step 0, so a
-  controller that starts later still gets the first state. A state entry `"<control>.applied"`
-  is the command of the step that made the record (`StepRecord.command`; the command of the
-  trim at step 0). It comes to the stand-in on `PlantTruth` (`command_names`,
-  `command_values`). In lockstep the state of instant n + 1 has the command that answers state
-  n, and the command of the trim while the stand-in is in the fallback; in real time, the
-  command of the last step of the interval (ROS controller design 6.1 item 3).
-- The trim controller (design 5.5) answers each `MpcState` with one `MpcSetpoint`: the command
-  of the trim in the order and the scale of `run.controls`, `status` 0. It is the example of the
-  contract. A real controller replaces it: subscribe `/fcs/mpc/state` and publish one
-  `/fcs/mpc/setpoint` for each state, with its `state_seq`.
-- The sequence of a state (ROS controller design 6.1 item 2): the `MpcState` has no sequence
-  (design 5.3). The stand-in gives each state the index of its controller instant in the epoch
-  (`step // period_steps`), and a controller computes the same number from the `t_ns` of the
-  state and the controller period of the run file: `state_seq = round(t_ns / period_ns)`. Do
-  not count the states: a state that the stand-in drops or the transport loses makes a gap in
-  the sequence, and a counting controller is then one behind for the rest of the epoch, with
-  no error (the stand-in takes each of its answers as the answer to an older state). The same
-  `t_ns` is the same state sent again: it gets the same `state_seq`. After a reset the time of
-  the plant starts again at 0, and so does the sequence.
-- The restart rules (one process stops and starts again while the others run):
-  - A new plant process: it starts at epoch 0 and time 0, so the key (epoch, stamp) of its
-    messages goes back. The stand-in starts again by itself (a new state of its rule, the
-    fallback) and writes a warning in its log (ruling P15). The
-    time of the plant starts at 0 again, so the controller gives the sequence from 0 again. No
-    call is necessary.
-    A limit: a message of the old plant process that arrives after the first message of the new
-    one makes the stand-in drop or hold back the truths of the new process (in lockstep a wait
-    with no end; design 11.5). Then restart the stand-in, or call `/fcs/plant/reset`.
-  - A new stand-in process (from the code, not flown): a command has no sequence number
-    (2026-12-20), so the plant does not refuse its commands. In real time the plant takes its
-    commands at once. They are the fallback (the command of the trim) until the controller gave
-    5 answers.
-    In lockstep the plant sends the record that it waits on again each second, the new stand-in
-    sends the state of that record, and the plant goes on when the controller answered it. The
-    fallback has no feedback and does not hold the craft (above): call `/fcs/plant/reset` to
-    start again from the trim.
-  - A new controller process, or a controller that starts after step 0 of an epoch: it gives
-    the sequence from `t_ns`, so its answers name the right states. In real time the stand-in
-    leaves the fallback after 5 answers with no reset. But until then the plant flew the command
-    of the trim with no feedback, which does not hold the craft (above), so the craft can be far
-    from the trim: call `/fcs/plant/reset` after the controller is up (or "ready"). In lockstep
-    the plant sends the record that it waits on again each second (step 0, and from 2026-12-20
-    a later step also), and the stand-in sends the state of that record again while it has no
-    answer. So a controller that starts while the plant waits gets that state (at step 0:
-    flown; at a later step: from the code, not flown).
-  - The stand-in drops a truth whose actuator state did not come, with a warning in its log (at
-    most one each second).
-- The diagnostics of the stand-in are on `/diagnostics`: `hs_m7_standin: mode` (fallback or
-  setpoints used). It goes out when the mode
-  or the epoch changes, with the same limit as those of the plant: at most 10 messages per
-  second, the newest state when the limit allows, one message per second with no change.
-
-Each process makes its own simulator and its own trim, and holds its own GPU memory. Measured
-on 2026-12-15 with the MiniPOC run file (`docs/validation/plant_node.md`): 776 MiB of GPU memory
-for each process (2.3 GB for the three); from `ros2 launch` to the first step 5 to 6 s. The
-first start is longer when the store (`HS_STORE`) has no kept trim for this code and this Warp
-version: the key of a kept trim holds the code id (all `.py` files of `src/hydrosandbox`) and
-the Warp version, so this occurs at the first start in the environment `ros` and after each
-change of the source of the package. Then each of the three processes solves the same trim at
-the same time on the GPU: 38 s to the first step (1.5 s for one process alone). With no kernel
-in the Warp kernel cache of that Warp version, the three processes also compile the kernels:
-11 s; the two together 44 s. The 103 s of the first start of 2026-12-15 had the two causes; the
-rest of that time was not found.
+The plant process makes its own simulator and its own trim, and holds 776 MiB of GPU memory
+(MiniPOC run file, measured 2026-12-15, `docs/validation/plant_node.md`). The first start is longer
+when the store (`HS_STORE`) has no kept trim for this code and this Warp version: the key of a kept
+trim holds the code id (all `.py` files of `src/hydrosandbox`) and the Warp version, so this occurs
+at the first start in the environment `ros` and after each change of the source of the package. The
+plant then solves the trim (1.5 s for one process alone). With no kernel in the Warp kernel cache of
+that Warp version, it also compiles the kernels.
 
 ## The scene node
 
@@ -450,9 +338,7 @@ of one environment does not serve the other (the Warp version is in its key).
 
 `scripts/plant_gate.py` measures the core with no ROS (the digest against `sim.advance`, the time
 of a step, the cost of a sea fade, a reset, the flight of the two environments, one `load_run`).
-`ros/scripts/loop_gate.py` measures the three processes of `loop.launch.py` (real time, lockstep,
-the start). The docstrings give the commands; the results of 2026-12-15 are in
-`docs/validation/plant_node.md`.
+The docstring gives the commands; the results of 2026-12-15 are in `docs/validation/plant_node.md`.
 
 `ros/scripts/vessel_loop_gate.py` flies the plant of a named vessel
 (`--vessel sifly`, `--vessel minipoc` or `--vessel poc`, necessary; `--run` defaults to the run
@@ -464,65 +350,63 @@ controller point of the run file (`Run.controller_point_m`; the MiniPOC: the FS2
 HS body origin of the MiniPOC: transom, base line; not the lowest point of the hull when the
 pitch is not 0). The touch of the water stays on the body origin: with the bow down, the bow
 touches the water first and the gate does not see it. For the SiFly the
-point is the body origin, and the numbers are the same as before. The contract loop (the
-default `--loop contract`) is for the SiFly only (`fcs_sifly_contract`). It starts
-everything itself: a zenoh router, the setpoint (the trim of the run file) on
-`/fcs/controller/setpoint`, the node as a subprocess of the FS2 environment `ros` (an
-environment with no HS pixi activation; the log gives the removed names), the wait for "ready"
-and for the log line of the setpoint of the node, then `loop.launch.py controller:=none` in
-lockstep, the reset, and the measured epoch. The gate `first-loop` gives each of the five items
-of the success rule of design 8.3 with its numbers and the verdict; the gate `compare` says if
-two results are bit equal. The gate `realtime` (design 9, gates a and b) flies `--seconds` of
-sim time in real time (factor 1) after the reset, in calm water or in a sea of
-`scripts/plant_gate.py` (`--sea gate450`), with a fade to the sea `other450` at `--change-at T`;
-it gives the late steps of the plant, the answer times of the controller against the stale
-limit, the stand-in modes, the height and pitch, the health lines of the plant and the CPU of
-each process. The answer of state 0 (the start of the strategy) is given apart from the
-answers after it, at the gate and by `solve_time_us` of the node. "In flight" is true only for a
-whole epoch (the end by sim time, no state missing, no plant fault), false on a touch of the
-water, else "unknown". It writes the raw messages first; `realtime-again` makes the analysis
-again from them (a raw file with no `ended_by`, from 9d743c33, ends by "sim time" when the kept
-plant time reaches `--seconds`). The gate `start` (design 9, gate e) gives the start times: the node to "ready", the launch
-to the first step, and to the first "setpoints used" of the stand-in; `--cache-dir <empty
-folder>` makes the node build its solver and terminal set. The gate needs the FS2 checkout in
-`FCS_SANDBOX2` (default `/home/denis/chGit/fcs-sandbox2`) and `HS_STORE` (the SiFly store), so it
-is not in `test-ros`:
+point is the body origin.
+
+The gate starts everything itself: a zenoh router, the FS2 node of the vessel
+(`fcs_sifly_controller`, `fcs_minipoc_controller` or `fcs_poc_controller`) as a subprocess of the
+FS2 environment `ros` (an environment with no HS pixi activation; the log gives the removed names),
+the wait for its document, then `loop.launch.py`, the reset, and the measured epoch. The node gets
+`--strategy` (each vessel names its strategies and the first is the default: SiFly and MiniPOC
+`tracking`, then `lqi`; POC `lqi` only) and the setpoint of the trim of the run file as its
+parameters (`height` at the controller point). The gate reads `PlantTruth`, `ActuatorCommand` and
+`ControllerStep` (the module docstring has the rules).
+
+- `first-loop`: lockstep. It gives the height and the pitch against their bands, and says if each
+  step, command and tick is there (`holds`). `--raise-at-step N` (the SiFly only) starts the FS2
+  test entry point `packages/fcs-apps/tests/ros/raise_once.py` in place of the node: its strategy
+  raises at the first tick of step N.
+- `compare`: says if two results of `first-loop` are bit equal.
+- `realtime`: `--seconds` of sim time in real time (factor 1) after the reset, in calm water or in a
+  sea of `scripts/plant_gate.py` (`--sea gate450`), with a fade to the sea `other450` at
+  `--change-at T`. It gives the late steps of the plant, the intervals of the commands against the
+  controller period and against the command timeout of the plant (0.2 s, the stale limit), the
+  height and the pitch, the health lines of the plant and the CPU of each process. "In flight" is
+  true only for a whole epoch (the end by sim time, no state missing, no plant fault), false on a
+  touch of the water, else "unknown". It writes the raw messages first.
+- `realtime-again`: makes the analysis of `realtime` again from the raw messages.
+
+`--cache-dir <folder>` gives the node its `cache_dir` (an empty folder makes it build its solver and
+terminal set).
+
+`--set NAME=VALUE@T` (repeatable) sets the double parameter NAME of the node to VALUE at sim time T
+of epoch 1, through its service `/<node>/set_parameters`. The result keeps each set with its answer,
+and `sets_done` is true only if each set was sent, answered and successful (else the gate prints one
+line for each such set and its exit code is 1; `holds` keeps its meaning). The tick that first uses
+the new value is not fixed, so in lockstep two flights with a set can differ after T.
+
+The gate needs the FS2 checkout in `FCS_SANDBOX2` (default `/home/denis/chGit/fcs-sandbox2`) and
+`HS_STORE` (the store of the vessel), so it is not in `test-ros`. The folder of the results must be
+outside the repository:
 
 ```sh
-FCS_SANDBOX2=<FS2 checkout> HS_STORE=<SiFly store> \
+FCS_SANDBOX2=<FS2 checkout> HS_STORE=<store of the vessel> \
   systemd-run --user --scope -q -p MemoryMax=16G -p MemorySwapMax=0 \
   pixi run -e ros python ros/scripts/vessel_loop_gate.py first-loop --vessel sifly \
-  --folder <folder> --agreement "<commit>: <count> passed"
-# the same prefix, then one of:
+  --folder <folder> --label <label> [--strategy lqi]
+# the same prefix, then:
   ... vessel_loop_gate.py realtime --vessel sifly --folder <folder> --label <label> \
       [--sea gate450] [--change-at 20]
-  ... vessel_loop_gate.py start --vessel sifly --folder <folder> --label <label> \
-      [--cache-dir <empty folder>]
 pixi run -e ros python ros/scripts/vessel_loop_gate.py compare <a.json> <b.json> \
   --vessel <vessel> --folder <folder>
 pixi run -e ros python ros/scripts/vessel_loop_gate.py realtime-again <raw.json> \
   --vessel <vessel> --folder <folder>
 ```
 
-With `--loop direct` the gates `first-loop` and `realtime` fly the direct loop: no stand-in,
-`loop.launch.py controller:=direct`, and the FS2 full node of the vessel (`fcs_sifly_controller`,
-`fcs_minipoc_controller` or `fcs_poc_controller`) with `--strategy`: each vessel names its
-strategies and the first is the default (SiFly and MiniPOC: `tracking`, then `lqi`; POC: `lqi`
-only, with the direct loop only), and the setpoint of
-the trim as its parameters (`height` at the controller point). `--set NAME=VALUE@T`
-(repeatable) sets the double parameter NAME of the node to VALUE at sim time T of epoch 1,
-through its service `/<node>/set_parameters`; the result keeps each set with its answer, and
-`sets_done` is true only if each set was sent, answered and successful (else the gate prints one
-line for each such set and its exit code is 1; `holds` keeps its meaning). The
-tick that first uses the new value is not fixed, so in lockstep two flights with a set can
-differ after T. The node
-has no status on `/diagnostics`: the gate reads `PlantTruth`, `ActuatorCommand` and
-`ControllerStep` (the module docstring has the rules). `first-loop --loop direct --raise-at-step N`
-(the SiFly only) starts the FS2 test entry point `packages/fcs-apps/tests/ros/raise_once.py` in place of the node:
-its strategy raises at the first tick of step N. The results of 2026-12-19 are in
-`docs/validation/live_desk.md` section 7, those of the MiniPOC in `docs/validation/minipoc_loop.md`
-and those of the POC in `docs/validation/poc_loop.md`.
+The results of the SiFly of 2026-12-19 are in `docs/validation/live_desk.md` section 7, those of the
+MiniPOC in `docs/validation/minipoc_loop.md` and those of the POC in `docs/validation/poc_loop.md`.
 
-The folder must be outside the repository: the result holds the observer estimates of the
-controller, which are values of the reduced model. The results of 2026-12-17 are in
-`docs/validation/sifly_loop.md`, sections 5 (first loop) and 6 (real time and start).
+`ros/scripts/desk_gate.py` measures the plant with the desk page open, and `ros/scripts/burst_probe.py`
+measures the machine during a flight. The two fly the MiniPOC plant with no controller: the script
+sends the command of the trim one time after each reset, and the plant holds it
+(`fly_trim` of `ros/scripts/gate_parts.py`, the parts that the gates share). `desk_gate.py --sifly`
+flies the loop of the SiFly with its FS2 node.

@@ -98,15 +98,15 @@ _DIAGNOSTICS_QOS = QoSProfile(depth=10, reliability=ReliabilityPolicy.RELIABLE)
 """The QoS of `/diagnostics`: that of the nodes of `hs_plant` (`RELIABLE_QOS`)."""
 _JOINT_DEPTH = 50
 """The depth of the subscription to `/joint_states` (reliable, as the publisher of the plant).
-In lockstep the plant sends the joint states of one controller period at once (no source: the
-depth of the record subscriptions of the M7 stand-in, `standin_node._RECORDS`). A joint state
+In lockstep the plant sends the joint states of one controller period at once (no source for the
+value). A joint state
 that is lost only makes a set later: the history drops the oldest, and a pose needs only the
 newest."""
 REPEAT_S = 1.0
 """The wall time with no set after which the newest set goes out again (ruling R-T8; no
 source)."""
 _TICK_S = 0.010
-"""The period of the timer that checks the pace of `/diagnostics` (no source: as the M7 stand-in,
+"""The period of the timer that checks the pace of `/diagnostics` (no source:
 a tenth of `DIAGNOSTICS_MIN_INTERVAL_NS`)."""
 _IDS = (("shape id", "shape_id"), ("mechanism id", "mechanism_id"), ("mesh id", "mesh_id"))
 """The ids that the node compares: the words of the message and the field of the two sides."""

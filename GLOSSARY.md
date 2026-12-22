@@ -94,28 +94,15 @@ _Avoid_: simulator (the tool that steps the craft), model, vehicle
 
 **Run file**:
 A Python file that tells what a plant flies: the craft with its sensor models, the trim at the
-start, the sea at the start, the controller period, and the tables between the named values of
-the craft and the vectors of the controller contract.
+start, the sea at the start, the controller period, and the origin of the model of the
+controller.
 _Avoid_: configuration, launch file (a launch file starts processes), craft file (a craft file
 tells what the craft is)
 
 **Controller instant**:
-A plant step at which the controller gets a state: step 0 and each step whose count is a whole
+A plant step that the controller answers with a command: step 0 and each step whose count is a whole
 number of controller periods.
-_Avoid_: controller step, tick (a tick is one period of the M7 processor)
-
-**M7 stand-in**:
-The part of the loop that does the work of the M7 processor of the boat between the plant and
-the controller: it makes the state of each controller instant, takes the setpoints of the
-controller and gives the command to the plant. When the setpoints are stale or not usable, it
-gives the fallback command.
-_Avoid_: bridge, estimator (the stand-in passes the true state through; an estimator comes
-later)
-
-**Fallback command**:
-The command that the M7 stand-in gives while it has no usable setpoint: at the start, after the
-setpoints stop for longer than the stale limit, and until enough fresh setpoints arrive in a row.
-_Avoid_: safe mode, zero command
+_Avoid_: controller step, tick
 
 **Epoch**:
 The count of the resets of a run. A reset starts the plant again from the trim with the next

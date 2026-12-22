@@ -11,8 +11,10 @@ spins until a condition, with a time limit; a `realtime_factor` above 1 keeps th
 import math
 import os
 import subprocess
+import sys
 import time
 from collections.abc import Callable, Iterator
+from pathlib import Path
 from typing import Any
 
 import pytest
@@ -41,6 +43,9 @@ from tf2_msgs.msg import TFMessage
 import hydrosandbox as hs
 from hydrosandbox.errors import HsError
 from hydrosandbox.solver.sea_step import SEA_ROWS
+
+sys.path.insert(0, str(Path(__file__).resolve().parents[1] / "scripts"))
+import gate_parts
 
 pytestmark = pytest.mark.usefixtures("ros_context")
 
@@ -293,6 +298,41 @@ def test_reset_raises_the_epoch_and_pause_then_step_makes_n_steps(loop):
     assert {t.epoch for t in lp.truths[seen:]} == {1}
     assert lp.call(SetBool, "/fcs/plant/pause", SetBool.Request(data=False)).success
     lp.spin_until(lambda: lp.truths[-1].step > paused_at + 4)
+
+
+def test_one_command_of_the_trim_flies_a_real_time_plant_with_no_controller(loop):
+    # The plant alone of the gate scripts (ros/scripts/gate_parts.py): the true state of step 0
+    # holds the command of the trim. A plant with no command waits (the test of step 0 above);
+    # one command that is sent back flies it, and the plant holds that command.
+    lp = loop(realtime_factor=2.0)
+    lp.spin_until(lambda: len(lp.truths) >= 1)
+    zero = lp.truths[0]
+    assert tuple(zero.command_values) == trim_command()[1]
+    lp.commands.publish(gate_parts.trim_answer(zero))
+    lp.spin_until(lambda: lp.truths[-1].step >= 100)  # 0.5 s: more than the timeout of 0.2 s
+    assert "command stale" in lp.notes()
+    assert not lp.truths[-1].command_active
+    flown = [t for t in lp.truths if t.step > 0]
+    assert {tuple(t.command_values) for t in flown} == {trim_command()[1]}
+
+
+def test_a_late_command_is_refused_and_the_plant_keeps_its_command(loop):
+    # Realtime: a command whose stamp is more than the timeout (0.2 s) old does not fly.
+    lp = loop(realtime_factor=2.0)
+    lp.spin_until(lambda: len(lp.truths) >= 1)
+    lp.command()
+    lp.spin_until(lambda: lp.truths[-1].step >= 60)  # 0.3 s
+    names, values = trim_command()
+    moved = tuple(v + 0.01 if name == "flap_port_cmd" else v
+                  for name, v in zip(names, values, strict=True))
+    late = ActuatorCommand(stamp=stamp(0.0), epoch=0, answers_step=0, names=list(names),
+                           values=list(moved))
+    lp.commands.publish(late)
+    after = lp.truths[-1].step + 20
+    lp.spin_until(lambda: lp.truths[-1].step >= after)
+    assert {tuple(t.command_values) for t in lp.truths} == {values}
+    lp.command(values=moved)  # the same values with a new stamp fly
+    lp.spin_until(lambda: tuple(lp.truths[-1].command_values) == moved)
 
 
 def test_step_refuses_more_steps_than_the_largest_count_of_one_call(loop):

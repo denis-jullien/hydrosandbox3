@@ -18,13 +18,10 @@ from hs_interfaces.msg import ActuatorCommand, RadarSample, SeaTable, Vn300Sampl
 from hs_plant.convert import (
     Timing,
     actuator_state_msg,
-    command_msg,
     command_of,
     diagnostics_of,
     joint_state_msg,
-    mpc_state_msg,
     plant_run_msg,
-    record_of,
     sample_msg,
     sea_of,
     seconds,
@@ -36,7 +33,7 @@ from ros_minipoc import TEST_PERIOD_S, a121, made, run, trim_command
 
 import hydrosandbox as hs
 from hydrosandbox.health import Kind
-from hydrosandbox.plant import CommandMessage, StateOut, StepRecord, Truth, load_run
+from hydrosandbox.plant import CommandMessage, StepRecord, Truth, load_run
 from hydrosandbox.sensors.a121 import A121Value
 from hydrosandbox.sensors.element import Sample, Status
 from hydrosandbox.sensors.vn300 import Vn300Value
@@ -133,45 +130,12 @@ def test_the_round_trip_of_a_command():
                                              (0.05, 40.0))
 
 
-def test_a_command_of_the_stand_in_goes_on_the_wire_and_back():
-    command = CommandMessage(0.035, 2, 30, ("prop_port_cmd", "flap_port_cmd"), (40.0, 0.05))
-    msg = command_msg(command)
-    assert (msg.stamp.sec, msg.stamp.nanosec) == (0, 35_000_000)
-    assert command_of(msg) == command
-
-
-def test_record_of_the_two_messages_of_a_step_gives_the_record_back():
-    record = _record(position=(1.0, 2.0, -0.15), quaternion=(S, 0.0, S, 0.0))
-    got = record_of(truth_msg(record), actuator_state_msg(record))
-    assert got == dataclasses.replace(record, health_lines=(), notes=())
-    with pytest.raises(ValueError, match="epoch"):
-        record_of(truth_msg(record), actuator_state_msg(dataclasses.replace(record, epoch=3)))
-    with pytest.raises(ValueError, match="stamp"):
-        record_of(truth_msg(record), actuator_state_msg(dataclasses.replace(record, time_s=0.04)))
-
-
 def test_the_command_of_a_record_goes_through_the_truth_with_its_names_values_and_order():
     # Controller design 6.1 item 3: `PlantTruth.command_names` and `command_values`.
     record = _record()
     truth = truth_msg(record)
     assert (list(truth.command_names), list(truth.command_values)) == (
         ["prop_port_cmd", "flap_port_cmd"], [41.5, 0.07])
-    got = record_of(truth, actuator_state_msg(record))
-    assert list(got.command.items()) == [("prop_port_cmd", 41.5), ("flap_port_cmd", 0.07)]
-    with pytest.raises(TypeError):
-        got.command["flap_port_cmd"] = 0.0  # pyright: ignore[reportIndexIssue]
-    for names, values in ((["prop_port_cmd"], [41.5, 0.07]), (["a", "b", "c"], [1.0, 2.0])):
-        truth.command_names, truth.command_values = names, values
-        with pytest.raises(ValueError, match="command"):
-            record_of(truth, actuator_state_msg(record))
-
-
-def test_an_mpc_state_has_n_x_values_then_zeros_in_float32():
-    msg = mpc_state_msg(StateOut(seq=4, t_ns=200_000_000, x=(0.1, -2.5, 40.0)))
-    assert (msg.n_x, msg.t_ns, msg.reserved) == (3, 200_000_000, 0)
-    assert msg.x.dtype == np.float32 and len(msg.x) == 32
-    assert list(msg.x[:3]) == [np.float32(0.1), np.float32(-2.5), np.float32(40.0)]
-    assert not msg.x[3:].any()
 
 
 def test_sea_of_empty_arrays_is_none_and_a_table_is_a_sea():
@@ -288,10 +252,8 @@ def test_plant_run_msg_has_the_ids_and_the_names():
     # 400 Hz.
     assert list(message.sensor_names) == ["radar_port", "imu"]
     assert list(message.sensor_periods_s) == [1.0 / 380.0, 1.0 / 400.0]
-    # The names that the plant takes as commands, in the order of the craft (not the controls
-    # of the controller table: `run()` gives them in the reverse order).
+    # The names that the plant takes as commands, in the order of the craft.
     assert tuple(message.control_names) == trim_command()[0]
-    assert tuple(message.control_names) != tuple(c.control for c in given.controls)
 
 
 def _run_with(sensors):

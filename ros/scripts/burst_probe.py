@@ -4,11 +4,12 @@
     HS_STORE=<store> systemd-run --user --scope -q -p MemoryMax=16G -p MemorySwapMax=0 \
         pixi run -e ros python ros/scripts/burst_probe.py --folder <folder> --label <label>
 
-One run is the gate `realtime` of `ros/scripts/loop_gate.py` (`gate_realtime`, MiniPOC run file,
-`controller:=trim`, the default of `loop.launch.py`; no sea; `--seconds` of sim time of epoch 1,
-default 60). The gate adds windows of 10 s of sim time to its result (`_realtime_result`,
-argument `windows`). Beside the gate, from before the launch to after the end of the epoch, the
-probe records:
+One run is the flight of the plant alone of `ros/scripts/gate_parts.py` (`fly_trim`: the MiniPOC
+run file in real time, the command of the trim held, no controller; no sea; `--seconds` of sim time
+of epoch 1, default 60), with windows of 10 s of sim time in its result. The records from before
+2026-12-22 flew the loop of three processes (the plant, the M7 stand-in, the trim controller), so
+their numbers do not compare one to one. Beside the flight, from before the launch to after the
+end of the epoch, the probe records:
 
 - `gpu`: the lines of `nvidia-smi --query-gpu=clocks.sm,clocks.mem,power.draw,temperature.gpu,
   pstate,utilization.gpu --format=csv,noheader,nounits -lms 100`, each with the time of its
@@ -25,24 +26,24 @@ probe records:
   last second (`/proc/<pid>/stat`, user + system ticks), so that a load of another program in a
   burst has a name.
 
-The gate gives no wall time for each step: the plant sends its counts on `/diagnostics` (one
+The flight gives no wall time for each step: the plant sends its counts on `/diagnostics` (one
 time per wall second, and at a change of its notes or health kinds; `hs_plant/plant_node.py`).
 The result file therefore holds, with the arrival time of each message at the probe of the
-gate (`loop_gate.Probe`, `time.monotonic`):
+flight (`gate_parts.fly_trim`, `time.monotonic`):
 
 - `diagnostics`: each `/diagnostics` message of epoch 1: the sim time of its stamp and each
   status (name, level, message, values). The status "timing" of the plant has the counts
   `steps` and `late_steps` from the start of the process and `worst_step_ms` since the message
   before. A late step is the late step of the plant node (`_step_and_publish`: the step and its
-  publication end after the end of its timer period), the definition of `loop_gate.py`.
-- `states`: each `/fcs/mpc/state` of epoch 1 (the stand-in sends one each controller period,
-  20 ms): `t_ns` (sim time) and `x[0:13]` (the true state of the body). The arrival time less the
-  sim time shows when the plant falls behind the wall time, to about one controller period.
+  publication end after the end of its timer period).
+- `states`: each `/fcs/plant/truth` of epoch 1 (one for each step): the sim time and `x`, the 13
+  values of the true state of the body (position NED, quaternion w x y z, body velocities, body
+  rates). The arrival time less the sim time shows when the plant falls behind the wall time.
 
 All times are on one clock: `time.monotonic_ns()` (the probe series), and `time.monotonic()` of
-`loop_gate.Probe` written as ns. The result is `burst_<label>.json` in `--folder`, beside the
-result of the gate (`realtime_<label>.json`) and the log of the launch. The probe file is
-written also when the gate fails (`gate` null, `gate_failure` the error); `errors` holds the
+the flight written as ns. The result is `burst_<label>.json` in `--folder`, beside the
+result of the flight (`realtime_<label>.json`) and the log of the launch. The probe file is
+written also when the flight fails (`gate` null, `gate_failure` the error); `errors` holds the
 exception that stopped a thread of the sampler (empty when none did), so a short series is not
 silent.
 """
@@ -62,7 +63,7 @@ from pathlib import Path
 from typing import Any
 
 sys.path.insert(0, str(Path(__file__).resolve().parent))
-import loop_gate
+import gate_parts
 
 PERIOD_S = 0.1  # the period of the samples: 10 Hz (the brief of task 1; no source)
 TOP_EVERY = 10  # the `top` list each 10 samples: 1 Hz (no source)
@@ -227,26 +228,7 @@ def main() -> int:
     ap.add_argument("--seconds", type=float, default=60.0)
     a = ap.parse_args()
     a.folder.mkdir(parents=True, exist_ok=True)
-    gate = argparse.Namespace(folder=a.folder, label=a.label, seconds=a.seconds, period=None,
-                              sea=None, change_at=None, run=loop_gate.RUN_FILE)
     kept: dict[str, Any] = {}
-    result_of = loop_gate._realtime_result
-
-    def realtime_result(gate_a: Any, probe: Any, reset_index: int, reset_state_index: int,
-                        *rest: Any, **keywords: Any) -> dict[str, Any]:
-        """`loop_gate._realtime_result` with the windows of 10 s; it also keeps the messages of
-        epoch 1 with their arrival times (module docstring)."""
-        kept["diagnostics"] = [
-            {"t_ns": round(t * 1e9), "stamp_s": loop_gate._seconds(m.header.stamp),
-             "status": [_status(s) for s in m.status]}
-            for t, m in probe.got["/diagnostics"][reset_index:]]
-        kept["states"] = [
-            {"t_ns": round(t * 1e9), "sim_ns": int(m.t_ns), "x": [float(v) for v in m.x[:13]]}
-            for t, m in probe.got["/fcs/mpc/state"][reset_state_index:]]
-        return result_of(gate_a, probe, reset_index, reset_state_index, *rest,
-                         windows=WINDOWS, **keywords)
-
-    loop_gate._realtime_result = realtime_result
     import rclpy
 
     sampler = Sampler(a.folder / f"realtime_{a.label}.launch.log")
@@ -254,10 +236,19 @@ def main() -> int:
     result: dict[str, Any] | None = None
     failure: str | None = None
     try:
-        with loop_gate.router():
+        with gate_parts.router():
             rclpy.init()
             try:
-                result = loop_gate.gate_realtime(gate)
+                flight = gate_parts.fly_trim(a.folder, a.label, a.seconds, WINDOWS)
+                result = flight.result
+                kept["diagnostics"] = [
+                    {"t_ns": round(t * 1e9), "stamp_s": gate_parts._seconds(m.header.stamp),
+                     "status": [_status(s) for s in m.status]} for t, m in flight.diagnostics]
+                kept["states"] = [
+                    {"t_ns": round(t * 1e9), "sim_ns": m.stamp.sec * 10**9 + m.stamp.nanosec,
+                     "x": [float(v) for v in (*m.position_ned_m, *m.quaternion_wxyz,
+                                              *m.velocity_body_ms, *m.rate_body_rads)]}
+                    for t, m in flight.truths]
             finally:
                 rclpy.try_shutdown()
     except BaseException as error:  # the probe data of a failed run are written too
@@ -271,7 +262,7 @@ def main() -> int:
                "errors": sampler.errors, **kept,
                "gpu": sampler.gpu, "samples": sampler.samples, "top": sampler.top}
         (a.folder / f"burst_{a.label}.json").write_text(json.dumps(out))
-    assert result is not None  # the gate raised otherwise, and the `try` above left the function
+    assert result is not None  # the flight raised otherwise, and the `try` above left the function
     (a.folder / f"realtime_{a.label}.json").write_text(json.dumps(result, indent=1))
     print(json.dumps({k: result[k] for k in ("whole", *WINDOWS)}, indent=1))
     return 0

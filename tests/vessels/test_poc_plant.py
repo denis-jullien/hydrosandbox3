@@ -19,7 +19,7 @@ import pytest
 
 import hydrosandbox as hs
 from hydrosandbox.errors import InvalidDefinition
-from hydrosandbox.plant import TRUTH_NAMES, CommandMessage, Plant, Run, findings_of, load_run
+from hydrosandbox.plant import CommandMessage, Plant, Run, findings_of, load_run
 
 pytestmark = pytest.mark.gpu
 
@@ -48,14 +48,13 @@ def run() -> Run:
 @needs_poc_store
 def test_the_run_has_8_controls_and_the_period_of_the_fs2_controller(run):
     sim = run.simulator
-    assert [e.control for e in run.controls] == list(CONTROLS)
+    plant = Plant(run)
+    assert plant.control_names == CONTROLS
     # The 8 things of the craft file, in its order: the flap, joint and propeller names of
     # `vessels/poc/poc.py` (read from one run of the run file).
     things = ["flap_port.angle", "flap_stbd.angle", "yaw_stbd.angle", "rake_stbd.angle",
               "yaw_port.angle", "rake_port.angle", "prop_stbd.speed", "prop_port.speed"]
-    assert [e.source for e in run.states] == [*TRUTH_NAMES, *things]
-    assert len(run.states) == 13 + 8
-    assert all(e.scale == 1.0 for e in (*run.states, *run.controls))
+    assert list(plant.record.actuators) == things
     # 0.05 s: SAMPLE of the FS2 POC controller (fcs_vessels/poc/control.py:45); dt 0.01 s
     # (poc.py solve), so 5 plant steps.
     assert run.controller_period_s == 0.05
@@ -96,7 +95,7 @@ def test_the_run_has_each_name_that_the_fs2_link_reads(run):
     feedback = {"flap_port.angle", "flap_stbd.angle", "rake_port.angle", "rake_stbd.angle",
                 "yaw_port.angle", "yaw_stbd.angle", "prop_port.speed", "prop_stbd.speed"}
     assert {str(c) for c in run.simulator.craft.controls()} == controls
-    assert feedback <= {entry.source for entry in run.states}
+    assert feedback <= set(Plant(run).record.actuators)
 
 
 @pytest.mark.plant_run
@@ -118,7 +117,9 @@ def test_the_run_flies_open_loop_for_one_second_with_no_stop(run):
         assert record.command_active, record.notes
         assert "faulted" not in record.notes
         truth = record.truth
-        assert all(math.isfinite(v) for v in truth.named().values()), (number, truth)
+        assert all(math.isfinite(v) for v in (
+            *truth.position_ned_m, *truth.quaternion_wxyz, *truth.velocity_body_ms,
+            *truth.rate_body_rads)), (number, truth)
         assert all(math.isfinite(v) for v in record.actuators.values()), (number, record)
     assert plant.record.time_s == pytest.approx(1.0, abs=1e-9)
 

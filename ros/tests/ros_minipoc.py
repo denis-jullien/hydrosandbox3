@@ -6,8 +6,7 @@ on the GPU engine takes some seconds); `run()` gives a new `Run` of them each ti
 A run file of the tests (`run_file`) gives `run()` of this module. `load_run` runs the run file
 again for each node, but Python imports this module one time, so each node of a test session flies
 the same simulator. In one test only one plant node steps it, and each `Plant` makes its own state
-of the trim; the stand-in and the controller only read the command of the trim. A node in another
-process (the launch test) makes its own simulator and trim.
+of the trim. A plant node in another process (the launch test) makes its own simulator and trim.
 """
 
 import functools
@@ -17,7 +16,7 @@ from built_crafts import typed_project
 from trim_craft import TrimSetup, solve
 
 import hydrosandbox as hs
-from hydrosandbox.plant import TRUTH_NAMES, ControlEntry, Run, StateEntry
+from hydrosandbox.plant import Run
 
 HERE = Path(__file__).resolve().parent
 REPO_TESTS = HERE.parents[1] / "tests"
@@ -59,34 +58,12 @@ def a121(part: str) -> hs.A121Model:
 
 TEST_PERIOD_S = 0.05
 """The controller period of the test runs (a test value, not the default 0.02 s of `Run`): 10
-steps of 5 ms per period. The stale limit is `stale_periods` 2 = 100 ms. The step counts of the
-tests are written for it."""
-
-CONTROL_SCALE = 2.0
-"""The scale of each control of the test run (no source: a test value). A power of two, so
-`value / scale` is exact: only the float32 of `MpcSetpoint.u` changes a value. With the controls
-in the reverse order of the craft, a loop test sees a wrong order or a missing scale."""
+steps of 5 ms per period. The step counts of the tests are written for it."""
 
 
-def run(controller_period_s: float = TEST_PERIOD_S, applied: bool = False) -> Run:
-    """A run of the simulator and the trim of `made()`, with the tables of the controller contract:
-    the true state, then the angle of each joint and flap and the speed of each propeller (scale
-    1), then with `applied` the applied command of each control in the order of the craft (scale
-    1; 29 states); each control of the craft in the reverse order of the craft, scale
-    `CONTROL_SCALE`."""
-    sim, trim = made()
-    things = tuple(
-        StateEntry(str(thing.speed if isinstance(thing, hs.Propeller) else thing.angle))
-        for thing in sim.craft.things()
-    )
-    commands = tuple(StateEntry(f"{control.name}.applied") for control in sim.craft.controls())
-    return Run(
-        sim, trim, controller_period_s=controller_period_s,
-        states=(*(StateEntry(name) for name in TRUTH_NAMES), *things,
-                *(commands if applied else ())),
-        controls=tuple(ControlEntry(control.name, CONTROL_SCALE)
-                       for control in reversed(sim.craft.controls())),
-    )
+def run(controller_period_s: float = TEST_PERIOD_S) -> Run:
+    """A run of the simulator and the trim of `made()`."""
+    return Run(*made(), controller_period_s=controller_period_s)
 
 
 def trim_command() -> tuple[tuple[str, ...], tuple[float, ...]]:
@@ -97,9 +74,8 @@ def trim_command() -> tuple[tuple[str, ...], tuple[float, ...]]:
             tuple(float(v) for v in command.values.values()))
 
 
-def run_file(folder: Path, controller_period_s: float = TEST_PERIOD_S,
-             applied: bool = False) -> Path:
-    """A run file in `folder` that gives `run(controller_period_s, applied)` of this module."""
+def run_file(folder: Path, controller_period_s: float = TEST_PERIOD_S) -> Path:
+    """A run file in `folder` that gives `run(controller_period_s)` of this module."""
     path = folder / "run_minipoc.py"
     path.write_text(
         '"""The run file of the plant node tests (ros/tests/ros_minipoc.py)."""\n'
@@ -111,6 +87,6 @@ def run_file(folder: Path, controller_period_s: float = TEST_PERIOD_S,
         "\n"
         "\n"
         "def run():\n"
-        f"    return ros_minipoc.run({controller_period_s!r}, {applied!r})\n")
+        f"    return ros_minipoc.run({controller_period_s!r})\n")
     return path
 

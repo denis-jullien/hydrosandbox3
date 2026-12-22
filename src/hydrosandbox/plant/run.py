@@ -1,10 +1,8 @@
 """The run record of the plant and the loader of a run file (ROS node design 5.1 and 9).
 
 A run is what the plant flies: the simulator (the craft with its sensor suite, the mesh and the
-solve settings), the trim at the start, the sea at the start, the period of the controller, and
-the two tables of the controller contract: from named values to the state vector `x` and from
-the control vector `u` to the named controls of the craft, each with a scale (decision 2 of
-section 9: the units of `u` in the solver export are not stated).
+solve settings), the trim at the start, the sea at the start, the period of the controller and
+the origin of the model of the controller.
 
 A run file is a Python file, in the style of a craft file, with a module-level name `run`: a
 `Run`, or a function with no argument that gives one. `load_run(path)` runs the file and gives
@@ -36,7 +34,6 @@ from typing import Final, cast
 from hydrosandbox._checks import is_real, refused
 from hydrosandbox._python_file import compiled, located, module_while_running
 from hydrosandbox._site import caller_site
-from hydrosandbox.definition.parts import Propeller
 from hydrosandbox.errors import InvalidDefinition
 from hydrosandbox.health import HealthLine, Kind
 from hydrosandbox.sea import Sea
@@ -50,28 +47,11 @@ from hydrosandbox.solver.drag_tables import (
 from hydrosandbox.solver.surface import WAKE_ON_PLANE_KIND
 
 __all__ = [
-    "MAX_CONTROLS",
-    "MAX_STATES",
-    "TRUTH_NAMES",
-    "ControlEntry",
     "Findings",
     "Run",
-    "StateEntry",
     "findings_of",
     "load_run",
 ]
-
-TRUTH_NAMES: Final = ("north_m", "east_m", "down_m", "qw", "qx", "qy", "qz",
-                      "u_ms", "v_ms", "w_ms", "p_rads", "q_rads", "r_rads")
-"""The names of the true state of the body: the position of the body origin in NED (m), the
-attitude (the unit quaternion, scalar first, body to NED), the body velocities (m/s) and the body
-rates (rad/s)."""
-
-MAX_STATES: Final = 32
-"""The largest count of states of a run (the size of `x` in the controller contract)."""
-
-MAX_CONTROLS: Final = 8
-"""The largest count of controls of a run (the size of `u` in the controller contract)."""
 
 _MODULE_PREFIX: Final = "hs_run_file"
 """The start of the module name of a run file while it runs (a name outside the package)."""
@@ -82,41 +62,11 @@ value of the plan, task 2; no source)."""
 
 
 @dataclass(frozen=True)
-class StateEntry:
-    """One entry of the state vector: `x[i] = scale * value of source`. `source` is a name of
-    `TRUTH_NAMES`, `"<thing>.angle"` for a joint, a flap or a moving panel of the craft,
-    `"<thing>.speed"` for a propeller of the craft, or `"<control>.applied"` for a control of the
-    craft: the command of the step that made the record (`StepRecord.command`; rad or rev/s;
-    controller design 6.1 item 3). In the fallback of the stand-in it is the command of the
-    trim. Stated limits of the applied value: it is the command before the actuator limits of
-    the step; in real time it is the command of the last step of the controller interval (the
-    answer can arrive inside the interval)."""
-
-    source: str
-    scale: float = 1.0
-
-
-@dataclass(frozen=True)
-class ControlEntry:
-    """One entry of the control vector: the value of the control = `scale * u[i]`. `control` is
-    the name of a control of the craft (for example `"flap_port_cmd"`)."""
-
-    control: str
-    scale: float = 1.0
-
-
-@dataclass(frozen=True)
 class Run:
     """What the plant flies (module docstring). `sea`: the sea at the start (None: calm water).
     `controller_period_s`: the period of the controller, a whole count of steps of the solve;
     the default 0.02 s is the period of the MPC task of the firmware (`FCS_MPC_PERIOD_MS` in
     `fw/a55-mpc/Kconfig` at 86d15a9; design 9.4, ruling P18 of 2026-12-16).
-    `stale_periods`: the stale limit of the stand-in as a count of controller periods
-    (`StandIn.stale_s` = `stale_periods * controller_period_s`); 2 or more. Origin of the
-    minimum: at a limit of one period (50 ms) the stand-in went back to the fallback 1 time, in 1
-    of 3 real-time runs of 60 s (ROS node design 11.2 gate a and 11.7 item 3,
-    `docs/superpowers/specs/2026-12-15-ros-node-design.md`). `states`: at most 32 entries.
-    `controls`: at most 8 entries, each control of the craft one time, or empty.
     `controller_point_m`: the origin of the model of the controller in body axes (forward,
     starboard, down) from the body origin, m (MiniPOC loop design 5.3 and 5.5,
     `docs/superpowers/specs/2026-12-20-minipoc-poc-loop-design.md`). The gates and the
@@ -124,41 +74,22 @@ class Run:
 
     Refused (`InvalidDefinition`): a trim that is not of the simulator (its `made_by`), a
     `controller_period_s` that is not a whole count (1 or more) of `simulator.solve.dt_s`
-    (tolerance 1e-9 s), a `stale_periods` that is not an `int` (a `bool` also) or is below 2,
-    more than 32 states or 8 controls, a source or a control that the craft does not have (also
-    `"<name>.applied"` where `<name>` is not a control), a control named two times, `controls`
-    that is not empty and does not name each control of the craft, a `scale` of a state or of a
-    control that is not a finite real number or is 0, and a `controller_point_m` that is not 3
-    finite real numbers."""
+    (tolerance 1e-9 s), and a `controller_point_m` that is not 3 finite real numbers."""
 
     simulator: Simulator
     trim: Trim
     sea: Sea | None = None
     controller_period_s: float = 0.02
-    stale_periods: int = 2
-    states: tuple[StateEntry, ...] = ()
-    controls: tuple[ControlEntry, ...] = ()
     controller_point_m: tuple[float, float, float] = (0.0, 0.0, 0.0)
 
     def __post_init__(self) -> None:
         site = caller_site()
-        object.__setattr__(self, "states", tuple(self.states))
-        object.__setattr__(self, "controls", tuple(self.controls))
         try:
             self.simulator.command(self.trim)  # refuses a trim of another simulator
         except InvalidDefinition as error:
             raise refused("run", f"the trim is not a trim of this simulator ({error.message})",
                           site, field="trim") from error
         self._check_period(site)
-        self._check_stale(site)
-        if len(self.states) > MAX_STATES:
-            raise refused("run", f"{len(self.states)} states; give at most {MAX_STATES}", site,
-                          field="states", count=len(self.states))
-        if len(self.controls) > MAX_CONTROLS:
-            raise refused("run", f"{len(self.controls)} controls; give at most {MAX_CONTROLS}",
-                          site, field="controls", count=len(self.controls))
-        self._check_states(site)
-        self._check_controls(site)
         self._check_point(site)
 
     def _check_point(self, site: str) -> None:
@@ -183,61 +114,6 @@ class Run:
                 "run", f"controller_period_s={period_s!r} is not a whole count of steps of "
                 f"dt_s={dt_s!r}; give n * {dt_s!r} s with n = 1, 2, ...", site,
                 field="controller_period_s", value=period_s, dt_s=dt_s)
-
-    def _check_stale(self, site: str) -> None:
-        periods = self.stale_periods
-        if isinstance(periods, bool) or not isinstance(periods, int) or periods < 2:
-            raise refused(
-                "run", f"stale_periods={periods!r} is not an int of 2 or more; give 2, 3, ... "
-                "(at one period the stand-in goes to the fallback by chance)", site,
-                field="stale_periods", value=repr(periods))
-
-    def _check_states(self, site: str) -> None:
-        things = tuple(
-            str(thing.speed if isinstance(thing, Propeller) else thing.angle)
-            for thing in self.simulator.craft.things()
-        )
-        applied = tuple(f"{control.name}.applied" for control in self.simulator.craft.controls())
-        known = (*TRUTH_NAMES, *things, *applied)
-        for entry in self.states:
-            if entry.source not in known:
-                raise refused(
-                    "run", f"the state source {entry.source!r} is not a source of the craft "
-                    f"{self.simulator.craft.name!r}; give one of {', '.join(known)}", site,
-                    field="states", source=entry.source)
-            _check_scale(entry.scale, f"the state source {entry.source!r}", "states", site)
-
-    def _check_controls(self, site: str) -> None:
-        names = tuple(control.name for control in self.simulator.craft.controls())
-        given: list[str] = []
-        for entry in self.controls:
-            if entry.control not in names:
-                raise refused(
-                    "run", f"the control {entry.control!r} is not a control of the craft "
-                    f"{self.simulator.craft.name!r}; give one of {', '.join(names)}", site,
-                    field="controls", control=entry.control)
-            if entry.control in given:
-                raise refused("run", f"the control {entry.control!r} is named two times; name "
-                              "each control one time", site, field="controls",
-                              control=entry.control)
-            _check_scale(entry.scale, f"the control {entry.control!r}", "controls", site)
-            given.append(entry.control)
-        missing = [name for name in names if name not in given]
-        if given and missing:
-            raise refused(
-                "run", f"the controls do not name each control of the craft "
-                f"{self.simulator.craft.name!r}: no {', '.join(missing)}; name each control one "
-                "time, or give no control", site, field="controls", missing=missing)
-
-
-def _check_scale(scale: object, what: str, field: str, site: str) -> None:
-    """Refuse a scale that is not a finite real number or is 0: a control scale 0 divides by 0
-    in the controller (`u = value / scale`), and a scale that is not finite gives values that
-    are not finite."""
-    if not (is_real(scale) and math.isfinite(float(cast(float, scale))) and scale != 0):
-        raise refused("run", f"the scale {scale!r} of {what} is not a finite number that is not "
-                      "0; give a finite number that is not 0", site, field=field,
-                      scale=repr(scale))
 
 
 def load_run(path: str | os.PathLike[str]) -> Run:

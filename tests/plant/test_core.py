@@ -23,7 +23,6 @@ from trim_craft import TrimSetup, solve
 import hydrosandbox as hs
 from hydrosandbox.errors import InvalidDefinition
 from hydrosandbox.plant import (
-    TRUTH_NAMES,
     CommandMessage,
     Fade,
     Plant,
@@ -104,7 +103,8 @@ def test_the_plant_waits_at_step_0_until_the_first_valid_command(made):
     assert record.truth.quaternion_wxyz == tuple(float(x) for x in start.attitude)
     assert record.truth.velocity_body_ms == (start[hs.flight.surge], start[hs.flight.sway],
                                              start[hs.flight.heave])
-    assert tuple(record.truth.named()) == TRUTH_NAMES
+    assert record.truth.rate_body_rads == (start[hs.flight.roll_rate], start[hs.flight.pitch_rate],
+                                           start[hs.flight.yaw_rate])
     assert set(record.actuators) == {
         str(t.speed if isinstance(t, hs.Propeller) else t.angle) for t in sim.craft.things()}
     assert record.samples == () and record.health_lines == ()
@@ -336,7 +336,7 @@ def _two_commands(sim: hs.Simulator, trim: hs.Trim) -> tuple[hs.Command, hs.Comm
 
 def test_the_command_of_step_0_and_after_a_reset_is_the_command_of_the_trim(made):
     # Controller design 6.1 item 3: at step 0 (no step yet) `record.command` is the command of
-    # the trim, also the fallback command of the stand-in.
+    # the trim. A caller with no controller can send it back (ros/scripts/gate_parts.py).
     sim, trim = made
     plant = Plant(Run(sim, trim))
     trim_named = _named(sim.command(trim))

@@ -13,8 +13,8 @@ The rules:
   uses the last accepted command.
 - `realtime` (`lockstep=False`): after the first command `ready()` is True. When the age of the
   command (`time_s - stamp_s`, `time_s` of the record) is more than `command_timeout_s`, the step
-  still uses it, `command_active` is False and the note is "command stale". The fallback is the
-  job of the M7 stand-in.
+  still uses it, `command_active` is False and the note is "command stale". The plant has no
+  fallback command.
 - `lockstep=True`: a step whose index is a multiple of `round(controller_period_s / dt_s)` is a
   controller instant (step 0 also). There `ready()` is False until the last accepted command has
   `answers_step` equal to that step. A command with another `answers_step` is accepted but does
@@ -52,7 +52,7 @@ from hydrosandbox.flight import flight
 from hydrosandbox.health import HealthLine
 from hydrosandbox.plant.fade import Fade
 from hydrosandbox.plant.gate import CommandMessage, Refusal, checked
-from hydrosandbox.plant.run import TRUTH_NAMES, Run
+from hydrosandbox.plant.run import Run
 from hydrosandbox.sea import Sea
 from hydrosandbox.sensors.element import Sample
 from hydrosandbox.sim.actuators import Command
@@ -75,12 +75,6 @@ class Truth:
     quaternion_wxyz: tuple[float, float, float, float]
     velocity_body_ms: tuple[float, float, float]
     rate_body_rads: tuple[float, float, float]
-
-    def named(self) -> Mapping[str, float]:
-        """The 13 values by the names of `TRUTH_NAMES`, a read-only mapping."""
-        values = (*self.position_ned_m, *self.quaternion_wxyz, *self.velocity_body_ms,
-                  *self.rate_body_rads)
-        return MappingProxyType(dict(zip(TRUTH_NAMES, values, strict=True)))
 
 
 @dataclass(frozen=True)

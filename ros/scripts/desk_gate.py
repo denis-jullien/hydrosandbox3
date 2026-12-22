@@ -1,5 +1,5 @@
 """Gate 1 of the live desk (design `2026-12-18-live-desk-design.md` section 9, gate 1; plan
-"live desk, slice 1", task 3; record `docs/validation/live_desk.md` section 3): the MiniPOC loop
+"live desk, slice 1", task 3; record `docs/validation/live_desk.md` section 3): the MiniPOC plant
 in real time with the foxglove bridge, with and without a page of the desk open in Chrome on the
 GPU. A spike: the numbers only. Task 14 runs it again on the copy in `desk/web` with the boat
 (`--desk`, record section 4).
@@ -15,15 +15,15 @@ gate starts `hs desk <craft file> --no-open` (`hydrosandbox_studio.desk`: the sc
 `hs_scene`, `foxglove_bridge` on `BRIDGE_PORT` and the built page `desk/web/build`; build it
 before with `pixi run -e desk build-desk`) in place of its own bridge (step 2), also with
 `--without`. It waits until the scene node built its scene, then uses the address that `hs desk`
-prints. With `--sifly` the loop is the SiFly with the controller node of fcs-sandbox2
-(`vessel_loop_gate.gate_realtime`; `FCS_SANDBOX2` and the SiFly `HS_STORE`) in place of the
-MiniPOC trim loop of step 4. Else serve the page before the run (for fcs-webgui: `npm run preview
--- --port <p>` in its build folder). Use `127.0.0.1` in the URL, not `localhost`: the page opens
-`ws://<host of the page>:<port>`, and `localhost` can go to `::1`.
+prints. With `--sifly` the run flies the loop of the SiFly with the controller node of fcs-sandbox2
+(`vessel_loop_gate.gate_realtime`, strategy `tracking`; `FCS_SANDBOX2` and the SiFly `HS_STORE`) in
+place of the MiniPOC plant alone of step 4. Else serve the page before the run (for fcs-webgui:
+`npm run preview -- --port <p>` in its build folder). Use `127.0.0.1` in the URL, not `localhost`:
+the page opens `ws://<host of the page>:<port>`, and `localhost` can go to `::1`.
 
 One run, in this order:
 
-1. A zenoh router on a free port (`loop_gate.router`); this process and its children use only it.
+1. A zenoh router on a free port (`gate_parts.router`); this process and its children use only it.
 2. `foxglove_bridge` on port 8865 (`BRIDGE_PORT`, the default port of the page), address
    127.0.0.1, in its own process group, also with `--without` (only Chrome is left out).
    With `--topics`, the bridge advertises only those topics (`topic_whitelist`).
@@ -43,9 +43,10 @@ One run, in this order:
    draws (with `--desk` also until the viewer shows none of `NO_SCENE`: the boat is drawn), then
    `SETTLE_S`, takes one screenshot (`<folder>/../shots/`), then starts the loop. With `--desk`
    a second screenshot at the end of the epoch.
-4. The gate `realtime` of `loop_gate.py` (`gate_realtime`: the MiniPOC run file, the trim
-   controller (`controller:=trim`, the default of `loop.launch.py`), factor 1, the reset after
-   the first step, `--seconds` of sim time of epoch 1), with windows of 10 s of sim time.
+4. The flight of the plant alone of `gate_parts.py` (`fly_trim`: the MiniPOC run file, factor 1,
+   the command of the trim held, no controller, the reset after the first step, `--seconds` of sim
+   time of epoch 1), with windows of 10 s of sim time. The records from before 2026-12-22 flew the
+   loop of three processes (the plant, the M7 stand-in, the trim controller).
 5. The end: Chrome, the bridge, the loop and the router stop (process groups); only the
    processes that this run started.
 
@@ -58,7 +59,7 @@ after the first on this desktop).
 
 The result (`<folder>/desk_<label>.json`):
 
-- `plant`: the result of the gate (`whole`: steps, late steps, mean step, mean publication; the
+- `plant`: the result of the flight (`whole`: steps, late steps, mean step, mean publication; the
   windows `w00_10` ... `w50_60`; the largest steps; sim and wall time of the epoch);
 - `epoch_wall`: the wall time (`time.time()`) of the reset and of the end of the epoch;
 - `gpu`: `nvidia-smi` each `GPU_EVERY_S` (memory used and free of the card, compute processes)
@@ -103,7 +104,8 @@ from typing import Any, Self
 from websockets.typing import Subprotocol
 
 sys.path.insert(0, str(Path(__file__).resolve().parent))
-import loop_gate
+import gate_parts
+import vessel_loop_gate
 
 BRIDGE_PORT = 8865  # the default bridge port of the page (fcs-webgui `src/lib/ros/url.ts`)
 CHROME = "/usr/bin/google-chrome"
@@ -126,9 +128,9 @@ STOPPED_S = 2
 (no source)."""
 EDGE_S = 1  # whole seconds left out at each end of the epoch for the frame rates (no source)
 GPU_FREE_MIN_MIB = 4096
-"""The least free GPU memory to start a run: 3 loop processes of 776 MiB (live_desk.md 1.2),
-the Chrome of the page (147 to 177 MiB, studio_live.md 5.4) and the 1 GB left free (the rule of
-the machine), rounded up (no source for the rounding)."""
+"""The least free GPU memory to start a run (no source). A run needs about 1 GB: the plant
+(776 MiB, live_desk.md 1.2) and the Chrome of the page (147 to 177 MiB, studio_live.md 5.4); 1 GB
+stays free (the rule of the machine)."""
 WINDOWS = {f"w{lo:02d}_{lo + 10:02d}": (float(lo), float(lo + 10)) for lo in range(0, 60, 10)}
 """The windows of 10 s of sim time of the gate result (as `burst_probe.WINDOWS`)."""
 SOFTWARE = ("swiftshader", "llvmpipe", "softpipe", "software")
@@ -283,7 +285,7 @@ def _end_group(process: subprocess.Popen[bytes], first: int) -> None:
     """Signal `first` to the process group of `process`, wait, then SIGKILL the group."""
     try:
         os.killpg(process.pid, first)
-        process.wait(timeout=loop_gate.STOP_S)
+        process.wait(timeout=gate_parts.STOP_S)
     except (ProcessLookupError, subprocess.TimeoutExpired):
         pass
     with contextlib.suppress(ProcessLookupError):  # a child can outlive the leader
@@ -294,7 +296,7 @@ def _end_group(process: subprocess.Popen[bytes], first: int) -> None:
 @contextlib.contextmanager
 def bridge(log: Path, topics: list[str] | None = None) -> Iterator[subprocess.Popen[bytes]]:
     """`foxglove_bridge` on `BRIDGE_PORT` in its own process group (as `ros/tests/test_bridge.py`).
-    It reads the zenoh router of `loop_gate.router` through the environment. `topics`: the bridge
+    It reads the zenoh router of `gate_parts.router` through the environment. `topics`: the bridge
     advertises only these topic names (its parameter `topic_whitelist`, a list of ECMAScript
     regular expressions; the name is in the library of foxglove_bridge 3.6.0)."""
     if not _port_free(BRIDGE_PORT):
@@ -317,7 +319,7 @@ def bridge(log: Path, topics: list[str] | None = None) -> Iterator[subprocess.Po
 def desk_side(craft: Path, log: Path, out: dict[str, Any]) -> Iterator[str]:
     """`hs desk <craft> --no-open` (`hydrosandbox_studio.desk`: the scene node, the bridge on
     `BRIDGE_PORT` and the built page of `desk/web`) in its own session; it reads the zenoh router
-    of `loop_gate.router` through the environment. It gives the address of the page when the
+    of `gate_parts.router` through the environment. It gives the address of the page when the
     scene node built its scene (the log line `SCENE_UP`). At the end: SIGTERM to `hs desk` (it
     stops its ROS group), then SIGKILL to its group after `DESK_STOP_S`."""
     if not _port_free(BRIDGE_PORT):
@@ -708,47 +710,43 @@ def _gpu_summary(samples: list[dict[str, Any]], start: float, end: float,
             "used_after_mib": samples[-1]["used_mib"]}
 
 
+def _fly_minipoc(a: argparse.Namespace) -> tuple[dict[str, Any], dict[str, float]]:
+    """The flight of the plant alone (module docstring, step 4): its result, and the wall time of
+    the reset (`reset_t`) and of the end of the epoch (`end_t`)."""
+    flight = gate_parts.fly_trim(a.folder, a.label, a.seconds, WINDOWS)
+    return flight.result, {"reset_t": flight.reset_t, "end_t": flight.end_t}
+
+
+def _fly_sifly(a: argparse.Namespace) -> tuple[dict[str, Any], dict[str, float]]:
+    """The loop of the SiFly with the FS2 node (`--sifly`): the values of `_fly_minipoc`. The
+    gate gives no wall time and no windows, so this function takes the two at its calls: the
+    reset of the probe, and the step times, which it makes after the run (the end of the epoch
+    is the reset and the wall time of the wait)."""
+    epoch: dict[str, float] = {}
+    reset, step_times = gate_parts.Probe.reset, vessel_loop_gate.step_times
+
+    def stamped_reset(probe: gate_parts.Probe) -> None:
+        reset(probe)
+        epoch["reset_t"] = time.time()
+
+    def windowed(*given: Any, windows: dict[str, tuple[float, float]], wall_s: float,
+                 **keywords: Any) -> dict[str, Any]:
+        epoch["end_t"] = epoch["reset_t"] + wall_s
+        return step_times(*given, windows={**WINDOWS, **windows}, wall_s=wall_s, **keywords)
+
+    gate_parts.Probe.reset = stamped_reset  # type: ignore[method-assign]
+    vessel_loop_gate.step_times = windowed
+    gate = vessel_loop_gate.parse(["realtime", "--vessel", "sifly", "--folder", str(a.folder),
+                                   "--label", a.label, "--seconds", str(a.seconds)])
+    gate.fcs = Path(os.environ.get("FCS_SANDBOX2", str(vessel_loop_gate.FCS_SANDBOX2))).resolve()
+    return vessel_loop_gate.gate_realtime(gate), epoch
+
+
 def run(a: argparse.Namespace) -> dict[str, Any]:
     out: dict[str, Any] = {"label": a.label, "without": a.without, "page_url": a.page_url,
                            "client_only": a.client_only, "topics": a.topics,
                            "quality": a.quality, "fps_cap": a.fps_cap, "seconds": a.seconds,
                            "uptime": a.uptime}
-    epoch: dict[str, float] = {}
-    reset, result_of = loop_gate.Probe.reset, loop_gate._realtime_result
-
-    def stamped_reset(probe: loop_gate.Probe) -> None:
-        reset(probe)
-        epoch["reset_t"] = time.time()
-
-    def windowed(*given: Any, **keywords: Any) -> dict[str, Any]:
-        epoch["end_t"] = time.time()
-        return result_of(*given, windows=WINDOWS, **keywords)
-
-    def sifly_windowed(*given: Any, windows: dict[str, tuple[float, float]] | None = None,
-                       **keywords: Any) -> dict[str, Any]:
-        # The SiFly gate analyses after the run: the end of the epoch is the reset and the wall
-        # time of the wait (`wall_s`, the 6th argument of `_realtime_result`).
-        epoch["end_t"] = epoch["reset_t"] + given[5]
-        return result_of(*given, windows={**WINDOWS, **(windows or {})}, **keywords)
-
-    loop_gate.Probe.reset = stamped_reset  # type: ignore[method-assign]
-    loop_gate._realtime_result = windowed
-    if a.sifly:
-        import vessel_loop_gate
-
-        vessel_loop_gate._realtime_result = sifly_windowed
-        # The contract loop of the SiFly, as `vessel_loop_gate.py realtime --vessel sifly`.
-        gate = argparse.Namespace(
-            folder=a.folder, label=a.label, seconds=a.seconds, settle=vessel_loop_gate.SETTLE_S,
-            sea=None, change_at=None, run=vessel_loop_gate.VESSELS["sifly"].run.resolve(),
-            cache_dir=None, agreement=None, vessel="sifly", loop="contract",
-            strategy="tracking", raise_at_step=None, set=[], fcs=Path(os.environ.get(
-                "FCS_SANDBOX2", str(vessel_loop_gate.FCS_SANDBOX2))).resolve())
-        realtime = vessel_loop_gate.gate_realtime
-    else:
-        gate = argparse.Namespace(folder=a.folder, label=a.label, seconds=a.seconds,
-                                  period=None, sea=None, change_at=None, run=loop_gate.RUN_FILE)
-        realtime = loop_gate.gate_realtime
     page_out: dict[str, Any] = {}
     desk_out: dict[str, Any] = {}
     if a.desk is not None:
@@ -760,7 +758,7 @@ def run(a: argparse.Namespace) -> dict[str, Any]:
             a.page_url = served
         with (contextlib.nullcontext() if a.without
               else client(page_out) if a.client_only else page(a, page_out)):
-            out["plant"] = realtime(gate)
+            out["plant"], epoch = _fly_sifly(a) if a.sifly else _fly_minipoc(a)
     if a.desk is not None:
         out["desk"] = desk_out
     out["epoch_wall"] = epoch
@@ -814,7 +812,7 @@ def main() -> int:
                     help="a craft file: `hs desk` serves the page and starts the scene node and "
                          "the bridge (no own bridge, no --page-url)")
     ap.add_argument("--sifly", action="store_true",
-                    help="the SiFly loop with the FS2 contract controller "
+                    help="the SiFly loop with the FS2 controller node "
                          "(`vessel_loop_gate.gate_realtime`; needs FCS_SANDBOX2 and the SiFly "
                          "HS_STORE)")
     ap.add_argument("--quality", choices=("low", "medium", "high"), default="medium")
@@ -837,7 +835,7 @@ def main() -> int:
                               text=True).stdout.strip()
     import rclpy
 
-    with loop_gate.router():
+    with gate_parts.router():
         rclpy.init()
         try:
             result = run(a)

@@ -24,8 +24,7 @@ __all__ = ["CommandMessage", "Refusal", "checked"]
 class CommandMessage:
     """One command from the controller.
 
-    - `stamp_s`: the sim time of the data that the command answers; a command of the fallback
-      of the M7 stand-in has the time of the record that the stand-in used (ruling P8).
+    - `stamp_s`: the sim time of the data that the command answers.
     - `epoch`: the epoch of the run that the command is for (a reset makes it larger).
     - `answers_step`: the plant step that the command answers (lockstep); -1: none.
     - `names`, `values`: the control names and one value for each, in any order.

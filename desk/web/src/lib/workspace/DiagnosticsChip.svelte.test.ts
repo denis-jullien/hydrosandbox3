@@ -99,7 +99,7 @@ describe('DiagnosticsChip', () => {
             let chip = chipOf(target)!;
             expect(chip.textContent?.trim()).toBe('2 stale · 1 warning');
             expect(chip.className).toContain('bg-slate-100');
-            send('hs_m7_standin', [2, 'hs_m7_standin']);
+            send('hs_other', [2, 'hs_other']);
             flushSync();
             chip = chipOf(target)!;
             expect(chip.textContent?.trim()).toBe('1 error · 2 stale · 1 warning');

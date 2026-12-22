@@ -222,16 +222,12 @@ cxx-compiler = "*"
 [feature.ros.activation]
 scripts = [".cache/ros/install/setup.bash"]
 
-# The value of the shell wins for FCS_INTERFACES_SRC (the form of HS_TEST_WORKERS above). The
-# default is the firmware checkout of this machine: colcon builds `product_interfaces` (the firmware
-# messages, in spite of the name of the variable) from
-# there, with its build and install folders under .cache/ros (no copy, no file written there).
 [feature.ros.activation.env]
 RMW_IMPLEMENTATION = "rmw_zenoh_cpp"
 ROS_AUTOMATIC_DISCOVERY_RANGE = "LOCALHOST"
-FCS_INTERFACES_SRC = "${FCS_INTERFACES_SRC:-/home/denis/chGit/fcs-poc-software-workspace/fcs-poc-software/interfaces/product_interfaces}"
 # FCS_APPS_INTERFACES_SRC gives the package `fcs_interfaces` of fcs-sandbox2 (the message
-# `ControllerStep` of the desk bridge). It is not the firmware package above. The shell value wins.
+# `ControllerStep` of the desk bridge). The value of the shell wins (the form of HS_TEST_WORKERS
+# above).
 # The default is the FS2 checkout of this machine; FCS_SANDBOX2 changes the checkout. Limit: HS
 # builds the messages from the branch that this checkout has, and the FS2 controller node of the
 # direct loop runs from the branch `hs3-contract`. The two agree only while `fcs_interfaces` is
@@ -241,7 +237,7 @@ FCS_INTERFACES_SRC = "${FCS_INTERFACES_SRC:-/home/denis/chGit/fcs-poc-software-w
 FCS_APPS_INTERFACES_SRC = "${FCS_APPS_INTERFACES_SRC:-${FCS_SANDBOX2:-/home/denis/chGit/fcs-sandbox2}/packages/fcs-apps/ros/src/fcs_interfaces}"
 
 [feature.ros.tasks]
-build-ros = "colcon --log-base .cache/ros/log build --base-paths ros/src $FCS_INTERFACES_SRC $FCS_APPS_INTERFACES_SRC --build-base .cache/ros/build --install-base .cache/ros/install --symlink-install"
+build-ros = "colcon --log-base .cache/ros/log build --base-paths ros/src $FCS_APPS_INTERFACES_SRC --build-base .cache/ros/build --install-base .cache/ros/install --symlink-install"
 # The ROS tests (ros/tests). The default runs and `test-all` do not collect them (testpaths of
 # pyproject.toml; `test-all` names tests/).
 test-ros = { cmd = "pytest -q ros/tests", depends-on = ["build-ros"] }

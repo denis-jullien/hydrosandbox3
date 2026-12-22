@@ -1,9 +1,8 @@
 // The statuses of `/diagnostics` (diagnostic_msgs/DiagnosticArray), by node. Each message of a node
 // holds ALL the statuses of that node of now (a snapshot): the plant sends one status per health kind
 // present, its notes and its timing (hs_plant/convert.py `diagnostics_of`), and omits a kind that has
-// cleared; the scene node (scene_node.py `_publish_diagnostics`) and the stand-in
-// (standin_node.py) send their one status. A node is its `hardware_id` ("hs_plant", "hs_scene",
-// "hs_m7_standin"). So each message replaces all the rows of its node. A node not heard for
+// cleared; the scene node (scene_node.py `_publish_diagnostics`) sends its one status. A node is its
+// `hardware_id` ("hs_plant", "hs_scene"). So each message replaces all the rows of its node. A node not heard for
 // STALE_AFTER_MS shows its rows as STALE (grey), not with their last level. A disconnect clears all.
 // A node that never sent (a plant that did not start) has no row, so it is never STALE.
 // The watch runs from the load of the page, not only while the pane is open (ruling R-T11b: an ERROR
