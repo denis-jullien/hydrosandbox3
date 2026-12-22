@@ -251,7 +251,10 @@ craft that exists.
   that HS gives a reversed element today; the flag changes nothing in the geometry. A flagged
   element that runs with the span order is refused. A flagged element in a part of one element
   is refused (a part of one element always runs with its span). The text of the refusal names
-  the element and says: list the elements of a foil from port to starboard.
+  the element and says: give the elements in an order of the span in which each flagged
+  element that is not a reflection runs against it (list a foil from port to starboard to
+  have its upper side up). The first text said "list the elements of a foil from port to
+  starboard" for a strut also; it changed on 2026-12-22 (a minor of the Task 2 review).
 - An element that runs against the span with the flag false is accepted as today (the made
   files of the tests have this case).
 - Cost if the reading of the flag is wrong: the port outboard wing has its section upside
