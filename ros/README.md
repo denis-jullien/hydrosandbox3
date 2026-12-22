@@ -445,7 +445,7 @@ the start). The docstrings give the commands; the results of 2026-12-15 are in
 `docs/validation/plant_node.md`.
 
 `ros/scripts/vessel_loop_gate.py` flies the plant of a named vessel
-(`--vessel sifly` or `--vessel minipoc`, necessary; `--run` defaults to the run file of the
+(`--vessel sifly`, `--vessel minipoc` or `--vessel poc`, necessary; `--run` defaults to the run file of the
 vessel) with a controller node of fcs-sandbox2 (branch `hs3-contract`; ROS controller design
 6.3, 8.3 and 9; MiniPOC loop design 5.5). The height setpoint and the height band are at the
 controller point of the run file (`Run.controller_point_m`; the MiniPOC: the FS2 model origin,
@@ -495,8 +495,10 @@ pixi run -e ros python ros/scripts/vessel_loop_gate.py realtime-again <raw.json>
 ```
 
 With `--loop direct` the gates `first-loop` and `realtime` fly the direct loop: no stand-in,
-`loop.launch.py controller:=direct`, and the FS2 full node of the vessel (`fcs_sifly_controller`
-or `fcs_minipoc_controller`) with `--strategy tracking` (default) or `lqi`, and the setpoint of
+`loop.launch.py controller:=direct`, and the FS2 full node of the vessel (`fcs_sifly_controller`,
+`fcs_minipoc_controller` or `fcs_poc_controller`) with `--strategy`: each vessel names its
+strategies and the first is the default (SiFly and MiniPOC: `tracking`, then `lqi`; POC: `lqi`
+only, with the direct loop only), and the setpoint of
 the trim as its parameters (`height` at the controller point). `--set NAME=VALUE@T`
 (repeatable) sets the double parameter NAME of the node to VALUE at sim time T of epoch 1,
 through its service `/<node>/set_parameters`; the result keeps each set with its answer, and

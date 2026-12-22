@@ -408,3 +408,67 @@ def test_the_true_state_of_step_0_of_epoch_1_that_comes_during_the_reset_is_kept
     assert [(t, m.epoch, m.step) for t, m in truths] == [(0.3, 1, 0)]
     assert [(m.epoch, m.answers_step) for m in commands] == [(1, 0)]
     assert [(m.epoch, m.step) for m in ticks] == [(1, 0)]
+
+
+def test_the_poc_direct_node_flies_lqi_by_default():
+    a = gate.parse(["first-loop", "--vessel", "poc", "--loop", "direct", "--folder", "/x"])
+    assert a.strategy == "lqi"
+    facts = {"height_m": 2.72875, "surge_ms": 12.8611}
+    command = gate.node_command(a, facts)
+    assert command[:4] == ["ros2", "run", "fcs_controller_node", "poc"]
+    assert "strategy:=lqi" in command
+    assert "height:=2.72875" in command
+
+
+def test_the_sifly_and_the_minipoc_keep_tracking_by_default():
+    for vessel in ("sifly", "minipoc"):
+        a = gate.parse(["first-loop", "--vessel", vessel, "--loop", "direct", "--folder", "/x"])
+        assert a.strategy == "tracking"
+        assert gate.VESSELS[vessel].strategies == ("tracking", "lqi")
+    assert gate.VESSELS["poc"].strategies == ("lqi",)
+
+
+def test_the_parser_refuses_a_strategy_that_the_vessel_does_not_name():
+    for strategy in ("tracking", "mpc"):
+        with pytest.raises(SystemExit):
+            gate.parse(["first-loop", "--vessel", "poc", "--loop", "direct", "--folder", "/x",
+                        "--strategy", strategy])
+    with pytest.raises(SystemExit):
+        gate.parse(["first-loop", "--vessel", "sifly", "--loop", "direct", "--folder", "/x",
+                    "--strategy", "mpc"])
+    a = gate.parse(["first-loop", "--vessel", "poc", "--loop", "direct", "--folder", "/x",
+                    "--strategy", "lqi"])
+    assert a.strategy == "lqi"
+
+
+def test_the_parser_refuses_the_contract_loop_and_a_raise_for_the_poc():
+    for flown in ("first-loop", "realtime", "start"):
+        with pytest.raises(SystemExit):
+            gate.parse([flown, "--vessel", "poc", "--folder", "/x"])
+    with pytest.raises(SystemExit):
+        gate.parse(["first-loop", "--vessel", "poc", "--loop", "direct", "--folder", "/x",
+                    "--raise-at-step", "400"])
+
+
+def test_a_given_strategy_is_refused_in_the_contract_loop_also_tracking():
+    for strategy in ("tracking", "lqi"):
+        with pytest.raises(SystemExit):
+            gate.parse(["first-loop", "--vessel", "sifly", "--folder", "/x",
+                        "--strategy", strategy])
+    a = gate.parse(["first-loop", "--vessel", "sifly", "--folder", "/x"])
+    assert a.strategy == "tracking"
+
+
+def test_the_gates_with_no_flight_never_see_a_none_strategy():
+    for vessel in ("sifly", "minipoc", "poc"):
+        for loop in ("contract", "direct"):
+            for gate_name in ("compare", "reevaluate", "realtime-again"):
+                if loop == "direct" and gate_name == "reevaluate":
+                    continue  # the parser refuses it (it reads a contract-loop result)
+                a = gate.parse([gate_name, "a.json", "--vessel", vessel, "--loop", loop,
+                                "--folder", "/x"])
+                assert a.strategy is not None
+
+
+def test_the_set_service_of_the_poc():
+    assert gate.set_service("poc") == "/fcs_poc_controller/set_parameters"

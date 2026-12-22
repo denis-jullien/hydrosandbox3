@@ -15,10 +15,10 @@ plan `2026-12-20-minipoc-loop.md`, Task 9). Before Task 9 the gate was for the S
         --vessel <vessel> --folder <folder>
     pixi run -e ros python ros/scripts/vessel_loop_gate.py realtime-again <raw.json> \
         --vessel <vessel> --folder <folder>
-    (the same prefix) ... vessel_loop_gate.py first-loop --vessel sifly|minipoc --loop direct \
+    (the same prefix) ... vessel_loop_gate.py first-loop --vessel sifly|minipoc|poc --loop direct \
         --folder <folder> [--strategy tracking|lqi] [--raise-at-step N] [--set NAME=VALUE@T] \
         [--label L] [--settle 5] [--seconds 60]
-    (the same prefix) ... vessel_loop_gate.py realtime --vessel sifly|minipoc --loop direct \
+    (the same prefix) ... vessel_loop_gate.py realtime --vessel sifly|minipoc|poc --loop direct \
         --folder <folder> [--strategy tracking|lqi] [--set NAME=VALUE@T] [--label L] \
         [--seconds 60] [--sea gate450] [--change-at 20]
 
@@ -26,7 +26,10 @@ The vessel (`--vessel`, necessary; `VESSELS`). Each vessel has its run file (the
 `--run`), the console script and the name of its FS2 full node (the direct loop), and, if it has
 one, the console script of its contract node and the name of its status (the contract loop). The
 SiFly has the two loops and the FS2 test entry point `RAISE_ENTRY`. The MiniPOC has the direct
-loop only and no test entry point. The parser refuses `--loop contract` for a gate that flies a
+loop only and no test entry point. The POC has the direct loop only, no test entry point and
+the strategy `lqi` only. Each vessel names its strategies (`Vessel.strategies`); with no
+`--strategy` the direct loop flies the first (`tracking` for the SiFly and the MiniPOC, `lqi` for
+the POC), and the parser refuses a strategy that the vessel does not name. The parser refuses `--loop contract` for a gate that flies a
 vessel with no contract node, and `--raise-at-step` for a vessel with no test entry point.
 
 The height of the controller. The height setpoint and the height band are at the controller
@@ -343,7 +346,9 @@ class Vessel:
       name of the FS2 full node (the direct loop).
     - `contract_script`, `status_name`: the console script of the FS2 contract node and the name
       of its status on `/diagnostics` (design 5.3 item 10); None: no contract loop.
-    - `raise_entry`: True when the FS2 test entry point `RAISE_ENTRY` flies this vessel."""
+    - `raise_entry`: True when the FS2 test entry point `RAISE_ENTRY` flies this vessel.
+    - `strategies`: the strategies of the FS2 full node that the gate flies for this vessel; the
+      first is the default of `--strategy` in the direct loop."""
 
     run: Path
     direct_script: str
@@ -351,16 +356,20 @@ class Vessel:
     contract_script: str | None
     status_name: str | None
     raise_entry: bool
+    strategies: tuple[str, ...]
 
 
 VESSELS: dict[str, Vessel] = {
     "sifly": Vessel(ROOT / "vessels/sifly/plant.py", "sifly", "fcs_sifly_controller",
-                    "sifly_contract", "fcs_sifly_contract: mpc", True),
+                    "sifly_contract", "fcs_sifly_contract: mpc", True,
+                    strategies=("tracking", "lqi")),
     "minipoc": Vessel(ROOT / "vessels/minipoc/plant.py", "minipoc", "fcs_minipoc_controller",
-                      None, None, False),
+                      None, None, False, strategies=("tracking", "lqi")),
+    "poc": Vessel(ROOT / "vessels/poc/plant.py", "poc", "fcs_poc_controller",
+                  None, None, False, strategies=("lqi",)),
 }
 """The vessels of `--vessel` (the FS2 names: `fcs_apps.ros.controller`, the console scripts of
-`fcs_controller_node`; `raise_once.py` flies the SiFly only)."""
+`fcs_controller_node`; `raise_once.py` flies the SiFly only; the POC has no tracking strategy)."""
 FLOWN = ("first-loop", "realtime", "start")
 """The gates that fly (the others read kept files)."""
 
@@ -2292,8 +2301,9 @@ def parser() -> argparse.ArgumentParser:
     ap.add_argument("--loop", choices=tuple(CONTROLLER), default="contract",
                     help="contract: the stand-in and the FS2 contract node; direct: the plant "
                          "only and the FS2 full node (first-loop and realtime)")
-    ap.add_argument("--strategy", default="tracking",
-                    help="direct: the strategy of the full node (tracking or lqi)")
+    ap.add_argument("--strategy", default=None,
+                    help="direct: the strategy of the full node; one that the vessel names "
+                         "(default: the first of the vessel); not for --loop contract")
     ap.add_argument("--raise-at-step", type=int, default=None,
                     help="direct, first-loop: the strategy raises at the first tick of this "
                          "step (the FS2 test entry point)")
@@ -2310,8 +2320,15 @@ def parse(argv: list[str] | None = None) -> argparse.Namespace:
     ap = parser()
     a = ap.parse_args(argv)
     vessel = VESSELS[a.vessel]
-    if a.loop == "contract" and (a.strategy != "tracking" or a.raise_at_step is not None):
+    if a.loop == "contract" and (a.strategy is not None or a.raise_at_step is not None):
         ap.error("--strategy and --raise-at-step are for --loop direct")
+    if a.loop == "contract":
+        a.strategy = "tracking"
+    elif a.strategy is None:
+        a.strategy = vessel.strategies[0]
+    elif a.strategy not in vessel.strategies:
+        ap.error(f"the vessel {a.vessel} has the strategies {', '.join(vessel.strategies)}, "
+                 f"not {a.strategy}")
     if a.loop == "direct" and a.gate not in ("first-loop", "realtime", "realtime-again",
                                              "compare"):
         ap.error("--loop direct has the gates first-loop, realtime, realtime-again, compare")
