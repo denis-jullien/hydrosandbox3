@@ -49,6 +49,7 @@ def _record(*, position=(0.0, 0.0, 0.0), quaternion=(1.0, 0.0, 0.0, 0.0), health
         actuators=MappingProxyType({"flap_port.angle": 0.05, "prop_port.speed": 40.0}),
         # The command differs from the actuator state, and is not in the order of the names.
         command=MappingProxyType({"prop_port_cmd": 41.5, "flap_port_cmd": 0.07}),
+        drive=MappingProxyType({}),
         samples=(), health_lines=health, command_active=True, notes=notes)
 
 

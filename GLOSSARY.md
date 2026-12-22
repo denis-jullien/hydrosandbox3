@@ -99,6 +99,11 @@ controller.
 _Avoid_: configuration, launch file (a launch file starts processes), craft file (a craft file
 tells what the craft is)
 
+**Drive**:
+A model outside the simulator that moves joints and flaps of the craft in a plant, for example the
+hydraulics of a boat. The plant gives it the commands and the loads, and it gives the angles.
+_Avoid_: actuator (a law of the craft, inside the simulator), servo
+
 **Controller instant**:
 A plant step that the controller answers with a command: step 0 and each step whose count is a whole
 number of controller periods.

@@ -71,6 +71,7 @@ and `hs.write_params`).
   - `def thing(self, name: str, kind: type[Thing] | None = None) -> Thing`
   - `def own(self, item: K) -> K`
   - `def with_parts(self, *added: Part) -> Craft`
+  - `def without_actuators(self, *things: str) -> Craft`
   - `def resolve(self, text: str) -> Handle`
 - `class CraftIds(shape: str, mechanism: str, mass: str, propulsion: str, sensors: str, actuation: str, references: str, whole: str)`
 - `class Description(content: dict[str, Any])`
@@ -557,7 +558,17 @@ and `hs.write_params`).
 
 ## `hydrosandbox.plant`
 
+- `DRIVE_FAULT_KIND`: Kind, `Kind(name='drive_fault', fault=True)`
 - `class CommandMessage(stamp_s: float, epoch: int, answers_step: int, names: tuple[str, ...], values: tuple[float, ...])`
+- `class Drive(*args, **kwargs)`
+  - `property things: tuple[str, ...]`
+  - `def start(self, angles: Mapping[str, float], loads: Mapping[str, float]) -> DriveStep`
+  - `def step(self, references: Mapping[str, float], loads: Mapping[str, float], dt_s: float) -> DriveStep`
+  - `def close(self) -> None`
+- `class DriveFault(message: str, *, data: dict[str, object] | None = None)`
+  - `property kind: str`
+  - `def document(self) -> dict[str, object]`
+- `class DriveStep(angles: Mapping[str, float], signals: Mapping[str, float], health_lines: tuple[HealthLine, ...] = ())`
 - `class Fade(old: Sea | None, new: Sea | None, start_s: float, length_s: float)`
   - `def at(self, time_s: float) -> Sea | None`
   - `def done(self, time_s: float) -> bool`
@@ -573,15 +584,17 @@ and `hs.write_params`).
   - `def step(self) -> StepRecord`
   - `def warm(self) -> None`
   - `def reset(self) -> StepRecord`
+  - `def close(self) -> None`
   - `def waits_for(self) -> int | None`
 - `class Refusal(*values)`
-- `class Run(simulator: Simulator, trim: Trim, sea: Sea | None = None, controller_period_s: float = 0.02, controller_point_m: tuple[float, float, float] = (0.0, 0.0, 0.0))`
-- `class StepRecord(epoch: int, step: int, time_s: float, truth: Truth, actuators: Mapping[str, float], command: Mapping[str, float], samples: tuple[Sample, ...], health_lines: tuple[HealthLine, ...], command_active: bool, notes: tuple[str, ...])`
+- `class Run(simulator: Simulator, trim: Trim, sea: Sea | None = None, controller_period_s: float = 0.02, controller_point_m: tuple[float, float, float] = (0.0, 0.0, 0.0), drive: Callable[[], Drive] | None = None)`
+- `class StepRecord(epoch: int, step: int, time_s: float, truth: Truth, actuators: Mapping[str, float], command: Mapping[str, float], drive: Mapping[str, float], samples: tuple[Sample, ...], health_lines: tuple[HealthLine, ...], command_active: bool, notes: tuple[str, ...])`
 - `class Truth(position_ned_m: tuple[float, float, float], quaternion_wxyz: tuple[float, float, float, float], velocity_body_ms: tuple[float, float, float], rate_body_rads: tuple[float, float, float])`
 - `def checked(message: CommandMessage, *, epoch: int, now_s: float, timeout_s: float, base: Command) -> Command | Refusal`
 - `def findings_of(found: Trim | Jacobian) -> Findings`
 - `def joined(parts: Sequence[tuple[Sea | None, float]]) -> Sea | None`
 - `def load_run(path: str | os.PathLike[str]) -> Run`
+- `def loads_of(craft: Craft, things: Sequence[str], out: Outputs) -> dict[str, float]`
 
 ## `hydrosandbox.reference`
 

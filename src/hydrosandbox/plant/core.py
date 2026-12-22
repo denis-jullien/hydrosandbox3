@@ -35,27 +35,45 @@ The rules:
   the command, the sea and the record (also `record.command`) are as before.
 - `record.command` is the command of the step that made the record: the command of the trim at
   step 0 (also after a reset); `offer` and the wait of the lockstep do not change it.
+
+The rules of a run with a drive (`Run.drive`; POC hydraulics design 5.4). A run with no drive does
+nothing of this.
+
+- Start and `reset`: the plant closes the drive that it has and makes a new one. One throwaway
+  step of a copy of the state (as `warm`), with the command of the trim, gives the loads at the
+  trim. `Drive.start` gets the trim angles and these loads. The drive does not step while the
+  plant waits, and `warm` does not touch it.
+- A step: the reference of each driven thing is its command, limited to its travel; a limited
+  command gives a line of `COMMAND_LIMITED_KIND`, as with an actuator. The drive steps with the
+  references and the loads of the step before. `advance` gets the angles of the drive as the
+  commands of the driven things. The loads of the step are kept for the next one.
+- A `DriveFault`, or an angle of the drive that is not finite: a line of `DRIVE_FAULT_KIND` and
+  no step; the plant makes no step again until `reset`; the note is "faulted".
+- `close` closes the drive. The plant then makes no step until `reset`; the note is "drive
+  closed".
 """
 
 from __future__ import annotations
 
 import math
-from collections.abc import Mapping
+from collections.abc import Callable, Iterable, Mapping
 from dataclasses import dataclass, replace
 from types import MappingProxyType
 
 from hydrosandbox._checks import refused
 from hydrosandbox._site import caller_site
-from hydrosandbox.definition.parts import Propeller
+from hydrosandbox.definition.parts import Propeller, travel_of
 from hydrosandbox.errors import InvalidDefinition
 from hydrosandbox.flight import flight
-from hydrosandbox.health import HealthLine
+from hydrosandbox.handles import Control
+from hydrosandbox.health import HealthLine, at_step
+from hydrosandbox.plant.drive import DRIVE_FAULT_KIND, Drive, DriveFault, DriveStep, loads_of
 from hydrosandbox.plant.fade import Fade
 from hydrosandbox.plant.gate import CommandMessage, Refusal, checked
 from hydrosandbox.plant.run import Run
 from hydrosandbox.sea import Sea
 from hydrosandbox.sensors.element import Sample
-from hydrosandbox.sim.actuators import Command
+from hydrosandbox.sim.actuators import COMMAND_LIMITED_KIND, Command
 from hydrosandbox.sim.advance import State
 
 __all__ = ["Plant", "StepRecord", "Truth"]
@@ -63,6 +81,7 @@ __all__ = ["Plant", "StepRecord", "Truth"]
 _WAITS = "waits for the first command"
 _STALE = "command stale"
 _FAULTED = "faulted"
+_CLOSED = "drive closed"
 
 
 @dataclass(frozen=True)
@@ -88,15 +107,21 @@ class StepRecord:
       `"<thing>.speed"` (rev/s) of each propeller, a read-only mapping.
     - `command`: the command of the step that made this record, a read-only mapping from the
       control name to the value (rad or rev/s), in the order of the craft (controller design 6.1
-      item 3). It is the `Command` that the plant gave to `advance`, before the actuator limits
-      of the step. At step 0 (also after a reset) it is the command of the trim. A command that
-      the plant accepts after the step has not flown, so the record keeps the command before it.
-      A record of a fault has the command of the call of `advance` that did not step.
+      item 3). It is the accepted command of the controller, before the actuator limits of the
+      step and before a drive (the angles of a drive are in `actuators`). At step 0 (also after a
+      reset) it is the command of the trim. A command that the plant accepts after the step has
+      not flown, so the record keeps the command before it.
+      A record of a fault has the command of the step that was not made.
+    - `drive`: the signals of the drive in the step, a read-only mapping, with `"load.<thing>"`
+      (N m, positive toward a positive angle): the load of each driven thing that the plant gave
+      to the drive. At step 0 they are those of the start of the drive. After a fault of the drive
+      they are those of the step before. Empty for a run with no drive.
     - `samples`: the samples that the sensor suite gives in the step.
-    - `health_lines`: the health lines of the call of `advance` (also those of a fault).
+    - `health_lines`: the health lines of the drive and of the call of `advance` (also those of a
+      fault).
     - `command_active`: False while the plant waits, after a fault, or when the command is stale.
     - `notes`: "waits for the first command", "waits for the answer of step N", "command stale",
-      "faulted" and "sea refused: <reason>".
+      "faulted", "drive closed" and "sea refused: <reason>".
     """
 
     epoch: int
@@ -105,6 +130,7 @@ class StepRecord:
     truth: Truth
     actuators: Mapping[str, float]
     command: Mapping[str, float]
+    drive: Mapping[str, float]
     samples: tuple[Sample, ...]
     health_lines: tuple[HealthLine, ...]
     command_active: bool
@@ -139,6 +165,7 @@ class Plant:
             thing.speed if isinstance(thing, Propeller) else thing.angle
             for thing in self._sim.craft.things()
         )
+        self._drive: Drive | None = None
         # A fade that is done before the start: the sea of the run from time 0, and a later
         # change fades over `sea_fade_s` (`Fade.changed` keeps the length).
         self._fade = Fade(None, run.sea, -sea_fade_s, sea_fade_s)
@@ -146,14 +173,73 @@ class Plant:
         self._start()
 
     def _start(self) -> None:
-        """Step 0 of a run: a new state of the trim, no command, the plant waits."""
+        """Step 0 of a run: a new state of the trim, no command, a new drive, the plant waits."""
         self._state: State = self._sim.state(self._run.trim)
         self._command: Command | None = None
         self._stamp_s = 0.0
         self._answers_step = -1
         self._faulted = False
         self._events: tuple[str, ...] = ()
-        self._record = self._made((), (), self._base)
+        self._signals: Mapping[str, float] = MappingProxyType({})
+        lines = () if self._run.drive is None else self._start_drive(self._run.drive)
+        self._record = self._made((), lines, self._base)
+
+    def _start_drive(self, make: Callable[[], Drive]) -> tuple[HealthLine, ...]:
+        """Close the drive, make a new one and start it at the trim (module docstring). It gives
+        the health lines of the start."""
+        self.close()
+        out = self._sim.advance(self._state.copy(), self._base, sea=self._sea_now())
+        if not out.stepped:
+            self._faulted = True
+            return out.health_lines
+        try:
+            self._drive = drive = make()
+            self._driven = {name: self._sim.craft.thing(name) for name in drive.things}
+            self._loads = loads_of(self._sim.craft, tuple(self._driven), out)
+            references, limited = self._references(self._base)
+            _, lines = self._taken(drive.start(references, self._loads))
+        except DriveFault as fault:
+            return self._drive_fault(fault.message)
+        except BaseException:
+            self.close()
+            raise
+        return at_step((*limited, *lines), self._state.steps)
+
+    def _references(self, command: Command) -> tuple[dict[str, float], list[HealthLine]]:
+        """The reference of each driven thing: its command limited to its travel; and a line for
+        each limited command, with the words of `actuators.actuator_step`."""
+        references: dict[str, float] = {}
+        lines: list[HealthLine] = []
+        for name, thing in self._driven.items():
+            value = command[thing.command]
+            low, high = travel_of(thing)
+            references[name] = held = min(max(value, low), high)
+            if held != value:
+                lines.append(COMMAND_LIMITED_KIND.line(
+                    f"the command {thing.command} is {value:g} rad, outside its limits "
+                    f"({low:g}, {high:g}) rad; it is limited",
+                    subject=(str(thing.command),), number=abs(value - held)))
+        return references, lines
+
+    def _taken(self, step: DriveStep) -> tuple[dict[Control, float], tuple[HealthLine, ...]]:
+        """The angles of a step of the drive as commands of the driven things, and its health
+        lines. It keeps the signals. An angle that is not finite is a `DriveFault`."""
+        bad = [f"{name} = {step.angles[name]!r}" for name in self._driven
+               if not math.isfinite(step.angles[name])]
+        if bad:
+            raise DriveFault(f"an angle is not finite ({', '.join(bad)})")
+        self._signals = MappingProxyType(
+            {**step.signals, **{f"load.{name}": load for name, load in self._loads.items()}})
+        return ({thing.command: step.angles[name] for name, thing in self._driven.items()},
+                step.health_lines)
+
+    def _drive_fault(self, reason: str, lines: Iterable[HealthLine] = ()
+                     ) -> tuple[HealthLine, ...]:
+        """Stop the plant until a reset: `lines` and the line of a fault of the drive."""
+        self._faulted = True
+        return at_step((*lines, DRIVE_FAULT_KIND.line(
+            f"the drive has a fault: {reason}; no step is made; reset the plant",
+            subject=("drive",))), self._state.steps)
 
     @property
     def record(self) -> StepRecord:
@@ -195,7 +281,8 @@ class Plant:
 
     def ready(self) -> bool:
         """True when `step()` makes a step."""
-        return self._command is not None and not self._faulted and self.waits_for() is None
+        return (self._command is not None and not self._faulted and not self._closed()
+                and self.waits_for() is None)
 
     def step(self) -> StepRecord:
         """One step when `ready()`, else the present record with its note. A call with no step
@@ -206,11 +293,31 @@ class Plant:
         if command is None or not self.ready():
             self._record = self._remade()
             return self._record
-        out = self._sim.advance(self._state, command, sea=self._sea_now())
-        self._faulted = not out.stepped
-        self._record = self._made(out.samples, out.health_lines, command)
+        self._record = self._stepped(command) if self._drive is None \
+            else self._driven_step(self._drive, command)
         self._events = ()
         return self._record
+
+    def _stepped(self, command: Command) -> StepRecord:
+        """One step of a run with no drive."""
+        out = self._sim.advance(self._state, command, sea=self._sea_now())
+        self._faulted = not out.stepped
+        return self._made(out.samples, out.health_lines, command)
+
+    def _driven_step(self, drive: Drive, command: Command) -> StepRecord:
+        """One step of a run with a drive (module docstring)."""
+        references, limited = self._references(command)
+        try:
+            angles, lines = self._taken(drive.step(references, self._loads, self.dt_s))
+        except DriveFault as fault:
+            return self._made((), self._drive_fault(fault.message, limited), command)
+        lines = at_step((*limited, *lines), self._state.steps)
+        out = self._sim.advance(self._state, Command({**command.values, **angles},
+                                                     command.made_by), sea=self._sea_now())
+        self._faulted = not out.stepped
+        if out.stepped:
+            self._loads = loads_of(self._sim.craft, tuple(self._driven), out)
+        return self._made(out.samples, (*lines, *out.health_lines), command)
 
     def warm(self) -> None:
         """One throwaway step (ruling P19): `advance` of a copy of the state with the last
@@ -223,12 +330,24 @@ class Plant:
         self._sim.advance(self._state.copy(), command, sea=self._sea_now())
 
     def reset(self) -> StepRecord:
-        """Epoch + 1, step 0, the state of the trim, the sea kept, the plant waits."""
+        """Epoch + 1, step 0, the state of the trim, the sea kept, a new drive, the plant
+        waits."""
         self._epoch += 1
         length_s = self._fade.length_s
         self._fade = Fade(None, self._fade.new, -length_s, length_s)
         self._start()
         return self._record
+
+    def close(self) -> None:
+        """Close the drive of the run (module docstring). Call it when the plant is not used any
+        more. A second call, and a call for a run with no drive, does nothing."""
+        drive, self._drive = self._drive, None
+        if drive is not None:
+            drive.close()
+
+    def _closed(self) -> bool:
+        """True for a run with a drive whose drive is closed."""
+        return self._run.drive is not None and self._drive is None
 
     def _sea_now(self) -> Sea | None:
         """The sea of the next step: that of the fade at the time of the state (module
@@ -247,6 +366,8 @@ class Plant:
         """`command_active` and the notes of the present step."""
         if self._faulted:
             return False, (_FAULTED, *self._events)
+        if self._closed():
+            return False, (_CLOSED, *self._events)
         if self._command is None:
             return False, (_WAITS, *self._events)
         waits = self.waits_for()
@@ -269,6 +390,7 @@ class Plant:
             truth=_truth(state),
             actuators=MappingProxyType({str(h): state[h] for h in self._things}),
             command=MappingProxyType({c.name: float(v) for c, v in command.values.items()}),
+            drive=self._signals,
             samples=samples,
             health_lines=health_lines,
             command_active=active,

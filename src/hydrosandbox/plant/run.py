@@ -1,8 +1,8 @@
 """The run record of the plant and the loader of a run file (ROS node design 5.1 and 9).
 
 A run is what the plant flies: the simulator (the craft with its sensor suite, the mesh and the
-solve settings), the trim at the start, the sea at the start, the period of the controller and
-the origin of the model of the controller.
+solve settings), the trim at the start, the sea at the start, the period of the controller, the
+origin of the model of the controller and, for some crafts, a drive.
 
 A run file is a Python file, in the style of a craft file, with a module-level name `run`: a
 `Run`, or a function with no argument that gives one. `load_run(path)` runs the file and gives
@@ -34,8 +34,11 @@ from typing import Final, cast
 from hydrosandbox._checks import is_real, refused
 from hydrosandbox._python_file import compiled, located, module_while_running
 from hydrosandbox._site import caller_site
+from hydrosandbox.definition.craft import command_map_of, laws_of
+from hydrosandbox.definition.parts import Flap, MovingPanel, Propeller
 from hydrosandbox.errors import InvalidDefinition
 from hydrosandbox.health import HealthLine, Kind
+from hydrosandbox.plant.drive import Drive
 from hydrosandbox.sea import Sea
 from hydrosandbox.sim.linearize import JACOBIAN_SPREAD_KIND, Jacobian
 from hydrosandbox.sim.simulator import VISCOUS_SETTING_KIND, Simulator
@@ -71,16 +74,24 @@ class Run:
     starboard, down) from the body origin, m (MiniPOC loop design 5.3 and 5.5,
     `docs/superpowers/specs/2026-12-20-minipoc-poc-loop-design.md`). The gates and the
     identification record read it; the plant does not use it. The default is the body origin.
+    `drive`: a function that makes the drive of the run (`hydrosandbox.plant.drive`; None: the
+    actuators of the craft move all things). It is a function because each plant and each reset
+    makes a new drive. `Run` makes one drive, reads its `things` and closes it, so an error of
+    the constructor comes when the run is made.
 
     Refused (`InvalidDefinition`): a trim that is not of the simulator (its `made_by`), a
     `controller_period_s` that is not a whole count (1 or more) of `simulator.solve.dt_s`
-    (tolerance 1e-9 s), and a `controller_point_m` that is not 3 finite real numbers."""
+    (tolerance 1e-9 s), a `controller_point_m` that is not 3 finite real numbers, and (field
+    `drive`) a drive that moves a thing that is not in the craft, a propeller, a thing with an
+    actuator (`Craft.without_actuators`), or a flap or a moving panel with no hinge load (a flap
+    has one with the section tables of the solve, a moving panel has none)."""
 
     simulator: Simulator
     trim: Trim
     sea: Sea | None = None
     controller_period_s: float = 0.02
     controller_point_m: tuple[float, float, float] = (0.0, 0.0, 0.0)
+    drive: Callable[[], Drive] | None = None
 
     def __post_init__(self) -> None:
         site = caller_site()
@@ -91,6 +102,37 @@ class Run:
                           site, field="trim") from error
         self._check_period(site)
         self._check_point(site)
+        self._check_drive(site)
+
+    def _check_drive(self, site: str) -> None:
+        if self.drive is None:
+            return
+        drive = self.drive()
+        try:
+            names = drive.things
+        finally:
+            drive.close()
+        craft = self.simulator.craft
+        things = {thing.name: thing for thing in craft.things()}
+        lagged = {thing.name
+                  for entry, law in zip(command_map_of(craft), laws_of(craft), strict=True)
+                  if law is not None for thing in entry.things}
+        for name in names:
+            thing = things.get(name)
+            if thing is None:
+                problem = "is not in the craft"
+            elif isinstance(thing, Propeller):
+                problem = "is a propeller; a drive moves joints and flaps"
+            elif name in lagged:
+                problem = "has an actuator; give the craft `craft.without_actuators(...)`"
+            elif isinstance(thing, MovingPanel):
+                problem = "is a moving panel, which has no hinge load"
+            elif isinstance(thing, Flap) and self.simulator.solve.tables is None:
+                problem = "is a flap, and with no section tables in the solve it has no hinge load"
+            else:
+                continue
+            raise refused("run", f"the drive moves {name!r}, which {problem}", site,
+                          field="drive", thing=name)
 
     def _check_point(self, site: str) -> None:
         point: object = self.controller_point_m

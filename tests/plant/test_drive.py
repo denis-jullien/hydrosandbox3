@@ -1,0 +1,327 @@
+"""The drive of the plant (`hydrosandbox.plant.drive`; POC hydraulics design 5.2, 5.4 and 5.5,
+`docs/superpowers/specs/2026-12-22-poc-hydraulics-design.md`): a model outside `advance` moves
+things of the craft.
+
+The craft is the frozen typed MiniPOC with its section tables (`built_crafts.typed_tables`): the
+hinge load of a flap comes from them. `lagged` has the craft with its eight actuators, `driven`
+the same craft with no actuator on the two flaps, the two rakes and the two yaw joints. The drive
+is `LagDrive` of `tests/lag_drive.py`. Each simulator and its trim are made one time for the
+module.
+"""
+
+import dataclasses
+import math
+from collections.abc import Mapping
+from typing import Any
+
+import pytest
+from built_crafts import typed_project, typed_tables
+from lag_drive import DriveMaker, LagDrive
+from trim_craft import TrimSetup, solve
+
+import hydrosandbox as hs
+from hydrosandbox.errors import InvalidDefinition
+from hydrosandbox.plant import (
+    DRIVE_FAULT_KIND,
+    CommandMessage,
+    DriveFault,
+    DriveStep,
+    Plant,
+    Run,
+    StepRecord,
+    loads_of,
+)
+from hydrosandbox.sim.actuators import COMMAND_LIMITED_KIND
+
+pytestmark = pytest.mark.gpu
+
+SIX = ("flap_port", "flap_stbd", "rake_port", "rake_stbd", "yaw_port", "yaw_stbd")
+TAU_S = 0.05
+"""The time constant of the six actuators of the typed MiniPOC."""
+
+type Made = tuple[hs.Simulator, hs.Trim]
+
+
+def _made(craft: hs.Craft, tables: bool = True) -> Made:
+    """The simulator and the trim of `craft`, with the pins and the ties of `minipoc_craft`."""
+    plan = typed_project("minipoc").solve
+    if tables:
+        plan = dataclasses.replace(plan, tables=typed_tables("minipoc"), transition="tripped")
+    sim = hs.build(craft, hs.mesh(craft, plan), plan)
+    flap, yaw = craft.thing("flap_port", hs.Flap), craft.thing("yaw_port", hs.Joint)
+    rake = craft.thing("rake_port", hs.Joint).command
+    pins = {hs.flight.speed: plan.reference_speed_ms, flap.command: 0.0, yaw.command: 0.0}
+    ties = {
+        craft.thing("flap_stbd", hs.Flap).command: flap.command,
+        craft.thing("yaw_stbd", hs.Joint).command: yaw.command,
+        craft.thing("rake_stbd", hs.Joint).command: rake,
+        craft.thing("prop_stbd", hs.Propeller).command:
+            craft.thing("prop_port", hs.Propeller).command,
+    }
+    return sim, solve(TrimSetup(sim, craft, pins, ties, rake)).trim
+
+
+@pytest.fixture(scope="module")
+def lagged() -> Made:
+    return _made(typed_project("minipoc").craft)
+
+
+@pytest.fixture(scope="module")
+def driven() -> Made:
+    return _made(typed_project("minipoc").craft.without_actuators(*SIX))
+
+
+@pytest.fixture(scope="module")
+def no_tables() -> Made:
+    return _made(typed_project("minipoc").craft.without_actuators(*SIX), tables=False)
+
+
+def _plant(made: Made, maker: DriveMaker[Any] | None = None) -> tuple[Plant, DriveMaker[Any]]:
+    maker = DriveMaker(lambda: LagDrive(SIX)) if maker is None else maker
+    return Plant(Run(*made, drive=maker)), maker
+
+
+def _offer(plant: Plant, command: hs.Command, **changed: float) -> None:
+    """Give `command` to the plant, with the values `changed` by control name."""
+    values = {c.name: v for c, v in command.values.items()} | changed
+    record = plant.record
+    assert plant.offer(CommandMessage(record.time_s, record.epoch, -1, tuple(values),
+                                      tuple(values.values()))) is None
+
+
+def _hex(values: Mapping[str, float]) -> dict[str, str]:
+    return {name: float(value).hex() for name, value in values.items()}
+
+
+def _truth_bits(record: StepRecord) -> tuple[str, ...]:
+    t = record.truth
+    return tuple(float(v).hex() for v in (*t.position_ned_m, *t.quaternion_wxyz,
+                                          *t.velocity_body_ms, *t.rate_body_rads))
+
+
+def test_a_drive_with_the_lag_law_flies_the_bits_of_the_lag(lagged, driven):
+    angles = [{str(h): v for h, v in trim.angles.items()} for _, trim in (lagged, driven)]
+    assert _hex(angles[0]) == _hex(angles[1])
+    lag = Plant(Run(*lagged))
+    drive, _ = _plant(driven, DriveMaker(lambda: LagDrive(SIX, TAU_S)))
+    for (sim, trim), plant in ((lagged, lag), (driven, drive)):
+        _offer(plant, sim.command(trim), flap_port_cmd=math.radians(2.0),
+               flap_stbd_cmd=math.radians(2.0))
+    for step in range(1, 51):
+        a, b = lag.step(), drive.step()
+        assert a.step == b.step == step
+        assert _truth_bits(a) == _truth_bits(b), step
+        assert _hex(a.actuators) == _hex(b.actuators), step
+    assert drive.record.actuators["flap_port.angle"] == pytest.approx(math.radians(2.0), rel=0.01)
+
+
+def test_the_command_of_the_record_is_that_of_the_controller(driven):
+    sim, trim = driven
+    plant, maker = _plant(driven)
+    base = sim.command(trim)
+    _offer(plant, base, flap_port_cmd=0.03)
+    record = plant.step()
+    assert dict(record.command) == {c.name: v for c, v in base.values.items()} | {
+        "flap_port_cmd": 0.03}
+    drive = maker.made[-1]
+    assert {n: record.actuators[f"{n}.angle"] for n in SIX} == drive.angles
+    assert 0.0 < record.actuators["flap_port.angle"] < 0.03
+    assert record.drive["p"] == 1.0
+
+
+def test_the_loads_are_those_of_the_step_before(driven, monkeypatch):
+    sim, trim = driven
+    outs: list[Any] = []
+    real = sim.advance
+
+    def advance(state: Any, command: hs.Command, **kwargs: Any) -> Any:
+        outs.append(real(state, command, **kwargs))
+        return outs[-1]
+
+    monkeypatch.setattr(sim, "advance", advance)
+    plant, maker = _plant(driven)
+    drive = maker.made[-1]
+    ((angles, at_start),) = drive.starts
+    assert angles == {n: trim.angles[sim.craft.thing(n).angle] for n in SIX}
+    assert at_start == loads_of(sim.craft, SIX, outs[0])
+    flap, rake = sim.craft.thing("flap_port", hs.Flap), sim.craft.thing("rake_port", hs.Joint)
+    assert at_start["flap_port"] == outs[0].flap_load_of(flap).section_nm != 0.0
+    assert at_start["rake_port"] == outs[0].joint_load_of(rake).total_nm != 0.0
+    assert {n: plant.record.drive[f"load.{n}"] for n in SIX} == at_start
+    _offer(plant, sim.command(trim), flap_port_cmd=0.03)
+    records = [plant.step() for _ in range(4)]
+    assert len(outs) == 5  # the throwaway step of the start, then one call for each step
+    given = [loads for _, loads, _ in drive.steps]
+    assert given == [loads_of(sim.craft, SIX, out) for out in outs[:4]]
+    assert given[1] != given[2]
+    for record, loads in zip(records, given, strict=True):
+        assert {n: record.drive[f"load.{n}"] for n in SIX} == loads
+    assert all(dt_s == plant.dt_s for _, _, dt_s in drive.steps)
+
+
+def test_the_drive_does_not_step_while_the_plant_waits(driven):
+    plant, maker = _plant(driven)
+    for _ in range(10):
+        assert plant.step().step == 0
+    assert maker.made[-1].steps == []
+
+
+def test_warm_does_not_step_the_drive(driven):
+    sim, trim = driven
+    plant, maker = _plant(driven)
+    _offer(plant, sim.command(trim))
+    before = plant.record
+    plant.warm()
+    assert plant.record == before
+    assert maker.made[-1].steps == [] and len(maker.made[-1].starts) == 1
+
+
+def test_a_reset_closes_the_drive_and_makes_a_new_one(driven):
+    sim, trim = driven
+    plant, maker = _plant(driven)
+    check, first = maker.made  # the drive of the check of `Run`, then that of the plant
+    assert check.closed == 1 and check.starts == []
+    _offer(plant, sim.command(trim), flap_port_cmd=0.03)
+    before = [plant.step() for _ in range(3)]
+    assert first.closed == 0
+    plant.reset()
+    drives = maker.made[1:]
+    assert len(drives) == 2 and first.closed == 1 and drives[1].closed == 0
+    assert sum(len(d.starts) for d in drives) == 2
+    _offer(plant, sim.command(trim), flap_port_cmd=0.03)
+    after = [plant.step() for _ in range(3)]
+    assert [(_truth_bits(r), r.actuators, r.drive) for r in before] == \
+        [(_truth_bits(r), r.actuators, r.drive) for r in after]
+
+
+def test_close_closes_the_drive_one_time_and_a_reset_flies_again(driven):
+    sim, trim = driven
+    plant, maker = _plant(driven)
+    _offer(plant, sim.command(trim))
+    plant.close()
+    plant.close()
+    assert maker.made[-1].closed == 1
+    assert not plant.ready() and plant.step().step == 0
+    assert plant.record.notes == ("drive closed",) and not plant.record.command_active
+    plant.reset()
+    _offer(plant, sim.command(trim))
+    assert plant.step().step == 1
+
+
+def test_a_reference_is_limited_with_a_line(driven):
+    sim, trim = driven
+    plant, maker = _plant(driven)
+    _offer(plant, sim.command(trim), flap_port_cmd=1.0)
+    record = plant.step()
+    high = sim.craft.thing("flap_port", hs.Flap).limits_rad[1]
+    assert maker.made[-1].steps[0][0]["flap_port"] == high
+    (line,) = [x for x in record.health_lines if x.kind == COMMAND_LIMITED_KIND]
+    assert "flap_port_cmd is 1 rad" in line.text and line.subject == ("flap_port_cmd",)
+    assert line.number == 1.0 - high
+    assert (line.origin, line.step) == ("step", 0)
+    assert record.command["flap_port_cmd"] == 1.0
+
+
+class _NotFinite(LagDrive):
+    """The second step gives an angle that is not finite."""
+
+    def step(self, references: Mapping[str, float], loads: Mapping[str, float],
+             dt_s: float) -> DriveStep:
+        found = super().step(references, loads, dt_s)
+        if len(self.steps) == 2:
+            return DriveStep({**found.angles, "rake_stbd": math.nan}, found.signals)
+        return found
+
+
+class _Faulty(LagDrive):
+    """The second step raises `DriveFault`."""
+
+    def step(self, references: Mapping[str, float], loads: Mapping[str, float],
+             dt_s: float) -> DriveStep:
+        if len(self.steps) == 1:
+            raise DriveFault("the test model stopped")
+        return super().step(references, loads, dt_s)
+
+
+def _stops_at_the_second_step(made: Made, kind: type[LagDrive], words: str) -> None:
+    sim, trim = made
+    first = [kind]  # the drive after the reset has no fault
+    maker = DriveMaker(lambda: (first[0] if len(maker.made) < 2 else LagDrive)(SIX))
+    plant, _ = _plant(made, maker)
+    _offer(plant, sim.command(trim), flap_port_cmd=0.03)
+    good = plant.step()
+    record = plant.step()
+    assert not plant.ready()
+    assert record.notes == ("faulted",) and not record.command_active
+    assert (record.step, record.time_s) == (good.step, good.time_s) == (1, plant.dt_s)
+    assert record.truth == good.truth and record.actuators == good.actuators
+    assert record.samples == ()
+    (line,) = record.health_lines
+    assert line.kind == DRIVE_FAULT_KIND and line.kind.fault and line.step == 1
+    assert "drive" in line.text and words in line.text
+    assert plant.step() == record
+    plant.reset()
+    assert maker.made[1].closed == 1
+    _offer(plant, sim.command(trim))
+    assert plant.step().step == 1
+
+
+def test_an_angle_that_is_not_finite_stops_the_plant(driven):
+    _stops_at_the_second_step(driven, _NotFinite, "rake_stbd = nan")
+
+
+def test_a_drive_fault_stops_the_plant(driven):
+    _stops_at_the_second_step(driven, _Faulty, "the test model stopped")
+
+
+def test_a_drive_fault_of_the_start_stops_the_plant(driven):
+    class NoStart(LagDrive):
+        def start(self, angles: Mapping[str, float], loads: Mapping[str, float]) -> DriveStep:
+            raise DriveFault("no start")
+
+    sim, trim = driven
+    plant, maker = _plant(driven, DriveMaker(lambda: NoStart(SIX)))
+    _offer(plant, sim.command(trim))
+    assert not plant.ready() and plant.record.notes == ("faulted",)
+    (line,) = plant.record.health_lines
+    assert line.kind == DRIVE_FAULT_KIND and "no start" in line.text and line.step == 0
+    assert plant.step().step == 0 and maker.made[-1].steps == []
+
+
+def test_another_error_of_the_start_closes_the_drive(driven):
+    class Broken(LagDrive):
+        def start(self, angles: Mapping[str, float], loads: Mapping[str, float]) -> DriveStep:
+            raise RuntimeError("a fault of the code")
+
+    maker = DriveMaker(lambda: Broken(SIX))
+    with pytest.raises(RuntimeError, match="a fault of the code"):
+        _plant(driven, maker)
+    assert [d.closed for d in maker.made] == [1, 1]
+
+
+@pytest.mark.parametrize(("made", "things", "match"), [
+    ("lagged", ("flap_port",), "flap_port.*has an actuator"),
+    ("driven", ("flap_prt",), "flap_prt.*not in the craft"),
+    ("driven", ("prop_port",), "prop_port.*propeller"),
+    ("no_tables", ("flap_port",), "flap_port.*section tables"),
+])
+def test_the_run_refuses(request, made, things, match):
+    maker = DriveMaker(lambda: LagDrive(things))
+    with pytest.raises(InvalidDefinition, match=match) as caught:
+        Run(*request.getfixturevalue(made), drive=maker)
+    assert caught.value.data["field"] == "drive"
+    assert [d.closed for d in maker.made] == [1]
+
+
+def test_a_joint_needs_no_section_tables(no_tables):
+    assert Run(*no_tables, drive=lambda: LagDrive(("rake_port",))).drive is not None
+
+
+def test_a_run_with_no_drive_has_no_drive_signals(lagged):
+    sim, trim = lagged
+    plant = Plant(Run(sim, trim))
+    assert plant.record.drive == {}
+    _offer(plant, sim.command(trim))
+    assert plant.step().drive == {}
+    plant.close()  # nothing to close: the plant goes on
+    assert plant.step().step == 2

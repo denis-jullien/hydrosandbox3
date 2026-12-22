@@ -547,10 +547,54 @@ class Craft:
                 names=taken,
             )
         parts = (*self._parts, *added)
+        return self._with(parts, rebound_actuators(self, parts))
+
+    def without_actuators(self, *things: str) -> Craft:
+        """A new craft: this craft without the actuators of the things with the names `things`,
+        and nothing else changed (the parts, the other actuators, the body, the axes, the
+        references and the display meshes stay). Each of these things then takes its command at
+        once in a time march, so a model outside the march can move it
+        (`hydrosandbox.plant.drive`). The mechanism id changes: a trim of this craft is not a trim
+        of the new one. Refused (`InvalidDefinition`, field `actuators`): no name given, a name of
+        no thing with an actuator, and an actuator that drives a thing of `things` and another
+        thing too."""
+        site, owner = caller_site(), owner_text("craft", self._name)
+        if not things:
+            raise refused(owner, "give the name of at least one thing with an actuator", site,
+                          field="actuators")
+        named = set(things)
+        driven = {thing.name for act in self._actuators for thing in act.drives}
+        free = sorted(named - driven)
+        if free:
+            raise refused(
+                owner,
+                f"no actuator drives {', '.join(map(repr, free))}; the things with an actuator "
+                f"are {', '.join(sorted(driven)) or 'none'}",
+                site,
+                field="actuators",
+                names=free,
+            )
+        kept: list[FirstOrder] = []
+        for act in self._actuators:
+            others = [thing.name for thing in act.drives if thing.name not in named]
+            if len(others) == len(act.drives):
+                kept.append(act)
+            elif others:
+                raise refused(
+                    owner,
+                    f"the actuator {act.name!r} also drives {', '.join(others)}; give all the "
+                    "things of the actuator",
+                    site,
+                    field="actuators",
+                    names=others,
+                )
+        return self._with(self._parts, tuple(kept))
+
+    def _with(self, parts: Sequence[Part], actuators: Sequence[FirstOrder]) -> Craft:
+        """This craft with other parts and actuators, in body axes."""
         made = craft_of_document(
-            self._name, parts, body=self._body, axes=self._axes,
-            actuators=rebound_actuators(self, parts), references=self._references,
-            declared_at=self._declared_at,
+            self._name, parts, body=self._body, axes=self._axes, actuators=actuators,
+            references=self._references, declared_at=self._declared_at,
         )
         made._display = self._display
         made._axes_given = self._axes_given
