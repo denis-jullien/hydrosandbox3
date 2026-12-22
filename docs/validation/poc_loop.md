@@ -89,8 +89,9 @@ Code of all the flights: HS `7e1496ab` (branch `poc-loop`), FS2 `95144f7d` (bran
 flights with `pixi run -e ros build-ros` (exit 0; `runs/build_hs.log`, `runs/build_fs2.log`).
 
 The law is of pycontrol, a path dependency of FS2 (`pixi.toml`). The copy that flew is
-`~/claude-scratch/2026-12-17/controller/fcs-poc-python-workspace/fcs-poc-pycontrol`. It is not a git
-repository, so digests name it (sha256, first 16 digits, of the files under
+`~/claude-scratch/2026-12-17/controller/fcs-poc-python-workspace/fcs-poc-pycontrol`. Its `src` is a
+link to `~/chGit/fcs-poc-python-workspace/fcs-poc-pycontrol/src`: commit `b3dbdf19` (branch
+`ros-sim`), no uncommitted change in `src` (read after the flights). Digests (sha256, first 16 digits, of the files under
 `src/fcs_poc_pycontrol/`): `control/lqi.py` `2d3b128d74677ccd`, `design/lqi.py`
 `296630ea5e1f16e2`, `core/dynamics.py` `fb4303d6a9a5013b`. All 84 `.py` files of `src/`:
 `79bb6aab628bbce2` (the sha256 of the list `find . -name '*.py' | LC_ALL=C sort | xargs sha256sum`).
@@ -446,14 +447,23 @@ Limits of this grid:
 
 ## 7. The whole tiers (spec 5.7 item 7)
 
-Not run yet. They run one time on the final tree, after the final review.
+Each tier ran one time, one at a time, under the 16 GB memory scope, on the final tree of the code:
+HS `1459f898`, FS2 `95144f7d` (after the fix wave of the final review; the HS commits after
+`1459f898` change this document only). `HS_STORE`, `HS_STORE_SIFLY`, `HS_STORE_POC` and
+`FCS_SANDBOX2` were set. Script `tmp/tiers.sh`; logs `tiers/<tier>.log`, `tiers/summary.txt`.
 
 | Tree | Tier | Command | Result | Wall |
 | --- | --- | --- | --- | --- |
-| HS | test-all | `pixi run test-all` | not run yet | |
-| HS | test-ros | `pixi run -e ros test-ros` | not run yet | |
-| FS2 | apps | `pixi run -e ros test apps` | not run yet | |
-| FS2 | vessels | `pixi run -e ros test vessels` | not run yet | |
+| HS | test-all | `pixi run test-all` | 4766 passed, 1 skipped, 24 xfailed | 739 s |
+| HS | test-ros | `pixi run -e ros test-ros` | 177 passed | 86 s |
+| FS2 | apps | `pixi run -e ros test apps` | CPU 470 passed, 11 skipped; GPU 9 passed | 238 s |
+| FS2 | vessels | `pixi run -e ros test vessels` | CPU 1104 passed, 3 skipped, 7 xfailed; GPU no test | 254 s |
+| FS2 | vessels, `slow` | `test vessels -m slow` on the POC and MiniPOC files of this work | 4 passed | 59 s |
+
+`test vessels` leaves out the tests marked `slow`, so the `slow` tests of the changed files ran
+apart (`tiers/fs2-vessels-slow.log`). The FS2 tier `sim` did not run: no file of fcs-sim changed.
+The HS reference tier (`test-reference`) did not run; its new test, the record script on the POC
+with one trim, passed one time in Task 5 (130 s).
 
 ## 8. Stated gaps, rulings and open points
 
@@ -496,8 +506,8 @@ Rulings that a reader needs, open for Denis. All rulings: `sdd-records/progress.
 | Plan 10: gravity stays 9.81 in the HS build of the model | 100.5 N of weight on 30 t |
 | Plan 11: the FS2 tier `sim` is not run at the end | a fault in fcs-sim is not seen; no file of it changed |
 | Controller: the identification ran two times, first to find the known gaps, then with the gaps written; the fits are bit equal | none; some minutes of CPU |
-| Controller: tasks 0, 3, 4, 5, 6 and 8 were reviewed by the controller, with no separate reviewer | a fault in them waits for the final review |
-| Controller: the whole tiers run after the final review | a failure of a tier comes after the review |
+| Controller: tasks 0, 3, 4, 5, 6 and 8 were reviewed by the controller, with no separate reviewer; the final review then read their code in full | none seen: one fault of a line length, repaired |
+| Controller: the whole tiers ran after the final review | none: no tier failed |
 | Task 2: `Values` has nine fields; the lateral places and gravity stay out | the 8.0 mm, 0.3 mm and 100.5 N above |
 | Task 2: `identify.inside_travel` stays on the fcs-sim travel | a later HS use of `held_out_points` would clip the flap at -10 deg and the yaw at +-15 deg |
 | Task 7: each known gap has the reason "cause not measured" | none; the comparison shows no cause |
@@ -507,7 +517,6 @@ Rulings that a reader needs, open for Denis. All rulings: `sdd-records/progress.
 
 ### 8.3 Open points
 
-- The whole tiers (section 7).
 - The late steps of `poc_rt_height` (section 4): two other programs were on the GPU in the bursts.
   This agrees with a shared GPU as the cause, but does not prove it; the first 6 late steps have no
   such program in a sample.
