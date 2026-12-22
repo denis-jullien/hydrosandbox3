@@ -17,7 +17,9 @@ before with `pixi run -e desk build-desk`) in place of its own bridge (step 2), 
 `--without`. It waits until the scene node built its scene, then uses the address that `hs desk`
 prints. With `--sifly` the run flies the loop of the SiFly with the controller node of fcs-sandbox2
 (`vessel_loop_gate.gate_realtime`, strategy `tracking`; `FCS_SANDBOX2` and the SiFly `HS_STORE`) in
-place of the MiniPOC plant alone of step 4. Else serve the page before the run (for fcs-webgui:
+place of the MiniPOC plant alone of step 4. The `--sifly` records from before 2026-12-22 flew the
+firmware contract loop (the plant, the M7 stand-in, the FS2 contract node), so they do not compare
+one to one. Else serve the page before the run (for fcs-webgui:
 `npm run preview -- --port <p>` in its build folder). Use `127.0.0.1` in the URL, not `localhost`:
 the page opens `ws://<host of the page>:<port>`, and `localhost` can go to `::1`.
 

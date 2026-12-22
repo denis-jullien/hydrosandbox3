@@ -237,7 +237,8 @@ ROS_AUTOMATIC_DISCOVERY_RANGE = "LOCALHOST"
 FCS_APPS_INTERFACES_SRC = "${FCS_APPS_INTERFACES_SRC:-${FCS_SANDBOX2:-/home/denis/chGit/fcs-sandbox2}/packages/fcs-apps/ros/src/fcs_interfaces}"
 
 [feature.ros.tasks]
-build-ros = "colcon --log-base .cache/ros/log build --base-paths ros/src $FCS_APPS_INTERFACES_SRC --build-base .cache/ros/build --install-base .cache/ros/install --symlink-install"
+# The check first: colcon says nothing on a base path that does not exist.
+build-ros = "python ros/scripts/check_interfaces.py && colcon --log-base .cache/ros/log build --base-paths ros/src $FCS_APPS_INTERFACES_SRC --build-base .cache/ros/build --install-base .cache/ros/install --symlink-install"
 # The ROS tests (ros/tests). The default runs and `test-all` do not collect them (testpaths of
 # pyproject.toml; `test-all` names tests/).
 test-ros = { cmd = "pytest -q ros/tests", depends-on = ["build-ros"] }

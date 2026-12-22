@@ -200,6 +200,7 @@ def test_truth_and_actuator_state_carry_the_record():
     state = actuator_state_msg(record)
     assert (state.epoch, list(state.names), list(state.values)) == (
         2, ["flap_port.angle", "prop_port.speed"], [0.05, 40.0])
+    assert state.stamp == truth.stamp  # a controller pairs the two by epoch and stamp
     joints = joint_state_msg(record)
     assert (list(joints.name), list(joints.position)) == (["flap_port"], [0.05])
 

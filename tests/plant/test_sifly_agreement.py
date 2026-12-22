@@ -208,10 +208,11 @@ def test_axes_and_quaternion_across_the_two_sides(facts):
 
 def test_axes_and_quaternion_inside_hs(run, truth0):
     # The surge of the true state is the surge u of the trim (design 7, row corrected
-    # 2026-12-17, decision of Denis: the first wording named the speed U). The run file pins the speed U = |nu[0:3]|
-    # (`flight.speed`); the trim gives its surge (`flight.surge`), and the level path makes it
-    # U cos(pitch) (`TrimProblem.point`). The test pins both readings: the bar 1e-12 of the
-    # second reading is the word of the team lead of plan Task 8 (not a bar of design 7).
+    # 2026-12-17, decision of Denis: the first wording named the speed U). The run file
+    # pins the speed U = |nu[0:3]| (`flight.speed`); the trim gives its surge (`flight.surge`),
+    # and the level path makes it U cos(pitch) (`TrimProblem.point`). The test pins both
+    # readings: the bar 1e-12 of the second reading is the word of the team lead of plan Task 8
+    # (not a bar of design 7).
     trim = run.trim
     pitch, speed, surge = trim[hs.flight.pitch], trim[hs.flight.speed], trim[hs.flight.surge]
     found = misses("pitch of the quaternion",

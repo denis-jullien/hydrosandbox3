@@ -2,9 +2,9 @@
 // holds ALL the statuses of that node of now (a snapshot): the plant sends one status per health kind
 // present, its notes and its timing (hs_plant/convert.py `diagnostics_of`), and omits a kind that has
 // cleared; the scene node (scene_node.py `_publish_diagnostics`) sends its one status. A node is its
-// `hardware_id` ("hs_plant", "hs_scene"). So each message replaces all the rows of its node. A node not heard for
-// STALE_AFTER_MS shows its rows as STALE (grey), not with their last level. A disconnect clears all.
-// A node that never sent (a plant that did not start) has no row, so it is never STALE.
+// `hardware_id` ("hs_plant", "hs_scene"). So each message replaces all the rows of its node. A node
+// not heard for STALE_AFTER_MS shows its rows as STALE (grey), not with their last level. A disconnect
+// clears all. A node that never sent (a plant that did not start) has no row, so it is never STALE.
 // The watch runs from the load of the page, not only while the pane is open (ruling R-T11b: an ERROR
 // must be seen with the pane closed; each node sends about 1 message per s).
 import { derived, readable, type Readable } from 'svelte/store';

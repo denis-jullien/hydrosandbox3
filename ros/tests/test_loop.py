@@ -27,8 +27,8 @@ import rclpy
 from diagnostic_msgs.msg import DiagnosticArray
 from direct_controller import NAME as CONTROLLER_NAME
 from direct_controller import DirectController, held
-from hs_interfaces.msg import ActuatorCommand, PlantTruth, RadarSample, Vn300Sample
-from hs_plant.convert import seconds
+from hs_interfaces.msg import ActuatorCommand, ActuatorState, PlantTruth, RadarSample, Vn300Sample
+from hs_plant.convert import seconds, stamp
 from hs_plant.entry import run_node
 from hs_plant.plant_node import COMMAND_QOS, PlantNode
 from rclpy.executors import SingleThreadedExecutor
@@ -39,6 +39,7 @@ from rclpy.serialization import serialize_message
 from ros_minipoc import TEST_PERIOD_S, made, run, run_file, trim_command
 from std_srvs.srv import Trigger
 
+import hydrosandbox as hs
 from hydrosandbox.plant import CommandMessage, Plant
 
 pytestmark = pytest.mark.usefixtures("ros_context")
@@ -102,6 +103,7 @@ class Loop:
             self.add_controller()
         self.got: dict[str, list[Any]] = {}
         self._listen(PlantTruth, "/fcs/plant/truth", RELIABLE)
+        self._listen(ActuatorState, "/fcs/actuators/state", RELIABLE)
         self._listen(ActuatorCommand, "/fcs/actuators/command", RELIABLE)
         self._listen(DiagnosticArray, "/diagnostics", RELIABLE)
         for topic, kind in SENSORS:
@@ -302,6 +304,28 @@ def test_in_lockstep_the_steps_after_an_instant_fly_the_command_that_answers_it(
         instant = (truth.step - 1) // PERIOD_STEPS * PERIOD_STEPS
         assert tuple(truth.command_names) == names
         assert tuple(truth.command_values) == wanted(instant), truth.step
+
+
+def test_each_true_state_has_an_actuator_state_with_its_epoch_and_stamp(loop):
+    # The FS2 node pairs the two messages of a step by epoch and stamp (`PlantLink`), and gives no
+    # command with no pair. The first copy of each step counts, in two epochs.
+    lp = loop(mode="lockstep")
+    lp.spin_until(lambda: lp.at(0, 30))
+    assert lp.call_reset().success
+    last = seconds(stamp(30 * 0.005))
+
+    def pairs(messages: list[Any]) -> list[tuple[int, float]]:
+        keys = [(m.epoch, seconds(m.stamp)) for m in messages]
+        return list(dict.fromkeys(k for k in keys if k[1] <= last))
+
+    states = lp.got["/fcs/actuators/state"]
+    lp.spin_until(lambda: lp.at(1, 30) and (1, last) in pairs(states))
+    assert pairs(states) == pairs(lp.truths)
+    assert pairs(states) == [(epoch, seconds(stamp(step * 0.005)))
+                             for epoch in (0, 1) for step in range(31)]
+    things = {str(t.speed if isinstance(t, hs.Propeller) else t.angle)
+              for t in made()[0].craft.things()}
+    assert all(set(m.names) == things and len(m.values) == len(m.names) for m in states)
 
 
 def test_a_reset_in_the_closed_loop_starts_a_new_epoch_and_the_loop_goes_on(loop):

@@ -35,7 +35,22 @@ The files of `src/hs_scene` (live desk design 6.1):
 
 ## Build and test
 
+A new machine needs, apart from this repository, a checkout of the repository `fcs-sandbox2` (FS2;
+its remote is `CaponnettoHueber/fcs-sandbox` on GitHub) on the branch `hs3-contract` (it is on `origin`). The build takes the ROS package `fcs_interfaces`
+from it (the message `ControllerStep` for the desk bridge and the vessel gate), and the controller
+nodes of "The closed loop" run from it. It needs no firmware checkout. Two variables give the place:
+
+| Variable | Meaning | Default (`pixi.toml`) |
+| --- | --- | --- |
+| `FCS_SANDBOX2` | the FS2 checkout | `/home/denis/chGit/fcs-sandbox2` (a path of one machine) |
+| `FCS_APPS_INTERFACES_SRC` | the folder of `fcs_interfaces` | `$FCS_SANDBOX2/packages/fcs-apps/ros/src/fcs_interfaces` |
+
+`build-ros` stops with a message and the exit code 1 when that folder has no `package.xml`
+(`ros/scripts/check_interfaces.py`). A build from another checkout than the last build needs the
+folder `.cache/ros/build/fcs_interfaces` removed first: its CMake cache keeps the source folder.
+
 ```sh
+export FCS_SANDBOX2=<FS2 checkout>   # when it is not the default
 pixi install -e ros
 pixi run -e ros build-ros   # the colcon build into .cache/ros/{build,install,log}
 pixi run -e ros test-ros    # build-ros, then pytest -q ros/tests
@@ -163,8 +178,8 @@ The launch file starts the plant node only, in its own process. The arguments ar
 (`realtime` or `lockstep`) and `realtime_factor`. The launch file starts no zenoh router: start one
 before it (above).
 
-The controller is a node of its own process. It reads `/fcs/plant/truth` (or the sensor topics) and
-writes one `hs_interfaces/ActuatorCommand` to `/fcs/actuators/command` for each controller instant:
+The controller is a node of its own process. It reads `/fcs/plant/truth` and `/fcs/actuators/state`
+(the two messages of a step have the same `epoch` and `stamp`) and writes one `hs_interfaces/ActuatorCommand` to `/fcs/actuators/command` for each controller instant:
 the `stamp`, the `epoch` and the `step` (as `answers_step`) of the true state that it answers, and
 one value for each control of the craft. `ros/tests/direct_controller.py` is a small example. The
 controller node of fcs-sandbox2 (FS2) does this. Use the same router as above (terminal 1):
@@ -176,8 +191,17 @@ pixi run -e ros ros2 launch hs_plant loop.launch.py run:=vessels/sifly/plant.py 
 RMW_IMPLEMENTATION=rmw_zenoh_cpp JAX_PLATFORMS=cpu pixi run --locked -e ros ros2 run fcs_controller_node sifly --ros-args -p strategy:=tracking
 ```
 
-The POC: the same, with its run file and its node. `strategy:=lqi` is
-necessary (the default of the FS2 POC, `mpc`, is refused on the HS plant):
+The MiniPOC: the same, with its run file and its node:
+
+```sh
+# Terminal 2, HS root: the plant node
+HS_STORE=<store with the MiniPOC tables> pixi run -e ros ros2 launch hs_plant loop.launch.py run:=vessels/minipoc/plant.py [mode:=lockstep]
+# Terminal 3, FS2 root (branch hs3-contract): the controller node
+RMW_IMPLEMENTATION=rmw_zenoh_cpp JAX_PLATFORMS=cpu pixi run --locked -e ros ros2 run fcs_controller_node minipoc --ros-args -p strategy:=tracking
+```
+
+The POC: the same, with its run file and its node. `strategy:=lqi` is necessary (the default of the
+FS2 POC, `mpc`, is refused on the HS plant):
 
 ```sh
 # Terminal 2, HS root: the plant node
@@ -222,26 +246,16 @@ RMW_IMPLEMENTATION=rmw_zenoh_cpp JAX_PLATFORMS=cpu pixi run --locked -e ros ros2
   - A new plant process with the same run file: its (epoch, stamp) goes back, so the node
     starts its link again by itself (the test `test_a_new_plant_process_is_flown` of
     `PlantLink`; not flown in a loop).
-- The node runs from the FS2 branch `hs3-contract`, which is local and not pushed (2026-12-20).
-  The same is true for `ros/scripts/vessel_loop_gate.py` and record 7 of
-  `docs/validation/live_desk.md`.
+- The node runs from the FS2 branch `hs3-contract` (on `origin`). The build of HS takes
+  `fcs_interfaces` from the checkout of `FCS_SANDBOX2` ("Build and test"): use the same branch for
+  the two, so that their messages agree.
 
 Limit: no fallback. With no controller the plant waits at step 0 in the two modes. When the
 controller stops, a plant in real time flies its last command (the note "command stale"), and a
 plant in lockstep waits. A command that does not change has no feedback and does not hold the
 craft: with the command of the trim the MiniPOC left its trim height (by more than 0.05 m) after
-6.0 s in calm water (trim of the run file of 2026-12-20, `docs/validation/minipoc_loop.md` section
-8).
-
-The build of
-the HS overlay (`pixi run -e ros build-ros`) also builds the FS2 package `fcs_interfaces` from
-`FCS_APPS_INTERFACES_SRC` (the message `ControllerStep` of the desk bridge). Its default is the
-FS2 checkout `${FCS_SANDBOX2:-/home/denis/chGit/fcs-sandbox2}`, so HS builds the messages from
-the branch that this checkout has, and the node runs from `hs3-contract`. They agree only while
-`fcs_interfaces` is the same on the two branches (it is on 2026-12-20). A `build-ros` from
-another checkout than the last build needs the folder `.cache/ros/build/fcs_interfaces` removed
-first: its CMake cache keeps the source folder. The gate scripts set `FCS_SANDBOX2` to the FS2
-worktree to start the node; do not run `build-ros` with that value unless you want that source.
+6.0 s in calm water (trim of the run file of 2026-12-20, `docs/validation/minipoc_loop.md`
+section 8).
 
 The plant process makes its own simulator and its own trim, and holds 776 MiB of GPU memory
 (MiniPOC run file, measured 2026-12-15, `docs/validation/plant_node.md`). The first start is longer
