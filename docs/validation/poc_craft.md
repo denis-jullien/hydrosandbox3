@@ -215,6 +215,14 @@ Item 4, one flap at +5 deg: the port flap gives +98447.9 N m and the starboard f
 More lift on the port side (y < 0, a force toward -z) gives a roll moment y Fz > 0 about +x (the
 starboard side goes down). So the sign is that of more lift on the side of the flap.
 
+The lift of the other side also moves with one flap at +5 deg (the same record file; the front
+strips, the half of the side less the case with flaps 0). Port flap: the port half +67148.4 N,
+the starboard half +7200.2 N. Starboard flap: the starboard half +67147.4 N, the port half
++7200.2 N. The share of the other side is 0.107 of the side of the flap. Its cause was not
+measured. The test `test_one_flap_at_5_degrees_rolls_away_from_its_side` has the limit
+`OTHER_SIDE_LIFT_SHARE` 0.2 on this share (no source, a test limit; Task 14). The trim test has
+the guard `ROLL_GUARD_NM` 12.0 N m on the roll row (no source, a test limit; Task 14).
+
 The health lines of each captive case are of three kinds: `viscous_setting`,
 `drag_table_low_confidence` and `drag_table_open_sweep` (section 5.3).
 
@@ -329,7 +337,8 @@ The trim has 20 health lines, all build notes, of three kinds:
 One step from the trim gives the same lines and one more kind: `wave_part_unsteady` (the steady
 wave part in unsteady motion is a stated limit, free-surface design 12).
 
-These four kinds are all in `docs/validation/minipoc_loop.md` (the plant lines of `mp_rt_lqi`).
+These four kinds are all in `docs/validation/minipoc_loop.md:225-227` (the plant lines of
+`mp_rt_lqi`).
 No line of a new kind comes at the trim. The build notes of the mesh are those of section 3.
 
 ## 6. The propeller and the band (items 6 and 7)
@@ -429,7 +438,10 @@ The values of this section come from the record file
 It loads the run file with `HS_STORE` set to the store of the POC
 (`~/claude-scratch/stores/xfoil/poc`) and flies the run in the plant core (`hs.plant.Plant`).
 It ran on the branch `poc-craft` at commit `b412a6f5` with the files of Task 10 not yet
-committed, outside a test process (so with the full wave table).
+committed, outside a test process (so with the full wave table). The deferred minor P163 (these
+numbers come from a scratch script at a commit before the Task 10 files) is done for section 8
+only: section 8 has a new measure with the committed script (2026-12-22). The numbers of this
+section were not made again.
 
 The trim of the run: flap 1.216 deg, rake 0.434 deg, shaft 23.247 rev/s (the values of
 section 5). The rule of the plant (`hs.plant.findings_of`) gives no stop for the trim. Its 20
@@ -460,7 +472,7 @@ The health lines of the 100 steps are of four kinds:
 | `viscous_setting` | 100 | a kind of the trim (section 5.3) |
 | `drag_table_low_confidence` | 500 | a kind of the trim (section 5.3) |
 | `drag_table_open_sweep` | 1400 | a kind of the trim (section 5.3) |
-| `wave_part_unsteady` | 100 | not a kind of the trim; section 5.3 names it for one step from the trim, and `docs/validation/minipoc_loop.md` (the plant lines of `mp_rt_lqi`) has it |
+| `wave_part_unsteady` | 100 | not a kind of the trim; section 5.3 names it for one step from the trim, and `docs/validation/minipoc_loop.md:225-227` (the plant lines of `mp_rt_lqi`) has it |
 
 No line of a kind outside these four comes in the 100 steps.
 
@@ -471,37 +483,45 @@ set to it. The refusal test (no `HS_STORE`) needs no store.
 ## 8. The step time on the real craft (item 8)
 
 The step time of the real craft: flaps, propellers, pods and the kept section tables, at the
-trim of section 5 (the trim of the run file). The script `scripts/measure_step.py`, case `poc`:
+trim of section 5 (the trim of the run file). The script `scripts/measure_step.py`, case `poc`.
+The controller ran it on 2026-12-22 with the committed script, at head `48a9a0d3` (the field
+`run.commit` of the file):
 
     systemd-run --user --scope -q -p MemoryMax=16G -p MemorySwapMax=0 \
       pixi run python scripts/measure_step.py --store ~/claude-scratch/stores/xfoil/poc \
-      --craft poc --out ~/claude-scratch/2026-12-21/poc-craft/measure/step_real.json
+      --craft poc --out ~/claude-scratch/2026-12-22/poc-minors/measure/step_real.json
 
 The case uses the solve of the craft file: dt 0.01 s, free surface "wave" with the full wave
-table (key `df5ad192...`), the body origin 1.0 m above calm water. The six body velocities are
-held. 100 steps to warm up, then 1000 timed steps. Each number of this section comes from
-`~/claude-scratch/2026-12-21/poc-craft/measure/step_real.json` (not in the repository), except
-the GPU memory of the last paragraph (from `nvidia-smi`). The values of the run are those of
-the case `poc` in the file; the fields `free_surface` ("none") and `height_m` (null) at the top
-of the file are the flags of the MiniPOC case, not the values of this run. It ran on the
-branch `poc-craft` at commit `b412a6f5` with the files of Task 10 not yet committed.
+table (key `df5ad192...`), the body origin 1.0 m above calm water, lift setting "factors". The
+six body velocities are held. The command has the default counts of the script: 100 steps to
+warm up (`--warm`), then 1000 timed steps (`--steps`); the file does not hold the counts. Each
+number of this section comes from
+`~/claude-scratch/2026-12-22/poc-minors/measure/step_real.json` (not in the repository; its one
+line of log `step_real.log` beside it gives the same values), except the GPU memory of the last
+paragraph. The top fields of the file (`lift` "factors", `free_surface` "wave", `height_m` 1.0)
+are now those of this run (Task 14, P162).
 
-The mesh: 364 bound rings, 82 strips, 277 wake rows (the counts of the draft, design 4.3).
+The mesh: 364 bound rings, 82 strips, 277 wake rows (the fields of the case; the counts of the
+draft, design 4.3).
 
 | | p50 | p90 | p99 | mean |
 |---|---|---|---|---|
-| Step time | 6.340 ms | 6.376 ms | 6.427 ms | 6.346 ms |
+| Step time | 6.352 ms | 6.402 ms | 6.438 ms | 6.357 ms |
 
-The median and the p99 are below the time step of 10 ms (median 63 % of it, p99 64 %). The split
-of the mean step (a second pass with a synchronize after the graph): graph 5.764 ms, inputs
-0.099 ms, other host work 2.050 ms, overlap 1.566 ms.
+The median and the p99 are below the time step of 10 ms (median 63.5 % of it, p99 64.4 %). The
+split of the mean step (a second pass with a synchronize after the graph): graph 5.768 ms,
+inputs 0.097 ms, other host work 2.015 ms, overlap 1.524 ms.
 
-The draft with no pods and no tables had 6.166 ms (design 4.3). The real craft is 0.174 ms
-(2.8 %) slower. This document does not split the difference into the pods and the tables.
+The earlier measure (Task 10, commit `b412a6f5` with the files of Task 10 not yet committed,
+file `~/claude-scratch/2026-12-21/poc-craft/measure/step_real.json`, load average 0.52) gave
+p50 6.340, p90 6.376, p99 6.427 and mean 6.346 ms.
 
-The run: RTX 5060 Ti, Warp 1.19.0, load average 0.52. On the GPU before the run (`nvidia-smi`):
-the desktop (Zed, 194 MiB) and the search server of the corpus (202 MiB, GPU use 0 %); no
-other compute job.
+The draft with no pods and no tables had 6.166 ms (design 4.3). The real craft is 0.186 ms
+(3.0 %) slower. This document does not split the difference into the pods and the tables.
+
+The run: NVIDIA GeForce RTX 5060 Ti, Warp 1.19.0, load average 0.62 (the first of the three
+values of `run.load_average`). On the GPU before the run (`nvidia-smi`, read by the
+controller): 1105 MiB used, 14743 MiB free; the list of the processes was not read.
 
 ## 9. The acceptance items of design 6.9
 
@@ -516,11 +536,11 @@ are not in the repository (`~/claude-scratch/2026-12-21/poc-craft/`).
 | 3 | Lift sign, captive at 25 kt, flaps 0 | pass | each front strip lifts up (-17537.5 to -7131.3 N); mirror within 0.528 N (test limit `MIRROR_N` 1.0 N); elevators -3380.7 and -3381.0 N | 4 | `scripts/poc_craft_record.py`; `tests/vessels/test_poc_flight.py` (3 tests of item 3) |
 | 4 | Flap sign and place | pass after the node line rule of 6.2; the first run failed (+28.44 N m) | both flaps +5 deg: each side grows, mirror within 0.855 N, roll +7.89 N m of 22.04 N m; one flap +5 deg: +98447.9 N m (port), -98434.9 N m (starboard) | 4, 4.1 | `scripts/poc_craft_record.py`; `tests/vessels/test_poc_flight.py` (2 tests of item 4) |
 | 5 | Trim at 25 kt, pitch 0, 1.0 m; the six rows inside; each health line listed; no line of a new kind | pass | rows +0.0454, -0.2308, +0.0690 N (of 2.942 N); +5.844, +1.210, -2.007 N m (of 22.04 N m); 607 steps; 20 health lines of 3 kinds, none new | 5, 5.3 | `scripts/poc_craft_record.py`; `tests/vessels/test_poc_flight.py::test_the_trim_at_25_kt_holds_its_six_rows` |
-| 6 | The propeller at the trim | pass | J 0.9858 (inside 0.5 to 1.35); shaft 23.247 rev/s (below 29.17 rev/s); J 1.35 end 27 % below the trim shaft speed | 6.1 | `scripts/poc_craft_record.py`; `tests/vessels/test_poc_flight.py::test_the_propeller_at_the_trim_is_inside_its_curve` |
-| 7 | The band at 18, 20, 30 and 35 kt | reported (design 6.9: a control beyond its limit is not a failure) | each trim solves, all rows inside; the lowest of these speeds with the flap inside its stops: 18 kt (10.813 deg); 35 kt: shaft 29.825 rev/s, 0.655 rev/s beyond 29.17 (`trim_outside_limits`), and one line `wake_on_plane` (an open point, section 11.5) | 6.2 | `scripts/poc_craft_record.py` (block `band`) |
-| 8 | Step time on the real craft | pass | p50 6.340 ms, p99 6.427 ms, of 10 ms | 8 | `scripts/measure_step.py --craft poc` (section 8) |
+| 6 | The propeller at the trim | pass | J 0.9858 (inside 0.5 to 1.35); shaft 23.247 rev/s (below 29.17 rev/s); shaft at J 1.35 and at J 0.5: 15 kt 10.185 and 27.499 rev/s, 25 kt 16.975 and 45.832 rev/s, 35 kt 23.765 and 64.165 rev/s; J at 29.17 rev/s at 35 kt 1.0999; J 1.35 end 27 % below the trim shaft speed | 6.1 | `scripts/poc_craft_record.py`; `tests/vessels/test_poc_flight.py::test_the_propeller_at_the_trim_is_inside_its_curve` |
+| 7 | The band at 18, 20, 30 and 35 kt | reported (design 6.9: a control beyond its limit is not a failure) | each trim solves, all rows inside; flap, rake, shaft, J (distance to the nearer limit of flap, rake, shaft): 18 kt 10.813 deg (4.187), 3.663 deg (6.337), 21.465 rev/s (7.705), 0.7687; 20 kt 6.880 deg (8.120), 2.382 deg (6.382), 21.430 rev/s (7.740), 0.8555; 30 kt -1.688 deg (7.312), -0.584 deg (3.416), 26.278 rev/s (2.892), 1.0465; 35 kt -3.387 deg (5.613), -1.040 deg (2.960), 29.825 rev/s (-0.655), 1.0757; the lowest of these speeds with the flap inside its stops: 18 kt (10.813 deg); 35 kt: shaft 29.825 rev/s, 0.655 rev/s beyond 29.17 (`trim_outside_limits`), and one line `wake_on_plane` (an open point, section 11.5) | 6.2 | `scripts/poc_craft_record.py` (block `band`) |
+| 8 | Step time on the real craft | pass | p50 6.352 ms, p99 6.438 ms, of 10 ms (at `48a9a0d3`; the earlier measure at `b412a6f5`: 6.340 and 6.427 ms) | 8 | `scripts/measure_step.py --craft poc` (section 8) |
 | 9 | The run file builds its run and flies 1 s open loop with no stop | pass | 100 steps, no stop, no line of a kind outside the four of section 7 | 7 | `~/claude-scratch/2026-12-21/poc-craft/task10/flight_record.py`; `tests/vessels/test_poc_plant.py::test_the_run_flies_open_loop_for_one_second_with_no_stop` |
-| 10 | The whole test tier one time at the end: `test-all`, `test-ros` | pass | on `0370b9f1`: `test-all` 4756 passed, 1 skipped, 24 xfailed (772.58 s); `test-ros` 170 passed (85.46 s); the same skip and xfail counts as the last whole run on `main` | 12 | `pixi run test-all`; `pixi run -e ros test-ros` |
+| 10 | The whole test tier one time at the end: `test-all`, `test-ros` | pass | on `48a9a0d3` (the end of wave 2): `test-all` 4759 passed, 1 skipped, 24 xfailed (746.37 s); `test-ros` 170 passed (84.37 s); the earlier run on `0370b9f1`: 4756 / 1 / 24 and 170; the same skip and xfail counts as the last whole run on `main` | 12 | `pixi run test-all`; `pixi run -e ros test-ros` |
 
 Where the numbers were made. Sections 2 to 6 ran at commit `3a3e4b5b`, sections 7 and 8 at
 commit `b412a6f5` with the files of Task 10 not yet committed. From `3a3e4b5b` to `36c19df4`
@@ -541,7 +561,7 @@ fact of the Gomboc project that this record takes from the design (section 4.5) 
 | The actuators are first-order lags. Gomboc has +-10 deg/s and one step of 0.02 s on the flaps and the rake. The lag values have no source in the Gomboc project. | `hs.FirstOrder` with 0.1 s on each flap, yaw and rake joint (6) and 1.0 s on each propeller (2), the values of the FS2 POC model, "assumed" there. The Gomboc rate limits: not checked again. | yes |
 | The band of 15 to 35 kt is a setting of the mesh and of the wake, not a flight envelope. On the draft the level trim at pitch 0 needs a flap beyond its stop below about 18 kt (4.4). The Gomboc project gives 4 to 35 kt. | The solve has 15 to 35 kt (`solve()` of `poc.py`). The sentence on 18 kt is a value of the draft. On the built craft the flap is inside its stops at 18 kt (10.813 deg, 4.187 deg from the stop); speeds below 18 kt were not trimmed (section 6.2). The built craft adds a second end: at 35 kt the trim needs a shaft speed of 29.825 rev/s, beyond the limit of 29.17 rev/s. At pitch 0 each control is inside its limits at 18, 20, 25 and 30 kt. The Gomboc band of 4 to 35 kt: not checked again. | yes, with the two changes of the built craft |
 | The front foil is 8.0 mm to starboard of its Gomboc place (Q4), so the craft is symmetric where the Gomboc frame is not. | The front file is at y 5.5676387 / 2 = 2.78381935 m (`poc.py`), the Gomboc frame at 2.7918125 m: 7.99 mm. The strip places of the front foil are a mirror within 4.6e-5 m (section 4.1). | yes |
-| The torpedo is a drag-only pod; the wing is continuous through it and the strut is continued to the wing (4.6, 6.3). | Each pod is an `hs.Pod` with 24 stations; at the trim it gives only a force x (-600.9 N each, section 5.1). The wing has its 4 file elements with no cut. Each front strut has `end_gap_m` 0.21 m and is continued 0.1628 m at 2 deg (section 3). Design 6.3 states the cost of the continuation with the draft value 0.150 m (7 % of 2.11 m of span); the built craft continues the strut 0.1628 m. | yes |
+| The torpedo is a drag-only pod; the wing is continuous through it and the strut is continued to the wing (4.6, 6.3). | Each pod is an `hs.Pod` with 24 stations; at the trim it gives only a force x (-600.9 N each, section 5.1). The wing has its 4 file elements with no cut. Each front strut has `end_gap_m` 0.21 m and is continued 0.1628 m at 2 deg (section 3). Design 6.3 states the cost of the continuation with the draft value 0.150 m (7 % of 2.11 m of span); the built craft continues the strut 0.1628 m, 7.7 % of 2.1123 m, the length of the leading-edge line of the strut of the file (measured on the shape at 2 deg, 2026-12-22, `~/claude-scratch/2026-12-22/poc-record/strut_span.py`). | yes |
 | The propeller curve is held at its end values outside J 0.5 to 1.35. Pitch, blade count and shaft angle are not known; the axis is body x. | `hs.OpenWater` from the CSV (J 0.5 to 1.35). At 15 kt the shaft limit gives J 0.4714, below the end of the curve (section 6.1). Each propeller has no `axis` argument, so its thrust is along body +x (the default of `hs.Propeller`). | yes |
 | The sections below a flap angle of -8 deg are outside the shapes that the Gomboc file holds (-8 to 16 deg); the HS tables come from NeuralFoil (the hinge moment from XFOIL) on the base section with the HS flap rule. | The flap range of the main table is -9 to 15 deg (6 nodes, section 1), so one node (-9.00 deg) is outside the Gomboc shapes. The lift, the drag and the moment of the 4 tables come from NeuralFoil 0.3.3; only the hinge moment of the main section comes from XFOIL, and 835 of its 3066 cells have no value (section 1.1). The Gomboc range -8 to 16 deg: not checked again. | yes |
 | The part of each strut inside the hull is meshed as the file gives it (Gomboc leaves 0.05 m out, `sLBHull`, marked "TODO CHECK" for the front). | Each strut is `file.strut(...)` with no cut. `sLBHull` and its mark (`FrontFoil2Flap.bic:145`, from `recon/gomboc-facts.md`): not checked again. | yes |
@@ -564,25 +584,31 @@ Sources, read in full: the ledger of the builders `~/claude-scratch/2026-12-21/p
 and 6.5. Each line gives what was decided, why, and the cost if it is wrong, as the ledger
 gives them. Where a ledger line gives no cost, the line says "no cost stated".
 
-Counts: 3 decisions of the owner (11.1); 25 rulings of the controller (11.2); 87 rulings of the
-builders (11.3), plus 7 of Task 11; 32 deferred minors (11.4; the ledger P at commit
-dd195925); 21 open points (11.5).
+Counts: 6 decisions of the owner (11.1: 3 at the stops of 2026-12-21, 3 of 2026-12-22); 37
+rulings of the controller (11.2: 25 of the run, 2 of the final review, 10 of wave 2); 113
+rulings of the builders (11.3: 87 of the run, 12 of Task 11, 14 of wave 2); 52 deferred minors
+(11.4); 26 points for the owner (11.5: 24 open, 2 closed).
 
 The count rule. A ruling of the controller is a line of P with the word "Ruling:" (23 lines; P5 is
 a header and is not counted), and the two lines that say "by my ruling" (P152, P159). A ruling of
 the builders is a line of L with the word "Ruling" (89 lines). L69 and L70 repeat L59 and L58
 ("closed by the lead") and are merged into them: 87. Six rulings are in both ledgers (P22 and L9,
 P53 and L36, P91 and L59, P92 and L58, P102 and L71, P113 and L60); 11.3 gives them with "also
-P<n>". Two builder rulings are replaced (L12 by L13, L21 by L26) and are marked so.
+P<n>". Two builder rulings are replaced (L12 by L13, L21 by L26) and are marked so. After this
+record closed on 2026-12-21: the two lines of P with "Ruling:" of the final review (P193,
+P194), the 10 lines of P with "Ruling:" of wave 2 (P213 to P238), L113 and the 4
+lines of the record pass of Task 11, and the 14 lines L121 to L134 of wave 2. The fix wave
+lines L114 to L120 are in section 14.
 
-### 11.1 The three decisions of the owner at the stops of the run (2026-12-21)
+### 11.1 The decisions of the owner (three of 2026-12-21, three of 2026-12-22)
 
 Each rule of the three is a mesh rule with no source. The corpus was asked on the alignment of
 two lattices at a junction and on a vortex segment in the plane of a panel of another surface
 (P68): it has no source for a crossing test or its tolerance.
 
 1. The clearance gate, the front strut length and the full reach (the stop S1 of Task 5:
-   the gate of part A fails on the real files after the four rules are built; Denis "yes"; P76, P77, design 6.3 and 6.5).
+   the gate of part A fails on the real files after the four rules are built; Denis "yes";
+   P76, P77, design 6.3 and 6.5).
    - Measured before: `junction_clearance` failed on `elevator_port` and `elevator_stbd` at -5,
      0 and 2 deg in both forms of the gate of part A. The elevator ring edge [8, 2..3] is in the
      plane of the rudder, meets the welded leading node of the rudder foot and runs 1.474 mm
@@ -609,7 +635,8 @@ two lattices at a junction and on a vortex segment in the plane of a panel of an
      trim gate and the acceptance flight are the check of the loads at the aft unit, and
      section 5.2 has no proportion check. An edge with one end or both ends within the touch
      limit of the plane passes the gate. Each front strut carries side force on more span than
-     the file gives (0.1628 m at 2 deg on the built craft).
+     the file gives (0.1628 m at 2 deg on the built craft, 7.7 % of the 2.1123 m of the
+     leading-edge line of the strut of the file; design 6.3: 0.150 m, 7 % of 2.11 m).
 
 2. The place of a continued end: the foremost-point rule (the stop S2 of Task 7:
    the roll row of the 25 kt trim on the real files is above its tolerance; Denis "yes"; P97,
@@ -660,7 +687,32 @@ The owner decisions of the design before the run (Q1 to Q7, P1 of 6.5, the store
   other reading (the file origin) differs by 0.129 m of pivot place, that is 22 mm of
   elevator place at 10 deg of rake and 53 mm at 35 deg of yaw.
 
-### 11.2 The rulings of the controller (25)
+The decisions of the owner of 2026-12-22, after the final review. His words: "1 keep for
+tolerance, 2 refusal, can also do the 27 Minor" (P210, P211). He did not answer the other open
+points or the question of the merge.
+
+4. The joint node line rule stays for a part with a declared tolerance only (open point 5 of
+   11.5; design 6.2 at `f56d3136`). No code changes. Cost if wrong (design 6.2): a part with no
+   declared tolerance keeps the element after the break at each joint; one rule for each part
+   would move the baseline craft `file_minipoc_gomboc` by not more than 1e-9 m.
+5. A stated end that gets no junction is refused (open point 14 of 11.5; design 6.3 at
+   `f56d3136`; Task 12, commit `de6d64de`). This is an end whose line meets the other part in
+   `declared_junctions` but with no node of its end row over the other part in
+   `snap_joined_ends`, and with no end of the other part joined on it. Before, the mesh gave the
+   note "no lattice of another part under it", no record and no wake rule, with no error. The
+   refusal has the field `end_gap_m`, the count of the end-row nodes and "over 0", and no
+   length, because no length makes such an end join. An end with no stated length, and an end
+   that a record of another part joins, keep their notes. Measured before the build
+   (`~/claude-scratch/2026-12-22/poc-refusal/probe_hits.json`, incidence -5 to 5 deg in steps of
+   0.25 deg, 41 steps): each front strut has 2 of its 7 end-row nodes over the wing and each
+   rudder 1 of its 5 over its elevator; 4 records and no note at each step. So no end of the POC
+   is refused. Cost if wrong: a craft file that worked with a note now stops at the mesh.
+   Two stated ends with no junction in one craft: the refusal names the first only (open point
+   25).
+6. The deferred minors ("the 27") are done in Tasks 13 and 14 and in this record; 11.4 gives
+   the state of each.
+
+### 11.2 The rulings of the controller (25, 2 of the final review and 10 of wave 2)
 
 - P21 (pre-flight): the worktree is made by the controller; Task 0 skips the step - no cost.
 - P22 (pre-flight; also L9): the Task 1 test compares with the end of "Outer" that is at
@@ -720,7 +772,56 @@ The owner decisions of the design before the run (Q1 to Q7, P1 of 6.5, the store
   in Task 11 - Denis: one whole run on the final tree - cost: a failure that the tiers find
   comes after the final review, and its fix gets a scoped review only.
 
-### 11.3 The rulings of the builders (87, and 7 of Task 11)
+At the final review (after this record closed on 2026-12-21; P208 says they were not in it):
+- P193: the fix wave takes Important 1 and the 6 minors that the reviewer lists as "fix before
+  merge" - the reviewer triaged them and each is small - cost: a wave a little larger than one
+  finding.
+- P194: the lines that the reviewer declined to judge (the three owner rules, the boat values
+  and citations, the flight physics, the table content, the binary assets, sections 1 to 8 of
+  this record and the run file in ROS) stand as the owner decisions and stated limits of the
+  record; a stated end that gives a note and no refusal stays an open point for Denis, with the
+  recommendation to refuse - a behaviour change after the last review seat is his call - cost:
+  a stated end that joins nothing passes with a note until he rules. (He ruled on 2026-12-22:
+  refuse; 11.1 decision 5.)
+
+Wave 2 (2026-12-22):
+- P213: the whole tiers run one more time at the end of wave 2 - code under `src/` changes, and
+  the run on `0370b9f1` does not cover the new tree; Denis: one whole run on the final tree -
+  cost: 15 min of machine time.
+- P216: the minors go in three tasks, one builder at a time: Task 13 (the mesh and the
+  importer), Task 14 (the craft, the tests, the scripts), then this record - batches of the same
+  shape by area - cost: a larger review diff for each batch.
+- P217: not done, with the reason for Denis: the history parts of P87, P104 and P114 (commit
+  texts, the order of a guard run, a sentence in another commit: no rebase; the record and the
+  design cite the hashes); P33 (a round-off margin needs a number with no source); P35 (a new
+  baseline key for each craft changes the stored baseline); P114 `KEY_PATHS` (changes the
+  identity of the stored reference results); P103 behaviour (the search length is a behaviour
+  change with no decision); P161 (a drift bound is open point 9, project 3); P184 (a rewrite of
+  the prose around about 120 reviewed numbers) - cost: these 7 points stay as they are until
+  Denis says more.
+- P218: P153 gets one more assert, the limit 12.0 N m on the trim roll (a test limit with no
+  source, between the measured +5.84 N m and the value before the node line rule); `MIRROR_N`
+  stays 1.0 N - the loss of the rule then fails the trim test too - cost: a wanted change that
+  moves the roll above 12 N m needs a new limit.
+- P221: Task 14 runs before Task 13 and beside the review of Task 12 - Task 14 does not touch
+  `junctions.py` or `tests/mesh` (a skill deviation: a builder beside a review) - cost: a test of
+  Task 14 fails one time while a fix of Task 12 lands.
+- P223: `tests/vessels/test_sifly_file.py` in place of `test_sifly.py` is right (the brief named
+  a file that does not exist; an error of the controller) - none.
+- P224: minors 1 to 6 of the Task 12 review go into Task 13 (the same file; Denis asked for the
+  minors); minor 7 is history - cost: a larger Task 13.
+- P230: minors 1, 3 and 4 of the Task 14 review go to fix round 1 (three text points); the
+  +18.3 N m of the Task 14 brief was an error of the controller (the value with no tables; with
+  tables the record before the rule has +18.55 N m); minors 2 and 5 need no action - cost: one
+  more commit.
+- P232: fix round 2 of Task 14: the docstring gave a cause of the other-side lift that no run
+  measured; it now gives the fact only - the rule of the run: no invented physics - cost: one
+  more commit.
+- P238: minors 1, 2 and 3 of the Task 13 review go to fix round 1 (a space, one test line that
+  adds nothing, the flag remedy text); minor 4 is history; P141 is marked wrong (the second read
+  gives the node line value at a joint of the rule) - cost: one more commit.
+
+### 11.3 The rulings of the builders (87, 12 of Task 11 and 14 of wave 2)
 
 Task 1 (rule 2, the joint tolerance):
 - L1: a build note comes when a joint is above the strict tests of today, not when the angle
@@ -959,80 +1060,231 @@ Task 11 (this record; also in the ledger of the builders):
 - The 4 places of `README.md` that called section B "the POC front foil" or "the POC section"
   now say the old POC front foil, section B (`poc_front_b`); their numbers do not change - the
   POC of `vessels/` is now the full craft - cost: four phrases.
+- L113 (fix round 1): the README words "15 m" and "catamaran" cite their Gomboc files (two
+  hulls, `VPP/Boats/BaseBoat.bic:36`; LOA 15 m "estimated", `Parameters/Parameters.bic:60`);
+  the FS2 citation `control.py:45` is checked - each word needs a file - cost: two citations.
+- The record pass of wave 2 (the last 4 lines of the ledger):
+  - 11.4 holds 52 minors, each with a state; the text of each minor stays as its ledger line,
+    and the state follows it - the record keeps the history and gives the result - cost: a long
+    list.
+  - The fraction of P182 uses 2.1123 m, the length of the leading-edge line of the strut shape of
+    the file at 2 deg (the lattice line with the continuation is 2.1905 m) - design 6.3 has 2.11 m
+    for the same line - cost: another measure of span gives another percent.
+  - The status line of `final-fix-report.md` (P200) is "not done" - no task of wave 2 takes it,
+    and the file is a run record outside the repository - cost: one stale line in a scratch file.
+  - 11.5 keeps its numbers, closes 5 and 14 in place and adds 22 to 26 - the controller asked to
+    keep the numbers - none.
 
-### 11.4 The deferred minors (32)
+The fix wave of the final review (L114 to L120) is in section 14, not in this list.
 
-The count is the count of the lines of P with "minor (deferred" at commit dd195925. "Fixed in the
-fix wave" and "wrong" are the results of the final review (section 14).
+Task 12 (the refusal of a stated end with no junction, wave 2):
+- L121: the name of the other part goes into the `no_lattice` entry in place of a second read
+  of `junctions.other` with an assert - the file has no assert, and the name is known at the
+  append line - cost: one private tuple field.
+- L122: the refusal fields are `field`, `end`, `part`, `other`, `over` (0), `nodes` and
+  `end_gap_m`; no `distance_m` - the loop measures no distance - cost: a field to add.
+- L123: test 3 uses a third part declared on the strut foot, not a reversed L - the reversed L
+  is refused first by `declared_junctions`, and a third part along +y gave a `JunctionWarning`
+  - cost: one test geometry.
+- L124: `tests/vessels/test_sifly_file.py` ran in place of `tests/vessels/test_sifly.py`, which
+  does not exist - the SiFly has no `end_gap_m` - cost: a SiFly test file not in the focused set.
+
+Task 14 (the craft, the tests, the scripts, wave 2):
+- L125: `OTHER_SIDE_LIFT_SHARE` 0.2 (measured 0.107) - "almost no roll" of P167 is read as a
+  share limit of the side lift, about twice the measure - cost: a limit too tight fails on a
+  table change. The cause that this line gives for the share was not measured; P232 took it out
+  of the docstring.
+- L126: the poc-only run of `measure_step.py` writes `lift`, `free_surface`, `height_m` and
+  `wave_table` to the top fields from the facts of the case - the top fields were the MiniPOC
+  defaults - cost: one more JSON field.
+- L127: P162 (b) is left - `vessels/poc/plant.py` runs at import, with no function to call -
+  cost: a second copy of the trim call stays (open point 23).
+
+Task 13 (the mesh and the importer, wave 2):
+- L128: point 5: the double read of `_stated` is in `snap_joined_ends`; `reach_m` now takes the
+  stated length (`reach_m(gap_m, end_chord_m)`) - one read, the caller and the docstrings stay
+  - cost: one signature and one unit test.
+- L129: point 3: the ring-move test asserts on the node grid of the other part (1e-12 m); the
+  case needs a twist of 30 deg - the ring move is above 0.05 x the end chord only above about 22
+  deg with chordwise 2 - cost: none (a made case).
+- L130: point 2: the guide line that quotes the flag remedy changed with the text; the design
+  and this record kept the old words (closed to that task) - cost: one guide sentence.
+- L131: point 4: the far-weld test is made through `hs.mesh_unchecked`; the foot is over the
+  lattice by 0.23 mm only - cost: one test to make again if the strip layout rule changes.
+- L132: point 14 is left: `tee` meshes inside, so with a stated length it raises and gives no
+  craft - cost: 15 lines of test code stay.
+- L133: point 8 (P141) is left: `_place` cannot know when `node_surface` equals the batched
+  `mean_surface` row; at 2 deg 4 of 5 breaks are bit equal and wing joint 3 is not - cost:
+  about 8 reads of 0.3 ms each per POC mesh stay. (P238 marks P141 wrong.)
+- L134: point 2 (after the self-check): the remedy starts with "in a part of 2 or more elements
+  that are not reflections" - cost: one clause. Replaced by fix round 1 (`823ad9b7`, minor 3
+  of the Task 13 review): the remedy is now "give the elements in an order of the span in which
+  each flagged element that is not a reflection runs against it (list a foil from port to
+  starboard to have its upper side up)".
+
+### 11.4 The deferred minors (52)
+
+The list holds the 32 lines of P with "minor (deferred" at commit dd195925, the 3 points of
+P200 (after this record closed on 2026-12-21) and the 17 minors of the reviews of Tasks 12, 13
+and 14 (wave 2). Each minor has its state after wave 2: done (with the commit), left (with the
+reason and the measure), wrong (with the evidence), or not done (with the ruling of the
+controller). "Fixed in the fix wave" and "wrong (final review)" are the results of the final
+review (section 14). The text of each minor is that of its ledger line, so it tells the state
+before the fix.
+
+The 32 minors of the run:
 
 - P33 (Task 1): the upper-side angle is computed apart from the lateral angle; a declared angle
-  equal to the measured angle can be refused by round-off.
+  equal to the measured angle can be refused by round-off. Not done (P217: a margin needs a
+  number with no source).
 - P34 (Task 1): a test reads the private `_pieces[1].reversed` to choose the end of "Outer".
-- P35 (Task 1): `Mesh.build_notes` is not a baseline key.
+  Done (`218a726b`): the test takes the end of "Outer" whose leading edge equals that of the
+  wing at the break.
+- P35 (Task 1): `Mesh.build_notes` is not a baseline key. Not done (P217: a new key for each
+  craft changes the stored baseline; the POC test pins the 4 notes).
 - P42 (Task 2): the flag refusal says "list the elements of a foil from port to starboard" for a
-  strut too.
-- P55 (Task 4): the ring move at the stated length has no test of its own.
+  strut too. Done (`218a726b`, text again in `823ad9b7`): the remedy is now "give the elements
+  in an order of the span in which each flagged element that is not a reflection runs against
+  it (list a foil from port to starboard to have its upper side up)"; design 6.1 has it since
+  `48a9a0d3`.
+- P55 (Task 4): the ring move at the stated length has no test of its own. Done (`218a726b`,
+  limit corrected in `52c2f170`): a made case with a twist of 30 deg, ring move 28.9 mm against
+  the limit 20 mm.
 - P56 (Task 4): `declared_junctions` measures on surface stations and the snap on lattice rows;
-  near the stated length they can disagree (then a note, no error).
-- P60 (Task 4): the far-weld test builds its case with a hand-made `Junctions`.
+  near the stated length they can disagree (then a note, no error). Closed by the refusal
+  (`de6d64de`): for a stated end the disagreement now gives a refusal, at
+  `junctions.py:740-756` (a node needs more than the stated length) or `:823-841` (no node of
+  the end row over the other part), except when a record of another part is joined on the end
+  (line numbers at `de6d64de`, `task-12-review.md`).
+- P60 (Task 4): the far-weld test builds its case with a hand-made `Junctions`. Done
+  (`218a726b`): the case is made through `hs.mesh_unchecked`; its margin is 0.23 mm (open point
+  26).
 - P73 (Task 6): `cut_area` of `scripts/poc_pod_stations.py` loops over the triangles in Python.
+  Done (`208b1103`): array code; the output of the script is byte equal, `cut_area` bit equal on
+  200 planes (the reviewer: 140 planes of a made mesh, 0 differences).
 - P85 (Task 5b): a stated end whose definition line meets the other part but with no end-row
-  node over it gives the note "no lattice of another part under it" and no refusal.
+  node over it gives the note "no lattice of another part under it" and no refusal. Closed by
+  the refusal (11.1 decision 5, `de6d64de`).
 - P86 (Task 5b): the guide names both `moved` and the refusal length as the value to state
   (0.2013 against 0.2011 m at 5 deg). Fixed in the fix wave: the guide names the refusal length
   only (at 5 deg `moved` is 0.1973 m, the refusal 0.2011 m).
 - P87 (Task 5b): `_stated` read two times; `_stated_reach_text` has 9 positional arguments; the
   subject of 8d894784 says +-1.5e-6 m (the test has +1.75e-6 and -1.25e-6 m); a third
   tests-only commit; the guard order; `JunctionWarning` comes before the refusal of the snap.
+  Code parts done (`218a726b`): one read of `_stated`, keyword-only arguments. History parts not
+  done (P217: no rebase).
 - P103 (Task 7a): the module docstring says "each point whose line meets the mean surface"; the
   first path holds only the points within the stated length. Fixed in the fix wave: the
-  docstring says "within the stated length" (the code does not change).
+  docstring says "within the stated length" (the code does not change). The behaviour is not
+  done (P217: a change of the search length needs a decision).
 - P104 (Task 7a): `docs/write-a-craft.md:273` is 129 characters; the commit message names a
   guard count from before an amend; tests 2 and 3 do not assert the welded wing line; one
-  comment does not say that the stated length is not in its measure.
+  comment does not say that the stated length is not in its measure. Done (`218a726b`): the
+  line is wrapped, tests 2 and 3 assert the node line of the record at the place within
+  `SAME_ETA`, the docstring of `over_points` says it. The commit message: not done (P217).
 - P114 (Task 7): the README sentence of Task 7a is in the Task 7 commit;
   `tests/solver/test_wave_table.py:305-308` loads the craft a second time; `tests/oracle.py`
   `KEY_PATHS` now hashes the 4.7 MB file B (the stamp is cold one time); the mass cases of
-  `test_poc.py` only show that the file loads.
+  `test_poc.py` only show that the file loads. Done (`208b1103`): one load in the wave table
+  test; the mass cases assert the mass of the body. Not done (P217): the commit history and
+  `KEY_PATHS` (it changes the identity of the stored reference results).
 - P138 (Task 9a): the rule acts only when the lattice row is exactly at the joint; a hard point
   within `SAME_ETA` that the merge keeps gives the element after with no message. Fixed in the
   fix wave (Important 1 of the final review; section 14).
 - P139 (Task 9a): the branch for a reversed element before the joint has no test. Fixed in the
   fix wave: a test with Inner of the 3-element `kinked.foil` part reversed.
-- P140 (Task 9a): tests 6 and 8 copy 9 lines that make the 3-element file.
-- P141 (Task 9a): `_place` reads each joint of each part again with `node_surface`.
+- P140 (Task 9a): tests 6 and 8 copy 9 lines that make the 3-element file. Done (`218a726b`):
+  one helper `_kinked_three` for tests 6, 7 and 8.
+- P141 (Task 9a): `_place` reads each joint of each part again with `node_surface`. Wrong
+  (`task-13-review.md`, minor 5; P238): the second read gives the node line value at wing joint
+  3, where it is not bit equal to the batched `mean_surface` row (4 of 5 breaks are bit equal at
+  2 deg); it is the node line rule, not a waste.
 - P142 (Task 9a): the docstring of `junctions.py:11` does not name the joint rule of line 37.
   Fixed in the fix wave: one clause names `node_surface` for the line of a break.
 - P143 (Task 9a): a panel that ends at a joint of the rule has its pivot on the element after.
   Wrong (final review): `_panel_rule` refuses a moving panel on a foil with a source, and only a
   spline part with a source has a declared tolerance, so the case cannot occur.
 - P153 (Task 9): the roll assert accepts 22.04 N m while the value is 5.9 N m; `MIRROR_N` 1.0 N
-  against 0.87 N measured (13 % margin).
+  against 0.87 N measured (13 % margin). Done (`208b1103`, P218): the guard `ROLL_GUARD_NM`
+  12.0 N m; `MIRROR_N` stays 1.0 N.
 - P154 (Task 9): `KNOWN_KINDS` of `poc_craft_record.py` lists `radar_acquiring`, which the POC
-  does not need.
+  does not need. Done (`208b1103`).
 - P160 (Task 10): the expected state list of `test_poc_plant.py:448-449` is made with the same
-  expression as the run file.
+  expression as the run file. Done (`208b1103`): a literal list of the names.
 - P161 (Task 10): the open-loop test asserts finite states and an active command only; a slow
-  divergence passes.
+  divergence passes. Not done (P217: a drift bound is open point 9, project 3).
 - P162 (Task 10): `measure_step.py` `_poc` holds a second copy of the trim call; `--speeds` and
   `--lift` are ignored for `poc` with no error; the top fields of `step_real.json` are wrong for
-  this run (section 8 says so).
+  this run. Parts 2 and 3 done (`208b1103`): `--speeds` and `--lift` are refused for `--craft
+  poc` alone, and the top fields come from the case (section 8). Part 1 left (L127: the run file
+  has no function to call; open point 23).
 - P163 (Task 10): the numbers of sections 7 and 8 come from scratch scripts at a commit before
-  the Task 10 files.
-- P167 (Task 9): the one-flap test does not check that the other flap adds almost no roll.
+  the Task 10 files. Done for section 8 (a new measure with the committed script at
+  `48a9a0d3`); section 7 was not made again.
+- P167 (Task 9): the one-flap test does not check that the other flap adds almost no roll. Done
+  (`208b1103`, `37236c3b`, `acdbc01b`): a share limit of 0.2 on the lift of the other side
+  (measured 0.107, section 4; open point 24).
 - P174 (Task 10): the citation of `minipoc_loop.md` in section 7 gives `mp_rt_lqi` with no line
-  number.
+  number. Done (this record: `minipoc_loop.md:225-227`).
 - P182 (Task 11): the strut-continuation cost is 0.1628 m with no fraction (7.7 % of 2.11 m
-  against the 7 % of design 7).
+  against the 7 % of design 7). Done (this record: 7.7 % of 2.1123 m in sections 10 and 11.1).
 - P183 (Task 11): the rows of items 6 and 7 do not show each number that design 6.9 asks for
-  (they are in sections 6.1 and 6.2).
-- P184 (Task 11): the record is dense in places (L and P ids, long sentences).
+  (they are in sections 6.1 and 6.2). Done (this record, section 9).
+- P184 (Task 11): the record is dense in places (L and P ids, long sentences). Not done (P217).
 - P188 (Task 11): the reviewer found `control.py:45` only in an older FS2 copy; one long line.
   The first part is wrong (final review): on the FS2 branch `ros-sim`,
   `packages/fcs-vessels/src/fcs_vessels/poc/control.py:45` is `SAMPLE, STAGES = 0.05, 20`, so
-  the citation is right. The second part can wait.
+  the citation is right. The second part is done (this record: the S1 line of 11.1 is wrapped).
 
-### 11.5 The open points for the owner (21)
+The 3 points of P200 (after this record closed):
+
+- Section 14 point 1 quoted the design sentence of one commit before `0370b9f1`. Done
+  (`2f8ae320`).
+- The status line of `final-fix-report.md`. Not done: no task of wave 2 takes it (P216 and P217
+  do not name it); the file is a run record, not in the repository.
+- The rudder comment of `vessels/poc/poc.py` said that 0.06 m is the next round value above the
+  moved 0.0498 m. Done (`208b1103`): the comment names 0.0498 m as the length that the refusal
+  names (measured 2026-12-22) and 0.06 m as the round value above.
+
+The minors of the reviews of wave 2:
+
+- Task 12 review, minor 1: the new README sentence came before "say it", and its line was 149
+  characters. Done (`218a726b`).
+- Task 12 review, minor 2: the module bullet of `junctions.py` was wider than the rule. Done
+  (`218a726b`).
+- Task 12 review, minor 3: the names `part` and `nodes` were used again after the loop. Done
+  (`218a726b`: `stated_part`, `row_nodes`).
+- Task 12 review, minor 4: the refusal text could be read as if the result depends on the
+  length. Done (`218a726b`: "is stated, and at this length and at each other length the mesh
+  gives no junction record and no wake rule").
+- Task 12 review, minor 5: `_stated_tee_parts` and `_stated_solve` copy the flat T of `tee`.
+  Left (L132: `tee` meshes inside, so with a stated length it gives no craft; 15 lines stay).
+- Task 12 review, minor 6: the count of nodes came from a second mesh. Done (`218a726b`: the
+  literal 5).
+- Task 12 review, minor 7: the subject of `de6d64de` has the focused count of the run before a
+  lint fix. Not done (P224: history).
+- Task 13 review, minor 1: a space after `=` was removed in `tests/mesh/test_junctions.py:26`.
+  Done (`823ad9b7`).
+- Task 13 review, minor 2: one `reach_m` assert did the same test as the line before it. Done
+  (`823ad9b7`).
+- Task 13 review, minor 3: the flag remedy said "part of 2 or more elements" two times. Done
+  (`823ad9b7`).
+- Task 13 review, minor 4: the subject of `218a726b` says "limit 20.8 mm"; the limit is 20 mm.
+  Not done (P238: history; `52c2f170` corrects the test).
+- Task 13 review, minor 5: P141 was "left" but is partly "wrong". Done (P238: P141 is marked
+  wrong).
+- Task 14 review, minor 1: the docstring of `OTHER_SIDE_LIFT_SHARE` gave +7198 N, which is not
+  in the record. Done (`37236c3b`: +7200.2 N on both sides, +67148.4 and +67147.4 N).
+- Task 14 review, minor 2: the check is on the side lift, not on the roll, and 11 % is not
+  "almost no". No action (P230; the reviewer says none is needed; open point 24).
+- Task 14 review, minor 3: two numbers for the roll before the node line rule (+18.54 and
+  +18.3 N m). Done (`37236c3b`: +18.55 N m in both comments).
+- Task 14 review, minor 4: the docstring of `measure_step.py` is cut after the added sentence.
+  Done (`37236c3b`).
+- Task 14 review, minor 5: the literal name list of `test_poc_plant.py` is a pin that changes
+  with a craft rename. No action (P230; the brief wants the pin).
+
+### 11.5 The open points for the owner (26 points: 24 open, 2 closed on 2026-12-22)
 
 1. `wake_on_plane` at 35 kt: 2 free wake nodes put on the plane; the line has no subject, so
    the part is not known; the cause on the POC was not examined (section 6.2, P151).
@@ -1045,7 +1297,8 @@ fix wave" and "wrong" are the results of the final review (section 14).
    1.72875 "above the baseline"); the datum of the FS2 z was not checked (section 7; project
    3).
 5. One joint rule for each part (not taken) moves the baseline craft `file_minipoc_gomboc` by
-   not more than 1e-9 m (design 6.2, P131).
+   not more than 1e-9 m (design 6.2, P131). Closed (Denis 2026-12-22, 11.1 decision 4): the rule
+   stays for a part with a declared tolerance only (design 6.2 at `f56d3136`; no code change).
 6. The wave table and P4: the P4 speed of the full POC is 5.484 m/s (10.66 kt), below the low
    end of the band, 7.717 m/s, so the stop S5 did not come (`tests/solver/test_wave_table.py`
    asserts it). The estimate of plan point 7 was 5.3 m/s (not measured). The `poc` block of
@@ -1063,6 +1316,8 @@ fix wave" and "wrong" are the results of the final review (section 14).
 12. `hs.describe` shows `continued` only for an end with a stated gap (P57).
 13. A stated end that passes through the other part is cut back to the surface (P58).
 14. A stated end with no end-row node over the other part gives a note, not a refusal (P85).
+    Closed (Denis 2026-12-22, 11.1 decision 5): such an end is now refused (design 6.3 at
+    `f56d3136`, commit `de6d64de`).
 15. The three mesh rules of 11.1 and the continuation of rule 3 have no source; the corpus
     has none (P68, design 4.6).
 16. With `tables=None` the pods give no load (a concern of Task 7, P107).
@@ -1078,6 +1333,24 @@ fix wave" and "wrong" are the results of the final review (section 14).
 21. The rudder junction stands on few points: 1 of the 17 chord points of the end line
     (`declared_junctions`) and 1 of the 5 end-row nodes (the snap) are over the elevator, the
     leading node only; nodes 1 to 4 are 0.091 to 0.366 m aft of its trailing edge (L35, L46).
+    Measured before the refusal (`~/claude-scratch/2026-12-22/poc-refusal/probe_hits.json`,
+    -5 to 5 deg in steps of 0.25 deg): each rudder has 1 of its 5 end-row nodes over the
+    elevator at each step (each front strut 2 of 7). With the refusal (`de6d64de`), a rudder end
+    row with no node over the elevator is now an error, not a note.
+22. A stated end on another frame, or with no node line of the other part to weld on, still
+    gets a note and no record (`junctions.py:764` and `:771-779` at `de6d64de`; P226,
+    `task-12-review.md`). This is outside the rule of design 6.3.
+23. `scripts/measure_step.py` keeps its own copy of the trim call of the run file, because
+    `vessels/poc/plant.py` runs at import and has no function to call (P162 part 1, L127).
+24. With one flap at +5 deg the lift of the other side moves by a share of 0.107 of the side of
+    the flap (+7200.2 N against +67148.4 and +67147.4 N; the record of Task 9, section 4). The
+    cause was not measured. The test limit is 0.2 (no source).
+25. When two stated ends in one craft get no junction, the refusal names the first only (the
+    order of the parts); a second run gives the next (`task-12-report.md`).
+26. Test cases with thin margins (`task-13-report.md`, concerns 1 and 2): the far-weld case has
+    the foot 0.23 mm inside the outermost node line of the foil, so a change of the strip layout
+    rule can break it (then the test fails loudly); the ring-move case needs a twist of 30 deg (a
+    made case, no physics).
 
 Closed (not an open point). A correction to Denis (P128, P177): in Task 9 the controller
 told him "2 tests pin the element after and change on purpose". For one of the two this was
@@ -1088,8 +1361,51 @@ rule.
 
 ## 12. The whole test tiers (item 10)
 
-The whole tiers ran one time, on the final tree: head `0370b9f1` (after the fix wave of the
-final review, section 14). The controller ran them with the environment variables `HS_STORE`,
+### 12.1 The run on the final tree of wave 2
+
+The whole tiers ran one more time at the end of wave 2 (P213), on head `48a9a0d3`. The
+controller ran them with `HS_STORE`, `HS_STORE_SIFLY`, `HS_STORE_POC` and `FCS_SANDBOX2` set,
+each tier under `systemd-run --user --scope -q -p MemoryMax=16G -p MemorySwapMax=0`. The logs
+are in `~/claude-scratch/2026-12-22/poc-minors/tier/` (not in the repository): `head.txt` gives
+the head and the two exit codes, `start.txt` the start and the end (epoch seconds 1797921251
+and 1797922086, 835 s for both tiers).
+
+| Tier | Command | Result | Time | Exit code | Log |
+|---|---|---|---|---|---|
+| test-all | `pixi run test-all` | 4759 passed, 1 skipped, 24 xfailed | 746.37 s | 0 | `test-all.log` |
+| test-ros | `pixi run -e ros test-ros` | 170 passed | 84.37 s | 0 | `test-ros.log` |
+
+The tree of the run: head `48a9a0d3` with the edits of wave 2 to this record not committed. No
+test reads this file (grep of `tests/`), so the commit that holds these counts changes the record
+only. The ROS packages of this worktree were built already, so `test-ros` started one time.
+
+Against the run on `0370b9f1` (12.2): 3 more passed tests in `test-all`. `git diff --stat
+0370b9f1 48a9a0d3 -- tests` gives 8 files; the diff adds 3 test functions and removes none:
+`test_the_ring_move_of_a_stated_gap_reaches_the_stated_length` (Task 13, P55),
+`test_a_stated_end_with_no_node_over_the_other_part_is_refused` and
+`test_a_stated_end_that_a_record_of_another_part_joins_keeps_its_note` (Task 12). The two lines
+`-def test_` of the diff are two tests that the diff shows again (one moved in its file, one
+with a new argument), not removed tests. The `reach_m`
+line that Task 13 removed is one assert in a test, not a test. No parametrize list changed.
+`test-ros` has the same count (170) as the run on `0370b9f1` and as `main`.
+
+The skip count is equal (1). No `-rs` run was made on this head; the cause is taken from the
+`-rs` run of 2026-12-21 (P207): `tests/test_flight.py:19`, `fcs_poc_pycontrol` not installed.
+
+`test-all.log` also gives "reference results: 69 read, 82 computed" (the run on `0370b9f1`: 79
+read, 82 computed). The key of a stored result holds the stamp of the files of `KEY_PATHS`
+(`tests/oracle.py:71`), and `src/hydrosandbox` is one of them. `src/hydrosandbox` changed before
+each run (2 files from `0370b9f1` to `48a9a0d3`), so the store was cold and each value was
+computed one time (a worker takes the lock of the key and reads the file again before it computes,
+`tests/oracle.py:319-328`). A "read" is a read by a worker that did not compute the value; the
+main process adds the counts of the workers (`tests/conftest.py:313-324`). So the count of reads
+depends on which tests each worker of pytest-xdist runs, and it can change from run to run.
+
+### 12.2 The earlier run, on `0370b9f1`
+
+The whole tiers ran one time on the final tree of 2026-12-21: head `0370b9f1` (after the fix
+wave of the final review, section 14). This run does not cover the code of wave 2.
+The controller ran them with the environment variables `HS_STORE`,
 `HS_STORE_SIFLY`, `HS_STORE_POC` and `FCS_SANDBOX2` set. The logs are in
 `~/claude-scratch/2026-12-21/poc-craft/tier/` (not in the repository); `head.txt` gives the head
 and the exit codes.
@@ -1106,10 +1422,11 @@ Comparison with the last whole run on `main` (`docs/validation/minipoc_loop.md:5
 has 139 more passed tests in `test-all`, the same skip count (1) and the same xfail count (24).
 `test-ros` has the same count (170).
 
-The one skip. The quiet run does not name it. The likely skip is
-`tests/test_flight.py:19` (`pytest.importorskip("fcs_poc_pycontrol")`): the module
-`fcs_poc_pycontrol` is not in the default environment (`importlib.util.find_spec` gives None).
-This was found from the absent module, not from a run with `-rs`. The skip count is that of
+The one skip. The quiet run does not name it. The skip is `tests/test_flight.py:19`
+(`pytest.importorskip("fcs_poc_pycontrol")`): the module `fcs_poc_pycontrol` is not in the
+default environment (`importlib.util.find_spec` gives None). The controller confirmed it later
+with `-rs` (P207); with the mark expression of `test-all` the 25 POC tests (7 flight, 4 plant,
+14 craft) are selected, so they ran. The skip count is that of
 `main`, so this branch adds no skip. `HS_STORE_POC` was set; the POC tests skip only when it is
 not set, and a skip of them would make the skip count larger than 1.
 
@@ -1175,6 +1492,29 @@ Three points go to the owner:
    merges hard points. Design 6.2 says "The side has no threshold in `eta`", and its next
    bullet gives the `SAME_ETA` rule of a row at a joint.
 2. A stated end with no end-row node over the other part gets a note and no junction record
-   (open point 14, P85). The reviewer's view: refuse an end with `end_gap_m` in that case. Open.
+   (open point 14, P85). The reviewer's view: refuse an end with `end_gap_m` in that case.
+   Closed on 2026-12-22: refused (below).
 3. One joint rule for each part (open point 5, P131). The reviewer's view: one rule (one code
-   path less, a move of not more than 1e-9 m on one baseline craft). Open.
+   path less, a move of not more than 1e-9 m on one baseline craft). Closed on 2026-12-22: the
+   rule stays for a part with a declared tolerance only (below).
+
+### 14.1 After the final review (wave 2)
+
+Denis answered on 2026-12-22: "1 keep for tolerance, 2 refusal, can also do the 27 Minor"
+(P210). Decision 1 keeps the node line rule for a part with a declared tolerance only (point 3
+above; design 6.2 at `f56d3136`). Decision 2 refuses a stated end that gets no junction (point 2
+above; design 6.3 at `f56d3136`). He did not answer the other open points or the question of
+the merge (P211). Three tasks followed, one builder at a time (P216):
+
+| Task | What | Commits | Review |
+|---|---|---|---|
+| 12 | the refusal of a stated end with no junction | `de6d64de` | Approved; 0 Critical, 0 Important, 7 Minor (`task-12-review.md`) |
+| 14 | the minors of the craft, the tests and the scripts | `208b1103`; fix rounds `37236c3b`, `acdbc01b` | Approved; 0 Critical, 0 Important, 5 Minor (`task-14-review.md`); the fix rounds had a scoped check by the controller, no reviewer (P231, P233) |
+| 13 | the minors of the mesh and the importer | `218a726b`, `52c2f170`; fix round `823ad9b7` | Approved; 0 Critical, 0 Important, 5 Minor (`task-13-review.md`); the fix round had a scoped check by the controller, no reviewer (P239) |
+
+The controller added the design changes in `f56d3136` (6.2, 6.3) and `48a9a0d3` (6.1, the flag
+remedy as built). The state of each minor is in 11.4, the rulings in 11.2 and 11.3, the new
+open points in 11.5 (22 to 26).
+
+The whole-branch review was not made again. Each task of wave 2 had its own task review, and
+the whole tiers ran again on the final code (section 12.1).
