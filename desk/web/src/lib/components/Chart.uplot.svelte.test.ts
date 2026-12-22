@@ -23,13 +23,16 @@ Object.defineProperty(HTMLElement.prototype, 'clientWidth', { configurable: true
 
 const { default: Chart } = await import('./Chart.svelte');
 
-function draw(xRange: [number, number]) {
+function draw(xRange: [number, number], data: [number[], number[]] = [[2], [0]]) {
     const target = document.createElement('div');
     document.body.appendChild(target);
     const started = performance.now();
     const c = mount(Chart, {
         target,
-        props: { data: [[2], [0]], xRange, series: [{ label: 'h' }], syncKey: 'real', live: true },
+        props: {
+            data, xRange, series: [{ label: 'h', scale: 'm' }], syncKey: 'real', live: true,
+            scales: { m: { auto: true } }, axes: [{ scale: 'm', label: 'm' }],
+        },
     });
     flushSync();
     const ms = performance.now() - started;
@@ -48,5 +51,10 @@ describe('Chart with the real uPlot', () => {
 
     it('a range of zero width given to the chart draws at once', () => {
         expect(draw([2, 2])).toBeLessThan(1000);
+    });
+
+    // The POC at its trim, 2026-12-22: the height stays within 1e-6 m of 1 m. uPlot gave the y range [1, 1].
+    it('a steady height of 1 m with small noise draws at once', () => {
+        expect(draw([0, 2], [[0, 1, 2], [0.99999971, 1.00000029, 1]])).toBeLessThan(1000);
     });
 });

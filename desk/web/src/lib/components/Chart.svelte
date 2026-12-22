@@ -3,7 +3,7 @@
     import uPlot from 'uplot';
     import 'uplot/dist/uPlot.min.css';
     import { wheelZoomPlugin } from '$lib/plugins/uplot-zoom';
-    import { latestIndex, tickLabels, validRange } from './chartFormat';
+    import { drawableRange, latestIndex, tickLabels, validRange } from './chartFormat';
 
     export let data: [number[], ...(number | null)[][]];
     export let series: any[];
@@ -64,6 +64,10 @@
     let lastScalesJson = '';
     let lastAxesJson = '';
 
+    /** The automatic y range: that of uPlot (its padding 0.1), never of almost zero width. */
+    const autoRange = (_u: uPlot, min: number | null, max: number | null): uPlot.Range.MinMax =>
+        min == null || max == null ? [null, null] : drawableRange(uPlot.rangeNum(min, max, 0.1, true) as [number, number]);
+
     function buildOptions(): uPlot.Options {
         // Build bands config for uPlot (need both directions for proper fill)
         const uplotBands: uPlot.Band[] = bands.flatMap(b => [
@@ -76,7 +80,7 @@
         for (const [name, cfg] of Object.entries(scales)) {
             uplotScales[name] = {
                 auto: cfg.auto,
-                ...(cfg.range && !cfg.auto ? { range: cfg.range } : {})
+                range: cfg.range && !cfg.auto ? cfg.range : autoRange
             };
         }
 
