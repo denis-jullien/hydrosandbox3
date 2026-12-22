@@ -405,6 +405,17 @@ def test_the_poc_node_flies_lqi_by_default():
     assert "height:=2.72875" in command
 
 
+def test_the_poc_with_hydraulics_has_its_run_file_and_the_node_of_the_poc():
+    a = gate.parse(["first-loop", "--vessel", "poc_hydraulic", "--folder", "/x"])
+    assert a.run == gate.ROOT / "vessels/poc/plant_hydraulic.py"
+    assert a.run.is_file()
+    assert a.strategy == "lqi"
+    command = gate.node_command(a, {"height_m": 2.72875, "surge_ms": 12.8611})
+    assert command[:4] == ["ros2", "run", "fcs_controller_node", "poc"]
+    assert gate.set_service("poc_hydraulic") == gate.set_service("poc")
+    assert gate.VESSELS["poc_hydraulic"].strategies == ("lqi",)
+
+
 def test_the_sifly_and_the_minipoc_keep_tracking_by_default():
     for vessel in ("sifly", "minipoc"):
         a = gate.parse(["first-loop", "--vessel", vessel, "--folder", "/x"])
@@ -426,13 +437,14 @@ def test_the_parser_refuses_a_strategy_that_the_vessel_does_not_name():
     assert a.strategy == "lqi"
 
 
-def test_the_parser_refuses_a_raise_for_the_poc():
+@pytest.mark.parametrize("vessel", ["poc", "poc_hydraulic"])
+def test_the_parser_refuses_a_raise_for_the_poc(vessel):
     with pytest.raises(SystemExit):
-        gate.parse(["first-loop", "--vessel", "poc", "--folder", "/x", "--raise-at-step", "400"])
+        gate.parse(["first-loop", "--vessel", vessel, "--folder", "/x", "--raise-at-step", "400"])
 
 
 def test_the_gates_with_no_flight_never_see_a_none_strategy():
-    for vessel in ("sifly", "minipoc", "poc"):
+    for vessel in ("sifly", "minipoc", "poc", "poc_hydraulic"):
         for name in ("compare", "realtime-again"):
             a = gate.parse([name, "a.json", "--vessel", vessel, "--folder", "/x"])
             assert a.strategy is not None

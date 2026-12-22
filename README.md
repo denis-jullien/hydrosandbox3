@@ -3082,7 +3082,11 @@ folder holds `assets/`, the source files (see `assets/SOURCES.md`); the craft fi
   has 21 states (the true state, the angle of each flap and joint and the speed of each
   propeller) and 8 controls; controller period 50 ms. The record is
   `docs/validation/poc_craft.md`; the record of its flights with the FS2 controller is
-  `docs/validation/poc_loop.md`.
+  `docs/validation/poc_loop.md`. The run file `vessels/poc/plant_hydraulic.py` is the same run,
+  but the Hopsan model of the hydraulics (`vessels/poc/hydraulics/`, Linux x86-64 only) moves the
+  flaps, the rakes and the yaw joints in place of their lags. The sheets of the model have
+  placeholders, so the run does not show the performance of the boat. The two run files share
+  `vessels/poc/trimmed.py`.
 
 ```bash
 pixi run python -m vessels.projects            # write vessels/*/project/ from the craft files

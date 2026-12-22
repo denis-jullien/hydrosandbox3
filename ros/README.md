@@ -108,6 +108,13 @@ the folder of a store with the kept section tables of the POC. It gives 0.05 s (
 in the plant node with the FS2 node `fcs_poc_controller` (strategy `lqi`, 25 kt, base line 1.0 m;
 lockstep and real time, 2026-12-22, `docs/validation/poc_loop.md`).
 
+`vessels/poc/plant_hydraulic.py` is the same run with the Hopsan model of the hydraulics in place
+of the lags of the flaps, the rakes and the yaw joints (POC hydraulics design 5). It needs the same
+`HS_STORE`. Two differences for a reader of the topics: the mechanism id is another one, so a scene
+node that has the craft file `vessels/poc/poc.py` gives an ERROR on `/diagnostics` ("mechanism id
+differs"; the shape and the mesh ids agree); and the control names of `/fcs/plant/run` have another
+order (the propellers first), so read a command by its names.
+
 The topics and their QoS, for a node that subscribes (`hs_plant/plant_node.py`):
 
 | Topic | Direction of the plant | QoS of the plant |
@@ -201,7 +208,8 @@ RMW_IMPLEMENTATION=rmw_zenoh_cpp JAX_PLATFORMS=cpu pixi run --locked -e ros ros2
 ```
 
 The POC: the same, with its run file and its node. `strategy:=lqi` is necessary (the default of the
-FS2 POC, `mpc`, is refused on the HS plant):
+FS2 POC, `mpc`, is refused on the HS plant). With the hydraulics: `run:=vessels/poc/plant_hydraulic.py`
+and the same node:
 
 ```sh
 # Terminal 2, HS root: the plant node
@@ -355,8 +363,9 @@ of a step, the cost of a sea fade, a reset, the flight of the two environments, 
 The docstring gives the commands; the results of 2026-12-15 are in `docs/validation/plant_node.md`.
 
 `ros/scripts/vessel_loop_gate.py` flies the plant of a named vessel
-(`--vessel sifly`, `--vessel minipoc` or `--vessel poc`, necessary; `--run` defaults to the run
-file of the vessel) with a controller node of fcs-sandbox2 (branch `hs3-contract`; ROS controller design
+(`--vessel sifly`, `--vessel minipoc`, `--vessel poc` or `--vessel poc_hydraulic`, necessary; `--run`
+defaults to the run file of the vessel; `poc_hydraulic` is the POC with its hydraulics and the FS2
+node of the POC) with a controller node of fcs-sandbox2 (branch `hs3-contract`; ROS controller design
 6.3, 8.3 and 9; MiniPOC loop design 5.5). The height setpoint and the height band are at the
 controller point of the run file (`Run.controller_point_m`; the MiniPOC: the FS2 model origin,
 0.20 m above the water at the trim; the POC: the FS2 model origin,
@@ -371,7 +380,7 @@ The gate starts everything itself: a zenoh router, the FS2 node of the vessel
 FS2 environment `ros` (an environment with no HS pixi activation; the log gives the removed names),
 the wait for its document, then `loop.launch.py`, the reset, and the measured epoch. The node gets
 `--strategy` (each vessel names its strategies and the first is the default: SiFly and MiniPOC
-`tracking`, then `lqi`; POC `lqi` only) and the setpoint of the trim of the run file as its
+`tracking`, then `lqi`; `poc` and `poc_hydraulic` `lqi` only) and the setpoint of the trim of the run file as its
 parameters (`height` at the controller point). The gate reads `PlantTruth`, `ActuatorCommand` and
 `ControllerStep` (the module docstring has the rules).
 

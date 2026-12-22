@@ -1,0 +1,78 @@
+"""The part that the run files of the POC share: `trimmed` gives the run at the trim (POC craft
+design 6.10, `docs/superpowers/specs/2026-12-21-poc-craft-design.md`; POC hydraulics design 5.6,
+`docs/superpowers/specs/2026-12-22-poc-hydraulics-design.md`).
+
+    trimmed = runpy.run_path(str(HERE / "trimmed.py"))["trimmed"]   # in a run file beside it
+
+`hs.plant.load_run` does not change `sys.path`, so a run file cannot import this file.
+
+`trimmed` loads the craft file `poc.py` beside it, builds the simulator with the kept section
+tables and no sensors, and trims the craft as the acceptance of the craft does (design 6.9
+item 5): 25 kt (12.861 m/s), pitch 0, the body origin 1.0 m above calm water, the two sides tied,
+yaw 0; the flaps, the rakes and the shafts are free. The controller period is 0.05 s (5 steps of
+0.01 s), the period of the FS2 POC controller. The controller point is the origin of the FS2
+POC model, the Gomboc point (6.495, 0, 1.72875): at pitch 0 and the 1.0 m trim it is 2.72875 m
+above the water. It is not the centre of gravity. The environment variable `HS_STORE` gives the
+folder of the store with the kept section tables of the POC (the solve of the craft file has
+`tables="kept"`).
+
+Each value below has its origin, or the words "no source".
+"""
+
+import os
+from pathlib import Path
+
+import hydrosandbox as hs
+
+HERE = Path(__file__).resolve().parent
+KNOT_MS = 1852.0 / 3600.0  # one knot in m/s (1852 m in one nautical mile, 3600 s in one hour)
+SPEED_MS = 25 * KNOT_MS  # decision 5 of Denis, 2026-12-20: the first flight at 25 kt and 1.0 m
+HEIGHT_M = 1.0  # the same decision; at pitch 0 the base line is 1.0 m above the water at each x
+
+# The origin of the FS2 POC model: the Gomboc point (6.495, 0, 1.72875) (FS2 `poc/physical.py`
+# `MODEL_ORIGIN`; Gomboc axes z up), in body axes (forward, starboard, down) from the body origin.
+CONTROLLER_POINT_M = (6.495, 0.0, -1.72875)
+
+
+def trimmed(lagged: bool = True) -> hs.plant.Run:
+    """The run of the POC at its trim, with no drive. With `lagged` False the flaps, the rakes and
+    the yaw joints have no actuator (`Craft.without_actuators`), so a drive can move them; the
+    propellers keep their lags. The mechanism id of that craft is another one, so its trim is its
+    own, from the same pins and ties."""
+    loaded = hs.load(HERE / "poc.py", params={})
+    if loaded.solve is None:
+        raise hs.InvalidDefinition(f"{HERE / 'poc.py'} has no solve settings")
+    craft, solve = loaded.craft, loaded.solve
+    store_folder = os.environ.get("HS_STORE")
+    if not store_folder:
+        raise hs.InvalidDefinition(
+            "the run file of the POC needs the kept section tables: set the environment variable "
+            "HS_STORE to the folder of a store that has them (scripts/make_tables.py makes them)")
+    if not lagged:
+        craft = craft.without_actuators("flap_port", "flap_stbd", "rake_port", "rake_stbd",
+                                        "yaw_port", "yaw_stbd")
+
+    sim = hs.build(craft, hs.mesh(craft, solve), solve, store=hs.Store(Path(store_folder)))
+
+    # The trim of design 6.9 item 5, with the calls of `tests/vessels/test_poc_flight.py`: the
+    # starboard command of each pair follows the port command; the pins are the speed, the height
+    # (the free surface "wave" of the solve needs a height pin), the pitch 0 and the port yaw 0.
+    # The trim solves the six rows; its health lines are listed in `docs/validation/poc_craft.md`,
+    # section 5.3.
+    flaps = (craft.thing("flap_port", hs.Flap), craft.thing("flap_stbd", hs.Flap))
+    yaws = (craft.thing("yaw_port", hs.Joint), craft.thing("yaw_stbd", hs.Joint))
+    rakes = (craft.thing("rake_port", hs.Joint), craft.thing("rake_stbd", hs.Joint))
+    props = (craft.thing("prop_port", hs.Propeller), craft.thing("prop_stbd", hs.Propeller))
+    ties = {stbd.command: port.command for port, stbd in (flaps, yaws, rakes, props)}
+    trim = sim.trim_problem(motion=hs.STRAIGHT, ties=ties).solve(
+        {hs.flight.speed: SPEED_MS, hs.flight.height: HEIGHT_M, hs.flight.pitch: 0.0,
+         yaws[0].command: 0.0})
+
+    # The controller period 0.05 s is the sample period of the FS2 POC controller (FS2
+    # fcs_vessels/poc/control.py:45, SAMPLE), 5 steps of 0.01 s. The controller point is the
+    # origin of the FS2 POC model (CONTROLLER_POINT_M).
+    return hs.plant.Run(
+        sim, trim,
+        controller_period_s=0.05,
+        controller_point_m=CONTROLLER_POINT_M,
+    )
