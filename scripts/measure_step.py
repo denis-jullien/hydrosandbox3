@@ -22,11 +22,13 @@ an upper estimate: the patched pass adds a synchronize and timers. The cases:
   `--store`, the folder of `HS_STORE_POC`), with the solve of the file and the trim of the run
   file `vessels/poc/plant.py`: 25 kt (12.861 m/s), pitch 0, the body origin 1.0 m above calm
   water, the two sides tied, yaw 0 (POC craft design 6.9 items 5 and 8). The free surface is
-  that of the solve of the file; the script refuses `--speeds`, `--lift` and `--free-surface`
-  with `--craft poc` alone. The propellers
-  give the thrust. Its JSON case also gives the free surface, the height, the wave table (file
-  and key, when the free surface is `"wave"`) and the counts of the bound rings, the strips and
-  the wake rows. It is not in the default of `--craft`: its store has no tables of the MiniPOC.
+  that of the solve of the file. With `--craft poc` alone the script refuses `--speeds`,
+  `--lift` and `--free-surface`, because they do not change this case. The propellers give the
+  thrust. Its JSON case also gives the lift setting, the free surface, the height, the wave
+  table (file and key, when the free surface is `"wave"`) and the counts of the bound rings, the
+  strips and the wake rows; in a run of this case alone the top fields of the file give the same
+  lift setting, free surface, height and wave table. It is not in the default of `--craft`: its
+  store has no tables of the MiniPOC.
 
 With no `--lift` the boat and the kitefoil have no section tables (the cases of the step-time
 record `docs/validation/step_time.md`). With `--lift` they get their section tables, so that the
