@@ -3085,8 +3085,9 @@ folder holds `assets/`, the source files (see `assets/SOURCES.md`); the craft fi
   `docs/validation/poc_loop.md`. The run file `vessels/poc/plant_hydraulic.py` is the same run,
   but the Hopsan model of the hydraulics (`vessels/poc/hydraulics/`, Linux x86-64 only) moves the
   flaps, the rakes and the yaw joints in place of their lags. The sheets of the model have
-  placeholders, so the run does not show the performance of the boat. The two run files share
-  `vessels/poc/trimmed.py`.
+  placeholders, so the run does not show the performance of the boat. The record of its flights
+  is `docs/validation/poc_hydraulics.md`: the loop of `lqi` with the hydraulics oscillates. The
+  two run files share `vessels/poc/trimmed.py`.
 
 ```bash
 pixi run python -m vessels.projects            # write vessels/*/project/ from the craft files

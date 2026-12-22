@@ -119,6 +119,10 @@ the topics:
 - The control names of `/fcs/plant/run` have another order (the propellers first). So read a
   command by its names.
 
+The record of its flights is `docs/validation/poc_hydraulics.md`. Read its section 1 first: with the
+FS2 strategy `lqi` the boat holds its height and pitch, but the commands oscillate during the whole
+flight and the supply pressure is low.
+
 The topics and their QoS, for a node that subscribes (`hs_plant/plant_node.py`):
 
 | Topic | Direction of the plant | QoS of the plant |
