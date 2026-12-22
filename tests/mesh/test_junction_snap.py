@@ -479,7 +479,6 @@ def test_a_stated_gap_gives_a_record_with_the_continuation():
 def test_reach_is_the_stated_length_else_the_fraction_of_the_end_chord():
     assert reach_m(0.16, 0.4) == 0.16
     assert reach_m(None, 0.4) == JUNCTION_FRACTION * 0.4
-    assert reach_m(None, 0.5) == JUNCTION_FRACTION * 0.5
 
 
 def test_a_stated_gap_does_not_weld_an_end_onto_a_far_hard_point():

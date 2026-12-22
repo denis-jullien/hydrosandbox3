@@ -23,7 +23,7 @@ from hydrosandbox.mesh.junctions import (
 )
 from hydrosandbox.mesh.lattice import SAME_ETA
 
-AF =hs.Airfoil.naca4("0012")
+AF = hs.Airfoil.naca4("0012")
 CHORD = 0.12
 PLAN = hs.Solve(dt_s=0.005, reference_speed_ms=6.0, speed_range_ms=(4.0, 10.0))
 

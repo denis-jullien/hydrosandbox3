@@ -398,10 +398,9 @@ def front_parts(file: hs.FoilFile, incidence_deg: float) -> tuple[hs.Foil, list[
   `IsSectionFlipped` on such an element, for example `WingOBPort` of the POC front file. HS
   accepts the flag only on an element that runs against the span order of a part of 2 or more
   elements, and not on a reflection; the flag changes nothing in the shape. A flag on an element
-  that runs with the span, on a part of one element or on a reflection is refused: in a part of
-  2 or more elements that are not reflections, give the elements in an order of the span in
-  which each flagged element runs against it (list a foil from port to starboard to have its
-  upper side up).
+  that runs with the span, on a part of one element or on a reflection is refused: give the
+  elements in an order of the span in which each flagged element that is not a reflection runs
+  against it (list a foil from port to starboard to have its upper side up).
 - `incidence_deg` turns each element about its quarter-chord line. A positive incidence moves
   the trailing edge toward the lower side: for a foil from port to starboard, the nose goes up.
 - A flap gives its place by `span_m`: for each element, a range in metres along the leading
