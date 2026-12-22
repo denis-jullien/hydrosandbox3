@@ -1,12 +1,12 @@
-"""Margin cases on the reference sheets (scratch copies, inputs written per case). Results -> margins.md in a temporary folder (path printed).
+"""Margin cases on the reference sheets (scratch copies, inputs written per case). Usage: python3 margins.py [margins.md]   (default: a temporary folder that is deleted at the end).
 Load given as a constant rod force F (+ retracts, the sheets' convention) = moment / lever:
   'rod side holds'  : the load pushes the rod out (F < 0), the cylinder holds by pulling (annulus side)
   'full bore holds' : the load pushes the rod in (F > 0), the cylinder holds by pushing (cap side)
 Each case steps the surface so that the rod first moves AGAINST the load, then back WITH it.
 Kinematics of the rev 2 input conversion (README, replay inputs): flap rod = 0.14 (sin15 - sin a) (rod in = + angle); rake/yaw rod = L (sin a_min + sin a)."""
-import math, os, sys, tempfile, numpy as np
+import math, os, sys, numpy as np
 sys.path.insert(0, os.path.dirname(os.path.abspath(__file__))); import variant
-OUT = tempfile.mkdtemp(prefix="poc_margins_")   # TMPDIR; the flatpak of hcli must see it
+OUT = variant.hscratch.make("poc_margins_")
 S15, S4, S35 = (math.sin(math.radians(v)) for v in (15, 4, 35))
 KIN = {"flap": (lambda a: 0.14 * (S15 - math.sin(a)), lambda x: math.asin(S15 - x / 0.14), 0.14, +1),
        "rake": (lambda a: 0.98 * (S4 + math.sin(a)), lambda x: math.asin(x / 0.98 - S4), 0.98, -1),
@@ -65,7 +65,7 @@ def fmt(r):
 
 if __name__ == "__main__":
     P280 = ("poc_replay:p_set=28000000.0",)
-    L = ["# Margin cases (CONFIDENTIAL, local). Reference sheets 2026-12-15 rev 2.", "",
+    L = ["# Margin cases. Reference sheets 2026-12-15 rev 2.", "",
          "Constant load; step at t = 0.8 s against the load, back at 2.7 s with it. Rate = mean rate 10-90 %. "
          "'stall' = did not reach 90 % within 1.85 s. Error = angle error 1.85 s after the step against the load.", ""]
     L += ["## Flap (10 deg step), 20 l/min valve", "",
@@ -110,4 +110,5 @@ if __name__ == "__main__":
                  f"{tq.max():.1f} / {np.sqrt(np.mean(tq**2)):.1f} | {rr[0]:.1f} / {rr[1]:.1f} / {rr[2]:.1f} | {t9} | "
                  f"{d['rake_P$sens_p_in#out#Value'].min()/1e5:.0f} |"); print(L[-1], flush=True)
     L += ["", "Motor GVM142-075 (48 V, winding Z): 19 N.m continuous liquid-cooled (14 air-cooled), 50 N.m peak.", ""]
-    open(os.path.join(OUT, "margins.md"), "w").write("\n".join(L) + "\n"); print("wrote", os.path.join(OUT, "margins.md"))
+    md = os.path.abspath(sys.argv[1]) if len(sys.argv) > 1 else os.path.join(OUT, "margins.md")
+    open(md, "w").write("\n".join(L) + "\n"); print("wrote", md)

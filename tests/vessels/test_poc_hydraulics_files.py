@@ -25,5 +25,5 @@ def test_the_fmu_is_that_of_the_sheets():
 
 def test_no_tool_names_a_scratch_folder():
     for path in (HYDRAULICS / "tools").rglob("*"):
-        if path.is_file():
+        if path.is_file() and "__pycache__" not in path.parts:
             assert b"claude-scratch" not in path.read_bytes(), path

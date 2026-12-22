@@ -7,11 +7,12 @@
    generated wrapper so that the inputs set before fmi2EnterInitializationMode are the start values (Hopsan 2.24.4
    initialises with every input at 0). Set the inputs before initialisation; check with fmu/validate_fmu.py.
 Output: ../poc_fmu.fmu (the FMU of the repository) and ../SOURCES.md (SHA-256 of the FMU and of the six sheets).
-The build files go to a temporary folder (TMPDIR). The flatpak must see that folder and this hydraulics folder.
+The build files go to a temporary folder of hscratch.py (in the cache folder of the user, which the flatpak sees).
 Usage: python3 export_fmu.py [../models/poc_fmu.hmf] [out.fmu]
 """
-import copy, hashlib, os, re, shutil, subprocess, sys, tempfile, xml.etree.ElementTree as ET
+import copy, hashlib, os, re, shutil, subprocess, sys, xml.etree.ElementTree as ET
 HERE = os.path.dirname(os.path.abspath(__file__))
+sys.path.insert(0, HERE); import hscratch
 HYDRAULICS = os.path.dirname(HERE)
 SHEETS = ("flap_actuator", "rake_actuator", "yaw_actuator", "supply", "poc_fmu", "poc_replay")
 
@@ -94,7 +95,7 @@ def flatten(hmf, out):
 def export(hmf, out_fmu):
     """Export `hmf` to `out_fmu`. Build files and export.log go to a temporary folder that is deleted at the end."""
     name = os.path.splitext(os.path.basename(hmf))[0]
-    build = tempfile.mkdtemp(prefix="poc_fmu_build_")
+    build = hscratch.make("poc_fmu_build_")
     try:
         flat = os.path.join(build, name + ".hmf")
         flatten(hmf, flat)
@@ -104,7 +105,7 @@ def export(hmf, out_fmu):
               f"-lhopsancore -lhopsangenerator -Wl,-rpath,/app/bin -o export_fmu && "
               f"PATH={fdir}/cc:$PATH ./export_fmu {flat} {build} 2 {fdir}/cc")
         r = subprocess.run(["flatpak", "run", "--devel", "--command=sh", f"--filesystem={HYDRAULICS}",
-                            f"--filesystem={build}", "com.github.hopsan.Hopsan", "-c", sh], capture_output=True, text=True)
+                            "com.github.hopsan.Hopsan", "-c", sh], capture_output=True, text=True, cwd=build)
         fmu = os.path.join(build, name + ".fmu")
         if r.returncode or not os.path.exists(fmu):
             raise RuntimeError("export failed:\n" + r.stdout + r.stderr)

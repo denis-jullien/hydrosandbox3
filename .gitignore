@@ -21,3 +21,6 @@ tests/validation/data/rans_section/old/
 # params files of the guide are examples; any other params file is personal
 *.params.json
 !/examples/guide/**/*.params.json
+
+# hopsancli writes its log into the current folder
+hopsan_logfile.txt

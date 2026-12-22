@@ -1,7 +1,8 @@
 """Run poc_replay with sheet-parameter overrides in a scratch copy of models/ (the reference sheets are not touched).
 Usage: python3 variant.py <workdir> sheet:param=value [...]  ->  prints yaw/rake/flap spool and position stats."""
-import csv, os, re, shutil, subprocess, sys, numpy as np
+import csv, os, re, shutil, sys, numpy as np
 HERE = os.path.dirname(os.path.abspath(__file__)); ROOT = os.path.dirname(HERE)
+sys.path.insert(0, HERE); import hscratch
 
 
 def run(work, overrides, signals, inputs=None, stop=None):
@@ -16,8 +17,7 @@ def run(work, overrides, signals, inputs=None, stop=None):
         s, n = re.subn(r'(<parameter name="%s" value=")[^"]*(")' % re.escape(k), r"\g<1>%s\2" % v, s, count=1)
         assert n == 1, ov; open(f, "w").write(s)
     out = os.path.join(work, "r.csv")
-    subprocess.run([os.path.join(HERE, "hcli"), "-m", os.path.join(work, "models", "poc_replay.hmf"), "-s", "hmf",
-                    "--resultsFullCSV", out, "--resultsCSVSort", "cols"], capture_output=True, text=True)
+    hscratch.run_hcli(os.path.join(work, "models", "poc_replay.hmf"), out)
     rd = csv.reader(open(out)); head = next(rd); rows = []
     for r in rd:
         try: rows.append([float(x) for x in r])

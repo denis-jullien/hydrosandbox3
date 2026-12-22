@@ -34,11 +34,12 @@ exports them. It does not own the model.
   - A one-off tool converted the rev-1 replay inputs (linear kinematics, P1 rake lever) to these. The tool is not kept.
 
 ## Tools (`tools/`)
+- `hscratch.py`: the temporary folders and the hopsancli call of the other tools. The flatpak of Hopsan sees the home folder only; it does not see the `/tmp` of the host, and hopsancli then writes no file. So the tools make their temporary folders in `~/.cache/poc_hydraulics/` and delete them at the end. hopsancli writes `hopsan_logfile.txt` into its current folder; the tools run it in the temporary folder, so no log stays in the repository.
 - `hcli`: hopsancli in the flatpak. Give it **absolute** model paths, otherwise the external sheets are not found.
 - `check.py`: regression check.
   - It runs `poc_replay.hmf` (short sea, Hs 0.5, 25 kt, 10.5 s) and compares 13 signals with `reference_short_sea.json`.
   - Run it after every edit. If the change is intended, run `--update`.
-- `export_fmu.py`: exports `poc_fmu.hmf` to `poc_fmu.fmu` in this folder (FMI 2.0 co-simulation, linux64) in about 35 s, and writes `SOURCES.md`. The build files go to a temporary folder (`TMPDIR`); the flatpak must see that folder. A second argument gives another output file; then `SOURCES.md` stays as it is. It needs `org.kde.Sdk//5.15-25.08`. It works around three Hopsan 2.24.4 generator problems:
+- `export_fmu.py`: exports `poc_fmu.hmf` to `poc_fmu.fmu` in this folder (FMI 2.0 co-simulation, linux64) in about 35 s, and writes `SOURCES.md`. The build files go to a temporary folder made by `hscratch.py`. A second argument gives another output file; then `SOURCES.md` stays as it is. It needs `org.kde.Sdk//5.15-25.08`. It works around three Hopsan 2.24.4 generator problems:
   1. **Subsystems break the FMU** (wrong variable names, crash in fmi2Instantiate). The tool flattens the model first: it inlines the sheets, renames components `<instance>_<name>` and substitutes the sheet parameters into the expressions.
   2. **The generator drops the last character of the model file.** The flattened file ends with a newline.
   3. **The FMU is compiled without optimisation.** `fmu/cc/g++` adds `-O2` (2–3× faster).
@@ -54,7 +55,7 @@ exports them. It does not own the model.
 - `layout.py`: the orthogonal connector router and the overlap check that `scaffold.py` uses.
 - `semdiff.py`: semantic diff of two `.hmf` files (components, parameters, connections). It ignores positions.
 - `variant.py`: runs `poc_replay` with sheet-parameter overrides, in a scratch copy (the folder is an argument).
-- `margins.py`: margin cases. It writes `margins.md` in a temporary folder (`TMPDIR`) and prints the path. The results of 2026-12-15 are in the section "Margin cases" below.
+- `margins.py`: margin cases. `python3 margins.py <file>` writes `margins.md` to that file; with no argument it writes it to a temporary folder that is deleted at the end. The results of 2026-12-15 are in the section "Margin cases" below.
   - Rate under load in both directions, with the load on the rod side or on the full bore.
   - All six actuators stepping at once.
 - `fit_valve.py`: fit of the D636 spool model to the catalog plots.

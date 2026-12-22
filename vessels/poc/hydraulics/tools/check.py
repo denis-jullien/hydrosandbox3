@@ -3,8 +3,9 @@ compare key signals (min / mean / max after 0.6 s) with tools/reference_short_se
 Usage: python3 check.py            compare (exit 1 on a difference above tolerance)
        python3 check.py --update   store the current results as the reference (after an intended change)
 """
-import csv, json, os, subprocess, sys, tempfile, numpy as np
+import csv, json, os, sys, numpy as np
 HERE = os.path.dirname(os.path.abspath(__file__))
+sys.path.insert(0, HERE); import hscratch
 ROOT = os.path.dirname(HERE)
 REF = os.path.join(HERE, "reference_short_sea.json")
 SIG = {"p_junction_bar": ("Supply$sens_p_junction#out#Value", 1e-5), "p_suction_bar": ("Supply$sens_p_suction#out#Value", 1e-5),
@@ -19,12 +20,8 @@ TOL = 1e-3      # relative to the signal range
 
 
 def run():
-    out = os.path.join(tempfile.mkdtemp(prefix="poc_check_"), "check_replay.csv")   # TMPDIR; the flatpak of hcli must see it
-    r = subprocess.run([os.path.join(HERE, "hcli"), "-m", os.path.join(ROOT, "models", "poc_replay.hmf"), "-s", "hmf",
-                        "--resultsFullCSV", out, "--resultsCSVSort", "cols"], capture_output=True, text=True)
-    errs = [l for l in r.stdout.splitlines() if "Error" in l]
-    if errs:
-        sys.exit("\n".join(errs))
+    out = os.path.join(hscratch.make("poc_check_"), "check_replay.csv")
+    hscratch.run_hcli(os.path.join(ROOT, "models", "poc_replay.hmf"), out)
     rd = csv.reader(open(out)); head = next(rd); rows = []
     for row in rd:
         try: rows.append([float(v) for v in row])
