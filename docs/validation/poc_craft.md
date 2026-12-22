@@ -521,7 +521,8 @@ The draft with no pods and no tables had 6.166 ms (design 4.3). The real craft i
 
 The run: NVIDIA GeForce RTX 5060 Ti, Warp 1.19.0, load average 0.62 (the first of the three
 values of `run.load_average`). On the GPU before the run (`nvidia-smi`, read by the
-controller): 1105 MiB used, 14743 MiB free; the list of the processes was not read.
+controller): 1105 MiB used, 14743 MiB free. This is a reading of the controller in its session
+(`nvidia-smi`), not stored in a file. The list of the processes was not read.
 
 ## 9. The acceptance items of design 6.9
 
@@ -542,12 +543,49 @@ are not in the repository (`~/claude-scratch/2026-12-21/poc-craft/`).
 | 9 | The run file builds its run and flies 1 s open loop with no stop | pass | 100 steps, no stop, no line of a kind outside the four of section 7 | 7 | `~/claude-scratch/2026-12-21/poc-craft/task10/flight_record.py`; `tests/vessels/test_poc_plant.py::test_the_run_flies_open_loop_for_one_second_with_no_stop` |
 | 10 | The whole test tier one time at the end: `test-all`, `test-ros` | pass | on `48a9a0d3` (the end of wave 2): `test-all` 4759 passed, 1 skipped, 24 xfailed (746.37 s); `test-ros` 170 passed (84.37 s); the earlier run on `0370b9f1`: 4756 / 1 / 24 and 170; the same skip and xfail counts as the last whole run on `main` | 12 | `pixi run test-all`; `pixi run -e ros test-ros` |
 
-Where the numbers were made. Sections 2 to 6 ran at commit `3a3e4b5b`, sections 7 and 8 at
-commit `b412a6f5` with the files of Task 10 not yet committed. From `3a3e4b5b` to `36c19df4`
-(`git diff --name-status 3a3e4b5b..36c19df4 -- src vessels scripts`) no file under `src/`
-changes. Under `vessels/` one file is added (`vessels/poc/plant.py`). Under `scripts/`
-`measure_step.py` changes (the case `poc`) and `poc_craft_record.py` is added (the script of
-sections 2 to 6). So the craft and the core of the measurements are those of this tree.
+Where the numbers were made.
+- Sections 2 to 6: the script `scripts/poc_craft_record.py` at commit `3a3e4b5b` (file
+  `~/claude-scratch/2026-12-21/poc-craft/task9/poc_craft_record.json`).
+- Section 7: commit `b412a6f5` with the files of Task 10 not yet committed.
+- Section 8: commit `48a9a0d3` (the measure of 2026-12-22).
+
+The code changed after `3a3e4b5b` (`git diff --stat 3a3e4b5b 1e55bec9 -- src vessels scripts`,
+8 files). Under `src/`:
+- the fix wave of the final review: `src/hydrosandbox/definition/shape.py` and
+  `src/hydrosandbox/importers/foil_file.py` (`dd195925`), `src/hydrosandbox/mesh/junctions.py`
+  (`f819ed00`);
+- Task 12: `src/hydrosandbox/mesh/junctions.py` (`de6d64de`);
+- Task 13: `src/hydrosandbox/mesh/junctions.py` and `src/hydrosandbox/importers/foil_file.py`
+  (`218a726b`, `52c2f170`, `823ad9b7`).
+
+Under `vessels/`: `vessels/poc/plant.py` is added (Task 10), and one comment of
+`vessels/poc/poc.py` changes (`208b1103`). Under `scripts/`: `measure_step.py` changes,
+`poc_craft_record.py` is added and then changes (`208b1103`: `radar_acquiring` out of
+`KNOWN_KINDS`), and `poc_pod_stations.py` changes (`208b1103`: array code, the same output).
+
+What shows that sections 2 to 6 hold at the final code:
+- The controller ran `scripts/poc_craft_record.py` again at head `1e55bec9`
+  (`~/claude-scratch/2026-12-22/poc-minors/record/`: `head.txt`, `record.log`,
+  `poc_craft_record.json`; exit code 0 as the controller gives it, and the log ends with the
+  line "written ..."). The script `compare.py` there compares the two record files field by
+  field (each leaf of the JSON, exact equality). Its output `compare.txt`: 3452 fields in each
+  file, 6 differ. The 6 are times of the wall clock (`time.perf_counter`): `mesh.build_s`,
+  `trim_25kt.trim_s` and `band.<speed>.trim_s` at 18, 20, 30 and 35 kt. Each force, angle,
+  count and health line of the record is equal.
+- The guard set of each task of wave 2 gave 0 baseline keys changed and 6 digests OK (P219,
+  P227, P235).
+- Task 13 compared 219 arrays bit by bit before and after its change: 0 differ (P235).
+- The probe of the refusal (before Task 12) at 41 incidence steps from -5 to 5 deg: 4 records
+  and no note at each step (11.1 decision 5).
+- The whole tiers passed on `48a9a0d3` (section 12.1).
+
+Section 7 was not run again on the final code. The tests of the run file
+(`tests/vessels/test_poc_plant.py`, 4 tests, among them
+`test_the_run_flies_open_loop_for_one_second_with_no_stop`) ran in `test-all` on `48a9a0d3`
+with `HS_STORE_POC` set and passed. They check the build of the run, each step active, no note
+"faulted" and finite states; they do not check the values of the table of section 7.
+
+The commit `1e55bec9` and the commit of this fix change this record only.
 
 ## 10. The stated limits of the craft (design section 7)
 
@@ -561,7 +599,7 @@ fact of the Gomboc project that this record takes from the design (section 4.5) 
 | The actuators are first-order lags. Gomboc has +-10 deg/s and one step of 0.02 s on the flaps and the rake. The lag values have no source in the Gomboc project. | `hs.FirstOrder` with 0.1 s on each flap, yaw and rake joint (6) and 1.0 s on each propeller (2), the values of the FS2 POC model, "assumed" there. The Gomboc rate limits: not checked again. | yes |
 | The band of 15 to 35 kt is a setting of the mesh and of the wake, not a flight envelope. On the draft the level trim at pitch 0 needs a flap beyond its stop below about 18 kt (4.4). The Gomboc project gives 4 to 35 kt. | The solve has 15 to 35 kt (`solve()` of `poc.py`). The sentence on 18 kt is a value of the draft. On the built craft the flap is inside its stops at 18 kt (10.813 deg, 4.187 deg from the stop); speeds below 18 kt were not trimmed (section 6.2). The built craft adds a second end: at 35 kt the trim needs a shaft speed of 29.825 rev/s, beyond the limit of 29.17 rev/s. At pitch 0 each control is inside its limits at 18, 20, 25 and 30 kt. The Gomboc band of 4 to 35 kt: not checked again. | yes, with the two changes of the built craft |
 | The front foil is 8.0 mm to starboard of its Gomboc place (Q4), so the craft is symmetric where the Gomboc frame is not. | The front file is at y 5.5676387 / 2 = 2.78381935 m (`poc.py`), the Gomboc frame at 2.7918125 m: 7.99 mm. The strip places of the front foil are a mirror within 4.6e-5 m (section 4.1). | yes |
-| The torpedo is a drag-only pod; the wing is continuous through it and the strut is continued to the wing (4.6, 6.3). | Each pod is an `hs.Pod` with 24 stations; at the trim it gives only a force x (-600.9 N each, section 5.1). The wing has its 4 file elements with no cut. Each front strut has `end_gap_m` 0.21 m and is continued 0.1628 m at 2 deg (section 3). Design 6.3 states the cost of the continuation with the draft value 0.150 m (7 % of 2.11 m of span); the built craft continues the strut 0.1628 m, 7.7 % of 2.1123 m, the length of the leading-edge line of the strut of the file (measured on the shape at 2 deg, 2026-12-22, `~/claude-scratch/2026-12-22/poc-record/strut_span.py`). | yes |
+| The torpedo is a drag-only pod; the wing is continuous through it and the strut is continued to the wing (4.6, 6.3). | Each pod is an `hs.Pod` with 24 stations; at the trim it gives only a force x (-600.9 N each, section 5.1). The wing has its 4 file elements with no cut. Each front strut has `end_gap_m` 0.21 m and is continued 0.1628 m at 2 deg (section 3). Design 6.3 states the cost of the continuation with the draft value 0.150 m (7 % of 2.11 m of span); the built craft continues the strut 0.1628 m, 7.7 % of 2.1123 m, the length of the leading-edge line of the strut of the file (measured on the shape of the craft file with its default parameters, 2026-12-22, script `~/claude-scratch/2026-12-22/poc-record/strut_span.py` at `1e55bec9`, output `strut_span.txt` beside it). | yes |
 | The propeller curve is held at its end values outside J 0.5 to 1.35. Pitch, blade count and shaft angle are not known; the axis is body x. | `hs.OpenWater` from the CSV (J 0.5 to 1.35). At 15 kt the shaft limit gives J 0.4714, below the end of the curve (section 6.1). Each propeller has no `axis` argument, so its thrust is along body +x (the default of `hs.Propeller`). | yes |
 | The sections below a flap angle of -8 deg are outside the shapes that the Gomboc file holds (-8 to 16 deg); the HS tables come from NeuralFoil (the hinge moment from XFOIL) on the base section with the HS flap rule. | The flap range of the main table is -9 to 15 deg (6 nodes, section 1), so one node (-9.00 deg) is outside the Gomboc shapes. The lift, the drag and the moment of the 4 tables come from NeuralFoil 0.3.3; only the hinge moment of the main section comes from XFOIL, and 835 of its 3066 cells have no value (section 1.1). The Gomboc range -8 to 16 deg: not checked again. | yes |
 | The part of each strut inside the hull is meshed as the file gives it (Gomboc leaves 0.05 m out, `sLBHull`, marked "TODO CHECK" for the front). | Each strut is `file.strut(...)` with no cut. `sLBHull` and its mark (`FrontFoil2Flap.bic:145`, from `recon/gomboc-facts.md`): not checked again. | yes |
@@ -602,7 +640,8 @@ lines L114 to L120 are in section 14.
 
 ### 11.1 The decisions of the owner (three of 2026-12-21, three of 2026-12-22)
 
-Each rule of the three is a mesh rule with no source. The corpus was asked on the alignment of
+Each of the three rules of 2026-12-21 (the clearance gate crossing rule, the place rule and the
+node line rule at a joint) is a mesh rule with no source. The corpus was asked on the alignment of
 two lattices at a junction and on a vortex segment in the plane of a panel of another surface
 (P68): it has no source for a crossing test or its tolerance.
 
@@ -1068,8 +1107,9 @@ Task 11 (this record; also in the ledger of the builders):
     and the state follows it - the record keeps the history and gives the result - cost: a long
     list.
   - The fraction of P182 uses 2.1123 m, the length of the leading-edge line of the strut shape of
-    the file at 2 deg (the lattice line with the continuation is 2.1905 m) - design 6.3 has 2.11 m
-    for the same line - cost: another measure of span gives another percent.
+    the file at 2 deg (the lattice line with the continuation is 2.1905 m; both in
+    `~/claude-scratch/2026-12-22/poc-record/strut_span.txt`, made at `1e55bec9`) - design 6.3 has
+    2.11 m for the same line - cost: another measure of span gives another percent.
   - The status line of `final-fix-report.md` (P200) is "not done" - no task of wave 2 takes it,
     and the file is a run record outside the repository - cost: one stale line in a scratch file.
   - 11.5 keeps its numbers, closes 5 and 14 in place and adds 22 to 26 - the controller asked to
