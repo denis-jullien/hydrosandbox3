@@ -1,0 +1,14 @@
+<svg xmlns="http://www.w3.org/2000/svg" width="160.0" height="200.0" viewBox="0 0 160.0 200.0">
+<rect x="1" y="1" width="158.0" height="198.0" rx="6" fill="#eef3fb" stroke="#1f3a68" stroke-width="2"/>
+<text x="80.0" y="96.0" font-size="15" font-weight="bold" text-anchor="middle" font-family="sans-serif">RAKE</text>
+<text x="80.0" y="112.0" font-size="9" text-anchor="middle" font-family="sans-serif" fill="#555">valve on cylinder</text>
+<text x="5.0" y="27.0" font-size="8" text-anchor="start" font-family="sans-serif">P</text>
+<text x="5.0" y="63.0" font-size="8" text-anchor="start" font-family="sans-serif">T</text>
+<text x="5.0" y="127.0" font-size="8" text-anchor="start" font-family="sans-serif">ref</text>
+<text x="5.0" y="173.0" font-size="8" text-anchor="start" font-family="sans-serif">force</text>
+<text x="155.0" y="36.33333333333333" font-size="8" text-anchor="end" font-family="sans-serif">x</text>
+<text x="155.0" y="69.66666666666666" font-size="8" text-anchor="end" font-family="sans-serif">p_in</text>
+<text x="155.0" y="103.0" font-size="8" text-anchor="end" font-family="sans-serif">pA</text>
+<text x="155.0" y="136.33333333333331" font-size="8" text-anchor="end" font-family="sans-serif">pB</text>
+<text x="155.0" y="169.66666666666669" font-size="8" text-anchor="end" font-family="sans-serif">q</text>
+</svg>

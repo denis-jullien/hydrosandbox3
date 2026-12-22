@@ -1,0 +1,17 @@
+#!/bin/sh
+# Compiler wrapper for the Hopsan FMU build (export_fmu.py puts this directory first in PATH).
+# 1. adds -O2: Hopsan compiles FMUs without optimisation.
+# 2. patches the generated fmu2_model.c: Hopsan 2.24.4 initialises the model with every input at its start value (0),
+#    because initialize() reloads the start values over the inputs that fmi2SetReal wrote before it. Blocks with memory
+#    (rate limiter, delays) then start from the controller output for a zero reference. The patch copies each input
+#    value set before fmi2EnterInitializationMode into the start node of its interface component. (The start-value
+#    parameter "out#Value" is disabled on SignalInputInterface, but Port::loadStartValues still copies the start node.)
+for a in "$@"; do
+    case "$a" in
+    *fmu2_model.c)
+        if ! grep -q POC_INPUT_START_PATCH "$a"; then
+            sed -i 's|^\( *\)fmu->pSystem->initialize(fmu->startTime, fmu->stopTime);|\1{ /* POC_INPUT_START_PATCH */ auto n_ = fmu->pSystem->getSubComponentNames(); for (size_t i_ = 0; i_ < n_.size(); ++i_) { auto *c_ = fmu->pSystem->getSubComponent(n_[i_]); if (c_ \&\& c_->getTypeName() == "SignalInputInterface") { c_->setDefaultStartValue("out", "Value", *c_->getSafeNodeDataPtr("out", 0)); } } }\n&|' "$a"
+        fi ;;
+    esac
+done
+exec /usr/bin/g++ -O2 "$@"

@@ -1,0 +1,1649 @@
+This file logs the actions made by HopsanCore.
+To trace a program crash you can look at the last line in this file to see what the last logged action was.
+
+
+
+hopsan::loadHopsanModelFile(/home/denis/claude-scratch/2026-12-22/poc-hydraulics/worktree/vessels/poc/hydraulics/models/poc_replay.hmf)
+Subsystem::createComponent
+HydraulicVolumeMultiPort::createComponent
+HydraulicVolumeMultiPort::addPort P1
+HydraulicVolumeMultiPort::addPort V
+HydraulicVolumeMultiPort::addPort Beta_e
+HydraulicVolumeMultiPort::addPort alpha
+HydraulicVolumeMultiPort::createComponent
+HydraulicVolumeMultiPort::addPort P1
+HydraulicVolumeMultiPort::addPort V
+HydraulicVolumeMultiPort::addPort Beta_e
+HydraulicVolumeMultiPort::addPort alpha
+SignalTime::createComponent
+SignalTime::addPort out
+Signal1DLookupTable::createComponent
+Signal1DLookupTable::addPort in
+Signal1DLookupTable::addPort out
+Signal1DLookupTable::createComponent
+Signal1DLookupTable::addPort in
+Signal1DLookupTable::addPort out
+Signal1DLookupTable::createComponent
+Signal1DLookupTable::addPort in
+Signal1DLookupTable::addPort out
+Signal1DLookupTable::createComponent
+Signal1DLookupTable::addPort in
+Signal1DLookupTable::addPort out
+Signal1DLookupTable::createComponent
+Signal1DLookupTable::addPort in
+Signal1DLookupTable::addPort out
+Signal1DLookupTable::createComponent
+Signal1DLookupTable::addPort in
+Signal1DLookupTable::addPort out
+Signal1DLookupTable::createComponent
+Signal1DLookupTable::addPort in
+Signal1DLookupTable::addPort out
+Signal1DLookupTable::createComponent
+Signal1DLookupTable::addPort in
+Signal1DLookupTable::addPort out
+Signal1DLookupTable::createComponent
+Signal1DLookupTable::addPort in
+Signal1DLookupTable::addPort out
+Signal1DLookupTable::createComponent
+Signal1DLookupTable::addPort in
+Signal1DLookupTable::addPort out
+Signal1DLookupTable::createComponent
+Signal1DLookupTable::addPort in
+Signal1DLookupTable::addPort out
+Signal1DLookupTable::createComponent
+Signal1DLookupTable::addPort in
+Signal1DLookupTable::addPort out
+hopsan::loadHopsanModelFile(/home/denis/claude-scratch/2026-12-22/poc-hydraulics/worktree/vessels/poc/hydraulics/models/supply.hmf)
+Subsystem::createComponent
+HydraulicVolumeMultiPort::createComponent
+HydraulicVolumeMultiPort::addPort P1
+HydraulicVolumeMultiPort::addPort V
+HydraulicVolumeMultiPort::addPort Beta_e
+HydraulicVolumeMultiPort::addPort alpha
+HydraulicPistonAckumulator::createComponent
+HydraulicPistonAckumulator::addPort P1
+HydraulicPistonAckumulator::addPort Ap
+HydraulicPistonAckumulator::addPort SL
+HydraulicPistonAckumulator::addPort Bp
+HydraulicPistonAckumulator::addPort ML
+HydraulicPistonAckumulator::addPort kappa
+HydraulicPistonAckumulator::addPort p0
+HydraulicPistonAckumulator::addPort Va
+HydraulicPistonAckumulator::addPort pa
+HydraulicPistonAckumulator::addPort xmp
+HydraulicPistonAckumulator::addPort vmp
+HydraulicPressureSensor::createComponent
+HydraulicPressureSensor::addPort P1
+HydraulicPressureSensor::addPort out
+HydraulicLaminarOrifice::createComponent
+HydraulicLaminarOrifice::addPort P1
+HydraulicLaminarOrifice::addPort P2
+HydraulicLaminarOrifice::addPort Kc
+HydraulicVolumeMultiPort::createComponent
+HydraulicVolumeMultiPort::addPort P1
+HydraulicVolumeMultiPort::addPort V
+HydraulicVolumeMultiPort::addPort Beta_e
+HydraulicVolumeMultiPort::addPort alpha
+HydraulicLaminarOrifice::createComponent
+HydraulicLaminarOrifice::addPort P1
+HydraulicLaminarOrifice::addPort P2
+HydraulicLaminarOrifice::addPort Kc
+HydraulicPressureControlledPump::createComponent
+HydraulicPressureControlledPump::addPort P1
+HydraulicPressureControlledPump::addPort P2
+HydraulicPressureControlledPump::addPort PREF
+HydraulicPressureControlledPump::addPort eps
+HydraulicPressureControlledPump::addPort a
+HydraulicPressureControlledPump::addPort p_dif
+HydraulicPressureControlledPump::addPort omega_p
+HydraulicPressureControlledPump::addPort q_max
+HydraulicPressureControlledPump::addPort l_p
+HydraulicPressureControlledPump::addPort r_p
+HydraulicPressureControlledPump::addPort omega_p1
+HydraulicPressureControlledPump::addPort C_lp
+HydraulicPressureControlledPump::addPort tao_v
+HydraulicPressureControlledPump::addPort t_p
+HydraulicPressureControlledPump::addPort t_m
+HydraulicVolumeMultiPort::createComponent
+HydraulicVolumeMultiPort::addPort P1
+HydraulicVolumeMultiPort::addPort V
+HydraulicVolumeMultiPort::addPort Beta_e
+HydraulicVolumeMultiPort::addPort alpha
+HydraulicPressureReliefValve::createComponent
+HydraulicPressureReliefValve::addPort P1
+HydraulicPressureReliefValve::addPort P2
+HydraulicPressureReliefValve::addPort xv
+HydraulicPressureReliefValve::addPort p_max
+HydraulicPressureReliefValve::addPort tao
+HydraulicPressureReliefValve::addPort p_h
+HydraulicLaminarOrifice::createComponent
+HydraulicLaminarOrifice::addPort P1
+HydraulicLaminarOrifice::addPort P2
+HydraulicLaminarOrifice::addPort Kc
+HydraulicVolumeMultiPort::createComponent
+HydraulicVolumeMultiPort::addPort P1
+HydraulicVolumeMultiPort::addPort V
+HydraulicVolumeMultiPort::addPort Beta_e
+HydraulicVolumeMultiPort::addPort alpha
+HydraulicAckumulator::createComponent
+HydraulicAckumulator::addPort P1
+HydraulicAckumulator::addPort V0
+HydraulicAckumulator::addPort Kca
+HydraulicAckumulator::addPort kappa
+HydraulicAckumulator::addPort p0
+HydraulicAckumulator::addPort Va
+HydraulicAckumulator::addPort pa
+HydraulicAckumulator::addPort xmp
+HydraulicAckumulator::addPort vmp
+HydraulicLaminarOrifice::createComponent
+HydraulicLaminarOrifice::addPort P1
+HydraulicLaminarOrifice::addPort P2
+HydraulicLaminarOrifice::addPort Kc
+HydraulicHose::createComponent
+HydraulicHose::addPort P1
+HydraulicHose::addPort P2
+HydraulicHose::addPort rho
+HydraulicHose::addPort eta
+HydraulicHose::addPort d
+HydraulicHose::addPort l
+HydraulicLaminarOrifice::createComponent
+HydraulicLaminarOrifice::addPort P1
+HydraulicLaminarOrifice::addPort P2
+HydraulicLaminarOrifice::addPort Kc
+HydraulicPressureSensor::createComponent
+HydraulicPressureSensor::addPort P1
+HydraulicPressureSensor::addPort out
+HydraulicPressureSensor::createComponent
+HydraulicPressureSensor::addPort P1
+HydraulicPressureSensor::addPort out
+HydraulicPressureSensor::createComponent
+HydraulicPressureSensor::addPort P1
+HydraulicPressureSensor::addPort out
+HydraulicPressureSensor::createComponent
+HydraulicPressureSensor::addPort P1
+HydraulicPressureSensor::addPort out
+HydraulicFlowSensor::createComponent
+HydraulicFlowSensor::addPort P1
+HydraulicFlowSensor::addPort out
+HydraulicFlowSensor::createComponent
+HydraulicFlowSensor::addPort P1
+HydraulicFlowSensor::addPort out
+SignalMultiply::createComponent
+SignalMultiply::addPort in1
+SignalMultiply::addPort in2
+SignalMultiply::addPort out
+SignalGain::createComponent
+SignalGain::addPort in
+SignalGain::addPort k
+SignalGain::addPort out
+SignalGain::createComponent
+SignalGain::addPort in
+SignalGain::addPort k
+SignalGain::addPort out
+supply::addPort P
+supply::addPort T
+supply::addPort p_pump
+supply::addPort p_acc
+supply::addPort p_junction
+supply::addPort p_return
+supply::addPort p_suction
+supply::addPort q_pump
+supply::addPort q_relief
+supply::addPort acc_gas_volume
+supply::addPort tank_piston
+supply::addPort shaft_power
+supply::addPort shaft_torque
+ComponentSystem::getSubComponent(): The requested component does not exist.
+ComponentSystem::getSubComponent(): The requested component does not exist.
+ComponentSystem::getSubComponent(): The requested component does not exist.
+ComponentSystem::getSubComponent(): The requested component does not exist.
+ComponentSystem::getSubComponent(): The requested component does not exist.
+ComponentSystem::getSubComponent(): The requested component does not exist.
+ComponentSystem::getSubComponent(): The requested component does not exist.
+ComponentSystem::getSubComponent(): The requested component does not exist.
+ComponentSystem::getSubComponent(): The requested component does not exist.
+ComponentSystem::getSubComponent(): The requested component does not exist.
+ComponentSystem::getSubComponent(): The requested component does not exist.
+ComponentSystem::getSubComponent(): The requested component does not exist.
+ComponentSystem::getSubComponent(): The requested component does not exist.
+hopsan::loadHopsanModelFile(/home/denis/claude-scratch/2026-12-22/poc-hydraulics/worktree/vessels/poc/hydraulics/models/flap_actuator.hmf)
+Subsystem::createComponent
+HydraulicCheckValve::createComponent
+HydraulicCheckValve::addPort P1
+HydraulicCheckValve::addPort P2
+HydraulicCheckValve::addPort K_s
+HydraulicCheckValve::addPort x
+HydraulicHose::createComponent
+HydraulicHose::addPort P1
+HydraulicHose::addPort P2
+HydraulicHose::addPort rho
+HydraulicHose::addPort eta
+HydraulicHose::addPort d
+HydraulicHose::addPort l
+Hydraulic43Valve::createComponent
+Hydraulic43Valve::addPort PP
+Hydraulic43Valve::addPort PT
+Hydraulic43Valve::addPort PA
+Hydraulic43Valve::addPort PB
+Hydraulic43Valve::addPort xv
+Hydraulic43Valve::addPort in
+Hydraulic43Valve::addPort C_q
+Hydraulic43Valve::addPort rho
+Hydraulic43Valve::addPort d
+Hydraulic43Valve::addPort f_pa
+Hydraulic43Valve::addPort f_pb
+Hydraulic43Valve::addPort f_at
+Hydraulic43Valve::addPort f_bt
+Hydraulic43Valve::addPort x_pa
+Hydraulic43Valve::addPort x_pb
+Hydraulic43Valve::addPort x_at
+Hydraulic43Valve::addPort x_bt
+Hydraulic43Valve::addPort x_vmax
+HydraulicHose::createComponent
+HydraulicHose::addPort P1
+HydraulicHose::addPort P2
+HydraulicHose::addPort rho
+HydraulicHose::addPort eta
+HydraulicHose::addPort d
+HydraulicHose::addPort l
+HydraulicLaminarOrifice::createComponent
+HydraulicLaminarOrifice::addPort P1
+HydraulicLaminarOrifice::addPort P2
+HydraulicLaminarOrifice::addPort Kc
+HydraulicFlowSensor::createComponent
+HydraulicFlowSensor::addPort P1
+HydraulicFlowSensor::addPort out
+HydraulicPressureSensor::createComponent
+HydraulicPressureSensor::addPort P1
+HydraulicPressureSensor::addPort out
+HydraulicHose::createComponent
+HydraulicHose::addPort P1
+HydraulicHose::addPort P2
+HydraulicHose::addPort rho
+HydraulicHose::addPort eta
+HydraulicHose::addPort d
+HydraulicHose::addPort l
+HydraulicLaminarOrifice::createComponent
+HydraulicLaminarOrifice::addPort P1
+HydraulicLaminarOrifice::addPort P2
+HydraulicLaminarOrifice::addPort Kc
+HydraulicHose::createComponent
+HydraulicHose::addPort P1
+HydraulicHose::addPort P2
+HydraulicHose::addPort rho
+HydraulicHose::addPort eta
+HydraulicHose::addPort d
+HydraulicHose::addPort l
+HydraulicLaminarOrifice::createComponent
+HydraulicLaminarOrifice::addPort P1
+HydraulicLaminarOrifice::addPort P2
+HydraulicLaminarOrifice::addPort Kc
+HydraulicHose::createComponent
+HydraulicHose::addPort P1
+HydraulicHose::addPort P2
+HydraulicHose::addPort rho
+HydraulicHose::addPort eta
+HydraulicHose::addPort d
+HydraulicHose::addPort l
+HydraulicLaminarOrifice::createComponent
+HydraulicLaminarOrifice::addPort P1
+HydraulicLaminarOrifice::addPort P2
+HydraulicLaminarOrifice::addPort Kc
+HydraulicHose::createComponent
+HydraulicHose::addPort P1
+HydraulicHose::addPort P2
+HydraulicHose::addPort rho
+HydraulicHose::addPort eta
+HydraulicHose::addPort d
+HydraulicHose::addPort l
+HydraulicLaminarOrifice::createComponent
+HydraulicLaminarOrifice::addPort P1
+HydraulicLaminarOrifice::addPort P2
+HydraulicLaminarOrifice::addPort Kc
+HydraulicPressureSensor::createComponent
+HydraulicPressureSensor::addPort P1
+HydraulicPressureSensor::addPort out
+HydraulicPressureSensor::createComponent
+HydraulicPressureSensor::addPort P1
+HydraulicPressureSensor::addPort out
+HydraulicCylinderC::createComponent
+HydraulicCylinderC::addPort P1
+HydraulicCylinderC::addPort P2
+HydraulicCylinderC::addPort P3
+HydraulicCylinderC::addPort A_1
+HydraulicCylinderC::addPort A_2
+HydraulicCylinderC::addPort s_l
+HydraulicCylinderC::addPort V_1
+HydraulicCylinderC::addPort V_2
+HydraulicCylinderC::addPort B_p
+HydraulicCylinderC::addPort Beta_e
+HydraulicCylinderC::addPort c_leak
+HydraulicCylinderC::addPort q_leak
+MechanicTranslationalMass::createComponent
+MechanicTranslationalMass::addPort P1
+MechanicTranslationalMass::addPort P2
+MechanicTranslationalMass::addPort B
+MechanicTranslationalMass::addPort k
+MechanicTranslationalMass::addPort x_min
+MechanicTranslationalMass::addPort x_max
+MechanicForceTransformer::createComponent
+MechanicForceTransformer::addPort F
+MechanicForceTransformer::addPort P1
+MechanicPositionSensor::createComponent
+MechanicPositionSensor::addPort P1
+MechanicPositionSensor::addPort out
+SignalSubtract::createComponent
+SignalSubtract::addPort in1
+SignalSubtract::addPort in2
+SignalSubtract::addPort out
+SignalGain::createComponent
+SignalGain::addPort in
+SignalGain::addPort k
+SignalGain::addPort out
+SignalSubtract::createComponent
+SignalSubtract::addPort in1
+SignalSubtract::addPort in2
+SignalSubtract::addPort out
+SignalSubtract::createComponent
+SignalSubtract::addPort in1
+SignalSubtract::addPort in2
+SignalSubtract::addPort out
+SignalHP1Filter::createComponent
+SignalHP1Filter::addPort in
+SignalHP1Filter::addPort out
+SignalGain::createComponent
+SignalGain::addPort in
+SignalGain::addPort k
+SignalGain::addPort out
+SignalSampleAndHold::createComponent
+SignalSampleAndHold::addPort f_s
+SignalSampleAndHold::addPort in
+SignalSampleAndHold::addPort out
+SignalTimeDelay::createComponent
+SignalTimeDelay::addPort in
+SignalTimeDelay::addPort out
+SignalTimeDelay::createComponent
+SignalTimeDelay::addPort in
+SignalTimeDelay::addPort out
+SignalRateLimiter::createComponent
+SignalRateLimiter::addPort c_up
+SignalRateLimiter::addPort c_down
+SignalRateLimiter::addPort in
+SignalRateLimiter::addPort out
+flap_actuator::addPort P
+flap_actuator::addPort T
+flap_actuator::addPort ref
+flap_actuator::addPort force
+flap_actuator::addPort x
+flap_actuator::addPort p_in
+flap_actuator::addPort pA
+flap_actuator::addPort pB
+flap_actuator::addPort q
+ComponentSystem::getSubComponent(): The requested component does not exist.
+ComponentSystem::getSubComponent(): The requested component does not exist.
+ComponentSystem::getSubComponent(): The requested component does not exist.
+ComponentSystem::getSubComponent(): The requested component does not exist.
+ComponentSystem::getSubComponent(): The requested component does not exist.
+ComponentSystem::getSubComponent(): The requested component does not exist.
+ComponentSystem::getSubComponent(): The requested component does not exist.
+ComponentSystem::getSubComponent(): The requested component does not exist.
+ComponentSystem::getSubComponent(): The requested component does not exist.
+hopsan::loadHopsanModelFile(/home/denis/claude-scratch/2026-12-22/poc-hydraulics/worktree/vessels/poc/hydraulics/models/flap_actuator.hmf)
+Subsystem::createComponent
+HydraulicCheckValve::createComponent
+HydraulicCheckValve::addPort P1
+HydraulicCheckValve::addPort P2
+HydraulicCheckValve::addPort K_s
+HydraulicCheckValve::addPort x
+HydraulicHose::createComponent
+HydraulicHose::addPort P1
+HydraulicHose::addPort P2
+HydraulicHose::addPort rho
+HydraulicHose::addPort eta
+HydraulicHose::addPort d
+HydraulicHose::addPort l
+Hydraulic43Valve::createComponent
+Hydraulic43Valve::addPort PP
+Hydraulic43Valve::addPort PT
+Hydraulic43Valve::addPort PA
+Hydraulic43Valve::addPort PB
+Hydraulic43Valve::addPort xv
+Hydraulic43Valve::addPort in
+Hydraulic43Valve::addPort C_q
+Hydraulic43Valve::addPort rho
+Hydraulic43Valve::addPort d
+Hydraulic43Valve::addPort f_pa
+Hydraulic43Valve::addPort f_pb
+Hydraulic43Valve::addPort f_at
+Hydraulic43Valve::addPort f_bt
+Hydraulic43Valve::addPort x_pa
+Hydraulic43Valve::addPort x_pb
+Hydraulic43Valve::addPort x_at
+Hydraulic43Valve::addPort x_bt
+Hydraulic43Valve::addPort x_vmax
+HydraulicHose::createComponent
+HydraulicHose::addPort P1
+HydraulicHose::addPort P2
+HydraulicHose::addPort rho
+HydraulicHose::addPort eta
+HydraulicHose::addPort d
+HydraulicHose::addPort l
+HydraulicLaminarOrifice::createComponent
+HydraulicLaminarOrifice::addPort P1
+HydraulicLaminarOrifice::addPort P2
+HydraulicLaminarOrifice::addPort Kc
+HydraulicFlowSensor::createComponent
+HydraulicFlowSensor::addPort P1
+HydraulicFlowSensor::addPort out
+HydraulicPressureSensor::createComponent
+HydraulicPressureSensor::addPort P1
+HydraulicPressureSensor::addPort out
+HydraulicHose::createComponent
+HydraulicHose::addPort P1
+HydraulicHose::addPort P2
+HydraulicHose::addPort rho
+HydraulicHose::addPort eta
+HydraulicHose::addPort d
+HydraulicHose::addPort l
+HydraulicLaminarOrifice::createComponent
+HydraulicLaminarOrifice::addPort P1
+HydraulicLaminarOrifice::addPort P2
+HydraulicLaminarOrifice::addPort Kc
+HydraulicHose::createComponent
+HydraulicHose::addPort P1
+HydraulicHose::addPort P2
+HydraulicHose::addPort rho
+HydraulicHose::addPort eta
+HydraulicHose::addPort d
+HydraulicHose::addPort l
+HydraulicLaminarOrifice::createComponent
+HydraulicLaminarOrifice::addPort P1
+HydraulicLaminarOrifice::addPort P2
+HydraulicLaminarOrifice::addPort Kc
+HydraulicHose::createComponent
+HydraulicHose::addPort P1
+HydraulicHose::addPort P2
+HydraulicHose::addPort rho
+HydraulicHose::addPort eta
+HydraulicHose::addPort d
+HydraulicHose::addPort l
+HydraulicLaminarOrifice::createComponent
+HydraulicLaminarOrifice::addPort P1
+HydraulicLaminarOrifice::addPort P2
+HydraulicLaminarOrifice::addPort Kc
+HydraulicHose::createComponent
+HydraulicHose::addPort P1
+HydraulicHose::addPort P2
+HydraulicHose::addPort rho
+HydraulicHose::addPort eta
+HydraulicHose::addPort d
+HydraulicHose::addPort l
+HydraulicLaminarOrifice::createComponent
+HydraulicLaminarOrifice::addPort P1
+HydraulicLaminarOrifice::addPort P2
+HydraulicLaminarOrifice::addPort Kc
+HydraulicPressureSensor::createComponent
+HydraulicPressureSensor::addPort P1
+HydraulicPressureSensor::addPort out
+HydraulicPressureSensor::createComponent
+HydraulicPressureSensor::addPort P1
+HydraulicPressureSensor::addPort out
+HydraulicCylinderC::createComponent
+HydraulicCylinderC::addPort P1
+HydraulicCylinderC::addPort P2
+HydraulicCylinderC::addPort P3
+HydraulicCylinderC::addPort A_1
+HydraulicCylinderC::addPort A_2
+HydraulicCylinderC::addPort s_l
+HydraulicCylinderC::addPort V_1
+HydraulicCylinderC::addPort V_2
+HydraulicCylinderC::addPort B_p
+HydraulicCylinderC::addPort Beta_e
+HydraulicCylinderC::addPort c_leak
+HydraulicCylinderC::addPort q_leak
+MechanicTranslationalMass::createComponent
+MechanicTranslationalMass::addPort P1
+MechanicTranslationalMass::addPort P2
+MechanicTranslationalMass::addPort B
+MechanicTranslationalMass::addPort k
+MechanicTranslationalMass::addPort x_min
+MechanicTranslationalMass::addPort x_max
+MechanicForceTransformer::createComponent
+MechanicForceTransformer::addPort F
+MechanicForceTransformer::addPort P1
+MechanicPositionSensor::createComponent
+MechanicPositionSensor::addPort P1
+MechanicPositionSensor::addPort out
+SignalSubtract::createComponent
+SignalSubtract::addPort in1
+SignalSubtract::addPort in2
+SignalSubtract::addPort out
+SignalGain::createComponent
+SignalGain::addPort in
+SignalGain::addPort k
+SignalGain::addPort out
+SignalSubtract::createComponent
+SignalSubtract::addPort in1
+SignalSubtract::addPort in2
+SignalSubtract::addPort out
+SignalSubtract::createComponent
+SignalSubtract::addPort in1
+SignalSubtract::addPort in2
+SignalSubtract::addPort out
+SignalHP1Filter::createComponent
+SignalHP1Filter::addPort in
+SignalHP1Filter::addPort out
+SignalGain::createComponent
+SignalGain::addPort in
+SignalGain::addPort k
+SignalGain::addPort out
+SignalSampleAndHold::createComponent
+SignalSampleAndHold::addPort f_s
+SignalSampleAndHold::addPort in
+SignalSampleAndHold::addPort out
+SignalTimeDelay::createComponent
+SignalTimeDelay::addPort in
+SignalTimeDelay::addPort out
+SignalTimeDelay::createComponent
+SignalTimeDelay::addPort in
+SignalTimeDelay::addPort out
+SignalRateLimiter::createComponent
+SignalRateLimiter::addPort c_up
+SignalRateLimiter::addPort c_down
+SignalRateLimiter::addPort in
+SignalRateLimiter::addPort out
+flap_actuator::addPort P
+flap_actuator::addPort T
+flap_actuator::addPort ref
+flap_actuator::addPort force
+flap_actuator::addPort x
+flap_actuator::addPort p_in
+flap_actuator::addPort pA
+flap_actuator::addPort pB
+flap_actuator::addPort q
+ComponentSystem::getSubComponent(): The requested component does not exist.
+ComponentSystem::getSubComponent(): The requested component does not exist.
+ComponentSystem::getSubComponent(): The requested component does not exist.
+ComponentSystem::getSubComponent(): The requested component does not exist.
+ComponentSystem::getSubComponent(): The requested component does not exist.
+ComponentSystem::getSubComponent(): The requested component does not exist.
+ComponentSystem::getSubComponent(): The requested component does not exist.
+ComponentSystem::getSubComponent(): The requested component does not exist.
+ComponentSystem::getSubComponent(): The requested component does not exist.
+hopsan::loadHopsanModelFile(/home/denis/claude-scratch/2026-12-22/poc-hydraulics/worktree/vessels/poc/hydraulics/models/rake_actuator.hmf)
+Subsystem::createComponent
+HydraulicCheckValve::createComponent
+HydraulicCheckValve::addPort P1
+HydraulicCheckValve::addPort P2
+HydraulicCheckValve::addPort K_s
+HydraulicCheckValve::addPort x
+HydraulicHose::createComponent
+HydraulicHose::addPort P1
+HydraulicHose::addPort P2
+HydraulicHose::addPort rho
+HydraulicHose::addPort eta
+HydraulicHose::addPort d
+HydraulicHose::addPort l
+Hydraulic43Valve::createComponent
+Hydraulic43Valve::addPort PP
+Hydraulic43Valve::addPort PT
+Hydraulic43Valve::addPort PA
+Hydraulic43Valve::addPort PB
+Hydraulic43Valve::addPort xv
+Hydraulic43Valve::addPort in
+Hydraulic43Valve::addPort C_q
+Hydraulic43Valve::addPort rho
+Hydraulic43Valve::addPort d
+Hydraulic43Valve::addPort f_pa
+Hydraulic43Valve::addPort f_pb
+Hydraulic43Valve::addPort f_at
+Hydraulic43Valve::addPort f_bt
+Hydraulic43Valve::addPort x_pa
+Hydraulic43Valve::addPort x_pb
+Hydraulic43Valve::addPort x_at
+Hydraulic43Valve::addPort x_bt
+Hydraulic43Valve::addPort x_vmax
+HydraulicHose::createComponent
+HydraulicHose::addPort P1
+HydraulicHose::addPort P2
+HydraulicHose::addPort rho
+HydraulicHose::addPort eta
+HydraulicHose::addPort d
+HydraulicHose::addPort l
+HydraulicLaminarOrifice::createComponent
+HydraulicLaminarOrifice::addPort P1
+HydraulicLaminarOrifice::addPort P2
+HydraulicLaminarOrifice::addPort Kc
+HydraulicFlowSensor::createComponent
+HydraulicFlowSensor::addPort P1
+HydraulicFlowSensor::addPort out
+HydraulicPressureSensor::createComponent
+HydraulicPressureSensor::addPort P1
+HydraulicPressureSensor::addPort out
+HydraulicHose::createComponent
+HydraulicHose::addPort P1
+HydraulicHose::addPort P2
+HydraulicHose::addPort rho
+HydraulicHose::addPort eta
+HydraulicHose::addPort d
+HydraulicHose::addPort l
+HydraulicLaminarOrifice::createComponent
+HydraulicLaminarOrifice::addPort P1
+HydraulicLaminarOrifice::addPort P2
+HydraulicLaminarOrifice::addPort Kc
+HydraulicHose::createComponent
+HydraulicHose::addPort P1
+HydraulicHose::addPort P2
+HydraulicHose::addPort rho
+HydraulicHose::addPort eta
+HydraulicHose::addPort d
+HydraulicHose::addPort l
+HydraulicLaminarOrifice::createComponent
+HydraulicLaminarOrifice::addPort P1
+HydraulicLaminarOrifice::addPort P2
+HydraulicLaminarOrifice::addPort Kc
+HydraulicPressureSensor::createComponent
+HydraulicPressureSensor::addPort P1
+HydraulicPressureSensor::addPort out
+HydraulicPressureSensor::createComponent
+HydraulicPressureSensor::addPort P1
+HydraulicPressureSensor::addPort out
+HydraulicCylinderC::createComponent
+HydraulicCylinderC::addPort P1
+HydraulicCylinderC::addPort P2
+HydraulicCylinderC::addPort P3
+HydraulicCylinderC::addPort A_1
+HydraulicCylinderC::addPort A_2
+HydraulicCylinderC::addPort s_l
+HydraulicCylinderC::addPort V_1
+HydraulicCylinderC::addPort V_2
+HydraulicCylinderC::addPort B_p
+HydraulicCylinderC::addPort Beta_e
+HydraulicCylinderC::addPort c_leak
+HydraulicCylinderC::addPort q_leak
+MechanicTranslationalMass::createComponent
+MechanicTranslationalMass::addPort P1
+MechanicTranslationalMass::addPort P2
+MechanicTranslationalMass::addPort B
+MechanicTranslationalMass::addPort k
+MechanicTranslationalMass::addPort x_min
+MechanicTranslationalMass::addPort x_max
+MechanicForceTransformer::createComponent
+MechanicForceTransformer::addPort F
+MechanicForceTransformer::addPort P1
+MechanicPositionSensor::createComponent
+MechanicPositionSensor::addPort P1
+MechanicPositionSensor::addPort out
+SignalSubtract::createComponent
+SignalSubtract::addPort in1
+SignalSubtract::addPort in2
+SignalSubtract::addPort out
+SignalGain::createComponent
+SignalGain::addPort in
+SignalGain::addPort k
+SignalGain::addPort out
+SignalSubtract::createComponent
+SignalSubtract::addPort in1
+SignalSubtract::addPort in2
+SignalSubtract::addPort out
+SignalSubtract::createComponent
+SignalSubtract::addPort in1
+SignalSubtract::addPort in2
+SignalSubtract::addPort out
+SignalHP1Filter::createComponent
+SignalHP1Filter::addPort in
+SignalHP1Filter::addPort out
+SignalGain::createComponent
+SignalGain::addPort in
+SignalGain::addPort k
+SignalGain::addPort out
+SignalSampleAndHold::createComponent
+SignalSampleAndHold::addPort f_s
+SignalSampleAndHold::addPort in
+SignalSampleAndHold::addPort out
+SignalTimeDelay::createComponent
+SignalTimeDelay::addPort in
+SignalTimeDelay::addPort out
+SignalTimeDelay::createComponent
+SignalTimeDelay::addPort in
+SignalTimeDelay::addPort out
+SignalRateLimiter::createComponent
+SignalRateLimiter::addPort c_up
+SignalRateLimiter::addPort c_down
+SignalRateLimiter::addPort in
+SignalRateLimiter::addPort out
+rake_actuator::addPort P
+rake_actuator::addPort T
+rake_actuator::addPort ref
+rake_actuator::addPort force
+rake_actuator::addPort x
+rake_actuator::addPort p_in
+rake_actuator::addPort pA
+rake_actuator::addPort pB
+rake_actuator::addPort q
+ComponentSystem::getSubComponent(): The requested component does not exist.
+ComponentSystem::getSubComponent(): The requested component does not exist.
+ComponentSystem::getSubComponent(): The requested component does not exist.
+ComponentSystem::getSubComponent(): The requested component does not exist.
+ComponentSystem::getSubComponent(): The requested component does not exist.
+ComponentSystem::getSubComponent(): The requested component does not exist.
+ComponentSystem::getSubComponent(): The requested component does not exist.
+ComponentSystem::getSubComponent(): The requested component does not exist.
+ComponentSystem::getSubComponent(): The requested component does not exist.
+hopsan::loadHopsanModelFile(/home/denis/claude-scratch/2026-12-22/poc-hydraulics/worktree/vessels/poc/hydraulics/models/rake_actuator.hmf)
+Subsystem::createComponent
+HydraulicCheckValve::createComponent
+HydraulicCheckValve::addPort P1
+HydraulicCheckValve::addPort P2
+HydraulicCheckValve::addPort K_s
+HydraulicCheckValve::addPort x
+HydraulicHose::createComponent
+HydraulicHose::addPort P1
+HydraulicHose::addPort P2
+HydraulicHose::addPort rho
+HydraulicHose::addPort eta
+HydraulicHose::addPort d
+HydraulicHose::addPort l
+Hydraulic43Valve::createComponent
+Hydraulic43Valve::addPort PP
+Hydraulic43Valve::addPort PT
+Hydraulic43Valve::addPort PA
+Hydraulic43Valve::addPort PB
+Hydraulic43Valve::addPort xv
+Hydraulic43Valve::addPort in
+Hydraulic43Valve::addPort C_q
+Hydraulic43Valve::addPort rho
+Hydraulic43Valve::addPort d
+Hydraulic43Valve::addPort f_pa
+Hydraulic43Valve::addPort f_pb
+Hydraulic43Valve::addPort f_at
+Hydraulic43Valve::addPort f_bt
+Hydraulic43Valve::addPort x_pa
+Hydraulic43Valve::addPort x_pb
+Hydraulic43Valve::addPort x_at
+Hydraulic43Valve::addPort x_bt
+Hydraulic43Valve::addPort x_vmax
+HydraulicHose::createComponent
+HydraulicHose::addPort P1
+HydraulicHose::addPort P2
+HydraulicHose::addPort rho
+HydraulicHose::addPort eta
+HydraulicHose::addPort d
+HydraulicHose::addPort l
+HydraulicLaminarOrifice::createComponent
+HydraulicLaminarOrifice::addPort P1
+HydraulicLaminarOrifice::addPort P2
+HydraulicLaminarOrifice::addPort Kc
+HydraulicFlowSensor::createComponent
+HydraulicFlowSensor::addPort P1
+HydraulicFlowSensor::addPort out
+HydraulicPressureSensor::createComponent
+HydraulicPressureSensor::addPort P1
+HydraulicPressureSensor::addPort out
+HydraulicHose::createComponent
+HydraulicHose::addPort P1
+HydraulicHose::addPort P2
+HydraulicHose::addPort rho
+HydraulicHose::addPort eta
+HydraulicHose::addPort d
+HydraulicHose::addPort l
+HydraulicLaminarOrifice::createComponent
+HydraulicLaminarOrifice::addPort P1
+HydraulicLaminarOrifice::addPort P2
+HydraulicLaminarOrifice::addPort Kc
+HydraulicHose::createComponent
+HydraulicHose::addPort P1
+HydraulicHose::addPort P2
+HydraulicHose::addPort rho
+HydraulicHose::addPort eta
+HydraulicHose::addPort d
+HydraulicHose::addPort l
+HydraulicLaminarOrifice::createComponent
+HydraulicLaminarOrifice::addPort P1
+HydraulicLaminarOrifice::addPort P2
+HydraulicLaminarOrifice::addPort Kc
+HydraulicPressureSensor::createComponent
+HydraulicPressureSensor::addPort P1
+HydraulicPressureSensor::addPort out
+HydraulicPressureSensor::createComponent
+HydraulicPressureSensor::addPort P1
+HydraulicPressureSensor::addPort out
+HydraulicCylinderC::createComponent
+HydraulicCylinderC::addPort P1
+HydraulicCylinderC::addPort P2
+HydraulicCylinderC::addPort P3
+HydraulicCylinderC::addPort A_1
+HydraulicCylinderC::addPort A_2
+HydraulicCylinderC::addPort s_l
+HydraulicCylinderC::addPort V_1
+HydraulicCylinderC::addPort V_2
+HydraulicCylinderC::addPort B_p
+HydraulicCylinderC::addPort Beta_e
+HydraulicCylinderC::addPort c_leak
+HydraulicCylinderC::addPort q_leak
+MechanicTranslationalMass::createComponent
+MechanicTranslationalMass::addPort P1
+MechanicTranslationalMass::addPort P2
+MechanicTranslationalMass::addPort B
+MechanicTranslationalMass::addPort k
+MechanicTranslationalMass::addPort x_min
+MechanicTranslationalMass::addPort x_max
+MechanicForceTransformer::createComponent
+MechanicForceTransformer::addPort F
+MechanicForceTransformer::addPort P1
+MechanicPositionSensor::createComponent
+MechanicPositionSensor::addPort P1
+MechanicPositionSensor::addPort out
+SignalSubtract::createComponent
+SignalSubtract::addPort in1
+SignalSubtract::addPort in2
+SignalSubtract::addPort out
+SignalGain::createComponent
+SignalGain::addPort in
+SignalGain::addPort k
+SignalGain::addPort out
+SignalSubtract::createComponent
+SignalSubtract::addPort in1
+SignalSubtract::addPort in2
+SignalSubtract::addPort out
+SignalSubtract::createComponent
+SignalSubtract::addPort in1
+SignalSubtract::addPort in2
+SignalSubtract::addPort out
+SignalHP1Filter::createComponent
+SignalHP1Filter::addPort in
+SignalHP1Filter::addPort out
+SignalGain::createComponent
+SignalGain::addPort in
+SignalGain::addPort k
+SignalGain::addPort out
+SignalSampleAndHold::createComponent
+SignalSampleAndHold::addPort f_s
+SignalSampleAndHold::addPort in
+SignalSampleAndHold::addPort out
+SignalTimeDelay::createComponent
+SignalTimeDelay::addPort in
+SignalTimeDelay::addPort out
+SignalTimeDelay::createComponent
+SignalTimeDelay::addPort in
+SignalTimeDelay::addPort out
+SignalRateLimiter::createComponent
+SignalRateLimiter::addPort c_up
+SignalRateLimiter::addPort c_down
+SignalRateLimiter::addPort in
+SignalRateLimiter::addPort out
+rake_actuator::addPort P
+rake_actuator::addPort T
+rake_actuator::addPort ref
+rake_actuator::addPort force
+rake_actuator::addPort x
+rake_actuator::addPort p_in
+rake_actuator::addPort pA
+rake_actuator::addPort pB
+rake_actuator::addPort q
+ComponentSystem::getSubComponent(): The requested component does not exist.
+ComponentSystem::getSubComponent(): The requested component does not exist.
+ComponentSystem::getSubComponent(): The requested component does not exist.
+ComponentSystem::getSubComponent(): The requested component does not exist.
+ComponentSystem::getSubComponent(): The requested component does not exist.
+ComponentSystem::getSubComponent(): The requested component does not exist.
+ComponentSystem::getSubComponent(): The requested component does not exist.
+ComponentSystem::getSubComponent(): The requested component does not exist.
+ComponentSystem::getSubComponent(): The requested component does not exist.
+hopsan::loadHopsanModelFile(/home/denis/claude-scratch/2026-12-22/poc-hydraulics/worktree/vessels/poc/hydraulics/models/yaw_actuator.hmf)
+Subsystem::createComponent
+HydraulicCheckValve::createComponent
+HydraulicCheckValve::addPort P1
+HydraulicCheckValve::addPort P2
+HydraulicCheckValve::addPort K_s
+HydraulicCheckValve::addPort x
+HydraulicHose::createComponent
+HydraulicHose::addPort P1
+HydraulicHose::addPort P2
+HydraulicHose::addPort rho
+HydraulicHose::addPort eta
+HydraulicHose::addPort d
+HydraulicHose::addPort l
+Hydraulic43Valve::createComponent
+Hydraulic43Valve::addPort PP
+Hydraulic43Valve::addPort PT
+Hydraulic43Valve::addPort PA
+Hydraulic43Valve::addPort PB
+Hydraulic43Valve::addPort xv
+Hydraulic43Valve::addPort in
+Hydraulic43Valve::addPort C_q
+Hydraulic43Valve::addPort rho
+Hydraulic43Valve::addPort d
+Hydraulic43Valve::addPort f_pa
+Hydraulic43Valve::addPort f_pb
+Hydraulic43Valve::addPort f_at
+Hydraulic43Valve::addPort f_bt
+Hydraulic43Valve::addPort x_pa
+Hydraulic43Valve::addPort x_pb
+Hydraulic43Valve::addPort x_at
+Hydraulic43Valve::addPort x_bt
+Hydraulic43Valve::addPort x_vmax
+HydraulicHose::createComponent
+HydraulicHose::addPort P1
+HydraulicHose::addPort P2
+HydraulicHose::addPort rho
+HydraulicHose::addPort eta
+HydraulicHose::addPort d
+HydraulicHose::addPort l
+HydraulicLaminarOrifice::createComponent
+HydraulicLaminarOrifice::addPort P1
+HydraulicLaminarOrifice::addPort P2
+HydraulicLaminarOrifice::addPort Kc
+HydraulicFlowSensor::createComponent
+HydraulicFlowSensor::addPort P1
+HydraulicFlowSensor::addPort out
+HydraulicPressureSensor::createComponent
+HydraulicPressureSensor::addPort P1
+HydraulicPressureSensor::addPort out
+HydraulicHose::createComponent
+HydraulicHose::addPort P1
+HydraulicHose::addPort P2
+HydraulicHose::addPort rho
+HydraulicHose::addPort eta
+HydraulicHose::addPort d
+HydraulicHose::addPort l
+HydraulicLaminarOrifice::createComponent
+HydraulicLaminarOrifice::addPort P1
+HydraulicLaminarOrifice::addPort P2
+HydraulicLaminarOrifice::addPort Kc
+HydraulicHose::createComponent
+HydraulicHose::addPort P1
+HydraulicHose::addPort P2
+HydraulicHose::addPort rho
+HydraulicHose::addPort eta
+HydraulicHose::addPort d
+HydraulicHose::addPort l
+HydraulicLaminarOrifice::createComponent
+HydraulicLaminarOrifice::addPort P1
+HydraulicLaminarOrifice::addPort P2
+HydraulicLaminarOrifice::addPort Kc
+HydraulicPressureSensor::createComponent
+HydraulicPressureSensor::addPort P1
+HydraulicPressureSensor::addPort out
+HydraulicPressureSensor::createComponent
+HydraulicPressureSensor::addPort P1
+HydraulicPressureSensor::addPort out
+HydraulicCylinderC::createComponent
+HydraulicCylinderC::addPort P1
+HydraulicCylinderC::addPort P2
+HydraulicCylinderC::addPort P3
+HydraulicCylinderC::addPort A_1
+HydraulicCylinderC::addPort A_2
+HydraulicCylinderC::addPort s_l
+HydraulicCylinderC::addPort V_1
+HydraulicCylinderC::addPort V_2
+HydraulicCylinderC::addPort B_p
+HydraulicCylinderC::addPort Beta_e
+HydraulicCylinderC::addPort c_leak
+HydraulicCylinderC::addPort q_leak
+MechanicTranslationalMass::createComponent
+MechanicTranslationalMass::addPort P1
+MechanicTranslationalMass::addPort P2
+MechanicTranslationalMass::addPort B
+MechanicTranslationalMass::addPort k
+MechanicTranslationalMass::addPort x_min
+MechanicTranslationalMass::addPort x_max
+MechanicForceTransformer::createComponent
+MechanicForceTransformer::addPort F
+MechanicForceTransformer::addPort P1
+MechanicPositionSensor::createComponent
+MechanicPositionSensor::addPort P1
+MechanicPositionSensor::addPort out
+SignalSubtract::createComponent
+SignalSubtract::addPort in1
+SignalSubtract::addPort in2
+SignalSubtract::addPort out
+SignalGain::createComponent
+SignalGain::addPort in
+SignalGain::addPort k
+SignalGain::addPort out
+SignalSubtract::createComponent
+SignalSubtract::addPort in1
+SignalSubtract::addPort in2
+SignalSubtract::addPort out
+SignalSubtract::createComponent
+SignalSubtract::addPort in1
+SignalSubtract::addPort in2
+SignalSubtract::addPort out
+SignalHP1Filter::createComponent
+SignalHP1Filter::addPort in
+SignalHP1Filter::addPort out
+SignalGain::createComponent
+SignalGain::addPort in
+SignalGain::addPort k
+SignalGain::addPort out
+SignalSampleAndHold::createComponent
+SignalSampleAndHold::addPort f_s
+SignalSampleAndHold::addPort in
+SignalSampleAndHold::addPort out
+SignalTimeDelay::createComponent
+SignalTimeDelay::addPort in
+SignalTimeDelay::addPort out
+SignalTimeDelay::createComponent
+SignalTimeDelay::addPort in
+SignalTimeDelay::addPort out
+SignalRateLimiter::createComponent
+SignalRateLimiter::addPort c_up
+SignalRateLimiter::addPort c_down
+SignalRateLimiter::addPort in
+SignalRateLimiter::addPort out
+yaw_actuator::addPort P
+yaw_actuator::addPort T
+yaw_actuator::addPort ref
+yaw_actuator::addPort force
+yaw_actuator::addPort x
+yaw_actuator::addPort p_in
+yaw_actuator::addPort pA
+yaw_actuator::addPort pB
+yaw_actuator::addPort q
+ComponentSystem::getSubComponent(): The requested component does not exist.
+ComponentSystem::getSubComponent(): The requested component does not exist.
+ComponentSystem::getSubComponent(): The requested component does not exist.
+ComponentSystem::getSubComponent(): The requested component does not exist.
+ComponentSystem::getSubComponent(): The requested component does not exist.
+ComponentSystem::getSubComponent(): The requested component does not exist.
+ComponentSystem::getSubComponent(): The requested component does not exist.
+ComponentSystem::getSubComponent(): The requested component does not exist.
+ComponentSystem::getSubComponent(): The requested component does not exist.
+hopsan::loadHopsanModelFile(/home/denis/claude-scratch/2026-12-22/poc-hydraulics/worktree/vessels/poc/hydraulics/models/yaw_actuator.hmf)
+Subsystem::createComponent
+HydraulicCheckValve::createComponent
+HydraulicCheckValve::addPort P1
+HydraulicCheckValve::addPort P2
+HydraulicCheckValve::addPort K_s
+HydraulicCheckValve::addPort x
+HydraulicHose::createComponent
+HydraulicHose::addPort P1
+HydraulicHose::addPort P2
+HydraulicHose::addPort rho
+HydraulicHose::addPort eta
+HydraulicHose::addPort d
+HydraulicHose::addPort l
+Hydraulic43Valve::createComponent
+Hydraulic43Valve::addPort PP
+Hydraulic43Valve::addPort PT
+Hydraulic43Valve::addPort PA
+Hydraulic43Valve::addPort PB
+Hydraulic43Valve::addPort xv
+Hydraulic43Valve::addPort in
+Hydraulic43Valve::addPort C_q
+Hydraulic43Valve::addPort rho
+Hydraulic43Valve::addPort d
+Hydraulic43Valve::addPort f_pa
+Hydraulic43Valve::addPort f_pb
+Hydraulic43Valve::addPort f_at
+Hydraulic43Valve::addPort f_bt
+Hydraulic43Valve::addPort x_pa
+Hydraulic43Valve::addPort x_pb
+Hydraulic43Valve::addPort x_at
+Hydraulic43Valve::addPort x_bt
+Hydraulic43Valve::addPort x_vmax
+HydraulicHose::createComponent
+HydraulicHose::addPort P1
+HydraulicHose::addPort P2
+HydraulicHose::addPort rho
+HydraulicHose::addPort eta
+HydraulicHose::addPort d
+HydraulicHose::addPort l
+HydraulicLaminarOrifice::createComponent
+HydraulicLaminarOrifice::addPort P1
+HydraulicLaminarOrifice::addPort P2
+HydraulicLaminarOrifice::addPort Kc
+HydraulicFlowSensor::createComponent
+HydraulicFlowSensor::addPort P1
+HydraulicFlowSensor::addPort out
+HydraulicPressureSensor::createComponent
+HydraulicPressureSensor::addPort P1
+HydraulicPressureSensor::addPort out
+HydraulicHose::createComponent
+HydraulicHose::addPort P1
+HydraulicHose::addPort P2
+HydraulicHose::addPort rho
+HydraulicHose::addPort eta
+HydraulicHose::addPort d
+HydraulicHose::addPort l
+HydraulicLaminarOrifice::createComponent
+HydraulicLaminarOrifice::addPort P1
+HydraulicLaminarOrifice::addPort P2
+HydraulicLaminarOrifice::addPort Kc
+HydraulicHose::createComponent
+HydraulicHose::addPort P1
+HydraulicHose::addPort P2
+HydraulicHose::addPort rho
+HydraulicHose::addPort eta
+HydraulicHose::addPort d
+HydraulicHose::addPort l
+HydraulicLaminarOrifice::createComponent
+HydraulicLaminarOrifice::addPort P1
+HydraulicLaminarOrifice::addPort P2
+HydraulicLaminarOrifice::addPort Kc
+HydraulicPressureSensor::createComponent
+HydraulicPressureSensor::addPort P1
+HydraulicPressureSensor::addPort out
+HydraulicPressureSensor::createComponent
+HydraulicPressureSensor::addPort P1
+HydraulicPressureSensor::addPort out
+HydraulicCylinderC::createComponent
+HydraulicCylinderC::addPort P1
+HydraulicCylinderC::addPort P2
+HydraulicCylinderC::addPort P3
+HydraulicCylinderC::addPort A_1
+HydraulicCylinderC::addPort A_2
+HydraulicCylinderC::addPort s_l
+HydraulicCylinderC::addPort V_1
+HydraulicCylinderC::addPort V_2
+HydraulicCylinderC::addPort B_p
+HydraulicCylinderC::addPort Beta_e
+HydraulicCylinderC::addPort c_leak
+HydraulicCylinderC::addPort q_leak
+MechanicTranslationalMass::createComponent
+MechanicTranslationalMass::addPort P1
+MechanicTranslationalMass::addPort P2
+MechanicTranslationalMass::addPort B
+MechanicTranslationalMass::addPort k
+MechanicTranslationalMass::addPort x_min
+MechanicTranslationalMass::addPort x_max
+MechanicForceTransformer::createComponent
+MechanicForceTransformer::addPort F
+MechanicForceTransformer::addPort P1
+MechanicPositionSensor::createComponent
+MechanicPositionSensor::addPort P1
+MechanicPositionSensor::addPort out
+SignalSubtract::createComponent
+SignalSubtract::addPort in1
+SignalSubtract::addPort in2
+SignalSubtract::addPort out
+SignalGain::createComponent
+SignalGain::addPort in
+SignalGain::addPort k
+SignalGain::addPort out
+SignalSubtract::createComponent
+SignalSubtract::addPort in1
+SignalSubtract::addPort in2
+SignalSubtract::addPort out
+SignalSubtract::createComponent
+SignalSubtract::addPort in1
+SignalSubtract::addPort in2
+SignalSubtract::addPort out
+SignalHP1Filter::createComponent
+SignalHP1Filter::addPort in
+SignalHP1Filter::addPort out
+SignalGain::createComponent
+SignalGain::addPort in
+SignalGain::addPort k
+SignalGain::addPort out
+SignalSampleAndHold::createComponent
+SignalSampleAndHold::addPort f_s
+SignalSampleAndHold::addPort in
+SignalSampleAndHold::addPort out
+SignalTimeDelay::createComponent
+SignalTimeDelay::addPort in
+SignalTimeDelay::addPort out
+SignalTimeDelay::createComponent
+SignalTimeDelay::addPort in
+SignalTimeDelay::addPort out
+SignalRateLimiter::createComponent
+SignalRateLimiter::addPort c_up
+SignalRateLimiter::addPort c_down
+SignalRateLimiter::addPort in
+SignalRateLimiter::addPort out
+yaw_actuator::addPort P
+yaw_actuator::addPort T
+yaw_actuator::addPort ref
+yaw_actuator::addPort force
+yaw_actuator::addPort x
+yaw_actuator::addPort p_in
+yaw_actuator::addPort pA
+yaw_actuator::addPort pB
+yaw_actuator::addPort q
+ComponentSystem::getSubComponent(): The requested component does not exist.
+ComponentSystem::getSubComponent(): The requested component does not exist.
+ComponentSystem::getSubComponent(): The requested component does not exist.
+ComponentSystem::getSubComponent(): The requested component does not exist.
+ComponentSystem::getSubComponent(): The requested component does not exist.
+ComponentSystem::getSubComponent(): The requested component does not exist.
+ComponentSystem::getSubComponent(): The requested component does not exist.
+ComponentSystem::getSubComponent(): The requested component does not exist.
+ComponentSystem::getSubComponent(): The requested component does not exist.
+ComponentSystem::initialize() in poc_replay
+ComponentSystem::initialize() Initializing component: Clock
+ComponentSystem::initialize() Initializing component: flap_P_ref_in
+ComponentSystem::initialize() Initializing component: flap_P_force_in
+ComponentSystem::initialize() Initializing component: flap_S_ref_in
+ComponentSystem::initialize() Initializing component: flap_S_force_in
+ComponentSystem::initialize() Initializing component: rake_P_ref_in
+ComponentSystem::initialize() Initializing component: rake_P_force_in
+ComponentSystem::initialize() Initializing component: rake_S_ref_in
+ComponentSystem::initialize() Initializing component: rake_S_force_in
+ComponentSystem::initialize() Initializing component: yaw_P_ref_in
+ComponentSystem::initialize() Initializing component: yaw_P_force_in
+ComponentSystem::initialize() Initializing component: yaw_S_ref_in
+ComponentSystem::initialize() Initializing component: yaw_S_force_in
+ComponentSystem::initialize() Initializing component: P_junction
+ComponentSystem::initialize() Initializing component: T_junction
+ComponentSystem::initialize() Initializing component: Supply
+ComponentSystem::initialize() in Supply
+ComponentSystem::initialize() Initializing component: sens_p_suction
+ComponentSystem::initialize() Initializing component: sens_p_pump
+ComponentSystem::initialize() Initializing component: sens_p_acc
+ComponentSystem::initialize() Initializing component: sens_p_junction
+ComponentSystem::initialize() Initializing component: sens_p_return
+ComponentSystem::initialize() Initializing component: sens_q_pump
+ComponentSystem::initialize() Initializing component: sens_q_relief
+ComponentSystem::initialize() Initializing component: hyd_power
+ComponentSystem::initialize() Initializing component: shaft_power_W
+ComponentSystem::initialize() Initializing component: shaft_torque_Nm
+ComponentSystem::initialize() Initializing component: Tank
+ComponentSystem::initialize() Initializing component: Cooler_node
+ComponentSystem::initialize() Initializing component: Pump_outlet
+ComponentSystem::initialize() Initializing component: Accumulator
+ComponentSystem::initialize() Initializing component: P_trunk
+ComponentSystem::initialize() Initializing component: Piston_tank
+ComponentSystem::initialize() Initializing component: Return_filter
+ComponentSystem::initialize() Initializing component: Oil_cooler
+ComponentSystem::initialize() Initializing component: Pump_AP1V
+ComponentSystem::initialize() Initializing component: Relief
+ComponentSystem::initialize() Initializing component: HP_filter
+ComponentSystem::initialize() Initializing component: Accumulator_gas
+ComponentSystem::initialize() Initializing component: Trunk_in
+ComponentSystem::initialize() Initializing component: Trunk_out
+ComponentSystem::initialize() Initializing component: flap_P
+ComponentSystem::initialize() in flap_P
+ComponentSystem::initialize() Initializing component: sens_q_in
+ComponentSystem::initialize() Initializing component: sens_p_in
+ComponentSystem::initialize() Initializing component: p_VA
+ComponentSystem::initialize() Initializing component: p_VB
+ComponentSystem::initialize() Initializing component: rod_position
+ComponentSystem::initialize() Initializing component: err
+ComponentSystem::initialize() Initializing component: Kp_gain
+ComponentSystem::initialize() Initializing component: dp
+ComponentSystem::initialize() Initializing component: dpf_highpass
+ComponentSystem::initialize() Initializing component: Kpf_gain
+ComponentSystem::initialize() Initializing component: cmd
+ComponentSystem::initialize() Initializing component: M7_hold
+ComponentSystem::initialize() Initializing component: M7_delay
+ComponentSystem::initialize() Initializing component: valve_dead_time
+ComponentSystem::initialize() Initializing component: valve_slew
+ComponentSystem::initialize() Initializing component: P_line
+ComponentSystem::initialize() Initializing component: return_line
+ComponentSystem::initialize() Initializing component: hose_A
+ComponentSystem::initialize() Initializing component: tube_A
+ComponentSystem::initialize() Initializing component: hose_B
+ComponentSystem::initialize() Initializing component: tube_B
+ComponentSystem::initialize() Initializing component: cylinder
+ComponentSystem::initialize() Initializing component: load
+ComponentSystem::initialize() Initializing component: check
+ComponentSystem::initialize() Initializing component: valve
+ComponentSystem::initialize() Initializing component: return_fit
+ComponentSystem::initialize() Initializing component: fit_hose_A
+ComponentSystem::initialize() Initializing component: fit_tube_A
+ComponentSystem::initialize() Initializing component: fit_hose_B
+ComponentSystem::initialize() Initializing component: fit_tube_B
+ComponentSystem::initialize() Initializing component: inertia
+ComponentSystem::initialize() Initializing component: flap_S
+ComponentSystem::initialize() in flap_S
+ComponentSystem::initialize() Initializing component: sens_q_in
+ComponentSystem::initialize() Initializing component: sens_p_in
+ComponentSystem::initialize() Initializing component: p_VA
+ComponentSystem::initialize() Initializing component: p_VB
+ComponentSystem::initialize() Initializing component: rod_position
+ComponentSystem::initialize() Initializing component: err
+ComponentSystem::initialize() Initializing component: Kp_gain
+ComponentSystem::initialize() Initializing component: dp
+ComponentSystem::initialize() Initializing component: dpf_highpass
+ComponentSystem::initialize() Initializing component: Kpf_gain
+ComponentSystem::initialize() Initializing component: cmd
+ComponentSystem::initialize() Initializing component: M7_hold
+ComponentSystem::initialize() Initializing component: M7_delay
+ComponentSystem::initialize() Initializing component: valve_dead_time
+ComponentSystem::initialize() Initializing component: valve_slew
+ComponentSystem::initialize() Initializing component: P_line
+ComponentSystem::initialize() Initializing component: return_line
+ComponentSystem::initialize() Initializing component: hose_A
+ComponentSystem::initialize() Initializing component: tube_A
+ComponentSystem::initialize() Initializing component: hose_B
+ComponentSystem::initialize() Initializing component: tube_B
+ComponentSystem::initialize() Initializing component: cylinder
+ComponentSystem::initialize() Initializing component: load
+ComponentSystem::initialize() Initializing component: check
+ComponentSystem::initialize() Initializing component: valve
+ComponentSystem::initialize() Initializing component: return_fit
+ComponentSystem::initialize() Initializing component: fit_hose_A
+ComponentSystem::initialize() Initializing component: fit_tube_A
+ComponentSystem::initialize() Initializing component: fit_hose_B
+ComponentSystem::initialize() Initializing component: fit_tube_B
+ComponentSystem::initialize() Initializing component: inertia
+ComponentSystem::initialize() Initializing component: rake_P
+ComponentSystem::initialize() in rake_P
+ComponentSystem::initialize() Initializing component: sens_q_in
+ComponentSystem::initialize() Initializing component: sens_p_in
+ComponentSystem::initialize() Initializing component: p_VA
+ComponentSystem::initialize() Initializing component: p_VB
+ComponentSystem::initialize() Initializing component: rod_position
+ComponentSystem::initialize() Initializing component: err
+ComponentSystem::initialize() Initializing component: Kp_gain
+ComponentSystem::initialize() Initializing component: dp
+ComponentSystem::initialize() Initializing component: dpf_highpass
+ComponentSystem::initialize() Initializing component: Kpf_gain
+ComponentSystem::initialize() Initializing component: cmd
+ComponentSystem::initialize() Initializing component: M7_hold
+ComponentSystem::initialize() Initializing component: M7_delay
+ComponentSystem::initialize() Initializing component: valve_dead_time
+ComponentSystem::initialize() Initializing component: valve_slew
+ComponentSystem::initialize() Initializing component: P_line
+ComponentSystem::initialize() Initializing component: return_line
+ComponentSystem::initialize() Initializing component: tube_A
+ComponentSystem::initialize() Initializing component: tube_B
+ComponentSystem::initialize() Initializing component: cylinder
+ComponentSystem::initialize() Initializing component: load
+ComponentSystem::initialize() Initializing component: check
+ComponentSystem::initialize() Initializing component: valve
+ComponentSystem::initialize() Initializing component: return_fit
+ComponentSystem::initialize() Initializing component: fit_tube_A
+ComponentSystem::initialize() Initializing component: fit_tube_B
+ComponentSystem::initialize() Initializing component: inertia
+ComponentSystem::initialize() Initializing component: rake_S
+ComponentSystem::initialize() in rake_S
+ComponentSystem::initialize() Initializing component: sens_q_in
+ComponentSystem::initialize() Initializing component: sens_p_in
+ComponentSystem::initialize() Initializing component: p_VA
+ComponentSystem::initialize() Initializing component: p_VB
+ComponentSystem::initialize() Initializing component: rod_position
+ComponentSystem::initialize() Initializing component: err
+ComponentSystem::initialize() Initializing component: Kp_gain
+ComponentSystem::initialize() Initializing component: dp
+ComponentSystem::initialize() Initializing component: dpf_highpass
+ComponentSystem::initialize() Initializing component: Kpf_gain
+ComponentSystem::initialize() Initializing component: cmd
+ComponentSystem::initialize() Initializing component: M7_hold
+ComponentSystem::initialize() Initializing component: M7_delay
+ComponentSystem::initialize() Initializing component: valve_dead_time
+ComponentSystem::initialize() Initializing component: valve_slew
+ComponentSystem::initialize() Initializing component: P_line
+ComponentSystem::initialize() Initializing component: return_line
+ComponentSystem::initialize() Initializing component: tube_A
+ComponentSystem::initialize() Initializing component: tube_B
+ComponentSystem::initialize() Initializing component: cylinder
+ComponentSystem::initialize() Initializing component: load
+ComponentSystem::initialize() Initializing component: check
+ComponentSystem::initialize() Initializing component: valve
+ComponentSystem::initialize() Initializing component: return_fit
+ComponentSystem::initialize() Initializing component: fit_tube_A
+ComponentSystem::initialize() Initializing component: fit_tube_B
+ComponentSystem::initialize() Initializing component: inertia
+ComponentSystem::initialize() Initializing component: yaw_P
+ComponentSystem::initialize() in yaw_P
+ComponentSystem::initialize() Initializing component: sens_q_in
+ComponentSystem::initialize() Initializing component: sens_p_in
+ComponentSystem::initialize() Initializing component: p_VA
+ComponentSystem::initialize() Initializing component: p_VB
+ComponentSystem::initialize() Initializing component: rod_position
+ComponentSystem::initialize() Initializing component: err
+ComponentSystem::initialize() Initializing component: Kp_gain
+ComponentSystem::initialize() Initializing component: dp
+ComponentSystem::initialize() Initializing component: dpf_highpass
+ComponentSystem::initialize() Initializing component: Kpf_gain
+ComponentSystem::initialize() Initializing component: cmd
+ComponentSystem::initialize() Initializing component: M7_hold
+ComponentSystem::initialize() Initializing component: M7_delay
+ComponentSystem::initialize() Initializing component: valve_dead_time
+ComponentSystem::initialize() Initializing component: valve_slew
+ComponentSystem::initialize() Initializing component: P_line
+ComponentSystem::initialize() Initializing component: return_line
+ComponentSystem::initialize() Initializing component: tube_A
+ComponentSystem::initialize() Initializing component: tube_B
+ComponentSystem::initialize() Initializing component: cylinder
+ComponentSystem::initialize() Initializing component: load
+ComponentSystem::initialize() Initializing component: check
+ComponentSystem::initialize() Initializing component: valve
+ComponentSystem::initialize() Initializing component: return_fit
+ComponentSystem::initialize() Initializing component: fit_tube_A
+ComponentSystem::initialize() Initializing component: fit_tube_B
+ComponentSystem::initialize() Initializing component: inertia
+ComponentSystem::initialize() Initializing component: yaw_S
+ComponentSystem::initialize() in yaw_S
+ComponentSystem::initialize() Initializing component: sens_q_in
+ComponentSystem::initialize() Initializing component: sens_p_in
+ComponentSystem::initialize() Initializing component: p_VA
+ComponentSystem::initialize() Initializing component: p_VB
+ComponentSystem::initialize() Initializing component: rod_position
+ComponentSystem::initialize() Initializing component: err
+ComponentSystem::initialize() Initializing component: Kp_gain
+ComponentSystem::initialize() Initializing component: dp
+ComponentSystem::initialize() Initializing component: dpf_highpass
+ComponentSystem::initialize() Initializing component: Kpf_gain
+ComponentSystem::initialize() Initializing component: cmd
+ComponentSystem::initialize() Initializing component: M7_hold
+ComponentSystem::initialize() Initializing component: M7_delay
+ComponentSystem::initialize() Initializing component: valve_dead_time
+ComponentSystem::initialize() Initializing component: valve_slew
+ComponentSystem::initialize() Initializing component: P_line
+ComponentSystem::initialize() Initializing component: return_line
+ComponentSystem::initialize() Initializing component: tube_A
+ComponentSystem::initialize() Initializing component: tube_B
+ComponentSystem::initialize() Initializing component: cylinder
+ComponentSystem::initialize() Initializing component: load
+ComponentSystem::initialize() Initializing component: check
+ComponentSystem::initialize() Initializing component: valve
+ComponentSystem::initialize() Initializing component: return_fit
+ComponentSystem::initialize() Initializing component: fit_tube_A
+ComponentSystem::initialize() Initializing component: fit_tube_B
+ComponentSystem::initialize() Initializing component: inertia
+ComponentSystem::getSubComponent(): The requested component does not exist.
+ComponentSystem::getSubComponent(): The requested component does not exist.
+ComponentSystem::getSubComponent(): The requested component does not exist.
+ComponentSystem::getSubComponent(): The requested component does not exist.
+ComponentSystem::getSubComponent(): The requested component does not exist.
+ComponentSystem::getSubComponent(): The requested component does not exist.
+ComponentSystem::getSubComponent(): The requested component does not exist.
+ComponentSystem::getSubComponent(): The requested component does not exist.
+ComponentSystem::getSubComponent(): The requested component does not exist.
+ComponentSystem::getSubComponent(): The requested component does not exist.
+ComponentSystem::getSubComponent(): The requested component does not exist.
+ComponentSystem::getSubComponent(): The requested component does not exist.
+ComponentSystem::getSubComponent(): The requested component does not exist.
+ComponentSystem::getSubComponent(): The requested component does not exist.
+ComponentSystem::getSubComponent(): The requested component does not exist.
+ComponentSystem::getSubComponent(): The requested component does not exist.
+ComponentSystem::getSubComponent(): The requested component does not exist.
+ComponentSystem::getSubComponent(): The requested component does not exist.
+ComponentSystem::getSubComponent(): The requested component does not exist.
+ComponentSystem::getSubComponent(): The requested component does not exist.
+ComponentSystem::getSubComponent(): The requested component does not exist.
+ComponentSystem::getSubComponent(): The requested component does not exist.
+ComponentSystem::getSubComponent(): The requested component does not exist.
+ComponentSystem::getSubComponent(): The requested component does not exist.
+ComponentSystem::getSubComponent(): The requested component does not exist.
+ComponentSystem::getSubComponent(): The requested component does not exist.
+ComponentSystem::getSubComponent(): The requested component does not exist.
+ComponentSystem::getSubComponent(): The requested component does not exist.
+ComponentSystem::getSubComponent(): The requested component does not exist.
+ComponentSystem::getSubComponent(): The requested component does not exist.
+ComponentSystem::getSubComponent(): The requested component does not exist.
+ComponentSystem::getSubComponent(): The requested component does not exist.
+ComponentSystem::getSubComponent(): The requested component does not exist.
+ComponentSystem::getSubComponent(): The requested component does not exist.
+ComponentSystem::getSubComponent(): The requested component does not exist.
+ComponentSystem::getSubComponent(): The requested component does not exist.
+ComponentSystem::getSubComponent(): The requested component does not exist.
+ComponentSystem::getSubComponent(): The requested component does not exist.
+ComponentSystem::getSubComponent(): The requested component does not exist.
+ComponentSystem::getSubComponent(): The requested component does not exist.
+ComponentSystem::getSubComponent(): The requested component does not exist.
+ComponentSystem::getSubComponent(): The requested component does not exist.
+ComponentSystem::getSubComponent(): The requested component does not exist.
+ComponentSystem::getSubComponent(): The requested component does not exist.
+ComponentSystem::getSubComponent(): The requested component does not exist.
+ComponentSystem::getSubComponent(): The requested component does not exist.
+ComponentSystem::getSubComponent(): The requested component does not exist.
+ComponentSystem::getSubComponent(): The requested component does not exist.
+ComponentSystem::getSubComponent(): The requested component does not exist.
+ComponentSystem::getSubComponent(): The requested component does not exist.
+ComponentSystem::getSubComponent(): The requested component does not exist.
+ComponentSystem::getSubComponent(): The requested component does not exist.
+ComponentSystem::getSubComponent(): The requested component does not exist.
+ComponentSystem::getSubComponent(): The requested component does not exist.
+ComponentSystem::getSubComponent(): The requested component does not exist.
+ComponentSystem::getSubComponent(): The requested component does not exist.
+ComponentSystem::getSubComponent(): The requested component does not exist.
+ComponentSystem::getSubComponent(): The requested component does not exist.
+ComponentSystem::getSubComponent(): The requested component does not exist.
+ComponentSystem::getSubComponent(): The requested component does not exist.
+ComponentSystem::getSubComponent(): The requested component does not exist.
+ComponentSystem::getSubComponent(): The requested component does not exist.
+ComponentSystem::getSubComponent(): The requested component does not exist.
+ComponentSystem::getSubComponent(): The requested component does not exist.
+ComponentSystem::getSubComponent(): The requested component does not exist.
+ComponentSystem::getSubComponent(): The requested component does not exist.
+ComponentSystem::getSubComponent(): The requested component does not exist.
+ComponentSystem::getSubComponent(): The requested component does not exist.
+ComponentSystem::getSubComponent(): The requested component does not exist.
+ComponentSystem::getSubComponent(): The requested component does not exist.
+ComponentSystem::getSubComponent(): The requested component does not exist.
+ComponentSystem::getSubComponent(): The requested component does not exist.
+ComponentSystem::getSubComponent(): The requested component does not exist.
+ComponentSystem::getSubComponent(): The requested component does not exist.
+ComponentSystem::getSubComponent(): The requested component does not exist.
+ComponentSystem::getSubComponent(): The requested component does not exist.
+ComponentSystem::getSubComponent(): The requested component does not exist.
+ComponentSystem::getSubComponent(): The requested component does not exist.
+ComponentSystem::getSubComponent(): The requested component does not exist.
+ComponentSystem::getSubComponent(): The requested component does not exist.
+ComponentSystem::getSubComponent(): The requested component does not exist.
+ComponentSystem::getSubComponent(): The requested component does not exist.
+ComponentSystem::getSubComponent(): The requested component does not exist.
+ComponentSystem::getSubComponent(): The requested component does not exist.
+ComponentSystem::getSubComponent(): The requested component does not exist.
+ComponentSystem::getSubComponent(): The requested component does not exist.
+ComponentSystem::getSubComponent(): The requested component does not exist.
+ComponentSystem::getSubComponent(): The requested component does not exist.
+ComponentSystem::getSubComponent(): The requested component does not exist.
+ComponentSystem::getSubComponent(): The requested component does not exist.
+ComponentSystem::getSubComponent(): The requested component does not exist.
+ComponentSystem::getSubComponent(): The requested component does not exist.
+ComponentSystem::getSubComponent(): The requested component does not exist.
+ComponentSystem::getSubComponent(): The requested component does not exist.
+ComponentSystem::getSubComponent(): The requested component does not exist.
+ComponentSystem::getSubComponent(): The requested component does not exist.
+ComponentSystem::getSubComponent(): The requested component does not exist.
+ComponentSystem::getSubComponent(): The requested component does not exist.
+ComponentSystem::getSubComponent(): The requested component does not exist.
+ComponentSystem::getSubComponent(): The requested component does not exist.
+ComponentSystem::getSubComponent(): The requested component does not exist.
+ComponentSystem::getSubComponent(): The requested component does not exist.
+ComponentSystem::getSubComponent(): The requested component does not exist.
+ComponentSystem::getSubComponent(): The requested component does not exist.
+ComponentSystem::getSubComponent(): The requested component does not exist.
+ComponentSystem::getSubComponent(): The requested component does not exist.
+ComponentSystem::getSubComponent(): The requested component does not exist.
+ComponentSystem::getSubComponent(): The requested component does not exist.
+ComponentSystem::getSubComponent(): The requested component does not exist.
+ComponentSystem::getSubComponent(): The requested component does not exist.
+ComponentSystem::getSubComponent(): The requested component does not exist.
+ComponentSystem::getSubComponent(): The requested component does not exist.
+ComponentSystem::getSubComponent(): The requested component does not exist.
+ComponentSystem::getSubComponent(): The requested component does not exist.
+ComponentSystem::getSubComponent(): The requested component does not exist.
+ComponentSystem::getSubComponent(): The requested component does not exist.
+ComponentSystem::getSubComponent(): The requested component does not exist.
+ComponentSystem::getSubComponent(): The requested component does not exist.
+ComponentSystem::getSubComponent(): The requested component does not exist.
+ComponentSystem::getSubComponent(): The requested component does not exist.
+ComponentSystem::getSubComponent(): The requested component does not exist.
+ComponentSystem::getSubComponent(): The requested component does not exist.
+ComponentSystem::getSubComponent(): The requested component does not exist.
+ComponentSystem::getSubComponent(): The requested component does not exist.
+ComponentSystem::getSubComponent(): The requested component does not exist.
+ComponentSystem::getSubComponent(): The requested component does not exist.
+ComponentSystem::getSubComponent(): The requested component does not exist.
+ComponentSystem::getSubComponent(): The requested component does not exist.
+ComponentSystem::getSubComponent(): The requested component does not exist.
+ComponentSystem::getSubComponent(): The requested component does not exist.
+ComponentSystem::getSubComponent(): The requested component does not exist.
+ComponentSystem::getSubComponent(): The requested component does not exist.
+ComponentSystem::getSubComponent(): The requested component does not exist.
+ComponentSystem::getSubComponent(): The requested component does not exist.
+ComponentSystem::getSubComponent(): The requested component does not exist.
+ComponentSystem::getSubComponent(): The requested component does not exist.
+ComponentSystem::getSubComponent(): The requested component does not exist.
+ComponentSystem::getSubComponent(): The requested component does not exist.
+ComponentSystem::getSubComponent(): The requested component does not exist.
+ComponentSystem::getSubComponent(): The requested component does not exist.
+ComponentSystem::getSubComponent(): The requested component does not exist.
+ComponentSystem::getSubComponent(): The requested component does not exist.
+ComponentSystem::getSubComponent(): The requested component does not exist.
+ComponentSystem::getSubComponent(): The requested component does not exist.
+ComponentSystem::getSubComponent(): The requested component does not exist.
+ComponentSystem::getSubComponent(): The requested component does not exist.
+ComponentSystem::getSubComponent(): The requested component does not exist.
+ComponentSystem::getSubComponent(): The requested component does not exist.
+ComponentSystem::getSubComponent(): The requested component does not exist.
+ComponentSystem::getSubComponent(): The requested component does not exist.
+ComponentSystem::getSubComponent(): The requested component does not exist.
+ComponentSystem::getSubComponent(): The requested component does not exist.
+ComponentSystem::getSubComponent(): The requested component does not exist.
+ComponentSystem::getSubComponent(): The requested component does not exist.
+ComponentSystem::getSubComponent(): The requested component does not exist.
+ComponentSystem::getSubComponent(): The requested component does not exist.
+ComponentSystem::getSubComponent(): The requested component does not exist.
+ComponentSystem::getSubComponent(): The requested component does not exist.
+ComponentSystem::getSubComponent(): The requested component does not exist.
+ComponentSystem::getSubComponent(): The requested component does not exist.
+ComponentSystem::getSubComponent(): The requested component does not exist.
+ComponentSystem::getSubComponent(): The requested component does not exist.
+ComponentSystem::getSubComponent(): The requested component does not exist.
+ComponentSystem::getSubComponent(): The requested component does not exist.
+ComponentSystem::getSubComponent(): The requested component does not exist.
+ComponentSystem::getSubComponent(): The requested component does not exist.
+ComponentSystem::getSubComponent(): The requested component does not exist.
+ComponentSystem::getSubComponent(): The requested component does not exist.
+ComponentSystem::getSubComponent(): The requested component does not exist.
+ComponentSystem::getSubComponent(): The requested component does not exist.
+ComponentSystem::getSubComponent(): The requested component does not exist.
+ComponentSystem::getSubComponent(): The requested component does not exist.
+ComponentSystem::getSubComponent(): The requested component does not exist.
+ComponentSystem::getSubComponent(): The requested component does not exist.
+ComponentSystem::getSubComponent(): The requested component does not exist.
+ComponentSystem::getSubComponent(): The requested component does not exist.
+ComponentSystem::getSubComponent(): The requested component does not exist.
+ComponentSystem::getSubComponent(): The requested component does not exist.
+ComponentSystem::getSubComponent(): The requested component does not exist.
+ComponentSystem::getSubComponent(): The requested component does not exist.
+ComponentSystem::getSubComponent(): The requested component does not exist.
+ComponentSystem::getSubComponent(): The requested component does not exist.
+ComponentSystem::getSubComponent(): The requested component does not exist.
+ComponentSystem::getSubComponent(): The requested component does not exist.
+ComponentSystem::getSubComponent(): The requested component does not exist.
+ComponentSystem::getSubComponent(): The requested component does not exist.
+ComponentSystem::getSubComponent(): The requested component does not exist.
+ComponentSystem::getSubComponent(): The requested component does not exist.
+ComponentSystem::getSubComponent(): The requested component does not exist.
+ComponentSystem::getSubComponent(): The requested component does not exist.
+ComponentSystem::getSubComponent(): The requested component does not exist.
+ComponentSystem::getSubComponent(): The requested component does not exist.
+ComponentSystem::getSubComponent(): The requested component does not exist.
+ComponentSystem::getSubComponent(): The requested component does not exist.
+ComponentSystem::getSubComponent(): The requested component does not exist.
+ComponentSystem::getSubComponent(): The requested component does not exist.
+ComponentSystem::getSubComponent(): The requested component does not exist.
+ComponentSystem::getSubComponent(): The requested component does not exist.
+ComponentSystem::getSubComponent(): The requested component does not exist.
+ComponentSystem::getSubComponent(): The requested component does not exist.
+ComponentSystem::getSubComponent(): The requested component does not exist.
+ComponentSystem::getSubComponent(): The requested component does not exist.
+ComponentSystem::getSubComponent(): The requested component does not exist.
+ComponentSystem::getSubComponent(): The requested component does not exist.
+ComponentSystem::getSubComponent(): The requested component does not exist.
+ComponentSystem::getSubComponent(): The requested component does not exist.
+ComponentSystem::getSubComponent(): The requested component does not exist.
+ComponentSystem::getSubComponent(): The requested component does not exist.
+ComponentSystem::getSubComponent(): The requested component does not exist.
+ComponentSystem::getSubComponent(): The requested component does not exist.
+ComponentSystem::getSubComponent(): The requested component does not exist.
+ComponentSystem::getSubComponent(): The requested component does not exist.
+ComponentSystem::getSubComponent(): The requested component does not exist.

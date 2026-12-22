@@ -1,3 +1,6 @@
 # Asset files are byte copies of their sources: no change of line endings.
 vessels/*/assets/* -text
 vessels/*/*.glb binary
+*.fmu binary
+# The files of the POC hydraulics model keep their bytes: no change of line endings.
+vessels/poc/hydraulics/** -text

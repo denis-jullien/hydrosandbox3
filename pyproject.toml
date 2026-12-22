@@ -40,9 +40,10 @@ markers = [
 
 [tool.basedpyright]
 # gen_golden.py: a byte copy of the firmware script; it runs in the a212sim environment.
+# vessels/poc/hydraulics/tools: scripts of the Hopsan model (README there).
 # ros: it imports the ROS packages of the environment `ros`, which the default environment has not.
 exclude = ["references", "studio", "ros", "tests/typing", "**/.*", "**/__pycache__", "**/node_modules",
-           "tests/data/sensors/a121_golden/gen_golden.py"]
+           "tests/data/sensors/a121_golden/gen_golden.py", "vessels/poc/hydraulics/tools"]
 typeCheckingMode = "standard"
 strict = ["examples", "tests/typing"]
 extraPaths = ["src", "tests"]
@@ -51,7 +52,8 @@ pythonVersion = "3.14"
 [tool.ruff]
 line-length = 100
 # A byte copy of the firmware script (tests/data/sensors/SOURCE.md); not our code.
-extend-exclude = ["tests/data/sensors/a121_golden/gen_golden.py"]
+# vessels/poc/hydraulics/tools: scripts of the Hopsan model, in the style of their first copy.
+extend-exclude = ["tests/data/sensors/a121_golden/gen_golden.py", "vessels/poc/hydraulics/tools"]
 
 [tool.ruff.lint]
 extend-select = ["E501"]

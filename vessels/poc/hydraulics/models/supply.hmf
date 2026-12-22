@@ -1,0 +1,270 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<hopsanmodelfile hmfversion="0.4" hopsanguiversion="2.24.4" hopsancoreversion="2.24.4">
+  <requirements/>
+  <info><author>scaffold.py (one-time), then edited in HopsanGUI</author><description>POC powerpack and supply (schematic P1 2026-06-12). Placeholder values. CONFIDENTIAL.</description></info>
+  <system typename="Subsystem" name="supply">
+    <simulationtime stop="10.5" timestep="2e-05" start="0" inherit_timestep="true"/>
+    <simulationlogsettings numsamples="10500" starttime="0"/>
+    <parameters>
+      <parameter name="p_set" value="25000000.0" type="double" unit="Pa" description="pump compensator setting (Denis 2026-12-15: 250 bar operating, sized for 350)"/>
+      <parameter name="p_relief" value="28000000.0" type="double" unit="Pa" description="relief cracking pressure; top sheet sets p_set + 30 bar (Hydac DB4E-01X-630P, 30 l/min, direct poppet; return back-pressure adds to the setting)"/>
+      <parameter name="omega" value="628.3185307179587" type="double" unit="rad/s" description="motor speed, constant: speed-controlled GVM142-075 (48 V, 19 N.m / 14 kW continuous liquid-cooled, 50 N.m peak) never reaches its torque limit here"/>
+      <parameter name="disp" value="4.67e-06" type="double" unit="m^3/rev" description="pump displacement (P1: AP1V-058, 4.67 cc/rev; Parker EDP sheet: AP1V normal pressure 3000 psi, to confirm)"/>
+      <parameter name="eta_pump" value="0.9" type="double" unit="-" description="pump overall efficiency for the shaft torque output (assumption)"/>
+      <parameter name="t_up" value="0.15" type="double" unit="s" description="pump regulator time, min -&gt; max displacement (Hopsan default, placeholder)"/>
+      <parameter name="t_down" value="0.12" type="double" unit="s" description="pump regulator time, max -&gt; min displacement (Hopsan default, placeholder)"/>
+      <parameter name="v_pump" value="0.0002" type="double" unit="m^3" description="oil volume pump outlet to filter"/>
+      <parameter name="kc_filter" value="4.67e-09" type="double" unit="m^3/(s Pa)" description="HP filter, laminar ~1 bar at 28 l/min (Ikron HF705 40 um: 1.1 bar at 45 l/min in the catalog example)"/>
+      <parameter name="acc_v0" value="0.002" type="double" unit="m^3" description="accumulator gas volume (placeholder)"/>
+      <parameter name="acc_p0" value="20000000.0" type="double" unit="Pa" description="accumulator pre-charge (placeholder)"/>
+      <parameter name="acc_n" value="1.4" type="double" unit="-" description="accumulator polytropic exponent"/>
+      <parameter name="acc_kca" value="1e-08" type="double" unit="m^3/(s Pa)" description="accumulator inlet coefficient (Hopsan default)"/>
+      <parameter name="trunk_l" value="2.0" type="double" unit="m" description="pressure trunk length (placeholder)"/>
+      <parameter name="trunk_d" value="0.007" type="double" unit="m" description="pressure trunk inner diameter (3/8in tube)"/>
+      <parameter name="tank_v" value="0.007" type="double" unit="m^3" description="piston tank volume (P1: Flight HCC piston tank, custom, 7 l)"/>
+      <parameter name="tank_sl" value="0.2" type="double" unit="m" description="piston tank stroke (placeholder)"/>
+      <parameter name="tank_p0" value="200000.0" type="double" unit="Pa" description="piston tank pressure when empty (placeholder: what loads the piston is open)"/>
+      <parameter name="tank_kappa" value="1.0" type="double" unit="-" description="piston tank gas exponent (placeholder)"/>
+      <parameter name="tank_ml" value="2.0" type="double" unit="kg" description="piston tank piston mass (placeholder)"/>
+      <parameter name="tank_bp" value="1000.0" type="double" unit="N s/m" description="piston tank piston friction (placeholder)"/>
+      <parameter name="tank_fill" value="0.5" type="double" unit="-" description="piston tank initial fill fraction"/>
+      <parameter name="kc_return_filter" value="5e-09" type="double" unit="m^3/(s Pa)" description="return filter (~0.5 bar at 15 l/min, placeholder)"/>
+      <parameter name="kc_cooler" value="5e-09" type="double" unit="m^3/(s Pa)" description="oil cooler (~0.5 bar at 15 l/min, placeholder)"/>
+      <parameter name="rho" value="870.0" type="double" unit="kg/m^3" description="oil density"/>
+      <parameter name="eta_oil" value="0.03" type="double" unit="Pa s" description="oil dynamic viscosity"/>
+      <parameter name="eta_w" value="0.03" type="double" unit="-" description="hose wall damping factor (Hopsan)"/>
+    </parameters>
+    <aliases/>
+    <hopsangui><pose x="0" y="0" flipped="false" a="0"/><viewport x="2600" y="2300" zoom="0.8"/><graphics type="iso"/>
+      <hopsanobjectappearance version="0.3"><modelobject displayname="supply" typename="Subsystem"><icons><icon type="user" path="icons/supply.svg" scale="1" iconrotation="ON"/><icon type="iso" path="icons/supply.svg" scale="1" iconrotation="ON"/><icon type="defaultmissing" path="subsystemDefault.svg"/></icons><ports><port name="P" x="1.0" y="0.3" a="0.0" autoplaced="false" enabled="true"/><port name="T" x="1.0" y="0.7" a="0.0" autoplaced="false" enabled="true"/><port name="p_pump" x="0.08333333333333333" y="1.0" a="90.0" autoplaced="false" enabled="true"/><port name="p_acc" x="0.16666666666666666" y="1.0" a="90.0" autoplaced="false" enabled="true"/><port name="p_junction" x="0.25" y="1.0" a="90.0" autoplaced="false" enabled="true"/><port name="p_return" x="0.3333333333333333" y="1.0" a="90.0" autoplaced="false" enabled="true"/><port name="p_suction" x="0.4166666666666667" y="1.0" a="90.0" autoplaced="false" enabled="true"/><port name="q_pump" x="0.5" y="1.0" a="90.0" autoplaced="false" enabled="true"/><port name="q_relief" x="0.5833333333333334" y="1.0" a="90.0" autoplaced="false" enabled="true"/><port name="acc_gas_volume" x="0.6666666666666666" y="1.0" a="90.0" autoplaced="false" enabled="true"/><port name="tank_piston" x="0.75" y="1.0" a="90.0" autoplaced="false" enabled="true"/><port name="shaft_power" x="0.8333333333333334" y="1.0" a="90.0" autoplaced="false" enabled="true"/><port name="shaft_torque" x="0.9166666666666666" y="1.0" a="90.0" autoplaced="false" enabled="true"/></ports></modelobject></hopsanobjectappearance>
+    </hopsangui>
+    <objects>
+      <component typename="HydraulicVolumeMultiPort" name="Tank">
+        <parameters>
+          <parameter value="0.0005" type="double" name="V#Value"/>
+          <parameter value="1000000000.0" type="double" name="Beta_e#Value"/>
+          <parameter value="tank_p0*(1/(1-tank_fill))^tank_kappa" type="double" name="P1#Pressure"/>
+        </parameters>
+        <hopsangui><pose x="2015.00" y="2300.00" flipped="false" a="0"/><nametext position="1" visible="1"/></hopsangui>
+      </component>
+      <component typename="HydraulicPistonAckumulator" name="Piston_tank">
+        <parameters>
+          <parameter value="tank_v/tank_sl" type="double" name="Ap#Value"/>
+          <parameter value="tank_sl" type="double" name="SL#Value"/>
+          <parameter value="tank_bp" type="double" name="Bp#Value"/>
+          <parameter value="tank_ml" type="double" name="ML#Value"/>
+          <parameter value="tank_kappa" type="double" name="kappa#Value"/>
+          <parameter value="tank_p0" type="double" name="p0#Value"/>
+          <parameter value="tank_fill*tank_sl" type="double" name="xmp#Value"/>
+          <parameter value="tank_p0*(1/(1-tank_fill))^tank_kappa" type="double" name="pa#Value"/>
+        </parameters>
+        <hopsangui><pose x="1900.00" y="2250.00" flipped="false" a="0"/><nametext position="0" visible="1"/></hopsangui>
+      </component>
+      <component typename="HydraulicPressureSensor" name="sens_p_suction">
+        <parameters>
+        </parameters>
+        <hopsangui><pose x="2100.00" y="2220.00" flipped="false" a="90"/><nametext position="0" visible="1"/></hopsangui>
+      </component>
+      <component typename="HydraulicLaminarOrifice" name="Return_filter">
+        <parameters>
+          <parameter value="kc_return_filter" type="double" name="Kc#Value"/>
+        </parameters>
+        <hopsangui><pose x="2600.00" y="2300.00" flipped="false" a="0"/><nametext position="0" visible="1"/></hopsangui>
+      </component>
+      <component typename="HydraulicVolumeMultiPort" name="Cooler_node">
+        <parameters>
+          <parameter value="0.0002" type="double" name="V#Value"/>
+          <parameter value="1000000000.0" type="double" name="Beta_e#Value"/>
+          <parameter value="tank_p0*(1/(1-tank_fill))^tank_kappa" type="double" name="P1#Pressure"/>
+        </parameters>
+        <hopsangui><pose x="2480.00" y="2300.00" flipped="false" a="0"/><nametext position="0" visible="1"/></hopsangui>
+      </component>
+      <component typename="HydraulicLaminarOrifice" name="Oil_cooler">
+        <parameters>
+          <parameter value="kc_cooler" type="double" name="Kc#Value"/>
+        </parameters>
+        <hopsangui><pose x="2360.00" y="2300.00" flipped="false" a="0"/><nametext position="0" visible="1"/></hopsangui>
+      </component>
+      <component typename="HydraulicPressureControlledPump" name="Pump_AP1V">
+        <parameters>
+          <parameter value="p_set" type="double" name="p_dif#Value"/>
+          <parameter value="omega" type="double" name="omega_p#Value"/>
+          <parameter value="disp*125/(2*pi)" type="double" name="q_max#Value"/>
+          <parameter value="t_up" type="double" name="t_p#Value"/>
+          <parameter value="t_down" type="double" name="t_m#Value"/>
+        </parameters>
+        <hopsangui><pose x="2000.00" y="2120.00" flipped="false" a="0"/><nametext position="0" visible="0"/></hopsangui>
+      </component>
+      <component typename="HydraulicVolumeMultiPort" name="Pump_outlet">
+        <parameters>
+          <parameter value="v_pump" type="double" name="V#Value"/>
+          <parameter value="1000000000.0" type="double" name="Beta_e#Value"/>
+          <parameter value="p_set" type="double" name="P1#Pressure"/>
+        </parameters>
+        <hopsangui><pose x="2015.00" y="2000.00" flipped="false" a="0"/><nametext position="0" visible="1"/></hopsangui>
+      </component>
+      <component typename="HydraulicPressureReliefValve" name="Relief">
+        <parameters>
+          <parameter value="p_relief" type="double" name="p_max#Value"/>
+          <parameter value="0.005" type="double" name="tao#Value"/>
+          <parameter value="500000.0" type="double" name="p_h#Value"/>
+          <parameter value="0.0005" type="double" name="q_nom"/>
+        </parameters>
+        <hopsangui><pose x="1830.00" y="2110.00" flipped="false" a="90"/><nametext position="0" visible="1"/></hopsangui>
+      </component>
+      <component typename="HydraulicLaminarOrifice" name="HP_filter">
+        <parameters>
+          <parameter value="kc_filter" type="double" name="Kc#Value"/>
+        </parameters>
+        <hopsangui><pose x="2130.00" y="2000.00" flipped="false" a="0"/><nametext position="0" visible="1"/></hopsangui>
+      </component>
+      <component typename="HydraulicVolumeMultiPort" name="Accumulator">
+        <parameters>
+          <parameter value="5e-05" type="double" name="V#Value"/>
+          <parameter value="1000000000.0" type="double" name="Beta_e#Value"/>
+          <parameter value="p_set" type="double" name="P1#Pressure"/>
+        </parameters>
+        <hopsangui><pose x="2250.00" y="2000.00" flipped="false" a="0"/><nametext position="1" visible="1"/></hopsangui>
+      </component>
+      <component typename="HydraulicAckumulator" name="Accumulator_gas">
+        <parameters>
+          <parameter value="acc_v0" type="double" name="V0#Value"/>
+          <parameter value="acc_p0" type="double" name="p0#Value"/>
+          <parameter value="acc_n" type="double" name="kappa#Value"/>
+          <parameter value="acc_kca" type="double" name="Kca#Value"/>
+          <parameter value="1-(acc_p0/p_set)^(1/acc_n)" type="double" name="xmp#Value"/>
+          <parameter value="p_set" type="double" name="pa#Value"/>
+        </parameters>
+        <hopsangui><pose x="2250.00" y="1890.00" flipped="false" a="0"/><nametext position="0" visible="0"/></hopsangui>
+      </component>
+      <component typename="HydraulicLaminarOrifice" name="Trunk_in">
+        <parameters>
+          <parameter value="1e-07" type="double" name="Kc#Value"/>
+        </parameters>
+        <hopsangui><pose x="2370.00" y="2000.00" flipped="false" a="0"/><nametext position="0" visible="1"/></hopsangui>
+      </component>
+      <component typename="HydraulicHose" name="P_trunk">
+        <parameters>
+          <parameter value="rho" type="double" name="rho#Value"/>
+          <parameter value="eta_oil" type="double" name="eta#Value"/>
+          <parameter value="trunk_d" type="double" name="d#Value"/>
+          <parameter value="trunk_l" type="double" name="l#Value"/>
+          <parameter value="1.4e9" type="double" name="beta_e"/>
+          <parameter value="eta_w" type="double" name="eta_w"/>
+          <parameter value="p_set" type="double" name="P1#Pressure"/>
+          <parameter value="p_set" type="double" name="P2#Pressure"/>
+        </parameters>
+        <hopsangui><pose x="2480.00" y="2004.80" flipped="false" a="0"/><nametext position="0" visible="1"/></hopsangui>
+      </component>
+      <component typename="HydraulicLaminarOrifice" name="Trunk_out">
+        <parameters>
+          <parameter value="1e-07" type="double" name="Kc#Value"/>
+        </parameters>
+        <hopsangui><pose x="2590.00" y="2000.00" flipped="false" a="0"/><nametext position="0" visible="1"/></hopsangui>
+      </component>
+      <component typename="HydraulicPressureSensor" name="sens_p_pump">
+        <parameters>
+        </parameters>
+        <hopsangui><pose x="1760.00" y="2020.00" flipped="false" a="270"/><nametext position="0" visible="1"/></hopsangui>
+      </component>
+      <component typename="HydraulicPressureSensor" name="sens_p_acc">
+        <parameters>
+        </parameters>
+        <hopsangui><pose x="2190.00" y="1930.00" flipped="false" a="90"/><nametext position="0" visible="1"/></hopsangui>
+      </component>
+      <component typename="HydraulicPressureSensor" name="sens_p_junction">
+        <parameters>
+        </parameters>
+        <hopsangui><pose x="2670.00" y="1930.00" flipped="false" a="90"/><nametext position="0" visible="1"/></hopsangui>
+      </component>
+      <component typename="HydraulicPressureSensor" name="sens_p_return">
+        <parameters>
+        </parameters>
+        <hopsangui><pose x="2700.00" y="2230.00" flipped="false" a="90"/><nametext position="0" visible="1"/></hopsangui>
+      </component>
+      <component typename="HydraulicFlowSensor" name="sens_q_pump">
+        <parameters>
+        </parameters>
+        <hopsangui><pose x="2100.00" y="2050.00" flipped="false" a="90"/><nametext position="0" visible="1"/></hopsangui>
+      </component>
+      <component typename="HydraulicFlowSensor" name="sens_q_relief">
+        <parameters>
+        </parameters>
+        <hopsangui><pose x="1680.00" y="2210.00" flipped="false" a="90"/><nametext position="0" visible="1"/></hopsangui>
+      </component>
+      <component typename="SignalMultiply" name="hyd_power">
+        <parameters>
+        </parameters>
+        <hopsangui><pose x="1720.00" y="1870.00" flipped="false" a="0"/><nametext position="1" visible="1"/></hopsangui>
+      </component>
+      <component typename="SignalGain" name="shaft_power_W">
+        <parameters>
+          <parameter value="1/eta_pump" type="double" name="k#Value"/>
+        </parameters>
+        <hopsangui><pose x="1810.00" y="1870.00" flipped="false" a="0"/><nametext position="1" visible="1"/></hopsangui>
+      </component>
+      <component typename="SignalGain" name="shaft_torque_Nm">
+        <parameters>
+          <parameter value="1/omega" type="double" name="k#Value"/>
+        </parameters>
+        <hopsangui><pose x="1910.00" y="1870.00" flipped="false" a="0"/><nametext position="1" visible="1"/></hopsangui>
+      </component>
+      <systemport typename="HopsanGUIContainerPort" name="P"><hopsangui><pose x="2780.00" y="2000.00" flipped="false" a="0"/><nametext position="0" visible="1"/></hopsangui></systemport>
+      <systemport typename="HopsanGUIContainerPort" name="T"><hopsangui><pose x="2780.00" y="2300.00" flipped="false" a="0"/><nametext position="0" visible="1"/></hopsangui></systemport>
+      <systemport typename="HopsanGUIContainerPort" name="p_pump"><hopsangui><pose x="1800.00" y="2470.00" flipped="false" a="0"/><nametext position="1" visible="1"/></hopsangui></systemport>
+      <systemport typename="HopsanGUIContainerPort" name="p_acc"><hopsangui><pose x="2200.00" y="2470.00" flipped="false" a="0"/><nametext position="1" visible="1"/></hopsangui></systemport>
+      <systemport typename="HopsanGUIContainerPort" name="p_junction"><hopsangui><pose x="2620.00" y="2470.00" flipped="false" a="0"/><nametext position="1" visible="1"/></hopsangui></systemport>
+      <systemport typename="HopsanGUIContainerPort" name="p_return"><hopsangui><pose x="2720.00" y="2470.00" flipped="false" a="0"/><nametext position="1" visible="1"/></hopsangui></systemport>
+      <systemport typename="HopsanGUIContainerPort" name="p_suction"><hopsangui><pose x="2000.00" y="2470.00" flipped="false" a="0"/><nametext position="1" visible="1"/></hopsangui></systemport>
+      <systemport typename="HopsanGUIContainerPort" name="q_pump"><hopsangui><pose x="2100.00" y="2470.00" flipped="false" a="0"/><nametext position="1" visible="1"/></hopsangui></systemport>
+      <systemport typename="HopsanGUIContainerPort" name="q_relief"><hopsangui><pose x="1620.00" y="2470.00" flipped="false" a="0"/><nametext position="1" visible="1"/></hopsangui></systemport>
+      <systemport typename="HopsanGUIContainerPort" name="acc_gas_volume"><hopsangui><pose x="2320.00" y="2470.00" flipped="false" a="0"/><nametext position="1" visible="1"/></hopsangui></systemport>
+      <systemport typename="HopsanGUIContainerPort" name="tank_piston"><hopsangui><pose x="1900.00" y="2470.00" flipped="false" a="0"/><nametext position="1" visible="1"/></hopsangui></systemport>
+      <systemport typename="HopsanGUIContainerPort" name="shaft_power"><hopsangui><pose x="2060.00" y="1825.00" flipped="false" a="0"/><nametext position="0" visible="1"/></hopsangui></systemport>
+      <systemport typename="HopsanGUIContainerPort" name="shaft_torque"><hopsangui><pose x="2060.00" y="1870.00" flipped="false" a="0"/><nametext position="0" visible="1"/></hopsangui></systemport>
+      <textboxwidget><hopsangui><pose x="1580.0" y="1740.0"/><textobject reflow="0" fontcolor="#1f3a68" text="SUPPLY: motor (constant speed), AP1V pump (pressure compensated), relief, HP filter, accumulator, pressure trunk | piston tank, return filter, oil cooler | shaft power and torque" font="Calibri,10,-1,5,50,0,0,0,0,0"/><size width="1280.0" height="800.0"/><line width="2" visible="1" style="dashline" color="#1f3a68"/></hopsangui></textboxwidget>
+      <textboxwidget><hopsangui><pose x="2080.0" y="2104.0"/><textobject reflow="0" fontcolor="#000000" text="Pump_AP1V" font="Calibri,9,-1,5,50,0,0,0,0,0"/><size width="62.0" height="18.0"/><line width="2" visible="0" style="solidline" color="#000000"/></hopsangui></textboxwidget>
+      <textboxwidget><hopsangui><pose x="2272.0" y="1870.0"/><textobject reflow="0" fontcolor="#000000" text="Accumulator_gas" font="Calibri,9,-1,5,50,0,0,0,0,0"/><size width="98.0" height="18.0"/><line width="2" visible="0" style="solidline" color="#000000"/></hopsangui></textboxwidget>
+    </objects>
+    <connections>
+      <connect startcomponent="Piston_tank" startport="P1" endcomponent="Tank" endport="P1"><hopsangui><coordinates><coordinate x="1900.0000" y="2295.0000"/><coordinate x="1900.0000" y="2300.0000"/><coordinate x="2015.0000" y="2300.0000"/></coordinates><geometries><geometry>horizontal</geometry><geometry>vertical</geometry></geometries><style>solid</style></hopsangui></connect>
+      <connect startcomponent="Return_filter" startport="P2" endcomponent="Cooler_node" endport="P1"><hopsangui><coordinates><coordinate x="2565.0000" y="2300.0000"/><coordinate x="2480.0000" y="2300.0000"/></coordinates><geometries><geometry>vertical</geometry></geometries><style>solid</style></hopsangui></connect>
+      <connect startcomponent="Cooler_node" startport="P1" endcomponent="Oil_cooler" endport="P1"><hopsangui><coordinates><coordinate x="2480.0000" y="2300.0000"/><coordinate x="2395.0000" y="2300.0000"/></coordinates><geometries><geometry>vertical</geometry></geometries><style>solid</style></hopsangui></connect>
+      <connect startcomponent="Oil_cooler" startport="P2" endcomponent="Tank" endport="P1"><hopsangui><coordinates><coordinate x="2325.0000" y="2300.0000"/><coordinate x="2015.0000" y="2300.0000"/></coordinates><geometries><geometry>vertical</geometry></geometries><style>solid</style></hopsangui></connect>
+      <connect startcomponent="Tank" startport="P1" endcomponent="Pump_AP1V" endport="P1"><hopsangui><coordinates><coordinate x="2015.0000" y="2300.0000"/><coordinate x="2015.5894" y="2300.0000"/><coordinate x="2015.5894" y="2181.9250"/></coordinates><geometries><geometry>vertical</geometry><geometry>horizontal</geometry></geometries><style>solid</style></hopsangui></connect>
+      <connect startcomponent="sens_p_suction" startport="P1" endcomponent="Pump_AP1V" endport="P1"><hopsangui><coordinates><coordinate x="2079.9995" y="2220.0000"/><coordinate x="2015.5894" y="2220.0000"/><coordinate x="2015.5894" y="2181.9250"/></coordinates><geometries><geometry>vertical</geometry><geometry>horizontal</geometry></geometries><style>solid</style></hopsangui></connect>
+      <connect startcomponent="Pump_AP1V" startport="P2" endcomponent="Pump_outlet" endport="P1"><hopsangui><coordinates><coordinate x="2015.5894" y="2058.0750"/><coordinate x="2015.5894" y="2000.0000"/><coordinate x="2015.0000" y="2000.0000"/></coordinates><geometries><geometry>horizontal</geometry><geometry>vertical</geometry></geometries><style>solid</style></hopsangui></connect>
+      <connect startcomponent="Pump_outlet" startport="P1" endcomponent="Relief" endport="P1"><hopsangui><coordinates><coordinate x="2015.0000" y="2000.0000"/><coordinate x="1884.0000" y="2000.0000"/><coordinate x="1884.0000" y="2108.0008"/><coordinate x="1870.0000" y="2108.0008"/></coordinates><geometries><geometry>vertical</geometry><geometry>horizontal</geometry><geometry>vertical</geometry></geometries><style>solid</style></hopsangui></connect>
+      <connect startcomponent="Relief" startport="P2" endcomponent="Tank" endport="P1"><hopsangui><coordinates><coordinate x="1790.0000" y="2108.0008"/><coordinate x="1780.0000" y="2108.0008"/><coordinate x="1780.0000" y="2300.0000"/><coordinate x="2015.0000" y="2300.0000"/></coordinates><geometries><geometry>vertical</geometry><geometry>horizontal</geometry><geometry>vertical</geometry></geometries><style>solid</style></hopsangui></connect>
+      <connect startcomponent="Pump_outlet" startport="P1" endcomponent="HP_filter" endport="P2"><hopsangui><coordinates><coordinate x="2015.0000" y="2000.0000"/><coordinate x="2095.0000" y="2000.0000"/></coordinates><geometries><geometry>vertical</geometry></geometries><style>solid</style></hopsangui></connect>
+      <connect startcomponent="HP_filter" startport="P1" endcomponent="Accumulator" endport="P1"><hopsangui><coordinates><coordinate x="2165.0000" y="2000.0000"/><coordinate x="2250.0000" y="2000.0000"/></coordinates><geometries><geometry>vertical</geometry></geometries><style>solid</style></hopsangui></connect>
+      <connect startcomponent="Accumulator_gas" startport="P1" endcomponent="Accumulator" endport="P1"><hopsangui><coordinates><coordinate x="2250.0000" y="1935.0000"/><coordinate x="2250.0000" y="2000.0000"/><coordinate x="2250.0000" y="2000.0000"/></coordinates><geometries><geometry>horizontal</geometry><geometry>vertical</geometry></geometries><style>solid</style></hopsangui></connect>
+      <connect startcomponent="Accumulator" startport="P1" endcomponent="Trunk_in" endport="P2"><hopsangui><coordinates><coordinate x="2250.0000" y="2000.0000"/><coordinate x="2335.0000" y="2000.0000"/></coordinates><geometries><geometry>vertical</geometry></geometries><style>solid</style></hopsangui></connect>
+      <connect startcomponent="Trunk_in" startport="P1" endcomponent="P_trunk" endport="P1"><hopsangui><coordinates><coordinate x="2405.0000" y="2000.0000"/><coordinate x="2410.0000" y="2000.0000"/><coordinate x="2410.0000" y="2000.0800"/><coordinate x="2460.0000" y="2000.0800"/></coordinates><geometries><geometry>vertical</geometry><geometry>horizontal</geometry><geometry>vertical</geometry></geometries><style>solid</style></hopsangui></connect>
+      <connect startcomponent="P_trunk" startport="P2" endcomponent="Trunk_out" endport="P2"><hopsangui><coordinates><coordinate x="2500.0000" y="2000.0800"/><coordinate x="2500.0000" y="2000.0000"/><coordinate x="2555.0000" y="2000.0000"/></coordinates><geometries><geometry>horizontal</geometry><geometry>vertical</geometry></geometries><style>solid</style></hopsangui></connect>
+      <connect startcomponent="sens_p_pump" startport="P1" endcomponent="Relief" endport="P1"><hopsangui><coordinates><coordinate x="1780.0005" y="2020.0000"/><coordinate x="1790.0000" y="2020.0000"/><coordinate x="1790.0000" y="2108.0008"/><coordinate x="1870.0000" y="2108.0008"/></coordinates><geometries><geometry>vertical</geometry><geometry>horizontal</geometry><geometry>vertical</geometry></geometries><style>solid</style></hopsangui></connect>
+      <connect startcomponent="sens_p_acc" startport="P1" endcomponent="HP_filter" endport="P1"><hopsangui><coordinates><coordinate x="2169.9995" y="1930.0000"/><coordinate x="2167.4998" y="1930.0000"/><coordinate x="2167.4998" y="2000.0000"/><coordinate x="2165.0000" y="2000.0000"/></coordinates><geometries><geometry>vertical</geometry><geometry>horizontal</geometry><geometry>vertical</geometry></geometries><style>solid</style></hopsangui></connect>
+      <connect startcomponent="sens_p_junction" startport="P1" endcomponent="Trunk_out" endport="P1"><hopsangui><coordinates><coordinate x="2649.9995" y="1930.0000"/><coordinate x="2639.0000" y="1930.0000"/><coordinate x="2639.0000" y="2000.0000"/><coordinate x="2625.0000" y="2000.0000"/></coordinates><geometries><geometry>vertical</geometry><geometry>horizontal</geometry><geometry>vertical</geometry></geometries><style>solid</style></hopsangui></connect>
+      <connect startcomponent="sens_p_return" startport="P1" endcomponent="Return_filter" endport="P1"><hopsangui><coordinates><coordinate x="2679.9995" y="2230.0000"/><coordinate x="2649.0000" y="2230.0000"/><coordinate x="2649.0000" y="2300.0000"/><coordinate x="2635.0000" y="2300.0000"/></coordinates><geometries><geometry>vertical</geometry><geometry>horizontal</geometry><geometry>vertical</geometry></geometries><style>solid</style></hopsangui></connect>
+      <connect startcomponent="sens_q_pump" startport="P1" endcomponent="Pump_AP1V" endport="P2"><hopsangui><coordinates><coordinate x="2079.9995" y="2050.0000"/><coordinate x="2015.5894" y="2050.0000"/><coordinate x="2015.5894" y="2058.0750"/></coordinates><geometries><geometry>vertical</geometry><geometry>horizontal</geometry></geometries><style>solid</style></hopsangui></connect>
+      <connect startcomponent="sens_q_relief" startport="P1" endcomponent="Relief" endport="P2"><hopsangui><coordinates><coordinate x="1659.9995" y="2210.0000"/><coordinate x="1628.0000" y="2210.0000"/><coordinate x="1628.0000" y="2108.0000"/><coordinate x="1790.0000" y="2108.0000"/><coordinate x="1790.0000" y="2108.0008"/></coordinates><geometries><geometry>vertical</geometry><geometry>horizontal</geometry><geometry>vertical</geometry><geometry>horizontal</geometry></geometries><style>solid</style></hopsangui></connect>
+      <connect startcomponent="Trunk_out" startport="P1" endcomponent="P" endport="P"><hopsangui><coordinates><coordinate x="2625.0000" y="2000.0000"/><coordinate x="2780.0000" y="2000.0000"/></coordinates><geometries><geometry>vertical</geometry></geometries><style>solid</style></hopsangui></connect>
+      <connect startcomponent="Return_filter" startport="P1" endcomponent="T" endport="T"><hopsangui><coordinates><coordinate x="2635.0000" y="2300.0000"/><coordinate x="2780.0000" y="2300.0000"/></coordinates><geometries><geometry>vertical</geometry></geometries><style>solid</style></hopsangui></connect>
+      <connect startcomponent="sens_p_pump" startport="out" endcomponent="hyd_power" endport="in1"><hopsangui><coordinates><coordinate x="1739.9995" y="2020.0000"/><coordinate x="1693.5000" y="2020.0000"/><coordinate x="1693.5000" y="1870.0000"/><coordinate x="1707.5000" y="1870.0000"/></coordinates><geometries><geometry>vertical</geometry><geometry>horizontal</geometry><geometry>vertical</geometry></geometries><style>dashed</style></hopsangui></connect>
+      <connect startcomponent="sens_q_pump" startport="out" endcomponent="hyd_power" endport="in2"><hopsangui><coordinates><coordinate x="2120.0005" y="2050.0000"/><coordinate x="2220.0000" y="2050.0000"/><coordinate x="2220.0000" y="1843.5000"/><coordinate x="1720.0000" y="1843.5000"/><coordinate x="1720.0000" y="1857.5000"/></coordinates><geometries><geometry>vertical</geometry><geometry>horizontal</geometry><geometry>vertical</geometry><geometry>horizontal</geometry></geometries><style>dashed</style></hopsangui></connect>
+      <connect startcomponent="hyd_power" startport="out" endcomponent="shaft_power_W" endport="in"><hopsangui><coordinates><coordinate x="1732.5000" y="1870.0000"/><coordinate x="1797.5000" y="1870.0000"/></coordinates><geometries><geometry>vertical</geometry></geometries><style>dashed</style></hopsangui></connect>
+      <connect startcomponent="shaft_power_W" startport="out" endcomponent="shaft_torque_Nm" endport="in"><hopsangui><coordinates><coordinate x="1822.5000" y="1870.0000"/><coordinate x="1897.5000" y="1870.0000"/></coordinates><geometries><geometry>vertical</geometry></geometries><style>dashed</style></hopsangui></connect>
+      <connect startcomponent="sens_p_pump" startport="out" endcomponent="p_pump" endport="p_pump"><hopsangui><coordinates><coordinate x="1739.9995" y="2020.0000"/><coordinate x="1740.0000" y="2020.0000"/><coordinate x="1740.0000" y="2470.0000"/><coordinate x="1800.0000" y="2470.0000"/></coordinates><geometries><geometry>vertical</geometry><geometry>horizontal</geometry><geometry>vertical</geometry></geometries><style>dashed</style></hopsangui></connect>
+      <connect startcomponent="sens_p_acc" startport="out" endcomponent="p_acc" endport="p_acc"><hopsangui><coordinates><coordinate x="2210.0005" y="1930.0000"/><coordinate x="2170.0000" y="1930.0000"/><coordinate x="2170.0000" y="2470.0000"/><coordinate x="2200.0000" y="2470.0000"/></coordinates><geometries><geometry>vertical</geometry><geometry>horizontal</geometry><geometry>vertical</geometry></geometries><style>dashed</style></hopsangui></connect>
+      <connect startcomponent="sens_p_junction" startport="out" endcomponent="p_junction" endport="p_junction"><hopsangui><coordinates><coordinate x="2690.0005" y="1930.0000"/><coordinate x="2650.0000" y="1930.0000"/><coordinate x="2650.0000" y="2470.0000"/><coordinate x="2620.0000" y="2470.0000"/></coordinates><geometries><geometry>vertical</geometry><geometry>horizontal</geometry><geometry>vertical</geometry></geometries><style>dashed</style></hopsangui></connect>
+      <connect startcomponent="sens_p_return" startport="out" endcomponent="p_return" endport="p_return"><hopsangui><coordinates><coordinate x="2720.0005" y="2230.0000"/><coordinate x="2800.0000" y="2230.0000"/><coordinate x="2800.0000" y="2470.0000"/><coordinate x="2720.0000" y="2470.0000"/></coordinates><geometries><geometry>vertical</geometry><geometry>horizontal</geometry><geometry>vertical</geometry></geometries><style>dashed</style></hopsangui></connect>
+      <connect startcomponent="sens_p_suction" startport="out" endcomponent="p_suction" endport="p_suction"><hopsangui><coordinates><coordinate x="2120.0005" y="2220.0000"/><coordinate x="2080.0000" y="2220.0000"/><coordinate x="2080.0000" y="2470.0000"/><coordinate x="2000.0000" y="2470.0000"/></coordinates><geometries><geometry>vertical</geometry><geometry>horizontal</geometry><geometry>vertical</geometry></geometries><style>dashed</style></hopsangui></connect>
+      <connect startcomponent="sens_q_pump" startport="out" endcomponent="q_pump" endport="q_pump"><hopsangui><coordinates><coordinate x="2120.0005" y="2050.0000"/><coordinate x="2160.0000" y="2050.0000"/><coordinate x="2160.0000" y="2470.0000"/><coordinate x="2100.0000" y="2470.0000"/></coordinates><geometries><geometry>vertical</geometry><geometry>horizontal</geometry><geometry>vertical</geometry></geometries><style>dashed</style></hopsangui></connect>
+      <connect startcomponent="sens_q_relief" startport="out" endcomponent="q_relief" endport="q_relief"><hopsangui><coordinates><coordinate x="1700.0005" y="2210.0000"/><coordinate x="1660.0000" y="2210.0000"/><coordinate x="1660.0000" y="2470.0000"/><coordinate x="1620.0000" y="2470.0000"/></coordinates><geometries><geometry>vertical</geometry><geometry>horizontal</geometry><geometry>vertical</geometry></geometries><style>dashed</style></hopsangui></connect>
+      <connect startcomponent="Accumulator_gas" startport="Va" endcomponent="acc_gas_volume" endport="acc_gas_volume"><hopsangui><coordinates><coordinate x="2250.0000" y="1845.0000"/><coordinate x="2250.0000" y="1831.0000"/><coordinate x="2410.0000" y="1831.0000"/><coordinate x="2410.0000" y="2470.0000"/><coordinate x="2320.0000" y="2470.0000"/></coordinates><geometries><geometry>horizontal</geometry><geometry>vertical</geometry><geometry>horizontal</geometry><geometry>vertical</geometry></geometries><style>dashed</style></hopsangui></connect>
+      <connect startcomponent="Piston_tank" startport="xmp" endcomponent="tank_piston" endport="tank_piston"><hopsangui><coordinates><coordinate x="1920.0001" y="2241.0000"/><coordinate x="1880.0000" y="2241.0000"/><coordinate x="1880.0000" y="2470.0000"/><coordinate x="1900.0000" y="2470.0000"/></coordinates><geometries><geometry>vertical</geometry><geometry>horizontal</geometry><geometry>vertical</geometry></geometries><style>dashed</style></hopsangui></connect>
+      <connect startcomponent="shaft_power_W" startport="out" endcomponent="shaft_power" endport="shaft_power"><hopsangui><coordinates><coordinate x="1822.5000" y="1870.0000"/><coordinate x="1836.5000" y="1870.0000"/><coordinate x="1836.5000" y="1825.0000"/><coordinate x="2060.0000" y="1825.0000"/></coordinates><geometries><geometry>vertical</geometry><geometry>horizontal</geometry><geometry>vertical</geometry></geometries><style>dashed</style></hopsangui></connect>
+      <connect startcomponent="shaft_torque_Nm" startport="out" endcomponent="shaft_torque" endport="shaft_torque"><hopsangui><coordinates><coordinate x="1922.5000" y="1870.0000"/><coordinate x="2060.0000" y="1870.0000"/></coordinates><geometries><geometry>vertical</geometry></geometries><style>dashed</style></hopsangui></connect>
+    </connections>
+  </system>
+</hopsanmodelfile>

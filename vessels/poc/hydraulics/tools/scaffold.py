@@ -1,0 +1,532 @@
+"""Generator of the POC hydraulic model sheets (rev 1 2026-12-15; rev 2 2026-12-15: layout cleanup + design-review sizing).
+The .hmf files in ../models are the reference. `--check` reports layout overlaps without writing; `--force` overwrites the
+sheets, including any edit made in HopsanGUI since (port such edits here first, or stop regenerating).
+
+Sheets (models/):
+  supply.hmf          powerpack: motor + AP1V pump, relief, HP filter, accumulator, trunk, piston tank, return filter, cooler
+  flap_actuator.hmf   one flap: check valve, branch P line, D636 valve + M7 loop, 1/4in hose + strut tube, cylinder, load
+  rake_actuator.hmf   one rake: valve on the cylinder (short tube)
+  yaw_actuator.hmf    one yaw actuator: same circuit as the rake
+  poc_replay.hmf      top: supply + 6 actuator instances + P/T junctions, inputs from inputs/replay/<act>.csv
+  poc_fmu.hmf         top: same, inputs/outputs as FMU interface blocks (export with tools/export_fmu.py)
+The actuator sheets are external subsystems; an instance can override any sheet parameter. Top-sheet parameters
+(p_set) are passed down by the instance overrides. Values without a source are PLACEHOLDERS. CONFIDENTIAL: keep local.
+"""
+import math, os, sys
+from xml.sax.saxutils import quoteattr, escape
+HERE = os.path.dirname(os.path.abspath(__file__))
+sys.path.insert(0, HERE)
+import hlib
+import layout
+from gen_flap import Model
+
+MODELS = os.path.join(HERE, "..", "models")
+SUB_ICON = (160.0, 120.0)
+
+
+class Expr(str):
+    """A parameter value that Hopsan evaluates (NumHop): system parameter names, + - * / ^, pi, sqrt()."""
+
+
+def _val(v):
+    return v if isinstance(v, Expr) else repr(float(v)) if not isinstance(v, str) else v
+
+
+class Sheet(Model):
+    """gen_flap.Model + sheet parameters, container ports and external-subsystem instances."""
+
+    def __init__(self, name, description):
+        super().__init__(name)
+        self.description, self.params, self.sysports, self.subs = description, [], [], {}
+        self.appearance_ports = {}          # port name -> (x, y, a) on this sheet's icon when used as a subsystem
+        self.icon = SUB_ICON
+        self.label_below = set()            # components whose name label HopsanGUI draws under the icon
+        self.side_label = {}                # component -> (x, y): name hidden on the icon, written in a text box there
+
+    def param(self, name, value, unit="", desc=""):
+        self.params.append((name, value, unit, desc))
+
+    def sysport(self, name, x, y, icon_xy, face=None):
+        self.sysports.append((name, x, y))
+        self.face = getattr(self, "face", {}); self.face[name] = face
+        self.pos[name] = ("__port", x, y, False, 0)
+        self.appearance_ports[name] = icon_xy
+
+    def sub(self, name, sheet, x, y, overrides=None):
+        self.subs[name] = (sheet, x, y, overrides or {})
+        self.pos[name] = ("__sub", x, y, False, 0)
+
+    def port_xy(self, comp, port):
+        typ, x, y, _, _ = self.pos[comp]
+        if typ == "__port":
+            return (x, y)
+        if typ == "__sub":
+            sheet = self.subs[comp][0]
+            px, py, _ = sheet.appearance_ports[port]
+            W, H = sheet.icon
+            return (x - W / 2 + px * W, y - H / 2 + py * H)
+        return super().port_xy(comp, port)
+
+    def route_via(self, a, pa, b, pb, via):
+        return Model.route(self, a, pa, b, pb, via)
+
+    def routed(self):
+        """Connector polylines, routed in order (hydraulic first, then signals) around icons and labels."""
+        if getattr(self, "_routes", None) is None:
+            r = layout.Router(self)
+            order = sorted(range(len(self.conns)), key=lambda i: self.conns[i][5])
+            pts = {i: r.route(*self.conns[i][:5]) for i in order}
+            self._routes = [(c[0], c[1], c[2], c[3], pts[i]) for i, c in enumerate(self.conns)]
+        return self._routes
+
+    def _appearance(self, indent):
+        ports = "".join(f'<port name="{n}" x="{px}" y="{py}" a="{a}" autoplaced="false" enabled="true"/>'
+                        for n, (px, py, a) in self.appearance_ports.items())
+        return (f'{indent}<hopsanobjectappearance version="0.3"><modelobject displayname="{self.name}" typename="Subsystem">'
+                f'<icons><icon type="user" path="icons/{self.name}.svg" scale="1" iconrotation="ON"/>'
+                f'<icon type="iso" path="icons/{self.name}.svg" scale="1" iconrotation="ON"/>'
+                f'<icon type="defaultmissing" path="subsystemDefault.svg"/></icons><ports>{ports}</ports>'
+                '</modelobject></hopsanobjectappearance>')
+
+    def xml(self, p):
+        o = ['<?xml version="1.0" encoding="UTF-8"?>',
+             '<hopsanmodelfile hmfversion="0.4" hopsanguiversion="2.24.4" hopsancoreversion="2.24.4">',
+             '  <requirements/>',
+             f'  <info><author>scaffold.py (one-time), then edited in HopsanGUI</author>'
+             f'<description>{escape(self.description)}</description></info>',
+             f'  <system typename="Subsystem" name={quoteattr(self.name)}>',
+             f'    <simulationtime stop="{p["t_stop"]}" timestep="{p["ts"]}" start="0" inherit_timestep="true"/>',
+             f'    <simulationlogsettings numsamples="{p["nlog"]}" starttime="0"/>',
+             '    <parameters>']
+        for n, v, u, d in self.params:
+            o.append(f'      <parameter name="{n}" value={quoteattr(_val(v))} type="double" unit={quoteattr(u)} '
+                     f'description={quoteattr(d)}/>')
+        o += ['    </parameters>', '    <aliases/>',
+              '    <hopsangui><pose x="0" y="0" flipped="false" a="0"/><viewport x="2600" y="2300" zoom="0.8"/>'
+              '<graphics type="iso"/>', self._appearance("      "), '    </hopsangui>', '    <objects>']
+        for typ, name, x, y, fl, rot, par in self.comps:
+            o.append(f'      <component typename="{typ}" name="{name}">')
+            o.append('        <parameters>')
+            for k, v in par.items():
+                if isinstance(v, str) and not isinstance(v, Expr):
+                    o.append(f'          <parameter value={quoteattr(v)} type="string" name="{k}"/>')
+                else:
+                    o.append(f'          <parameter value={quoteattr(_val(v))} type="double" name="{k}"/>')
+            o.append('        </parameters>')
+            o.append(f'        <hopsangui><pose x="{x:.2f}" y="{y:.2f}" flipped="{str(fl).lower()}" a="{rot}"/>'
+                     f'<nametext position="{int(name in self.label_below)}" visible="{int(name not in self.side_label)}"/></hopsangui>')
+            o.append('      </component>')
+        for name, (sheet, x, y, ov) in self.subs.items():
+            o.append(f'      <system typename="Subsystem" name="{name}" external_path="{sheet.name}.hmf">')
+            o.append('        <parameters>' + "".join(
+                f'<parameter name="{k}" value={quoteattr(_val(v))} type="double"/>' for k, v in ov.items()) + '</parameters>')
+            o.append(f'        <hopsangui><pose x="{x:.2f}" y="{y:.2f}" flipped="false" a="0"/>'
+                     '<nametext position="0" visible="1"/>')
+            o.append(sheet._appearance("          ").replace(f'displayname="{sheet.name}"', f'displayname="{name}"'))
+            o.append('        </hopsangui>')
+            o.append('      </system>')
+        for name, x, y in self.sysports:
+            o.append(f'      <systemport typename="HopsanGUIContainerPort" name="{name}"><hopsangui>'
+                     f'<pose x="{x:.2f}" y="{y:.2f}" flipped="false" a="0"/><nametext position="{int(name in self.label_below)}" visible="1"/>'
+                     '</hopsangui></systemport>')
+        for x, y, w, h, text, size, border, color, style in self.boxes + [
+                (lx, ly, 8 + 6 * len(n), 18, n, 9, False, "#000000", "solidline") for n, (lx, ly) in self.side_label.items()]:
+            o.append('      <textboxwidget><hopsangui>'
+                     f'<pose x="{x:.1f}" y="{y:.1f}"/>'
+                     f'<textobject reflow="0" fontcolor="{color}" text={quoteattr(text)} '
+                     f'font="Calibri,{size},-1,5,50,0,0,0,0,0"/>'
+                     f'<size width="{w:.1f}" height="{h:.1f}"/>'
+                     f'<line width="2" visible="{int(border)}" style="{style}" color="{color}"/>'
+                     '</hopsangui></textboxwidget>')
+        o += ['    </objects>', '    <connections>']
+        for (a, pa, b, pb, via, sig), (_, _, _, _, pts) in zip(self.conns, self.routed()):
+            coords = "".join(f'<coordinate x="{x:.4f}" y="{y:.4f}"/>' for x, y in pts)
+            geoms = "".join("<geometry>%s</geometry>" % ("vertical" if abs(q[1] - r[1]) < 1e-6 else
+                                                         "horizontal" if abs(q[0] - r[0]) < 1e-6 else "diagonal")
+                            for r, q in zip(pts, pts[1:]))
+            o.append(f'      <connect startcomponent="{a}" startport="{pa}" endcomponent="{b}" endport="{pb}">'
+                     f'<hopsangui><coordinates>{coords}</coordinates><geometries>{geoms}</geometries>'
+                     f'<style>{"dashed" if sig else "solid"}</style></hopsangui></connect>')
+        o += ['    </connections>', '  </system>', '</hopsanmodelfile>', '']
+        return "\n".join(o)
+
+
+def write_icon(sheet, title, subtitle):
+    """Sheet icon (SVG) at the size the connector routing assumes; port names drawn at the port positions."""
+    W, H = sheet.icon
+    t = [f'<svg xmlns="http://www.w3.org/2000/svg" width="{W}" height="{H}" viewBox="0 0 {W} {H}">',
+         f'<rect x="1" y="1" width="{W-2}" height="{H-2}" rx="6" fill="#eef3fb" stroke="#1f3a68" stroke-width="2"/>',
+         f'<text x="{W/2}" y="{H/2 - 4}" font-size="15" font-weight="bold" text-anchor="middle" font-family="sans-serif">{title}</text>',
+         f'<text x="{W/2}" y="{H/2 + 12}" font-size="9" text-anchor="middle" font-family="sans-serif" fill="#555">{subtitle}</text>']
+    for n, (px, py, a) in sheet.appearance_ports.items():
+        x, y = px * W, py * H
+        dx, dy, anc = {0: (-5, 3, "end"), 180: (5, 3, "start"), 90: (0, -5, "middle"), 270: (0, 11, "middle")}[int(a) % 360]
+        t.append(f'<text x="{x + dx}" y="{y + dy}" font-size="8" text-anchor="{anc}" font-family="sans-serif">{n}</text>')
+    t.append('</svg>')
+    os.makedirs(os.path.join(MODELS, "icons"), exist_ok=True)
+    open(os.path.join(MODELS, "icons", sheet.name + ".svg"), "w").write("\n".join(t))
+
+
+def hose(m, name, x, y, l, d, beta, p0, eta="eta_w", rho="rho"):
+    m.add("HydraulicHose", name, x, y, **{"rho#Value": Expr(rho), "eta#Value": Expr("eta_oil"), "d#Value": Expr(d),
+          "l#Value": Expr(l), "beta_e": Expr(beta), "eta_w": Expr(eta), "P1#Pressure": Expr(p0), "P2#Pressure": Expr(p0)})
+
+
+# ------------------------------------------------------------------------------------------------ supply sheet
+def supply_sheet():
+    m = Sheet("supply", "POC powerpack and supply (schematic P1 2026-06-12). Placeholder values. CONFIDENTIAL.")
+    m.icon = (820.0, 140.0)
+    P = m.param
+    P("p_set", 250e5, "Pa", "pump compensator setting (Denis 2026-12-15: 250 bar operating, sized for 350)")
+    P("p_relief", 280e5, "Pa", "relief cracking pressure; top sheet sets p_set + 30 bar (Hydac DB4E-01X-630P, 30 l/min, direct poppet; "
+      "return back-pressure adds to the setting)")
+    P("omega", 6000 * 2 * math.pi / 60, "rad/s", "motor speed, constant: speed-controlled GVM142-075 (48 V, 19 N.m / 14 kW continuous "
+      "liquid-cooled, 50 N.m peak) never reaches its torque limit here")
+    P("disp", 4.67e-6, "m^3/rev", "pump displacement (P1: AP1V-058, 4.67 cc/rev; Parker EDP sheet: AP1V normal pressure 3000 psi, to confirm)")
+    P("eta_pump", 0.9, "-", "pump overall efficiency for the shaft torque output (assumption)")
+    P("t_up", 0.15, "s", "pump regulator time, min -> max displacement (Hopsan default, placeholder)")
+    P("t_down", 0.12, "s", "pump regulator time, max -> min displacement (Hopsan default, placeholder)")
+    P("v_pump", 0.2e-3, "m^3", "oil volume pump outlet to filter")
+    P("kc_filter", 4.67e-9, "m^3/(s Pa)", "HP filter, laminar ~1 bar at 28 l/min (Ikron HF705 40 um: 1.1 bar at 45 l/min in the catalog example)")
+    P("acc_v0", 2.0e-3, "m^3", "accumulator gas volume (placeholder)")
+    P("acc_p0", 200e5, "Pa", "accumulator pre-charge (placeholder)")
+    P("acc_n", 1.4, "-", "accumulator polytropic exponent")
+    P("acc_kca", 1e-8, "m^3/(s Pa)", "accumulator inlet coefficient (Hopsan default)")
+    P("trunk_l", 2.0, "m", "pressure trunk length (placeholder)")
+    P("trunk_d", 7.0e-3, "m", "pressure trunk inner diameter (3/8in tube)")
+    P("tank_v", 7e-3, "m^3", "piston tank volume (P1: Flight HCC piston tank, custom, 7 l)")
+    P("tank_sl", 0.2, "m", "piston tank stroke (placeholder)")
+    P("tank_p0", 2e5, "Pa", "piston tank pressure when empty (placeholder: what loads the piston is open)")
+    P("tank_kappa", 1.0, "-", "piston tank gas exponent (placeholder)")
+    P("tank_ml", 2.0, "kg", "piston tank piston mass (placeholder)")
+    P("tank_bp", 1000.0, "N s/m", "piston tank piston friction (placeholder)")
+    P("tank_fill", 0.5, "-", "piston tank initial fill fraction")
+    P("kc_return_filter", 5e-9, "m^3/(s Pa)", "return filter (~0.5 bar at 15 l/min, placeholder)")
+    P("kc_cooler", 5e-9, "m^3/(s Pa)", "oil cooler (~0.5 bar at 15 l/min, placeholder)")
+    P("rho", 870.0, "kg/m^3", "oil density"); P("eta_oil", 0.03, "Pa s", "oil dynamic viscosity")
+    P("eta_w", 0.03, "-", "hose wall damping factor (Hopsan)")
+    p_t0 = "tank_p0*(1/(1-tank_fill))^tank_kappa"
+    X, Y = 2000.0, 2000.0
+    # layout: pressure path left -> right on the top row, return path right -> left on the bottom row,
+    # pump between them (outlet up, inlet down), relief and piston tank on the left.
+    m.add("HydraulicVolumeMultiPort", "Tank", X + 15, Y + 300, **{"V#Value": 0.5e-3, "Beta_e#Value": 1.0e9, "P1#Pressure": Expr(p_t0)})
+    m.add("HydraulicPistonAckumulator", "Piston_tank", X - 100, Y + 250, **{
+        "Ap#Value": Expr("tank_v/tank_sl"), "SL#Value": Expr("tank_sl"), "Bp#Value": Expr("tank_bp"), "ML#Value": Expr("tank_ml"),
+        "kappa#Value": Expr("tank_kappa"), "p0#Value": Expr("tank_p0"), "xmp#Value": Expr("tank_fill*tank_sl"), "pa#Value": Expr(p_t0)})
+    m.con("Piston_tank", "P1", "Tank", "P1")
+    m.add("HydraulicPressureSensor", "sens_p_suction", X + 100, Y + 220, rot=90)
+    m.add("HydraulicLaminarOrifice", "Return_filter", X + 600, Y + 300, **{"Kc#Value": Expr("kc_return_filter")})
+    m.add("HydraulicVolumeMultiPort", "Cooler_node", X + 480, Y + 300, **{"V#Value": 0.2e-3, "Beta_e#Value": 1.0e9, "P1#Pressure": Expr(p_t0)})
+    m.add("HydraulicLaminarOrifice", "Oil_cooler", X + 360, Y + 300, **{"Kc#Value": Expr("kc_cooler")})
+    m.con("Return_filter", "P2", "Cooler_node", "P1"); m.con("Cooler_node", "P1", "Oil_cooler", "P1")
+    m.con("Oil_cooler", "P2", "Tank", "P1")
+    m.add("HydraulicPressureControlledPump", "Pump_AP1V", X, Y + 120, **{
+        "p_dif#Value": Expr("p_set"), "omega_p#Value": Expr("omega"), "q_max#Value": Expr("disp*125/(2*pi)"),
+        "t_p#Value": Expr("t_up"), "t_m#Value": Expr("t_down")})
+    m.con("Tank", "P1", "Pump_AP1V", "P1"); m.con("sens_p_suction", "P1", "Pump_AP1V", "P1")
+    m.add("HydraulicVolumeMultiPort", "Pump_outlet", X + 15, Y, **{"V#Value": Expr("v_pump"), "Beta_e#Value": 1.0e9, "P1#Pressure": Expr("p_set")})
+    m.con("Pump_AP1V", "P2", "Pump_outlet", "P1")
+    m.add("HydraulicPressureReliefValve", "Relief", X - 170, Y + 110, rot=90, **{
+        "p_max#Value": Expr("p_relief"), "tao#Value": 0.005, "p_h#Value": 5e5, "q_nom": 30 / 60000})
+    m.con("Pump_outlet", "P1", "Relief", "P1"); m.con("Relief", "P2", "Tank", "P1")
+    m.add("HydraulicLaminarOrifice", "HP_filter", X + 130, Y, **{"Kc#Value": Expr("kc_filter")})
+    m.con("Pump_outlet", "P1", "HP_filter", "P2")
+    m.add("HydraulicVolumeMultiPort", "Accumulator", X + 250, Y, **{"V#Value": 0.05e-3, "Beta_e#Value": 1.0e9, "P1#Pressure": Expr("p_set")})
+    m.con("HP_filter", "P1", "Accumulator", "P1")
+    m.add("HydraulicAckumulator", "Accumulator_gas", X + 250, Y - 110, **{
+        "V0#Value": Expr("acc_v0"), "p0#Value": Expr("acc_p0"), "kappa#Value": Expr("acc_n"), "Kca#Value": Expr("acc_kca"),
+        "xmp#Value": Expr("1-(acc_p0/p_set)^(1/acc_n)"), "pa#Value": Expr("p_set")})
+    m.con("Accumulator_gas", "P1", "Accumulator", "P1")
+    m.add("HydraulicLaminarOrifice", "Trunk_in", X + 370, Y, **{"Kc#Value": 1e-7})
+    m.con("Accumulator", "P1", "Trunk_in", "P2")
+    hose(m, "P_trunk", X + 480, Y + 4.8, "trunk_l", "trunk_d", "1.4e9", "p_set")
+    m.con("Trunk_in", "P1", "P_trunk", "P1")
+    m.add("HydraulicLaminarOrifice", "Trunk_out", X + 590, Y, **{"Kc#Value": 1e-7})
+    m.con("P_trunk", "P2", "Trunk_out", "P2")
+    for s_name, (comp, port), (sx, sy) in (("p_pump", ("Relief", "P1"), (-240, 20)), ("p_acc", ("HP_filter", "P1"), (190, -70)),
+                                           ("p_junction", ("Trunk_out", "P1"), (670, -70)),
+                                           ("p_return", ("Return_filter", "P1"), (700, 230))):
+        m.add("HydraulicPressureSensor", "sens_" + s_name, X + sx, Y + sy, rot=270 if s_name == "p_pump" else 90)
+        m.con("sens_" + s_name, "P1", comp, port)
+    m.add("HydraulicFlowSensor", "sens_q_pump", X + 100, Y + 50, rot=90); m.con("sens_q_pump", "P1", "Pump_AP1V", "P2")
+    m.add("HydraulicFlowSensor", "sens_q_relief", X - 320, Y + 210, rot=90); m.con("sens_q_relief", "P1", "Relief", "P2", via=[("x", X - 372), ("y", Y + 108.0)])
+    # container ports: hydraulic P (to the pressure junction) and T (from the return junction), signal outputs
+    m.sysport("P", X + 780, Y, (1.0, 0.3, 0.0), face=(-1, 0)); m.con("Trunk_out", "P1", "P", "P")
+    m.sysport("T", X + 780, Y + 300, (1.0, 0.7, 0.0), face=(-1, 0)); m.con("Return_filter", "P1", "T", "T")
+    # shaft power = p q / eta, torque = power / omega (motor and inverter hold the speed; compare with the motor ratings)
+    m.add("SignalMultiply", "hyd_power", X - 280, Y - 130)
+    m.label_below.update({"hyd_power", "shaft_power_W", "shaft_torque_Nm"})
+    m.con("sens_p_pump", "out", "hyd_power", "in1", signal=True); m.con("sens_q_pump", "out", "hyd_power", "in2", signal=True)
+    m.add("SignalGain", "shaft_power_W", X - 190, Y - 130, **{"k#Value": Expr("1/eta_pump")})
+    m.add("SignalGain", "shaft_torque_Nm", X - 90, Y - 130, **{"k#Value": Expr("1/omega")})
+    m.con("hyd_power", "out", "shaft_power_W", "in", signal=True); m.con("shaft_power_W", "out", "shaft_torque_Nm", "in", signal=True)
+    outs = [(n, "sens_" + n, "out") for n in ("p_pump", "p_acc", "p_junction", "p_return", "p_suction", "q_pump", "q_relief")] + [
+            ("acc_gas_volume", "Accumulator_gas", "Va"), ("tank_piston", "Piston_tank", "xmp"),
+            ("shaft_power", "shaft_power_W", "out"), ("shaft_torque", "shaft_torque_Nm", "out")]
+    xs = {"q_relief": -380, "p_pump": -200, "tank_piston": -100, "p_suction": 0, "q_pump": 100, "p_acc": 200,
+          "acc_gas_volume": 320, "p_junction": 620, "p_return": 720}
+    top = {"shaft_power": (X + 60, Y - 175), "shaft_torque": (X + 60, Y - 130)}     # next to the power chain
+    for k, (n, comp, port) in enumerate(outs):
+        if n in top:
+            m.sysport(n, *top[n], ((k + 1) / (len(outs) + 1), 1.0, 90.0), face=(-1, 0))
+            m.con(comp, port, n, n, signal=True)
+            continue
+        m.sysport(n, X + xs[n], Y + 470, ((k + 1) / (len(outs) + 1), 1.0, 90.0),
+                  face=(1, 0) if n in ("p_junction", "p_return", "q_relief") else (-1, 0))
+        m.con(comp, port, n, n, signal=True)
+        m.label_below.add(n)              # connectors arrive from above: keep the name clear of them
+    m.side_label.update({"Pump_AP1V": (X + 80, Y + 104), "Accumulator_gas": (X + 272, Y - 130)})
+    m.label_below.update({"Tank", "Accumulator"})
+    m.box(X - 420, Y - 260, 1280, 800, "SUPPLY: motor (constant speed), AP1V pump (pressure compensated), relief, "
+          "HP filter, accumulator, pressure trunk | piston tank, return filter, oil cooler | shaft power and torque", size=10)
+    return m
+
+
+# ------------------------------------------------------------------------------------------------ actuator sheet
+def actuator_sheet(kind):
+    flap = kind == "flap"
+    m = Sheet(f"{kind}_actuator", f"POC {kind} actuator (design review 2026-12-15 sizing, schematic P1 circuit). One sheet for both "
+              "sides. Values without a source are placeholders. CONFIDENTIAL.")
+    m.icon = (160.0, 200.0)
+    P = m.param
+    P("ps_design", 250e5, "Pa", "supply pressure used for the loop gain (top sheet passes p_set)")
+    P("pt_design", 4e5, "Pa", "return pressure used for the loop gain")
+    DECK = "design review 2026-12-15"
+    if flap:
+        P("bore", 74e-3, "m", f"cylinder bore ({DECK})"); P("rod", 25.4e-3, "m", f"rod diameter ({DECK})")
+        P("stroke", 58.2e-3, "m", f"cylinder stroke ({DECK}: 0.14 (sin 15 + sin 9))")
+        P("lever", 0.14, "m", f"flap lever ({DECK}); rod = lever (sin 15deg - sin flap)")
+        P("e0", 0.14 * math.sin(math.radians(15)), "m", "rod extension at flap 0 deg (rod 0 at +15 deg, retract = + flap)")
+        P("q_nom", 20 / 60000, "m^3/s", "valve rated flow at 35 bar per land (D636 size 08, 20 l/min)")
+        P("q_leak", 0.6 / 60000, "m^3/s", "valve null leakage at 140 bar (D636 catalog, 20 l/min size)")
+        P("kv", 70.0, "1/s", "position loop gain"); P("kpf", 3e-12, "m/Pa", "valve-port pressure feedback gain (DPF)")
+        P("m_eq", 50.0, "kg", "flap inertia at the rod (placeholder)")
+        P("l_pline", 1.0, "m", "branch pressure line length (placeholder)")
+        P("l_hose", 0.5, "m", "1/4in hose at the valve"); P("d_hose", 6.3e-3, "m", "hose inner diameter")
+        P("beta_hose", 0.5e9, "Pa", "hose effective bulk modulus")
+        P("l_tube", 1.6, "m", f"tube in the strut ({DECK}: valve to cylinder ~2.1 m with the hose)"); P("d_tube", 6.2e-3, "m", "tube inner diameter (3/8in)")
+        P("beta_tube", 1.4e9, "Pa", "tube effective bulk modulus")
+        segs = [("hose", "l_hose", "d_hose", "beta_hose"), ("tube", "l_tube", "d_tube", "beta_tube")]
+    else:
+        yaw = kind == "yaw"
+        lev, amin, amax, stroke = (0.25, -35, 35, 287e-3) if yaw else (0.98, -4, 10, 240e-3)
+        P("bore", 44e-3, "m", f"cylinder bore ({DECK})"); P("rod", 19e-3, "m", f"rod diameter ({DECK})")
+        P("stroke", stroke, "m", f"cylinder stroke ({DECK}: lever (sin {amax} + sin {-amin}))")
+        P("lever", lev, "m", f"{kind} lever ({DECK}, {amin}/+{amax} deg); rod = e0 + lever sin(angle), extend = + angle")
+        P("e0", lev * math.sin(math.radians(-amin)), "m", f"rod extension at {kind} 0 deg (rod 0 at {amin} deg)")
+        P("q_nom", 10 / 60000, "m^3/s", "valve rated flow at 35 bar per land (D636 size 04, 10 l/min; 20 l/min is the option)")
+        P("q_leak", 0.3 / 60000, "m^3/s", "valve null leakage at 140 bar (D636 catalog, 10 l/min size)")
+        P("kv", 60.0, "1/s", "position loop gain")
+        P("kpf", 1e-11 if yaw else 3e-12, "m/Pa", "valve-port pressure feedback gain (DPF). Provisional, set on the short-sea replay: "
+          "without it the light hydraulic damping gives a ~69 Hz limit cycle at mid-stroke (yaw)")
+        P("m_eq", 100.0, "kg", f"{kind} inertia at the rod (placeholder)")
+        P("l_pline", 4.0, "m", "branch pressure line length (placeholder)")
+        P("l_tube", 0.5, "m", "tube valve -> cylinder"); P("d_tube", 4.5e-3, "m", "tube inner diameter")
+        P("beta_tube", 1.4e9, "Pa", "tube effective bulk modulus")
+        segs = [("tube", "l_tube", "d_tube", "beta_tube")]
+    P("d_pline", 7.0e-3, "m", "branch pressure line inner diameter (3/8in tube)")
+    P("d_ret", 9.5e-3, "m", "return line inner diameter"); P("l_ret", 2.0 if flap else 5.0, "m", "return line length (placeholder)")
+    P("ks_check", 1.05e-6, "-", "inlet check valve coefficient (~1 bar at 20 l/min)")
+    P("kc_fit", 1e-8, "m^3/(s Pa)", "line fitting, laminar")
+    P("d_spool", 0.01, "m", "valve spool diameter (model)"); P("xv_max", 0.5e-3, "m", "valve max spool stroke (model)")
+    P("dp_land", 35e5, "Pa", "valve rating pressure drop per land")
+    # D636 spool fit (tools/fit_valve.py, catalog plots read by eye): dead time -> slew limit -> 2nd order
+    P("t_valve", 0.3e-3, "s", "valve dead time (D636 fit)")
+    P("r_slew", 150.0, "1/s", "spool slew rate, fraction of full stroke per s (D636 fit: 0-100 % in 6.7 ms + dynamics = 8 ms)")
+    P("w_valve", 2 * math.pi * 300, "rad/s", "spool 2nd-order frequency (D636 fit)"); P("z_valve", 0.9, "-", "spool damping (D636 fit)")
+    P("w_dpf", 2 * math.pi * 2, "rad/s", "DPF high-pass corner")
+    P("f_s", 1000.0, "Hz", "M7 loop rate"); P("t_delay", 0.2e-3, "s", "M7 loop latency")
+    P("v_dead", 15e-6, "m^3", "cylinder dead volume per chamber"); P("beta_oil", 1.2e9, "Pa", "oil bulk modulus in the cylinder")
+    P("bp", 2000.0, "N s/m", "cylinder viscous friction"); P("c_leak", 1e-14, "m^3/(s Pa)", "cylinder internal leakage")
+    P("rho", 870.0, "kg/m^3", "oil density"); P("eta_oil", 0.03, "Pa s", "oil dynamic viscosity")
+    P("eta_w", 0.03, "-", "hose wall damping factor (Hopsan)")
+    f_spool = Expr("q_nom/(0.67*sqrt(2*dp_land/rho))/(pi*d_spool*xv_max)")
+    # Kv = kp Kq / A_mean, Kq = q_nom/xv_max sqrt((ps-pt)/(2 dp_land)) at no load
+    kp = Expr("kv*pi/8*(2*bore^2-rod^2)*xv_max/q_nom/sqrt((ps_design-pt_design)/(2*dp_land))")
+    X, Y = 2000.0, 2000.0
+    # layout: P row (y+70) and T row (y+180) from the left, valve in the middle (P/T below, A/B above),
+    # A row (y-130) and B row (y-80) to the cylinder top right, M7 loop in the band at the bottom.
+    yA, yB, yP, yT, yC, yD = Y - 150, Y - 80, Y + 70, Y + 180, Y + 330, Y + 250
+    m.add("HydraulicCheckValve", "check", X - 20, yP, flipped=True, **{"K_s#Value": Expr("ks_check")})
+    hose(m, "P_line", X + 80, yP + 4.8, "l_pline", "d_pline", "1.4e9", "ps_design")
+    m.con("check", "P2", "P_line", "P1")
+    valve = "valve"
+    m.add("Hydraulic43Valve", valve, X + 480, Y, **{
+        "C_q#Value": 0.67, "rho#Value": Expr("rho"), "d#Value": Expr("d_spool"),
+        **{f"f_{s}#Value": f_spool for s in ("pa", "pb", "at", "bt")},
+        # null leakage as a small underlap: leak(140 bar) = 2 sqrt(2) q_nom u / xv_max
+        **{f"x_{s}#Value": Expr("-xv_max*q_leak/(2*sqrt(2)*q_nom)") for s in ("pa", "pb", "at", "bt")},
+        "x_vmax#Value": Expr("xv_max"), "omega_h": Expr("w_valve"), "delta_h": Expr("z_valve")})
+    m.con("P_line", "P2", valve, "PP")
+    hose(m, "return_line", X + 160, yT + 4.8, "l_ret", "d_ret", "1.4e9", "pt_design")
+    m.pos["return_line"] = ("HydraulicHose", X + 160, yT + 4.8, True, 0)
+    m.comps[-1] = m.comps[-1][:4] + (True,) + m.comps[-1][5:]
+    m.con(valve, "PT", "return_line", "P1")
+    m.add("HydraulicLaminarOrifice", "return_fit", X + 30, yT, **{"Kc#Value": 1e-7})
+    m.con("return_line", "P2", "return_fit", "P1")
+    m.add("HydraulicFlowSensor", "sens_q_in", X + 250, Y + 25, rot=270)
+    m.con("sens_q_in", "P1", valve, "PP", via=[("x", X + 284), ("y", yP)])
+    m.add("HydraulicPressureSensor", "sens_p_in", X + 250, Y - 35, rot=270)
+    m.con("sens_p_in", "P1", valve, "PP", via=[("x", X + 284), ("y", yP)])
+    fits = {}
+    for side, port, yl in (("A", "PA", yA), ("B", "PB", yB)):
+        prev, pport, x = valve, port, X + 620
+        for seg, l, d, beta in segs:
+            h = f"{seg}_{side}"
+            hose(m, h, x, yl + 4.8, l, d, beta, "ps_design/2")
+            m.con(prev, pport, h, "P1")
+            f = f"fit_{seg}_{side}"
+            m.add("HydraulicLaminarOrifice", f, x + 90, yl, **{"Kc#Value": Expr("kc_fit")})
+            m.con(h, "P2", f, "P2")
+            prev, pport, x = f, "P1", x + 180
+        fits[side] = prev
+    m.add("HydraulicPressureSensor", "p_VA", X + 420, Y - 95, rot=270); m.con("p_VA", "P1", valve, "PA")
+    m.add("HydraulicPressureSensor", "p_VB", X + 600, Y - 30, rot=90); m.con("p_VB", "P1", valve, "PB")
+    xc = X + 820 + 180 * (len(segs) - 1)
+    m.add("HydraulicCylinderC", "cylinder", xc, Y - 220, **{
+        "A_1#Value": Expr("pi/4*bore^2"), "A_2#Value": Expr("pi/4*(bore^2-rod^2)"), "s_l#Value": Expr("stroke"),
+        "V_1#Value": Expr("v_dead"), "V_2#Value": Expr("v_dead"), "B_p#Value": Expr("bp"), "Beta_e#Value": Expr("beta_oil"),
+        "c_leak#Value": Expr("c_leak"), "P3#Position": Expr("-e0"),
+        "P1#Pressure": Expr("ps_design/2"), "P2#Pressure": Expr("ps_design/2")})
+    m.con(fits["A"], "P1", "cylinder", "P1"); m.con(fits["B"], "P1", "cylinder", "P2")
+    m.add("MechanicTranslationalMass", "inertia", xc + 125, Y - 220, **{
+        "m": Expr("m_eq"), "B#Value": 0.0, "k#Value": 0.0, "x_min#Value": -1.0, "x_max#Value": 1.0})
+    m.con("cylinder", "P3", "inertia", "P1")
+    m.add("MechanicForceTransformer", "load", xc + 230, Y - 220, flipped=True, **{"P1#Position": Expr("e0")})
+    m.con("load", "P1", "inertia", "P2")
+    m.add("MechanicPositionSensor", "rod_position", xc + 180, Y - 310, rot=90); m.con("rod_position", "P1", "inertia", "P2")
+    # M7 loop: xv = kp (ref - x) - kpf HP(pA - pB), sampled, delayed
+    m.add("SignalSubtract", "err", X - 230, yC)
+    m.add("SignalGain", "Kp_gain", X - 160, yC, **{"k#Value": kp})
+    m.add("SignalSubtract", "cmd", X - 90, yC)
+    m.con("err", "out", "Kp_gain", "in", signal=True); m.con("Kp_gain", "out", "cmd", "in1", signal=True)
+    m.add("SignalSubtract", "dp", X - 200, yD)
+    m.add("SignalHP1Filter", "dpf_highpass", X - 135, yD, omega=Expr("w_dpf"))
+    m.add("SignalGain", "Kpf_gain", X - 70, yD, **{"k#Value": Expr("kpf")})
+    m.con("dp", "out", "dpf_highpass", "in", signal=True); m.con("dpf_highpass", "out", "Kpf_gain", "in", signal=True)
+    m.con("Kpf_gain", "out", "cmd", "in2", signal=True)
+    m.add("SignalSampleAndHold", "M7_hold", X - 20, yC, **{"f_s#Value": Expr("f_s")})
+    m.add("SignalTimeDelay", "M7_delay", X + 55, yC, deltat=Expr("t_delay"))
+    m.con("cmd", "out", "M7_hold", "in", signal=True); m.con("M7_hold", "out", "M7_delay", "in", signal=True)
+    m.add("SignalTimeDelay", "valve_dead_time", X + 135, yC, deltat=Expr("t_valve"))
+    m.add("SignalRateLimiter", "valve_slew", X + 215, yC, **{"c_up#Value": Expr("r_slew*xv_max"), "c_down#Value": Expr("-r_slew*xv_max")})
+    m.con("M7_delay", "out", "valve_dead_time", "in", signal=True); m.con("valve_dead_time", "out", "valve_slew", "in", signal=True)
+    m.con("valve_slew", "out", valve, "in", signal=True, via=[("x", X + 385), ("y", Y + 10)])
+    m.con("p_VA", "out", "dp", "in1", signal=True); m.con("p_VB", "out", "dp", "in2", signal=True)
+    # container ports
+    xo = xc + 330
+    m.sysport("P", X - 100, yP, (0.0, 0.12, 180.0), face=(1, 0)); m.con("P", "P", "check", "P1")
+    m.sysport("T", X - 100, yT, (0.0, 0.3, 180.0), face=(1, 0)); m.con("return_fit", "P2", "T", "T")
+    m.sysport("ref", X - 320, yC, (0.0, 0.62, 180.0), face=(1, 0)); m.con("ref", "ref", "err", "in1", signal=True)
+    m.sysport("force", xo, Y - 220, (0.0, 0.85, 180.0), face=(-1, 0)); m.con("force", "force", "load", "F", signal=True)
+    m.con("rod_position", "out", "err", "in2", signal=True, via=[("x", xc + 225), ("y", Y - 350), ("x", X - 230)])
+    where_out = {"x": (xo, Y - 310, (-1, 0)), "pB": (xo, Y - 30, (-1, 0)), "p_in": (X - 100, Y - 35, (1, 0)),
+                 "q": (X - 100, Y + 25, (1, 0)), "pA": (X - 100, Y - 95, (1, 0))}
+    for k, (n, comp) in enumerate((("x", "rod_position"), ("p_in", "sens_p_in"), ("pA", "p_VA"), ("pB", "p_VB"), ("q", "sens_q_in"))):
+        ox_, oy_, fc = where_out[n]
+        m.sysport(n, ox_, oy_, (1.0, (k + 1) / 6, 0.0), face=fc); m.con(comp, "out", n, n, signal=True)
+    m.side_label["valve"] = (X + 405, Y + 27)
+    m.label_below.update({"err", "cmd", "dp"})
+    where = ("HULL valve -> 1/4in hose -> strut tube -> FOIL cylinder" if flap else
+             f"valve on the {kind} cylinder, short tube" + (" (location not known yet)" if kind == "yaw" else ""))
+    m.box(X - 370, Y - 400, xo + 410 - X, 820, f"{kind.upper()} ACTUATOR: {where}. Inputs: ref = rod position "
+          "reference (m), force = rod force (N, + retracts). M7 loop: 1 kHz sample and hold, latency t_delay. "
+          "Valve: D636 fit (dead time, slew, 2nd order, null leakage).", size=10)
+    return m
+
+
+# ------------------------------------------------------------------------------------------------ top sheets
+# (instance, sheet kind, column: 0 port side / 1 starboard side, row)
+ACTS = [("flap_P", "flap", 0, 0), ("flap_S", "flap", 1, 0), ("rake_P", "rake", 0, 1), ("rake_S", "rake", 1, 1),
+        ("yaw_P", "yaw", 0, 2), ("yaw_S", "yaw", 1, 2)]
+OUTS = ("x", "p_in", "pA", "pB", "q")
+SUPPLY_OUTS = ("p_pump", "p_acc", "p_junction", "p_return", "p_suction", "q_pump", "q_relief", "acc_gas_volume", "tank_piston",
+               "shaft_power", "shaft_torque")
+
+
+def top_sheet(variant, sup, sheets):
+    fmu = variant == "fmu"
+    m = Sheet(f"poc_{variant}", "POC flight-control hydraulics (design review 2026-12-15): supply + 2 flaps + 2 rakes + 2 yaw. "
+              + ("FMU interface variant." if fmu else "Replay variant: inputs from inputs/replay/<actuator>.csv.")
+              + " Placeholder values. CONFIDENTIAL.")
+    m.param("p_set", 250e5, "Pa", "system pressure (Denis 2026-12-15: 250 bar operating, sized for 350; review deck: flap circuit 280 bar)")
+    X, Y = 2000.0, 2000.0
+    COLX, ROWY, PBUS, TBUS = (X + 800, X + 1400), 420.0, 150.0, 125.0
+    rows = max(r for *_, r in ACTS) + 1
+    m.sub("Supply", sup, X - 130, Y + 420, {"p_set": Expr("p_set"), "p_relief": Expr("p_set+30e5")})
+    SW, SH = sup.icon
+    m.add("HydraulicVolumeMultiPort", "P_junction", X + 400, Y + 420 - SH / 2 + 0.3 * SH, **{"V#Value": 0.05e-3, "Beta_e#Value": 1.0e9, "P1#Pressure": Expr("p_set")})
+    m.add("HydraulicVolumeMultiPort", "T_junction", X + 400, Y + 420 - SH / 2 + 0.7 * SH + 30, **{"V#Value": 0.05e-3, "Beta_e#Value": 1.0e9, "P1#Pressure": 4e5})
+    m.con("Supply", "P", "P_junction", "P1"); m.con("Supply", "T", "T_junction", "P1")
+    if not fmu:
+        yclk = Y + rows * ROWY + 40
+        m.add("SignalTime", "Clock", X + 440, yclk)
+        m.box(X + 340, yclk + 30, 520, 40, "Replay inputs: ../inputs/replay/<actuator>.csv (t, rod ref m, rod force N)", size=9, border=False)
+    for an, kind, col, row in ACTS:
+        sh = sheets[kind]
+        x, y = COLX[col], Y + row * ROWY
+        m.sub(an, sh, x, y, {"ps_design": Expr("p_set")})
+        W, H = sh.icon
+        (_, pp), (_, tp) = m.port_xy(an, "P"), m.port_xy(an, "T")
+        if col == 0:
+            m.con("P_junction", "P1", an, "P", via=[("x", X + 480), ("y", pp)])
+            m.con("T_junction", "P1", an, "T", via=[("x", X + 520), ("y", tp)])
+        else:
+            m.con("P_junction", "P1", an, "P", via=[("x", X + 480), ("y", y - H / 2 - PBUS), ("x", x - W / 2 - 40), ("y", pp)])
+            m.con("T_junction", "P1", an, "T", via=[("x", X + 520), ("y", y - H / 2 - TBUS), ("x", x - W / 2 - 60), ("y", tp)])
+        for nm, dy in (("ref", 40), ("force", 80)):
+            src = f"{an}_{nm}_in"
+            px, py = m.port_xy(an, nm)
+            bx, by = x - W / 2 - (110 if nm == "ref" else 45), py
+            if fmu:
+                m.add("SignalInputInterface", src, bx, by)
+            else:
+                m.add("Signal1DLookupTable", src, bx, by, filename=f"../inputs/replay/{an}.csv",
+                      csvsep=",", inid=0.0, outid=1.0 if nm == "ref" else 2.0, numlineskip=1.0)
+                m.con("Clock", "out", src, "in", signal=True, via=[("x", x - W / 2 - 150), ("y", by)])
+            m.con(src, "out", an, nm, signal=True)
+        if fmu:
+            for k, n in enumerate(OUTS):
+                o = f"out_{an}_{n}"
+                px, py = m.port_xy(an, n)
+                m.add("SignalOutputInterface", o, x + W / 2 + 60 + 95 * (k % 3), py)
+                m.con(an, n, o, "in", signal=True)
+    if fmu:
+        for k, n in enumerate(SUPPLY_OUTS):
+            o = f"out_{n}"
+            px, py = m.port_xy("Supply", n)
+            m.add("SignalOutputInterface", o, px, py + 60 + 50 * (k % 2), rot=90)
+            m.label_below.add(o)
+            m.con("Supply", n, o, "in", signal=True)
+    return m
+
+
+def report(sheets):
+    """Overlap check of every sheet; returns the number of issues."""
+    n = 0
+    for s in sheets:
+        iss = layout.check(s, s.routed())
+        print(f"{s.name}: {len(iss)} layout issue(s)")
+        for i in iss:
+            print("   ", i)
+        n += len(iss)
+    return n
+
+
+if __name__ == "__main__":
+    if "--force" not in sys.argv and "--check" not in sys.argv and any(
+            os.path.exists(os.path.join(MODELS, f)) for f in os.listdir(MODELS) if f.endswith(".hmf")):
+        sys.exit("models/*.hmf exist and are the reference. Use --force to overwrite them (or --check to only check the layout).")
+    sup, flap, rake, yaw = supply_sheet(), actuator_sheet("flap"), actuator_sheet("rake"), actuator_sheet("yaw")
+    kinds = {"flap": flap, "rake": rake, "yaw": yaw}
+    sheets = [sup, flap, rake, yaw, top_sheet("replay", sup, kinds), top_sheet("fmu", sup, kinds)]
+    report(sheets)
+    if "--check" in sys.argv:
+        sys.exit(0)
+    write_icon(sup, "SUPPLY", "pump, relief, filters, accumulator, piston tank")
+    write_icon(flap, "FLAP", "hull valve / foil cylinder")
+    write_icon(rake, "RAKE", "valve on cylinder")
+    write_icon(yaw, "YAW", "valve on cylinder")
+    for s in sheets:
+        open(os.path.join(MODELS, s.name + ".hmf"), "w").write(s.xml(dict(t_stop=10.5, ts=2e-5, nlog=10500)))
+        print("wrote", s.name + ".hmf")
