@@ -31,8 +31,8 @@ if TYPE_CHECKING:
 __all__ = ["DRIVE_FAULT_KIND", "Drive", "DriveFault", "DriveStep", "loads_of"]
 
 DRIVE_FAULT_KIND = Kind("drive_fault", fault=True)
-"""The kind of the line of a drive that raised `DriveFault` or gave an angle that is not finite:
-the plant made no step. Its subject: `("drive",)`. No number."""
+"""The kind of the line of a drive that raised `DriveFault`, or gave an angle that is not finite or
+no angle for one of its things: the plant made no step. Its subject: `("drive",)`. No number."""
 
 
 class DriveFault(HsError):

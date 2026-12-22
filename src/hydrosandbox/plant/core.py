@@ -47,8 +47,11 @@ nothing of this.
   command gives a line of `COMMAND_LIMITED_KIND`, as with an actuator. The drive steps with the
   references and the loads of the step before. `advance` gets the angles of the drive as the
   commands of the driven things. The loads of the step are kept for the next one.
-- A `DriveFault`, or an angle of the drive that is not finite: a line of `DRIVE_FAULT_KIND` and
-  no step; the plant makes no step again until `reset`; the note is "faulted".
+- A `DriveFault`, or an angle of the drive that is missing or not finite: a line of
+  `DRIVE_FAULT_KIND` and no step; the plant makes no step again until `reset`; the note is
+  "faulted".
+- Another error in the start of the drive or in a step is raised again, and the plant is
+  "faulted" too: the drive can be ahead of the craft.
 - `close` closes the drive. The plant then makes no step until `reset`; the note is "drive
   closed".
 """
@@ -186,13 +189,14 @@ class Plant:
 
     def _start_drive(self, make: Callable[[], Drive]) -> tuple[HealthLine, ...]:
         """Close the drive, make a new one and start it at the trim (module docstring). It gives
-        the health lines of the start."""
-        self.close()
-        out = self._sim.advance(self._state.copy(), self._base, sea=self._sea_now())
-        if not out.stepped:
-            self._faulted = True
-            return out.health_lines
+        the health lines of the start. An error that is not a `DriveFault` leaves the plant
+        faulted at step 0 of this epoch and is raised again."""
         try:
+            self.close()
+            out = self._sim.advance(self._state.copy(), self._base, sea=self._sea_now())
+            if not out.stepped:
+                self._faulted = True
+                return out.health_lines
             self._drive = drive = make()
             self._driven = {name: self._sim.craft.thing(name) for name in drive.things}
             self._loads = loads_of(self._sim.craft, tuple(self._driven), out)
@@ -201,6 +205,8 @@ class Plant:
         except DriveFault as fault:
             return self._drive_fault(fault.message)
         except BaseException:
+            self._faulted = True
+            self._record = self._made((), (), self._base)
             self.close()
             raise
         return at_step((*limited, *lines), self._state.steps)
@@ -223,7 +229,10 @@ class Plant:
 
     def _taken(self, step: DriveStep) -> tuple[dict[Control, float], tuple[HealthLine, ...]]:
         """The angles of a step of the drive as commands of the driven things, and its health
-        lines. It keeps the signals. An angle that is not finite is a `DriveFault`."""
+        lines. It keeps the signals. An angle that is missing or not finite is a `DriveFault`."""
+        missing = [name for name in self._driven if name not in step.angles]
+        if missing:
+            raise DriveFault(f"it gave no angle for {', '.join(missing)}")
         bad = [f"{name} = {step.angles[name]!r}" for name in self._driven
                if not math.isfinite(step.angles[name])]
         if bad:
@@ -293,8 +302,16 @@ class Plant:
         if command is None or not self.ready():
             self._record = self._remade()
             return self._record
-        self._record = self._stepped(command) if self._drive is None \
-            else self._driven_step(self._drive, command)
+        if self._drive is None:
+            self._record = self._stepped(command)
+        else:
+            try:
+                self._record = self._driven_step(self._drive, command)
+            except BaseException:
+                # The drive can be ahead of the craft: the plant must not fly on.
+                self._faulted = True
+                self._record = self._remade()
+                raise
         self._events = ()
         return self._record
 

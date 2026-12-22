@@ -21,6 +21,7 @@ from trim_craft import TrimSetup, solve
 
 import hydrosandbox as hs
 from hydrosandbox.errors import InvalidDefinition
+from hydrosandbox.health import Kind
 from hydrosandbox.plant import (
     DRIVE_FAULT_KIND,
     CommandMessage,
@@ -32,12 +33,16 @@ from hydrosandbox.plant import (
     loads_of,
 )
 from hydrosandbox.sim.actuators import COMMAND_LIMITED_KIND
+from hydrosandbox.sim.advance import COMMAND_NOT_FINITE_KIND
 
 pytestmark = pytest.mark.gpu
 
 SIX = ("flap_port", "flap_stbd", "rake_port", "rake_stbd", "yaw_port", "yaw_stbd")
 TAU_S = 0.05
 """The time constant of the six actuators of the typed MiniPOC."""
+
+A = hs.Sea.regular(height_m=0.1, period_s=2.0, from_deg=0.0)
+"""The small regular sea of `test_core.py`; no band is checked on its values."""
 
 type Made = tuple[hs.Simulator, hs.Trim]
 
@@ -272,6 +277,164 @@ def test_an_angle_that_is_not_finite_stops_the_plant(driven):
 
 def test_a_drive_fault_stops_the_plant(driven):
     _stops_at_the_second_step(driven, _Faulty, "the test model stopped")
+
+
+def test_an_angle_that_is_missing_stops_the_plant(driven):
+    class Missing(LagDrive):
+        def step(self, references: Mapping[str, float], loads: Mapping[str, float],
+                 dt_s: float) -> DriveStep:
+            found = super().step(references, loads, dt_s)
+            if len(self.steps) < 2:
+                return found
+            return DriveStep({n: a for n, a in found.angles.items() if n != "yaw_port"},
+                             found.signals)
+
+    _stops_at_the_second_step(driven, Missing, "yaw_port")
+
+
+def _flies_after_a_reset(plant: Plant, base: hs.Command) -> None:
+    epoch = plant.record.epoch
+    record = plant.reset()
+    assert (record.epoch, record.step, record.notes) == (
+        epoch + 1, 0, ("waits for the first command",))
+    _offer(plant, base)
+    assert plant.step().step == 1 and plant.ready()
+
+
+@pytest.mark.parametrize("place", ["drive", "advance"])
+def test_another_error_of_a_step_stops_the_plant_and_comes_out(driven, monkeypatch, place):
+    # The drive is ahead of the craft after such an error: the plant must not fly on.
+    class Broken(LagDrive):
+        def step(self, references: Mapping[str, float], loads: Mapping[str, float],
+                 dt_s: float) -> DriveStep:
+            if len(self.steps) == 1:
+                raise RuntimeError("a fault of the code")
+            return super().step(references, loads, dt_s)
+
+    sim, trim = driven
+    maker = DriveMaker(lambda: (Broken if place == "drive" and len(maker.made) == 1
+                                else LagDrive)(SIX))
+    plant, _ = _plant(driven, maker)
+    _offer(plant, sim.command(trim))
+    good = plant.step()
+
+    def no_advance(*args: Any, **kwargs: Any) -> Any:
+        raise RuntimeError("a fault of the code")
+
+    with monkeypatch.context() as patch:
+        if place == "advance":
+            patch.setattr(sim, "advance", no_advance)
+        with pytest.raises(RuntimeError, match="a fault of the code"):
+            plant.step()
+    assert not plant.ready()
+    record = plant.record
+    assert record.notes == ("faulted",) and not record.command_active
+    assert record.step == 1 and record.truth == good.truth
+    count = len(maker.made[1].steps)
+    assert plant.step().step == 1 and len(maker.made[1].steps) == count
+    _flies_after_a_reset(plant, sim.command(trim))
+
+
+@pytest.mark.parametrize("place", ["constructor", "start"])
+def test_another_error_at_a_reset_leaves_no_record_of_the_old_epoch(driven, place):
+    class Broken(LagDrive):
+        def start(self, angles: Mapping[str, float], loads: Mapping[str, float]) -> DriveStep:
+            raise RuntimeError("a fault of the code")
+
+    calls: list[int] = []
+
+    def make() -> LagDrive:
+        calls.append(1)
+        if len(calls) != 3:  # the check of `Run`, the first plant start, then the reset
+            return LagDrive(SIX)
+        if place == "constructor":
+            raise RuntimeError("a fault of the code")
+        return Broken(SIX)
+
+    sim, trim = driven
+    plant, maker = _plant(driven, DriveMaker(make))
+    _offer(plant, sim.command(trim))
+    plant.step()
+    with pytest.raises(RuntimeError, match="a fault of the code"):
+        plant.reset()
+    record = plant.record
+    assert (record.epoch, record.step, record.time_s) == (1, 0, 0.0)
+    assert record.notes == ("faulted",) and not plant.ready()
+    assert all(drive.closed == 1 for drive in maker.made)
+    _flies_after_a_reset(plant, sim.command(trim))
+
+
+@pytest.mark.parametrize(("call", "steps"), [(1, 0), (3, 1)])
+def test_a_fault_of_advance_stops_the_plant(driven, monkeypatch, call, steps):
+    # Call 1 of `advance` is the throwaway step of the start; call 3 is the second step.
+    sim, trim = driven
+    prop = sim.craft.thing("prop_port", hs.Propeller).command
+    real, calls = sim.advance, []
+
+    def advance(state: Any, command: hs.Command, **kwargs: Any) -> Any:
+        calls.append(1)
+        return real(state, command.with_(prop, math.nan) if len(calls) == call else command,
+                    **kwargs)
+
+    monkeypatch.setattr(sim, "advance", advance)
+    plant, maker = _plant(driven)
+    _offer(plant, sim.command(trim))
+    for _ in range(steps + 1):
+        plant.step()
+    record = plant.record
+    assert record.step == steps and record.notes == ("faulted",) and not record.command_active
+    assert COMMAND_NOT_FINITE_KIND in [line.kind for line in record.health_lines]
+    assert not plant.ready() and len(calls) == call
+    assert sum(len(d.starts) for d in maker.made) == (0 if call == 1 else 1)
+    _flies_after_a_reset(plant, sim.command(trim))
+
+
+def test_the_sea_reaches_the_step_of_a_run_with_a_drive(lagged, driven):
+    maker = DriveMaker(lambda: LagDrive(SIX, TAU_S))
+    plants = [Plant(Run(*lagged, sea=A)), Plant(Run(*driven, sea=A, drive=maker)),
+              Plant(Run(*driven, drive=maker))]
+    for plant in plants:
+        _offer(plant, driven[0].command(driven[1]) if plant is not plants[0]
+               else lagged[0].command(lagged[1]))
+    for _ in range(5):
+        lag, sea, calm = (_truth_bits(plant.step()) for plant in plants)
+        assert sea == lag
+        assert sea != calm
+
+
+def test_the_loads_of_the_start_are_those_in_the_sea(driven):
+    sim, trim = driven
+    maker = DriveMaker(lambda: LagDrive(SIX))
+    Plant(Run(sim, trim, sea=A, drive=maker))
+    ((_, at_start),) = maker.made[-1].starts
+    in_sea, calm = (loads_of(sim.craft, SIX, sim.advance(sim.state(trim), sim.command(trim),
+                                                         sea=sea)) for sea in (A, None))
+    assert at_start == in_sea != calm
+
+
+def test_the_health_lines_of_the_drive_reach_the_record(driven):
+    kind = Kind("a_test_drive_line")
+
+    class Talks(LagDrive):
+        def start(self, angles: Mapping[str, float], loads: Mapping[str, float]) -> DriveStep:
+            found = super().start(angles, loads)
+            return DriveStep(found.angles, found.signals, (kind.line("the start"),))
+
+        def step(self, references: Mapping[str, float], loads: Mapping[str, float],
+                 dt_s: float) -> DriveStep:
+            found = super().step(references, loads, dt_s)
+            return DriveStep(found.angles, found.signals,
+                             (kind.line(f"step {len(self.steps)}"),))
+
+    def lines(record: StepRecord) -> list[tuple[str, str, int | None]]:
+        return [(x.text, x.origin, x.step) for x in record.health_lines if x.kind == kind]
+
+    sim, trim = driven
+    plant, _ = _plant(driven, DriveMaker(lambda: Talks(SIX)))
+    assert lines(plant.record) == [("the start", "step", 0)]
+    _offer(plant, sim.command(trim))
+    assert lines(plant.step()) == [("step 1", "step", 0)]
+    assert lines(plant.step()) == [("step 2", "step", 1)]
 
 
 def test_a_drive_fault_of_the_start_stops_the_plant(driven):
