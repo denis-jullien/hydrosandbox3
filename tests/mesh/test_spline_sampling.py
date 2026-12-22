@@ -757,18 +757,27 @@ def test_the_node_surface_of_a_typed_shape_is_its_mean_surface():
     assert np.array_equal(nodes, expected_nodes) and np.array_equal(upper, expected_upper)
 
 
-def test_a_bent_joint_past_the_middle_meshes_with_the_element_before(tmp_path):
-    # `kinked.foil` has 2 elements. Its element Inner with its reflection (DuplicatedAndReflected,
-    # made in the test) gives a part of 3 elements: a joint of 5.72 degrees at the root (joint 1,
-    # 2 j = 2 <= 3) and the kink of 8.84 degrees (joint 2, 2 j = 4 > 3).
+def _kinked_three(tmp_path, *, reverse=False):
+    """`kinked.foil` has 2 elements. Its element Inner with its reflection
+    (DuplicatedAndReflected, made here in a copy of the file) gives the part ("InnerMirror",
+    "Inner", "Outer") of 3 elements, with `joint_angle_deg` 9: `(file, wing)`. With `reverse`
+    the span parameter of Inner is reversed in the copy (`reversed_element`, no flag)."""
     document = json.loads((DATA / "kinked.foil").read_text())
+    if reverse:
+        document = reversed_element(document, "Inner")
     (inner,) = [item for item in document["Elements"] if item["Name"] == "Inner"]
     inner["DuplicatedAndReflected"] = True
     inner["DuplicatedAndReflectedName"] = "InnerMirror"
-    path = tmp_path / "kinked_three.foil"
+    path = tmp_path / f"kinked_three_{reverse}.foil"
     path.write_text(json.dumps(document))
     file = hs.FoilFile(path, at_m=(0.3, -0.1, 0.25))
-    wing = file.foil("wing", ("InnerMirror", "Inner", "Outer"), joint_angle_deg=9.0)
+    return file, file.foil("wing", ("InnerMirror", "Inner", "Outer"), joint_angle_deg=9.0)
+
+
+def test_a_bent_joint_past_the_middle_meshes_with_the_element_before(tmp_path):
+    # The part of 3 elements of `_kinked_three`: a joint of 5.72 degrees at the root (joint 1,
+    # 2 j = 2 <= 3) and the kink of 8.84 degrees (joint 2, 2 j = 4 > 3).
+    file, wing = _kinked_three(tmp_path)
     made = hs.mesh_unchecked(hs.Craft("kinked", [wing], body=BODY), SOLVE)
     lat = made.of(wing)
     first, second = _joint_rows(wing.shape, lat)
@@ -838,22 +847,14 @@ def test_a_hard_point_within_same_eta_of_a_joint_gets_the_node_line_of_the_joint
 
 
 def test_the_node_line_past_the_middle_takes_a_reversed_element_before_at_its_t0_end(tmp_path):
-    # The part of 3 elements of `test_a_bent_joint_past_the_middle_meshes_with_the_element_before`,
-    # with the span parameter of Inner reversed in the file (`reversed_element`, no flag): Inner
-    # (the element before joint 2, 2 j = 4 > 3) now runs against the span, so its end at the
-    # joint is its `t0` end. The node line there is the node line of the part made from the file
-    # as it is (the same shape, the ends of Inner exchanged), not the element after.
-    document = json.loads((DATA / "kinked.foil").read_text())
+    # The part of 3 elements of `_kinked_three`, with the span parameter of Inner reversed in the
+    # file (`reversed_element`, no flag): Inner (the element before joint 2, 2 j = 4 > 3) now
+    # runs against the span, so its end at the joint is its `t0` end. The node line there is the
+    # node line of the part made from the file as it is (the same shape, the ends of Inner
+    # exchanged), not the element after.
     shapes = []
     for reverse in (False, True):
-        data = reversed_element(document, "Inner") if reverse else json.loads(json.dumps(document))
-        (inner,) = [item for item in data["Elements"] if item["Name"] == "Inner"]
-        inner["DuplicatedAndReflected"] = True
-        inner["DuplicatedAndReflectedName"] = "InnerMirror"
-        path = tmp_path / f"kinked_three_{reverse}.foil"
-        path.write_text(json.dumps(data))
-        file = hs.FoilFile(path, at_m=(0.3, -0.1, 0.25))
-        shape = file.foil("wing", ("InnerMirror", "Inner", "Outer"), joint_angle_deg=9.0).shape
+        shape = _kinked_three(tmp_path, reverse=reverse)[1].shape
         assert isinstance(shape, SplineShape)
         shapes.append(shape)
     plain, flipped = shapes
@@ -886,17 +887,11 @@ class _SteppedAtJoint(SplineShape):
 
 
 def test_the_node_line_past_the_middle_takes_the_airfoil_of_the_element_before(tmp_path):
-    # The part of 3 elements of the test above, with a step of the airfoil at joint 2: the node
+    # The part of 3 elements of `_kinked_three`, with a step of the airfoil at joint 2: the node
     # line has the camber of the run before the joint (the run of Inner), the shape the camber of
     # the run after it.
-    document = json.loads((DATA / "kinked.foil").read_text())
-    (inner,) = [item for item in document["Elements"] if item["Name"] == "Inner"]
-    inner["DuplicatedAndReflected"] = True
-    inner["DuplicatedAndReflectedName"] = "InnerMirror"
-    path = tmp_path / "kinked_three.foil"
-    path.write_text(json.dumps(document))
-    file = hs.FoilFile(path, at_m=(0.3, -0.1, 0.25))
-    plain = file.foil("wing", ("InnerMirror", "Inner", "Outer"), joint_angle_deg=9.0).shape
+    file, wing = _kinked_three(tmp_path)
+    plain = wing.shape
     assert isinstance(plain, SplineShape)
     shape = _SteppedAtJoint(plain.source, plain.owner, plain.declared_at)
     joint = shape.breaks[-1].eta

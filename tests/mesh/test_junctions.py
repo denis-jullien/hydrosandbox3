@@ -21,8 +21,9 @@ from hydrosandbox.mesh.junctions import (
     point_segment_distances,
     point_triangle_distances,
 )
+from hydrosandbox.mesh.lattice import SAME_ETA
 
-AF = hs.Airfoil.naca4("0012")
+AF =hs.Airfoil.naca4("0012")
 CHORD = 0.12
 PLAN = hs.Solve(dt_s=0.005, reference_speed_ms=6.0, speed_range_ms=(4.0, 10.0))
 
@@ -744,7 +745,8 @@ def over_points(strut, wing):
     """An independent measure: for each chord point of the last end line of `strut` (on the
     port half of the made wing), the crossing of its line along the span (from the first
     station) with the plane of the port half of `wing`, and whether the crossing is over the
-    chord of the wing."""
+    chord of the wing. The measure is at any length: the stated length of the strut is not in
+    it."""
     root, tip = strut.shape.mean_surface([0.0, 1.0], X)[0]
     le0, le1 = wing.shape.mean_surface([0.0, 0.5], [0.0])[0][:, 0]
     te0 = wing.shape.mean_surface([0.0], [1.0])[0][0, 0]
@@ -795,6 +797,10 @@ def test_the_places_of_a_mirror_pair_of_continued_ends_are_a_mirror(incidence_de
     made = hs.mesh_unchecked(hs.Craft("pair", parts, body=BODY_PART), PLAN)
     records = {item.part: item for item in made.junctions}
     assert sorted(records) == ["port", "stbd"]
+    # The welded node line of the wing is the line at the place of `declared_junctions` (the
+    # lattice merges hard points nearer than `SAME_ETA`).
+    for name, record in records.items():
+        assert abs(made.lattices["wing"].eta[record.line] - places[name]) <= SAME_ETA
     nodes = np.asarray(made.lattices["wing"].nodes)
     port, stbd = nodes[records["port"].line], nodes[records["stbd"].line]
     assert np.abs(port[:, 1] + stbd[:, 1]).max() <= 1e-9
@@ -807,8 +813,18 @@ def test_the_real_front_struts_get_mirror_places_on_the_wing(incidence_deg):
     # Stop S2: with the search over all the points of the end, the wing leading edge at the two
     # places was 7.5 mm (0 degrees) and 7.7 mm (2 degrees) off a mirror. The file is a mirror to
     # 0.057 mm.
-    made = hs.mesh_unchecked(poc_front(incidence_deg, 0.21), POC_SOLVE)
+    craft = poc_front(incidence_deg, 0.21)
+    made = hs.mesh_unchecked(craft, POC_SOLVE)
     records = {item.part: item for item in made.junctions}
+    # The welded node line of the wing is the line at the place of `declared_junctions`, on the
+    # shapes that the mesh reads (the lattice merges hard points nearer than `SAME_ETA`).
+    parts = craft.lifting_parts()
+    junctions = declared_junctions(parts, shapes={part.name: made.shape_of(part) for part in parts},
+                                   tolerance=POC_SOLVE.loft_tolerance)
+    places = {end.part: end.eta for end in junctions.ends if end.other == "wing"}
+    assert sorted(places) == ["strut_port", "strut_stbd"]
+    for name, place in places.items():
+        assert abs(made.lattices["wing"].eta[records[name].line] - place) <= SAME_ETA
     nodes = np.asarray(made.lattices["wing"].nodes)
     port = nodes[records["strut_port"].line][0]                       # leading-edge node
     stbd = nodes[records["strut_stbd"].line][0]

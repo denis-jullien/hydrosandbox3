@@ -270,20 +270,21 @@ Each place is in the axes of the file, with each joint at zero angle.
   (the first point from the leading edge whose line along the span meets the other part). So
   a port and a starboard strut that are a mirror get places that are a mirror. The nodes of
   the end row aft of that point move sideways onto that station (on the POC front struts by
-  up to 10.7 mm). This rule has no source (Denis 2026-12-21). The stated length must reach each node of the end row (the lattice)
-  that is over the other part: a node whose line along the span meets the other part. A node
-  aft of the trailing edge of the other part asks for no length. An end that needs more than
-  the stated length is refused by the mesh with the length along the span that the farthest of
-  these nodes needs, so one correction is enough. Write the smallest round value above the
-  length in the refusal, not above the distance to the other part: the two differ when the end
-  is not square to the other part. Do not use the `moved` of the `junction` line for this: it
-  can be smaller than the length that the nodes need, and a value just above it is refused (on
-  the POC front struts at 5 degrees of incidence: `moved` 0.1973 m, the refusal 0.2011 m). Put
-  the measured value in a comment. Give a length only for an end of `ends_on`. An end with a
-  stated length that meets the other part, but with no node of its end row over the lattice of
-  the other part (for example, over the free tip width of a foil) and with no other part
-  joined on it, is refused by the mesh: it would get no junction. An end with no stated length
-  gets the note "no lattice of another part under it" in this case, and no error.
+  up to 10.7 mm). This rule has no source (Denis 2026-12-21). The stated length must reach each
+  node of the end row (the lattice) that is over the other part: a node whose line along the
+  span meets the other part. A node aft of the trailing edge of the other part asks for no
+  length. An end that needs more than the stated length is refused by the mesh with the length
+  along the span that the farthest of these nodes needs, so one correction is enough. Write the
+  smallest round value above the length in the refusal, not above the distance to the other
+  part: the two differ when the end is not square to the other part. Do not use the `moved` of
+  the `junction` line for this: it can be smaller than the length that the nodes need, and a
+  value just above it is refused (on the POC front struts at 5 degrees of incidence: `moved`
+  0.1973 m, the refusal 0.2011 m). Put the measured value in a comment. Give a length only for
+  an end of `ends_on`. An end with a stated length that meets the other part, but with no node
+  of its end row over the lattice of the other part (for example, over the free tip width of a
+  foil) and with no other part joined on it, is refused by the mesh: it would get no junction.
+  An end with no stated length gets the note "no lattice of another part under it" in this
+  case, and no error.
 - **The other side.** `hs.reflected(strut_stbd, name="strut_port")` gives the reflection of the
   starboard strut about the plane y = 0. It works on a foil or a strut of typed sections.
   Give a name to the reflection. The rules (the names of the flaps and joints, the ends, the
@@ -397,8 +398,9 @@ def front_parts(file: hs.FoilFile, incidence_deg: float) -> tuple[hs.Foil, list[
   `IsSectionFlipped` on such an element, for example `WingOBPort` of the POC front file. HS
   accepts the flag only on an element that runs against the span order of a part of 2 or more
   elements, and not on a reflection; the flag changes nothing in the shape. A flag on an element
-  that runs with the span, on a part of one element or on a reflection is refused: list the
-  elements of a foil from port to starboard.
+  that runs with the span, on a part of one element or on a reflection is refused: give the
+  elements in an order of the span in which each flagged element runs against it (list a foil
+  from port to starboard to have its upper side up).
 - `incidence_deg` turns each element about its quarter-chord line. A positive incidence moves
   the trailing edge toward the lower side: for a foil from port to starboard, the nose goes up.
 - A flap gives its place by `span_m`: for each element, a range in metres along the leading

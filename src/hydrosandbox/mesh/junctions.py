@@ -33,8 +33,9 @@ gets no free tip width.
   has a crossing within the stated length, the crossings at any length give the line of the
   continued end. An end whose line does not meet the other part at any length is refused. The
   snap (below) refuses an end with a stated length that does not reach each node of its end row
-  that is over the other part, and an end with a stated length that gets no junction. An end
-  with no entry keeps the rule above.
+  that is over the other part, and an end with a stated length with no node of its end row over
+  the other part and with no record of another part joined on it (below). An end with no entry
+  keeps the rule above.
 - The place on the other part: each own station, corner and break of the other part
   (`Shape.stations`, `Shape.corners`, `Shape.breaks`; the line of a break is the node line of
   the lattice there, `Shape.node_surface`) whose line is not farther than
@@ -419,12 +420,11 @@ def _stated(part: LiftingPart, end: int) -> float | None:
     return dict(part.end_gap_m).get(END_NAMES[end])
 
 
-def reach_m(part: LiftingPart, end: int, end_chord_m: float) -> float:
-    """The reach of the end `end` (0 or 1) of `part` (module docstring): its stated length
-    (`end_gap_m`, rule 3 of the POC craft design, 6.3), else `JUNCTION_FRACTION` times
+def reach_m(gap_m: float | None, end_chord_m: float) -> float:
+    """The reach of an end (module docstring): its stated length `gap_m` (`end_gap_m`, rule 3
+    of the POC craft design, 6.3; `_stated`), else (None) `JUNCTION_FRACTION` times
     `end_chord_m`."""
-    stated = _stated(part, end)
-    return JUNCTION_FRACTION * end_chord_m if stated is None else stated
+    return JUNCTION_FRACTION * end_chord_m if gap_m is None else gap_m
 
 
 def _ends_on_ends(
@@ -730,8 +730,9 @@ def snap_joined_ends(
             points = built[row]
             chord_m = float(np.linalg.norm(points[-1] - points[0]))
             limit_m = JUNCTION_FRACTION * chord_m
-            reach = reach_m(part, end, chord_m)
-            stated = _stated(part, end) is not None
+            gap_m = _stated(part, end)
+            reach = reach_m(gap_m, chord_m)
+            stated = gap_m is not None
             step, source = _line_moves(
                 points, _unit(points - built[inner]), [surfaces[other.name]],
                 np.inf if stated else reach,
@@ -743,8 +744,10 @@ def snap_joined_ends(
                     distance_m = _surface_distance(points, surfaces[name])
                     raise refused(
                         owner_text(type(part).__name__.lower(), part.name),
-                        _stated_reach_text(end, len(points), hit.size, distance_m / chord_m,
-                                           distance_m, need_m, reach, shape_of[name].owner, name),
+                        _stated_reach_text(end, nodes=len(points), over=hit.size,
+                                           ratio=distance_m / chord_m, distance_m=distance_m,
+                                           need_m=need_m, gap_m=reach,
+                                           other_owner=shape_of[name].owner, other=name),
                         part.declared_at,
                         field="end_gap_m",
                         end=END_NAMES[end],
@@ -820,28 +823,29 @@ def snap_joined_ends(
                 "the wake rule); no lattice of another part under this end"
             )
             continue
-        part = by_name[name]
-        gap_m = _stated(part, end)
+        stated_part = by_name[name]
+        gap_m = _stated(stated_part, end)
         if gap_m is not None:
             # Denis 2026-12-22 (design 6.3): a stated end that gets no junction is refused. No
             # length makes this end join, so the text gives the facts and no length.
-            nodes = grids[name].shape[1]
+            row_nodes = grids[name].shape[1]
             raise refused(
-                owner_text(type(part).__name__.lower(), name),
-                _no_junction_text(end, nodes, gap_m, shape_of[other].owner),
-                part.declared_at,
+                owner_text(type(stated_part).__name__.lower(), name),
+                _no_junction_text(end, nodes=row_nodes, gap_m=gap_m,
+                                  other_owner=shape_of[other].owner),
+                stated_part.declared_at,
                 field="end_gap_m",
                 end=END_NAMES[end],
                 part=name,
                 other=other,
                 over=0,
-                nodes=nodes,
+                nodes=row_nodes,
                 end_gap_m=gap_m,
             )
     return snapped, tuple(records), tuple(notes), tuple(snapped_ends)
 
 
-def _no_junction_text(end: int, nodes: int, gap_m: float, other_owner: str) -> str:
+def _no_junction_text(end: int, *, nodes: int, gap_m: float, other_owner: str) -> str:
     """The text of the refusal of an end with a stated length (`end_gap_m`) that gets no
     junction (`snap_joined_ends`): no node of its end row (`nodes` nodes) is over the lattice of
     the other part, and no record of another part is joined on this end."""
@@ -849,14 +853,15 @@ def _no_junction_text(end: int, nodes: int, gap_m: float, other_owner: str) -> s
     return (
         f"ends_on[{end_name!r}]: 0 of the {nodes} nodes of the {end_name} end row are over the "
         f"lattice of {other_owner} (the line along the span of each node does not meet it at "
-        f"any length), and no other part is joined on this end; with "
-        f"end_gap_m[{end_name!r}] = {gap_m:g} m the mesh gives no junction record and no wake "
-        "rule for this end"
+        f"any length), and no other part is joined on this end; end_gap_m[{end_name!r}] = "
+        f"{gap_m:g} m is stated, and at this length and at each other length the mesh gives no "
+        "junction record and no wake rule for this end"
     )
 
 
 def _stated_reach_text(
     end: int,
+    *,
     nodes: int,
     over: int,
     ratio: float,

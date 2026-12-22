@@ -1269,8 +1269,9 @@ What stage 2a is and is not:
     strip layout of the other part: a junction place, a flap end, a kink or an end, each fixed in
     the definition, ruling R18 of the plan; or a node line already at the foot within round-off), a
     junction end with no lattice of another part under it, and a junction of two parts on different
-    frames get no record and so no rule E. A junction end with a stated length (`end_gap_m`) and
-    no lattice of another part under it is refused, except when another part is joined on it. The gate report table and `Mesh.junction_notes` say it.
+    frames get no record and so no rule E. The gate report table and `Mesh.junction_notes` say it.
+    A junction end with a stated length (`end_gap_m`) and no lattice of another part under it is
+    refused, except when another part is joined on it.
     The end of an L junction that is the weld line of the other part (the foil end under a strut on
     a cambered foil) has no record of its own; its note says that the other part is joined on this
     end, and the record of the other part gives the wake rule. A declared foot where the other

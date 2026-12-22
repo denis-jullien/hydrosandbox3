@@ -420,12 +420,15 @@ def test_a_declared_angle_lets_the_kink_through_and_the_break_takes_the_element_
     assert measure.angle_deg == pytest.approx(KINK_DEG, rel=1e-6)
     eta = wing.shape.breaks[0].eta
     # A part of one element runs from `t = 0` to `t = 1`; in the wing "Outer" can run against
-    # the span. So the end of the lone part at the joint is at `eta` 0.0 or 1.0, and its lateral
-    # direction there has the sign of the order of the span.
-    reversed_ = spline(wing)._pieces[1].reversed  # pyright: ignore[reportPrivateUsage]
-    end = outer.shape.station(1.0 if reversed_ else 0.0)
+    # the span. So the end of the lone part at the joint is at `eta` 0.0 or 1.0: the one end whose
+    # leading edge is the leading edge of the wing at the break. Its lateral direction there has
+    # the sign of the order of the span.
     at = wing.shape.station(eta)
-    assert np.array_equal(at.le_m, end.le_m) and at.chord_m == end.chord_m
+    (end_eta,) = [value for value in (0.0, 1.0)
+                  if np.array_equal(outer.shape.station(value).le_m, at.le_m)]
+    reversed_ = end_eta == 1.0
+    end = outer.shape.station(end_eta)
+    assert at.chord_m == end.chord_m
     assert np.array_equal(at.lateral, -end.lateral if reversed_ else end.lateral)
     # Just before the break the wing has the lateral direction of "Inner": the kink is there.
     before = wing.shape.station(float(np.nextafter(eta, 0.0))).lateral
@@ -896,7 +899,9 @@ def _flag_refusal(path, elements) -> hs.InvalidDefinition:
     wing = hs.FoilFile(path, at_m=AT_M).foil("wing", elements)
     with pytest.raises(hs.InvalidDefinition) as caught:
         _ = wing.shape.length_m
-    assert "list the elements of a foil from port to starboard" in caught.value.message
+    assert ("not on a reflection: give the elements in an order of the span in which each "
+            "flagged element runs against it (list a foil from port to starboard to have its "
+            "upper side up)") in caught.value.message
     return caught.value
 
 

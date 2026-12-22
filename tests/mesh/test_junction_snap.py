@@ -477,42 +477,44 @@ def test_a_stated_gap_gives_a_record_with_the_continuation():
 
 
 def test_reach_is_the_stated_length_else_the_fraction_of_the_end_chord():
-    craft, _ = _continued({"last": 0.16})
-    strut = craft.part("strut", hs.Strut)
-    assert reach_m(strut, 1, 0.4) == 0.16
-    assert reach_m(strut, 0, 0.4) == JUNCTION_FRACTION * 0.4
-    assert reach_m(craft.part("wing", hs.Foil), 1, 0.5) == JUNCTION_FRACTION * 0.5
+    assert reach_m(0.16, 0.4) == 0.16
+    assert reach_m(None, 0.4) == JUNCTION_FRACTION * 0.4
+    assert reach_m(None, 0.5) == JUNCTION_FRACTION * 0.5
 
 
 def test_a_stated_gap_does_not_weld_an_end_onto_a_far_hard_point():
     # Fix round 1 of Task 4 (spec 6.3: a longer stated length cannot move a junction onto a far
-    # break). The wing has a flap from eta 0.7 (y 0.40 m, a hard point), 0.10 m from the crossing
-    # at y 0.3 m: inside the stated 0.16 m, outside 0.05 x 0.4 m = 0.02 m. The node line of the
-    # place is left out (the place is given as no inner place, as the short end rule can do). The
+    # break). The foil of the flat T (chord 0.1 m, y -0.4 to 0.4 m) has a flap to y 0.3435 m (a
+    # hard point), 44 mm from the foot of the strut at y 0.3875 m: inside the stated 0.05 m,
+    # outside 0.05 x 0.1 m = 5 mm. The place of the foot (eta 0.984375, 12.5 mm inside the tip)
+    # is nearer the free tip than the short end rule allows, so the foil lattice leaves it out;
+    # its outermost node line is at y 0.38773 m, so the foot is over the lattice (by 0.23 mm). The
     # weld keeps the limit of today: a note "beside the node lines", no record, no move sideways.
-    wing = hs.Foil("wing", sections=tuple(hs.Section((0.0, y_m, 0.0), 0.5, AF)
-                                          for y_m in (-1.0, 1.0)),
-                   flaps=(hs.Flap("wing_flap", 0.75, limits_rad=(-0.2, 0.2), eta=(0.7, 1.0)),))
-    strut = hs.Strut("strut", sections=(hs.Section((0.0, 0.3, -0.65), 0.4, AF),
-                                        hs.Section((0.0, 0.3, -0.15), 0.4, AF)),
-                     ends_on={"last": wing}, end_gap_m={"last": 0.16})
-    craft = hs.Craft("far_weld", [wing, strut], body=BODY_PART)
-    mesh = hs.mesh_unchecked(
-        craft, hs.Solve(dt_s=0.005, reference_speed_ms=6.0, speed_range_ms=(4.0, 10.0)))
-    junctions = Junctions((JoinedEnd("strut", 1, "wing", 1.0, True),), ())   # no inner place
-    parts = craft.lifting_parts()
-    built = {part.name: lattice(part, mesh.part_meshes[part.name],
-                                junctions=junctions.places(part.name),
-                                joined_ends=junctions.joined(part.name)) for part in parts}
-    snapped, records, notes, ends = snap_joined_ends(parts, built, junctions)
-    assert not np.any(np.abs(snapped["wing"].eta - 0.65) <= 1e-6)      # no node line at the place
-    assert np.any(np.abs(snapped["wing"].eta - 0.7) <= 1e-12)          # the far hard point
-    assert records == ()
-    assert notes == ("strut end 1: beside the node lines of wing (100.000 mm), no wake rule",)
-    foot = np.asarray(snapped["strut"].nodes[-1])
-    assert np.abs(foot[:, 1] - 0.3).max() <= 1e-12                     # no move sideways
-    assert np.abs(foot[:, 2]).max() <= 1e-12                           # the node move: 0.15 m
-    assert ends == (("strut", 1, "wing"),)
+    # The node move reads the stated length: the foot is 30 mm above the foil.
+    flap = hs.Flap("flap", 0.75, limits_rad=(-0.2, 0.2), eta=(0.5, (0.4 + 0.3435) / 0.8))
+    foil = hs.Foil("foil", sections=tuple(hs.Section((0.0, y_m, 0.45), 0.1, AF)
+                                          for y_m in (-0.4, 0.0, 0.4)), flaps=(flap,))
+    strut = hs.Strut("strut", sections=(hs.Section((0.0, 0.3875, 0.0), 0.1, AF),
+                                        hs.Section((0.0, 0.3875, 0.42), 0.1, AF)),
+                     ends_on={"last": foil}, end_gap_m={"last": 0.05})
+    craft = hs.Craft("far_weld", [foil, strut], body=BODY_PART)
+    solve = hs.Solve(dt_s=0.005, reference_speed_ms=6.0, speed_range_ms=(4.0, 10.0),
+                     free_surface="none")
+    solve = solve.with_part("foil", chordwise=4, least_strips=16).with_part("strut", chordwise=4)
+    place = (0.4 + 0.3875) / 0.8
+    assert declared_junctions(craft.lifting_parts()).places("foil") == pytest.approx(
+        (place,), abs=1e-9)
+    mesh = hs.mesh_unchecked(craft, solve)
+    eta = np.asarray(mesh.lattices["foil"].eta)
+    assert not np.any(np.abs(eta - place) <= 1e-6)                    # no node line at the place
+    assert np.any(np.abs(eta - (0.4 + 0.3435) / 0.8) <= 1e-12)        # the far hard point
+    assert mesh.junctions == ()
+    assert mesh.junction_notes == (
+        "strut end 1: beside the node lines of foil (44.000 mm), no wake rule",)
+    foot = _foot(mesh)
+    assert np.abs(foot[:, 1] - 0.3875).max() <= 1e-12                 # no move sideways
+    assert np.abs(foot[:, 2] - 0.45).max() <= 1e-12                   # the node move: 30 mm
+    assert mesh.snapped_ends == (("strut", 1, "foil"),)
 
 
 def test_a_stated_gap_cuts_back_an_end_that_passes_through_the_other_part():
@@ -532,6 +534,41 @@ def test_a_stated_gap_cuts_back_an_end_that_passes_through_the_other_part():
     assert made.of(craft.part("wing")).eta[record.line] == pytest.approx(0.65, abs=1e-9)
     assert np.abs(np.asarray(made.lattices["strut"].nodes[-1])[:, 2]).max() <= 1e-12
     assert made.junction_notes == ()
+
+
+def test_the_ring_move_of_a_stated_gap_reaches_the_stated_length():
+    # The ring move (`snap_joined_ends`, 5) with the reach of the end. The wing is flat with a
+    # twist of 30 degrees (its chord plane slants along x: the trailing edge at x -0.433 m is
+    # 0.25 m lower than the leading edge). The strut (chord 0.4 m, chordwise 2) is vertical, its
+    # foot 0.15 m above the leading edge of the wing at y 0.3 m and x -0.1 to -0.5 m. The two
+    # front foot nodes move onto the wing; the aft node (aft of the trailing edge) gets the move
+    # of the node before it, so it is above the plane of the wing. Then the second ring node of
+    # the foot (x -0.35 m, over the wing) is 28.9 mm from the wing along its line (25 mm from its
+    # plane): more than 0.05 x the end chord (20.8 mm), and less than the stated 0.35 m.
+    wing = hs.Foil("wing", sections=tuple(hs.Section((0.0, y_m, 0.0), 0.5, AF, math.radians(30.0))
+                                          for y_m in (-1.0, 1.0)))
+    strut = hs.Strut("strut", sections=(hs.Section((-0.1, 0.3, -0.65), 0.4, AF),
+                                        hs.Section((-0.1, 0.3, -0.15), 0.4, AF)),
+                     ends_on={"last": wing}, end_gap_m={"last": 0.35})
+    solve = hs.Solve(dt_s=0.005, reference_speed_ms=6.0, speed_range_ms=(4.0, 10.0),
+                     free_surface="none").with_part("strut", chordwise=2)
+    made = hs.mesh_unchecked(hs.Craft("ring_move", [wing, strut], body=BODY_PART), solve)
+    (record,) = made.junctions
+    assert (record.part, record.end, record.other) == ("strut", 1, "wing")
+    nodes = np.asarray(made.lattices["strut"].nodes)
+    rings = np.asarray(made.lattices["strut"].ring_nodes)[-1]
+    over = rings[:-1, 0] > -0.5 * math.cos(math.radians(30.0))   # forward of the trailing edge
+    assert over.tolist() == [True, True]
+    # The ring nodes as `rings_and_collocation` makes them from the moved nodes: the ring move of
+    # the second one is more than 0.05 x the end chord.
+    before = rings_and_collocation(nodes)[0][-1]
+    limit_m = JUNCTION_FRACTION * float(np.linalg.norm(nodes[-1, -1] - nodes[-1, 0]))
+    assert float(np.linalg.norm(rings[1] - before[1])) > limit_m
+    assert _on_lattice(before[1:2], made.lattices["wing"]) > 0.02
+    # After the ring move each ring node over the wing is on the node grid of the wing (a flat
+    # grid). 1e-12 m: round-off of the crossing of a line with a plane, on coordinates of 1 m or
+    # less, as the other snap tests.
+    assert _on_lattice(rings[:-1][over], made.lattices["wing"]) <= 1e-12
 
 
 # Denis 2026-12-22 (POC craft design 6.3): an end with a stated length that gets no junction is
@@ -562,8 +599,7 @@ def test_a_stated_end_with_no_node_over_the_other_part_is_refused():
     foil, strut = _stated_tee_parts()
     craft = hs.Craft("stated_tee", [foil, strut], body=BODY_PART)
     assert declared_junctions(craft.lifting_parts()).other("strut", 1) == "foil"   # accepted
-    _, free = tee(0.002, strut_y_m=0.392)                  # the same foot, no stated length
-    nodes = free.lattices["strut"].nodes.shape[1]
+    nodes = 5                  # chordwise 4 on the strut (`_stated_solve`): 4 rings, 5 nodes
     with pytest.raises(hs.InvalidDefinition, match="end_gap_m") as caught:
         hs.mesh_unchecked(craft, _stated_solve())
     data = caught.value.data
@@ -573,8 +609,10 @@ def test_a_stated_end_with_no_node_over_the_other_part_is_refused():
     text = str(caught.value)
     assert text.startswith(
         f"strut 'strut': ends_on['last']: 0 of the {nodes} nodes of the last end row")
-    assert "no junction record and no wake rule" in text
-    assert "give end_gap_m" not in text and "end_gap_m['last'] = 0.01 m" in text
+    assert ("; end_gap_m['last'] = 0.01 m is stated, and at this length and at each other "
+            "length the mesh gives no junction record and no wake rule for this end, declared "
+            "at ") in text
+    assert "give end_gap_m" not in text
 
 
 def test_a_stated_end_that_a_record_of_another_part_joins_keeps_its_note():
