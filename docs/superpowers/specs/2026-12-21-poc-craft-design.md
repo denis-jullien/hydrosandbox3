@@ -314,7 +314,7 @@ Interface, on `FoilFile.foil` and `FoilFile.strut`:
   - A part with no declared tolerance does not change, bit for bit (its two sides agree
     within `JOINT_M`). One rule for each part was measured: it moves one baseline craft
     (`file_minipoc_gomboc`, the front foil of the MiniPOC with 4 elements, by not more than
-    1e-9 m). It is open for Denis.
+    1e-9 m). Denis 2026-12-22: the rule stays for a part with a declared tolerance only.
   - This is a mesh rule with no source. On the POC only the starboard joint of the wing
     changes (joint 3 of 3, `eta` 0.7662431). The elevators have 2 elements: no change.
   - Measured with a scratch form (`~/claude-scratch/2026-12-21/poc-craft/s3b/`, with the
@@ -377,9 +377,18 @@ Interface, on `Foil` and `Strut` (typed and from a file):
   end with no stated length keeps the search of today, bit for bit.
 - The stated length must reach every reader of the reach: the distance check of
   `declared_junctions`, and the node move, the weld and the ring move of
-  `snap_joined_ends`. An end that the snap does not reach gives "no lattice of another part
-  under it" and no wake rule with no error; the test of this rule asserts a junction record,
-  not only the absence of an error.
+  `snap_joined_ends`. The test of this rule asserts a junction record, not only the absence
+  of an error.
+- An end with a stated length that gets no junction is refused (Denis 2026-12-22). This is
+  the end whose line meets the other part in `declared_junctions`, but with no node of its
+  end row over the other part in `snap_joined_ends`, and with no end of the other part
+  joined on it. Before, the mesh gave the note "no lattice of another part under it", no
+  record and no wake rule, with no error. No length makes such an end join, so the text of
+  the refusal gives the facts and no length. An end with no stated length keeps its note,
+  and an end that the record of the other part joins keeps its note also. On the POC each
+  front strut has 2 of its 7 end-row nodes over the wing and each rudder 1 of its 5 over
+  its elevator, at each incidence from -5 to 5 degrees in steps of 0.25 degrees (measured
+  2026-12-22), so no end of the POC is refused.
 - An end that needs more than the stated length is refused with the measured distance.
 - The stated length must also reach each node of the end row that is over the other part
   (a node whose line along the span meets the mean surface of that part). A stated length
