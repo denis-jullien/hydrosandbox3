@@ -77,12 +77,26 @@ def test_the_run_has_8_controls_and_the_period_of_the_fs2_controller(run):
 
 @pytest.mark.plant_run
 @needs_poc_store
-def test_the_controller_point_is_the_centre_of_gravity(run):
-    # CGPos of the Gomboc project (6.518, 0, 0.9911744048 + 0.15) in the axes of poc.py (z up),
-    # so body (6.518, 0, -1.1411744) (Parameters.bic:3-5, 26-28; the comment of `hs.Body` in
-    # poc.py).
-    assert run.controller_point_m == pytest.approx((6.518, 0.0, -1.1411744), abs=1e-12)
-    assert run.controller_point_m == run.simulator.craft.body.cg_m
+def test_the_controller_point_is_the_origin_of_the_fs2_model(run):
+    # The Gomboc point (6.495, 0, 1.72875) (FS2 poc/physical.py MODEL_ORIGIN; Gomboc axes z up),
+    # so body (6.495, 0, -1.72875).
+    assert run.controller_point_m == (6.495, 0.0, -1.72875)
+    # At pitch 0 the point is 1.0 - (-1.72875) = 2.72875 m above the water at the 1.0 m trim.
+    assert run.trim[hs.flight.height] - run.controller_point_m[2] == pytest.approx(
+        2.72875, abs=1e-12)
+    assert run.controller_point_m != run.simulator.craft.body.cg_m
+
+
+@pytest.mark.plant_run
+@needs_poc_store
+def test_the_run_has_each_name_that_the_fs2_link_reads(run):
+    # The names of FS2 poc/hs.py HS_CONTROLS and HS_FEEDBACK.
+    controls = {"flap_port_cmd", "flap_stbd_cmd", "rake_port_cmd", "rake_stbd_cmd",
+                "yaw_port_cmd", "yaw_stbd_cmd", "prop_port_cmd", "prop_stbd_cmd"}
+    feedback = {"flap_port.angle", "flap_stbd.angle", "rake_port.angle", "rake_stbd.angle",
+                "yaw_port.angle", "yaw_stbd.angle", "prop_port.speed", "prop_stbd.speed"}
+    assert {str(c) for c in run.simulator.craft.controls()} == controls
+    assert feedback <= {entry.source for entry in run.states}
 
 
 @pytest.mark.plant_run

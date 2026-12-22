@@ -7,12 +7,13 @@ It loads the craft file `poc.py` beside it, builds the simulator with the kept s
 and no sensors, and trims the craft as the acceptance of the craft does (design 6.9 item 5):
 25 kt (12.861 m/s), pitch 0, the body origin 1.0 m above calm water, the two sides tied, yaw 0;
 the flaps, the rakes and the shafts are free. The controller period is 0.05 s (5 steps of
-0.01 s), the period of the FS2 POC controller. The controller point is the centre of gravity of
-the craft. The environment variable `HS_STORE` gives the folder of the store with the kept
-section tables of the POC (the solve of the craft file has `tables="kept"`).
+0.01 s), the period of the FS2 POC controller. The controller point is the origin of the FS2
+POC model, the Gomboc point (6.495, 0, 1.72875): at pitch 0 and the 1.0 m trim it is 2.72875 m
+above the water. It is not the centre of gravity. The environment variable `HS_STORE` gives the
+folder of the store with the kept section tables of the POC (the solve of the craft file has
+`tables="kept"`).
 
-Project 3 can move the controller point and the trim when the FS2 model is made again on this
-craft (design 6.10). Each value below has its origin, or the words "no source".
+Each value below has its origin, or the words "no source".
 """
 
 import os
@@ -35,6 +36,10 @@ if not store_folder:
         "the run file of the POC needs the kept section tables: set the environment variable "
         "HS_STORE to the folder of a store that has them (scripts/make_tables.py makes them)")
 
+# The origin of the FS2 POC model: the Gomboc point (6.495, 0, 1.72875) (FS2 `poc/physical.py`
+# `MODEL_ORIGIN`; Gomboc axes z up), in body axes (forward, starboard, down) from the body origin.
+CONTROLLER_POINT_M = (6.495, 0.0, -1.72875)
+
 sim = hs.build(craft, hs.mesh(craft, solve), solve, store=hs.Store(Path(store_folder)))
 
 # The trim of design 6.9 item 5, with the calls of `tests/vessels/test_poc_flight.py`: the
@@ -54,10 +59,8 @@ trim = sim.trim_problem(motion=hs.STRAIGHT, ties=ties).solve(
 # The controller contract (design 6.10): the true state, then the angle of each joint and flap
 # and the speed of each propeller; each control of the craft with scale 1 (rad and rev/s). The
 # controller period 0.05 s is the sample period of the FS2 POC controller (FS2
-# fcs_vessels/poc/control.py:45, SAMPLE), 5 steps of 0.01 s. The controller point is the centre
-# of gravity of the craft (the origin of the FS2 POC model is its centre of gravity, FS2
-# fcs_vessels/poc/physical.py:29-33), in body axes (forward, starboard, down) from the body
-# origin.
+# fcs_vessels/poc/control.py:45, SAMPLE), 5 steps of 0.01 s. The controller point is the origin of
+# the FS2 POC model (CONTROLLER_POINT_M).
 things = tuple(
     hs.plant.StateEntry(str(t.speed if isinstance(t, hs.Propeller) else t.angle))
     for t in craft.things()
@@ -67,5 +70,5 @@ run = hs.plant.Run(
     states=(*(hs.plant.StateEntry(name) for name in hs.plant.TRUTH_NAMES), *things),
     controls=tuple(hs.plant.ControlEntry(control.name, 1.0) for control in craft.controls()),
     controller_period_s=0.05,
-    controller_point_m=craft.body.cg_m,
+    controller_point_m=CONTROLLER_POINT_M,
 )
