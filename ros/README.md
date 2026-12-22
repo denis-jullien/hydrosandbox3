@@ -99,9 +99,9 @@ none (`Run.controller_period_s`, the MPC period of the firmware). The MiniPOC ru
 0.05 s (10 steps of 0.005 s), the period of the FS2 controller (`SAMPLE` of FS2 `control.py`).
 The run file of the POC (`vessels/poc/plant.py`, POC craft design 6.10) also needs `HS_STORE`:
 the folder of a store with the kept section tables of the POC. It gives 0.05 s (5 steps of
-0.01 s), the period of the FS2 POC controller (FS2 `fcs_vessels/poc/control.py:45`). Project 2
-flew it open loop for 1 s in the plant core only (`docs/validation/poc_craft.md`, section 7).
-No run of the plant node or of the loop with it is recorded.
+0.01 s), the period of the FS2 POC controller (FS2 `fcs_vessels/poc/control.py:45`). It has flown
+in the plant node with the FS2 node `fcs_poc_controller` (strategy `lqi`, 25 kt, base line 1.0 m;
+lockstep and real time, 2026-12-22, `docs/validation/poc_loop.md`).
 
 The topics and their QoS, for a node that subscribes (`hs_plant/plant_node.py`):
 
@@ -189,6 +189,16 @@ itself, so the launch starts the plant node only. Use the same router as above (
 pixi run -e ros ros2 launch hs_plant loop.launch.py run:=vessels/sifly/plant.py controller:=direct [mode:=lockstep]
 # Terminal 3, FS2 root (branch hs3-contract): the controller node
 RMW_IMPLEMENTATION=rmw_zenoh_cpp JAX_PLATFORMS=cpu pixi run --locked -e ros ros2 run fcs_controller_node sifly --ros-args -p strategy:=tracking
+```
+
+The POC in the direct loop: the same, with its run file and its node. `strategy:=lqi` is
+necessary (the default of the FS2 POC, `mpc`, is refused on the HS plant):
+
+```sh
+# Terminal 2, HS root: the plant node only
+HS_STORE=<store with the POC tables> pixi run -e ros ros2 launch hs_plant loop.launch.py run:=vessels/poc/plant.py controller:=direct [mode:=lockstep]
+# Terminal 3, FS2 root (branch hs3-contract): the controller node
+RMW_IMPLEMENTATION=rmw_zenoh_cpp JAX_PLATFORMS=cpu pixi run --locked -e ros ros2 run fcs_controller_node poc --ros-args -p strategy:=lqi
 ```
 
 - Start in any order, in lockstep and in real time: the plant waits at step 0 for the first
@@ -510,7 +520,8 @@ has no status on `/diagnostics`: the gate reads `PlantTruth`, `ActuatorCommand` 
 `ControllerStep` (the module docstring has the rules). `first-loop --loop direct --raise-at-step N`
 (the SiFly only) starts the FS2 test entry point `packages/fcs-apps/tests/ros/raise_once.py` in place of the node:
 its strategy raises at the first tick of step N. The results of 2026-12-19 are in
-`docs/validation/live_desk.md` section 7.
+`docs/validation/live_desk.md` section 7, those of the MiniPOC in `docs/validation/minipoc_loop.md`
+and those of the POC in `docs/validation/poc_loop.md`.
 
 The folder must be outside the repository: the result holds the observer estimates of the
 controller, which are values of the reduced model. The results of 2026-12-17 are in
