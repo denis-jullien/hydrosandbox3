@@ -544,7 +544,8 @@ def test_the_ring_move_of_a_stated_gap_reaches_the_stated_length():
     # front foot nodes move onto the wing; the aft node (aft of the trailing edge) gets the move
     # of the node before it, so it is above the plane of the wing. Then the second ring node of
     # the foot (x -0.35 m, over the wing) is 28.9 mm from the wing along its line (25 mm from its
-    # plane): more than 0.05 x the end chord (20.8 mm), and less than the stated 0.35 m.
+    # plane): more than 0.05 x the end chord (20 mm; the snap measures the chord on the end row
+    # as built, 0.4 m), and less than the stated 0.35 m.
     wing = hs.Foil("wing", sections=tuple(hs.Section((0.0, y_m, 0.0), 0.5, AF, math.radians(30.0))
                                           for y_m in (-1.0, 1.0)))
     strut = hs.Strut("strut", sections=(hs.Section((-0.1, 0.3, -0.65), 0.4, AF),
@@ -562,7 +563,7 @@ def test_the_ring_move_of_a_stated_gap_reaches_the_stated_length():
     # The ring nodes as `rings_and_collocation` makes them from the moved nodes: the ring move of
     # the second one is more than 0.05 x the end chord.
     before = rings_and_collocation(nodes)[0][-1]
-    limit_m = JUNCTION_FRACTION * float(np.linalg.norm(nodes[-1, -1] - nodes[-1, 0]))
+    limit_m = JUNCTION_FRACTION * 0.4                    # the end row as built: the foot section
     assert float(np.linalg.norm(rings[1] - before[1])) > limit_m
     assert _on_lattice(before[1:2], made.lattices["wing"]) > 0.02
     # After the ring move each ring node over the wing is on the node grid of the wing (a flat

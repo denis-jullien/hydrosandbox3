@@ -899,9 +899,10 @@ def _flag_refusal(path, elements) -> hs.InvalidDefinition:
     wing = hs.FoilFile(path, at_m=AT_M).foil("wing", elements)
     with pytest.raises(hs.InvalidDefinition) as caught:
         _ = wing.shape.length_m
-    assert ("not on a reflection: give the elements in an order of the span in which each "
-            "flagged element runs against it (list a foil from port to starboard to have its "
-            "upper side up)") in caught.value.message
+    assert ("not on a reflection: in a part of 2 or more elements that are not reflections, give "
+            "the elements in an order of the span in which each flagged element runs against it "
+            "(list a foil from port to starboard to have its upper side up)") in (
+        caught.value.message)
     return caught.value
 
 

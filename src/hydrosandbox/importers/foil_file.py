@@ -1032,9 +1032,10 @@ class SplineShape(Shape):
             raise refused(
                 self.owner,
                 f"{cause}; HS accepts the flag only on an element that runs against the span "
-                f"order of a part of 2 or more elements, not on a reflection: give the elements in "
-                f"an order of the span in which each flagged element runs against it (list a foil "
-                f"from port to starboard to have its upper side up)",
+                f"order of a part of 2 or more elements, not on a reflection: in a part of 2 or "
+                f"more elements that are not reflections, give the elements in an order of the "
+                f"span in which each flagged element runs against it (list a foil from port to "
+                f"starboard to have its upper side up)",
                 self.declared_at, field="source", element=piece.name, flipped=case,
             )
 
