@@ -13,6 +13,7 @@ KERNEL = "hydrosandbox.cad.kernel"  # the one module that imports OCP, inside it
 RHINO = "hydrosandbox.rhino"  # the one module that imports rhino3dm, inside its functions only
 MEASURE = "hydrosandbox.reference.measure"  # the one module that imports igl (libigl), inside its functions only
 DEVICE = "hydrosandbox.solver.device"  # the GPU engine: its modules alone import warp
+FMU_DRIVE = "hydrosandbox.plant.fmu_drive"  # the one module that imports fmpy, inside its functions only
 SENSOR_KERNELS = "hydrosandbox.sensors.kernels"  # the one module that imports numba (sensors design 10.2)
 
 # Paths from this file, so that the test reads the package from any working folder.
@@ -65,6 +66,8 @@ def test_core_imports_only_numpy_and_stdlib():
             if top == "rhino3dm" and module == RHINO and in_function:
                 continue
             if top == "igl" and module == MEASURE and in_function:
+                continue
+            if top == "fmpy" and module == FMU_DRIVE and in_function:
                 continue
             if top == "numba" and module == SENSOR_KERNELS:
                 continue
@@ -135,6 +138,23 @@ def test_only_the_distance_module_imports_igl_and_only_inside_its_functions():
     assert found, "no module imports igl"
     assert {module for module, _ in found} == {MEASURE}, found
     assert all(in_function for _, in_function in found), found
+
+
+def test_only_the_fmu_drive_imports_fmpy_and_only_inside_its_functions():
+    found = [(module, in_function) for module, path in _modules()
+             for name, _, in_function in _imports(module, path) if name.partition(".")[0] == "fmpy"]
+    assert found, "no module imports fmpy"
+    assert {module for module, _ in found} == {FMU_DRIVE}, found
+    assert all(in_function for _, in_function in found), found
+
+
+def test_import_hydrosandbox_does_not_import_fmpy():
+    # POC hydraulics design 5.3: FMPy is imported only when an FMU drive is made.
+    import subprocess
+
+    code = ("import sys, hydrosandbox, hydrosandbox.plant, hydrosandbox.plant.fmu_drive\n"
+            "assert 'fmpy' not in sys.modules, 'fmpy imported'\n")
+    subprocess.run([sys.executable, "-c", code], check=True)
 
 
 def test_import_hydrosandbox_does_not_import_igl():

@@ -1,0 +1,308 @@
+"""A drive whose model is an FMU (POC hydraulics design 5.3 and 5.4,
+`docs/superpowers/specs/2026-12-22-poc-hydraulics-design.md`): an FMI 2.0 co-simulation unit with
+one rod for each thing, for example the Hopsan model `vessels/poc/hydraulics/poc_fmu.fmu`.
+
+- `RodLink`: the map between the angle and the load of a thing and the rod of its actuator.
+- `FmuDrive`: the drive (`hydrosandbox.plant.drive.Drive`).
+
+FMPy drives the FMU. It is imported only when a drive is made.
+
+The variables of the FMU, for the prefix of a link:
+
+- `<prefix>_ref_in`: the reference of the rod in m;
+- `<prefix>_force_in`: the force on the rod in N, positive when it retracts the rod;
+- `out_<prefix>_x`: the position of the rod in m, positive when it extends;
+- the parameter `timestep`: the internal step in s.
+
+Two rules of the FMUs that Hopsan 2.24.4 exports (`vessels/poc/hydraulics/README.md`, and
+measured with that file):
+
+- The inputs must be set before `fmi2EnterInitializationMode`. If not, each block with memory
+  starts from the controller output for a zero reference, and the actuators run away.
+- A simulation that stopped gives the status "ok" at each step. Only the messages of the FMU tell
+  it, and the FMU sends them only with its log on. So the log is on, and an error message is a
+  fault as an error status is.
+"""
+
+from __future__ import annotations
+
+import math
+import os
+from collections.abc import Callable, Iterator, Mapping, Sequence
+from contextlib import contextmanager, suppress
+from dataclasses import dataclass
+from pathlib import Path
+from tempfile import TemporaryDirectory
+from typing import Any, Final
+
+from hydrosandbox._checks import check_positive, check_real, refused
+from hydrosandbox._site import absolute_path, caller_folder, caller_site
+from hydrosandbox.plant.drive import DriveFault, DriveStep
+
+__all__ = ["FmuDrive", "RodLink"]
+
+_SETTLE_STEP_S: Final = 0.01
+"""The exchange step of the settling: that of the spike (design 4)."""
+
+_STEP_PARAMETER: Final = "timestep"
+
+_ERROR_STATUS: Final = 3
+"""`fmi2Error` of FMI 2.0. Only `fmi2Fatal` (4) and `fmi2Pending` (5) are above it."""
+
+_STOPPED: Final = "Simulation was stopped"
+"""The text of the message of Hopsan when a simulation stops before its end. Its status is "ok"."""
+
+
+@dataclass(frozen=True)
+class RodLink:
+    """The rod that moves a thing.
+
+    - `thing`: the name of the joint or the flap.
+    - `prefix`: the prefix of its variables in the FMU (module docstring).
+    - `lever_m`: the lever in m.
+    - `end_rad`: the end angle in rad. The rod is at 0 at `+end_rad` when `retract_is_plus`, and at
+      `-end_rad` when not.
+    - `retract_is_plus`: True when the rod retracts for a positive angle.
+
+    With the angle `a`, the lever `L` and the end angle `e`, the rod is `L (sin e - sin a)` when
+    retract is plus and `L (sin e + sin a)` when extend is plus (design 5.3)."""
+
+    thing: str
+    prefix: str
+    lever_m: float
+    end_rad: float
+    retract_is_plus: bool
+
+    def __post_init__(self) -> None:
+        site, owner = caller_site(), f"rod link {self.thing!r}"
+        check_positive(owner, "lever_m", self.lever_m, site)
+        check_real(owner, "end_rad", self.end_rad, site)
+
+    @property
+    def _extend(self) -> float:
+        """+1 when the rod extends for a positive angle, else -1."""
+        return -1.0 if self.retract_is_plus else 1.0
+
+    def rod_m(self, angle_rad: float) -> float:
+        """The rod position in m at the angle."""
+        return self.lever_m * (math.sin(self.end_rad) + self._extend * math.sin(angle_rad))
+
+    def angle_rad(self, rod_m: float) -> float:
+        """The angle in rad at the rod position; NaN for a rod that the lever cannot reach."""
+        sine = self._extend * (rod_m / self.lever_m - math.sin(self.end_rad))
+        return math.asin(sine) if abs(sine) <= 1.0 else math.nan
+
+    def force_n(self, angle_rad: float, load_nm: float) -> float:
+        """The force on the rod in N of the load `load_nm` (N m, positive toward a positive angle)
+        at the angle. It is positive when it retracts the rod. It is that of virtual work:
+        `force dx = -load da`, with `dx` the extension of the rod."""
+        return -self._extend * load_nm / (self.lever_m * math.cos(angle_rad))
+
+
+class FmuDrive:
+    """A drive (`hydrosandbox.plant.drive.Drive`) that moves the things of `links` with one
+    instance of the FMU `fmu`. A relative path is from the folder of the calling file.
+
+    - `internal_step_s`: the internal step of the FMU in s.
+    - `settle_s`: the time in s that the FMU runs in `start`, with the start angles as references
+      and the start loads, both constant (rounded up to whole steps of 0.01 s). An FMU does not
+      start at its reference.
+
+    The constructor only reads the model description. `start` unpacks the FMU into a temporary
+    folder, makes the instance and lets it settle. `close` frees the instance and removes the
+    folder; it can be called at any time and more than one time. A `start` that fails closes the
+    drive.
+
+    The signals of a step are the real outputs of the FMU that are not the rod of a link, by their
+    names without `out_`, in the units of the FMU. An input of the FMU that is in no link keeps its
+    start value.
+
+    Refused (`InvalidDefinition`): a path that is not a file, an FMU that is not FMI 2.0
+    co-simulation, a variable that the FMU does not have, two links of one thing or of one prefix,
+    and an `internal_step_s` or a `settle_s` that is not above 0.
+
+    `DriveFault`: a file that FMPy cannot read, an FMU that gives an error or stops, and a call
+    that does not agree with the order start, step, close.
+
+    Limit: FMPy changes the current folder of the process for a moment while `start` loads the
+    library of the FMU."""
+
+    def __init__(self, fmu: str | os.PathLike[str], links: Sequence[RodLink], *,
+                 internal_step_s: float, settle_s: float) -> None:
+        site = caller_site()
+        path = Path(absolute_path(os.fspath(fmu), caller_folder()))
+        self._owner = f"FMU drive {path.name!r}"
+        self._links = tuple(links)
+        self._internal_step_s = check_positive(self._owner, "internal_step_s", internal_step_s,
+                                               site)
+        self._settle_s = check_positive(self._owner, "settle_s", settle_s, site)
+        for label in ("thing", "prefix"):
+            names = [getattr(link, label) for link in self._links]
+            twice = sorted({name for name in names if names.count(name) > 1})
+            if twice:
+                raise refused(self._owner, f"two links have the {label} {twice[0]!r}", site,
+                              field="links")
+        if not path.is_file():
+            raise refused(self._owner, f"the path {str(path)!r} is not a file", site, field="fmu")
+        self._path = path
+        self._read_description(site)
+
+        self._messages: list[str] = []
+        self._folder: TemporaryDirectory[str] | None = None
+        self._slave: Any = None
+        self._closed = False
+        self._time_s = 0.0
+        self._angles: dict[str, float] = {}
+
+    def _read_description(self, site: str) -> None:
+        """Read the model description, and find the value references of the variables."""
+        import fmpy
+
+        try:
+            description = fmpy.read_model_description(self._path)
+        except Exception as error:   # FMPy raises plain `Exception` too
+            raise DriveFault(f"{self._owner}: the model description cannot be read: {error}"
+                             ) from error
+        if description.fmiVersion != "2.0" or description.coSimulation is None:
+            raise refused(self._owner, "the FMU is not an FMI 2.0 co-simulation unit", site,
+                          field="fmu")
+        self._guid = description.guid
+        self._model = description.coSimulation.modelIdentifier
+        references = {v.name: v.valueReference for v in description.modelVariables}
+        inputs = [f"{link.prefix}_{kind}_in" for link in self._links for kind in ("ref", "force")]
+        rods = [f"out_{link.prefix}_x" for link in self._links]
+        missing = [n for n in (_STEP_PARAMETER, *inputs, *rods) if n not in references]
+        if missing:
+            raise refused(self._owner, f"the FMU has no variable {', '.join(missing)}", site,
+                          field="links", missing=missing)
+        others = [v.name for v in description.modelVariables
+                  if v.causality == "output" and v.type == "Real" and v.name not in rods]
+        self._step_reference = [references[_STEP_PARAMETER]]
+        self._input_references = [references[n] for n in inputs]
+        self._output_references = [references[n] for n in (*rods, *others)]
+        self._signal_names = tuple(n.removeprefix("out_") for n in others)
+
+    @property
+    def things(self) -> tuple[str, ...]:
+        return tuple(link.thing for link in self._links)
+
+    def start(self, angles: Mapping[str, float], loads: Mapping[str, float]) -> DriveStep:
+        if self._closed:
+            raise DriveFault(f"{self._owner}: the drive is closed")
+        if self._slave is not None:
+            raise DriveFault(f"{self._owner}: a drive can start one time only")
+        inputs = self._inputs(angles, angles, loads)
+        try:
+            slave = self._make_instance()
+            with self._guarded("the start"):
+                slave.setReal(self._step_reference, [self._internal_step_s])
+                slave.setupExperiment(startTime=0.0)
+                # Before the initialisation: the first rule of the module docstring.
+                slave.setReal(self._input_references, inputs)
+                slave.enterInitializationMode()
+                slave.exitInitializationMode()
+            # The tolerance keeps 2.0 s at 200 steps; it is far below one step (no source).
+            count = max(1, math.ceil(self._settle_s / _SETTLE_STEP_S - 1e-9))
+            for _ in range(count - 1):
+                self._stepped(inputs, _SETTLE_STEP_S)
+            return self._stepped(inputs, _SETTLE_STEP_S)
+        except BaseException:
+            self.close()
+            raise
+
+    def step(self, references: Mapping[str, float], loads: Mapping[str, float],
+             dt_s: float) -> DriveStep:
+        if self._closed:
+            raise DriveFault(f"{self._owner}: the drive is closed")
+        if self._slave is None:
+            raise DriveFault(f"{self._owner}: call start before the first step")
+        return self._stepped(self._inputs(references, self._angles, loads), dt_s)
+
+    def close(self) -> None:
+        self._closed = True
+        slave, self._slave = self._slave, None
+        folder, self._folder = self._folder, None
+        if slave is not None:
+            if slave.component is None:   # the library is loaded, but it made no instance
+                slave.freeLibrary()
+            else:
+                with suppress(Exception):   # an FMU after an error can refuse to end
+                    slave.terminate()
+                slave.freeInstance()   # it also frees the library
+        if folder is not None:
+            folder.cleanup()
+
+    def _inputs(self, references: Mapping[str, float], angles: Mapping[str, float],
+                loads: Mapping[str, float]) -> list[float]:
+        """The inputs of the FMU, in the order of `_input_references`: the rod of each reference,
+        and the force of each load at the angle in `angles`."""
+        values: list[float] = []
+        for link in self._links:
+            name = link.thing
+            values += (link.rod_m(references[name]), link.force_n(angles[name], loads[name]))
+        return values
+
+    def _make_instance(self) -> Any:
+        """Unpack the FMU, load its library and make the instance. FMPy has no types."""
+        import fmpy
+        from fmpy import fmi2
+
+        callbacks = fmi2.fmi2CallbackFunctions()
+        # The callbacks of FMPy print the messages. Its proxy for the format of a message keeps
+        # one logger for the process, so it cannot serve two drives. It is not necessary here:
+        # Hopsan gives complete texts.
+        callbacks.logger = fmi2.fmi2CallbackLoggerTYPE(_logger(self._messages))
+        callbacks.allocateMemory = fmi2.fmi2CallbackAllocateMemoryTYPE(fmpy.calloc)
+        callbacks.freeMemory = fmi2.fmi2CallbackFreeMemoryTYPE(fmpy.free)
+        here = os.getcwd()
+        with self._guarded("the start"):
+            self._folder = TemporaryDirectory(prefix="hs_fmu_")
+            fmpy.extract(self._path, self._folder.name)
+            try:
+                self._slave = fmi2.FMU2Slave(
+                    guid=self._guid, unzipDirectory=self._folder.name,
+                    modelIdentifier=self._model, instanceName=self._model)
+            finally:
+                os.chdir(here)   # FMPy stays in the folder of the library if it cannot load it
+            # The log is on: the second rule of the module docstring.
+            self._slave.instantiate(callbacks=callbacks, loggingOn=True)
+        return self._slave
+
+    def _stepped(self, inputs: Sequence[float], dt_s: float) -> DriveStep:
+        """One step of `dt_s` with the inputs held."""
+        with self._guarded(f"the step at {self._time_s:g} s of its time"):
+            self._slave.setReal(self._input_references, inputs)
+            self._slave.doStep(self._time_s, dt_s)
+            values: list[float] = self._slave.getReal(self._output_references)
+        self._time_s += dt_s
+        count = len(self._links)
+        self._angles = {link.thing: link.angle_rad(rod)
+                        for link, rod in zip(self._links, values[:count], strict=True)}
+        return DriveStep(self._angles,
+                         dict(zip(self._signal_names, values[count:], strict=True)))
+
+    @contextmanager
+    def _guarded(self, what: str) -> Iterator[None]:
+        """Calls of FMPy in `what`: an error, or an error message of the FMU, is a `DriveFault`
+        with the messages of the FMU."""
+        self._messages.clear()
+        cause: Exception | None = None
+        try:
+            yield
+        except Exception as error:  # noqa: BLE001 - FMPy raises plain `Exception` too
+            cause = error
+        texts = [*([str(cause)] if cause is not None else []), *self._messages]
+        if texts:
+            raise DriveFault(f"{self._owner}: error in {what}: {'; '.join(texts)}") from cause
+
+
+def _logger(messages: list[str]) -> Callable[..., None]:
+    """The logger of an instance: it adds the text of each error, and of a stop of the simulation,
+    to `messages`, and drops the other messages."""
+    def log(_environment: object, _instance: object, status: int, _category: object,
+            message: bytes | None) -> None:
+        text = (message or b"").decode("utf-8", "replace")
+        if status >= _ERROR_STATUS or _STOPPED in text:
+            messages.append(text)
+
+    return log

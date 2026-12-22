@@ -3,6 +3,12 @@ name = "hydrosandbox3"
 channels = ["https://prefix.dev/conda-forge"]
 platforms = ["linux-64"]
 
+# These conda packages give the PyPI packages of the same content. FMPy requires the PyPI
+# packages cmake and lark; without this map pixi installs them over the files of the conda
+# packages in the environment `ros`, and `build-ros` then runs the cmake of PyPI.
+[workspace.conda-pypi-map]
+"https://prefix.dev/conda-forge" = { mapping-mode = "overlay", mapping = { cmake = "cmake", lark-parser = ["lark-parser", "lark"] } }
+
 [dependencies]
 python = "3.14.*"
 numpy = ">=2"                  # one numpy: conda-forge, also for the PyPI requirement of hydrosandbox
@@ -18,6 +24,7 @@ ruff = ">=0.14"
 warp-lang = ">=1.19"           # the GPU engine (NVIDIA Warp, CUDA), imported by hydrosandbox/solver/device only
 rhino3dm = ">=8.35"   # Rhino files (.3dm, openNURBS) (MIT), imported by hydrosandbox/rhino.py only
 libigl = ">=2.6"   # exact point to triangle distance (libigl, MPL-2.0; it brings scipy, BSD-3), imported by hydrosandbox/reference/measure.py only
+fmpy = ">=0.3.32"   # drives an FMU (FMPy, BSD-2-Clause), imported by hydrosandbox/plant/fmu_drive.py only
 
 # The worker count of the test tasks (pytest-xdist): the value of the shell when it has one
 # (`HS_TEST_WORKERS=8 pixi run test`), else 12. The activation script of pixi expands the default;
@@ -192,6 +199,12 @@ hydrosandbox-studio = { path = "studio/server", editable = true }
 # build and run.
 [feature.ros]
 channels = ["https://prefix.dev/robostack-lyrical"]
+
+# FMPy requires lark >=1.2.2 only for a check of variable names that the drive
+# (hydrosandbox/plant/fmu_drive.py) does not use. The generators of the ROS messages need the
+# conda package `lark-parser` 0.12, so this environment takes that one (`conda-pypi-map` above).
+[feature.ros.pypi-options.dependency-overrides]
+lark = "*"
 
 [feature.ros.dependencies]
 ros-lyrical-rclpy = "*"

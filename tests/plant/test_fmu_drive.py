@@ -1,0 +1,371 @@
+"""The FMU drive (`hydrosandbox.plant.fmu_drive`; POC hydraulics design 5.3 and 5.4,
+`docs/superpowers/specs/2026-12-22-poc-hydraulics-design.md`) with the FMU of the POC hydraulics.
+
+The expected values come from the README of the sheets and from the sheets
+(`vessels/poc/hydraulics/README.md`, `models/*.hmf`), not from the module:
+
+- The rod: flap 0.14 (sin 15 deg - sin flap), rake 0.98 (sin 4 deg + sin rake), yaw
+  0.25 (sin 35 deg + sin yaw). Retract is + flap; extend is + rake. The README takes extend for
+  the two yaws; which way the rods of the boat move is not known.
+- A rod force is positive when it retracts the rod.
+- In the three actuator sheets `pA` is the pressure at the valve port of the line to the port P1 of
+  the cylinder (area `A_1`, the full bore) and `pB` that of the line to P2 (area `A_2`, the bore
+  less the rod). So `pA` extends the rod and `pB` retracts it. At rest the lines carry no flow and
+  the friction of the cylinder is viscous, thus zero: `pA A_1 = pB A_2 + force`.
+"""
+
+import functools
+import math
+import os
+import tempfile
+from collections.abc import Iterator, Mapping
+from pathlib import Path
+from typing import Any
+
+import pytest
+
+from hydrosandbox.errors import InvalidDefinition
+from hydrosandbox.plant import DriveFault, DriveStep
+from hydrosandbox.plant.fmu_drive import FmuDrive, RodLink
+
+FMU = Path(__file__).resolve().parents[2] / "vessels/poc/hydraulics/poc_fmu.fmu"
+
+FLAP = RodLink("flap_port", "flap_P", 0.14, math.radians(15.0), True)
+RAKE = RodLink("rake_port", "rake_P", 0.98, math.radians(4.0), False)
+YAW = RodLink("yaw_port", "yaw_P", 0.25, math.radians(35.0), False)
+SIX = (
+    FLAP, RodLink("flap_stbd", "flap_S", 0.14, math.radians(15.0), True),
+    RAKE, RodLink("rake_stbd", "rake_S", 0.98, math.radians(4.0), False),
+    YAW, RodLink("yaw_stbd", "yaw_S", 0.25, math.radians(35.0), False),
+)
+TRAVEL_DEG = {"flap_port": (-9.0, 15.0), "rake_port": (-4.0, 10.0), "yaw_port": (-35.0, 35.0)}
+"""The travels of the sheets: `stroke` of the flap sheet, `lever` of the rake and the yaw sheet."""
+
+TRIM_DEG = {"flap": 1.216, "rake": 0.434, "yaw": 0.0}
+TRIM_NM = {"flap": -6239.0, "rake": -4310.0, "yaw": 0.0}
+"""The angles and the loads of the POC at the trim of 25 kt (the spike, design 4); yaw load 0."""
+
+BORE_ROD_M = {"flap": (0.074, 0.0254), "rake": (0.044, 0.019), "yaw": (0.044, 0.019)}
+"""`bore` and `rod` of `flap_actuator.hmf`, `rake_actuator.hmf` and `yaw_actuator.hmf`."""
+
+
+def _six(values: Mapping[str, float], scale: float = 1.0) -> dict[str, float]:
+    return {link.thing: scale * values[link.thing.partition("_")[0]] for link in SIX}
+
+
+TRIM = _six(TRIM_DEG, math.radians(1.0))
+LOADS = _six(TRIM_NM)
+
+
+def _drive(settle_s: float = 2.0) -> FmuDrive:
+    return FmuDrive(FMU, SIX, internal_step_s=5e-5, settle_s=settle_s)
+
+
+def _started(settle_s: float = 2.0, loads: Mapping[str, float] = LOADS
+             ) -> Iterator[tuple[FmuDrive, DriveStep]]:
+    drive = _drive(settle_s)
+    try:
+        yield drive, drive.start(TRIM, loads)
+    finally:
+        drive.close()
+
+
+@pytest.fixture
+def started() -> Iterator[tuple[FmuDrive, DriveStep]]:
+    yield from _started()
+
+
+@pytest.fixture
+def instances(monkeypatch) -> list[Any]:
+    """The FMU instances that exist: `fmi2Instantiate` adds one, `fmi2FreeInstance` removes it."""
+    from fmpy.fmi2 import FMU2Slave
+
+    alive: list[Any] = []
+    make, free = FMU2Slave.fmi2Instantiate, FMU2Slave.fmi2FreeInstance
+
+    @functools.wraps(make)   # FMPy reads the types of the call from the signature
+    def instantiate(self, *args):
+        alive.append(make(self, *args))
+        return alive[-1]
+
+    @functools.wraps(free)
+    def free_instance(self, c):
+        alive.remove(c)
+        free(self, c)
+
+    monkeypatch.setattr(FMU2Slave, "fmi2Instantiate", instantiate)
+    monkeypatch.setattr(FMU2Slave, "fmi2FreeInstance", free_instance)
+    return alive
+
+
+@pytest.fixture
+def folder(tmp_path, monkeypatch) -> Path:
+    """The folder where the module makes its temporary folders."""
+    path = tmp_path / "unpacked"
+    path.mkdir()
+    monkeypatch.setattr(tempfile, "tempdir", str(path))
+    return path
+
+
+def _off_deg(step: DriveStep, references: Mapping[str, float]) -> dict[str, float]:
+    return {n: math.degrees(step.angles[n] - references[n]) for n in references}
+
+
+@pytest.mark.parametrize("link", [FLAP, RAKE, YAW], ids=lambda link: link.thing)
+def test_rod_and_angle_are_inverse(link):
+    low, high = TRAVEL_DEG[link.thing]
+    for k in range(101):
+        angle = math.radians(low + (high - low) * k / 100)
+        assert link.angle_rad(link.rod_m(angle)) == pytest.approx(angle, abs=1e-12)
+
+
+def test_the_rod_is_that_of_the_readme():
+    assert FLAP.rod_m(math.radians(15.0)) == pytest.approx(0.0, abs=1e-15)
+    assert RAKE.rod_m(math.radians(-4.0)) == pytest.approx(0.0, abs=1e-15)
+    assert YAW.rod_m(math.radians(-35.0)) == pytest.approx(0.0, abs=1e-15)
+    # The stroke of the flap sheet is 0.0582 m for +15 to -9 deg, and its `e0` is the rod at 0 deg.
+    assert FLAP.rod_m(math.radians(-9.0)) == pytest.approx(0.0582, abs=1e-4)
+    assert FLAP.rod_m(0.0) == pytest.approx(0.036234666314352904, abs=1e-15)
+    # Extend is + rake and + yaw.
+    assert RAKE.rod_m(math.radians(4.0)) == pytest.approx(2 * 0.98 * math.sin(math.radians(4.0)))
+    assert YAW.rod_m(math.radians(35.0)) == pytest.approx(2 * 0.25 * math.sin(math.radians(35.0)))
+
+
+@pytest.mark.parametrize("link", [FLAP, RAKE, YAW], ids=lambda link: link.thing)
+def test_a_load_toward_plus_angle_pushes_the_rod_that_way(link):
+    # The virtual work: `dx` is an extension and the force is positive when it retracts.
+    da = 1e-6
+    for angle_deg in (-3.0, 0.0, 5.0):
+        for load in (-6239.0, 1000.0):
+            angle = math.radians(angle_deg)
+            dx = link.rod_m(angle + da / 2) - link.rod_m(angle - da / 2)
+            assert link.force_n(angle, load) * dx == pytest.approx(-load * da, rel=1e-6)
+    # A load toward + angle retracts the rod of a flap and extends that of a rake and a yaw.
+    assert FLAP.force_n(0.0, 1000.0) == pytest.approx(1000.0 / 0.14)
+    assert RAKE.force_n(0.0, 1000.0) == pytest.approx(-1000.0 / 0.98)
+    assert YAW.force_n(0.0, 1000.0) == pytest.approx(-1000.0 / 0.25)
+
+
+def test_a_rod_outside_the_lever_gives_nan():
+    for link in (FLAP, RAKE, YAW):
+        for rod in (-2.0, 2.0, math.nan):
+            assert math.isnan(link.angle_rad(rod))
+
+
+def test_the_drive_starts_at_its_reference(started):
+    drive, step = started
+    assert drive.things == tuple(link.thing for link in SIX)
+    assert set(step.angles) == set(drive.things)
+    assert max(map(abs, _off_deg(step, TRIM).values())) < 0.02
+
+
+def test_the_first_step_moves_nothing(started):
+    drive, step = started
+    after = drive.step(TRIM, LOADS, 0.01)
+    assert max(map(abs, _off_deg(after, step.angles).values())) < 0.02
+
+
+def test_the_inputs_are_set_before_the_initialisation():
+    # README of the sheets: with inputs set after `fmi2EnterInitializationMode` the actuators run
+    # away for about 0.25 s. The 2 s of the settling hide that, so this start settles 0.1 s only.
+    for _, step in _started(settle_s=0.1):
+        assert max(map(abs, _off_deg(step, TRIM).values())) < 0.1
+
+
+def test_the_signals_are_the_other_outputs(started):
+    _, step = started
+    assert len(step.signals) == 41 - 6   # the outputs of modelDescription.xml, less the six rods
+    assert not [n for n in step.signals if n.startswith("out_") or n.endswith("_x")]
+    assert step.signals["p_junction"] == pytest.approx(250e5, rel=0.02)   # `p_set` of the sheets
+
+
+def _left_force(step: DriveStep, prefix: str) -> float:
+    """`pA A_1 - pB A_2` in N: the force of the oil on the rod, positive when it extends it."""
+    bore, rod = BORE_ROD_M[prefix.partition("_")[0]]
+    a_1, a_2 = math.pi / 4 * bore**2, math.pi / 4 * (bore**2 - rod**2)
+    return step.signals[f"{prefix}_pA"] * a_1 - step.signals[f"{prefix}_pB"] * a_2
+
+
+def test_the_flap_holds_the_load_on_the_rod_side(started):
+    # The load is toward - flap, which extends the rod: the rod side (pB) holds it.
+    _, step = started
+    force = -6239.0 / (0.14 * math.cos(math.radians(1.216)))   # retract is + flap
+    assert force < 0.0
+    for prefix in ("flap_P", "flap_S"):
+        assert step.signals[f"{prefix}_pB"] > step.signals[f"{prefix}_pA"]
+        assert _left_force(step, prefix) == pytest.approx(force, rel=0.05)
+
+
+def test_the_rakes_and_the_yaws_hold_their_loads():
+    # A load toward - rake retracts the rod, and one toward + yaw extends it (README).
+    # These actuators are not at rest: the rake has a limit cycle of 82 Hz and 0.38 mm (0.02 deg)
+    # peak to peak, in which the mass at the rod (`m_eq` 100 kg) takes up to 5400 N. The mean of
+    # `m_eq a` over many periods is zero, so the balance is that of the mean over 0.5 s in steps
+    # of 1 ms.
+    loads = {**LOADS, "yaw_port": 1000.0, "yaw_stbd": -1000.0}
+    rake = 4310.0 / (0.98 * math.cos(math.radians(0.434)))
+    expected = {"rake_P": rake, "rake_S": rake, "yaw_P": -1000.0 / 0.25, "yaw_S": 1000.0 / 0.25}
+    for drive, _ in _started(loads=loads):
+        steps = [drive.step(TRIM, loads, 0.001) for _ in range(500)]
+        for prefix, force in expected.items():
+            mean = math.fsum(_left_force(step, prefix) for step in steps) / len(steps)
+            assert mean == pytest.approx(force, rel=0.05), prefix
+
+
+def test_a_step_moves_only_its_side(started):
+    drive, step = started
+    references = {**TRIM, "flap_port": TRIM["flap_port"] + math.radians(5.0)}
+    old = step.angles
+    for _ in range(50):
+        step = drive.step(references, LOADS, 0.01)
+    assert abs(_off_deg(step, references)["flap_port"]) < 0.02
+    assert abs(_off_deg(step, old)["flap_stbd"]) < 0.1
+
+
+def test_a_step_takes_its_loads(started):
+    # The loads of `step` reach the FMU, each at its own actuator, with the angle of the step
+    # before in the force.
+    drive, step = started
+    loads = {**LOADS, "flap_port": -3000.0}
+    for _ in range(100):
+        step = drive.step(TRIM, loads, 0.01)
+    cos = 0.14 * math.cos(math.radians(1.216))
+    assert _left_force(step, "flap_P") == pytest.approx(-3000.0 / cos, rel=0.05)
+    assert _left_force(step, "flap_S") == pytest.approx(-6239.0 / cos, rel=0.05)
+
+
+def test_the_force_uses_the_angle_of_the_step_before(started, monkeypatch):
+    drive, step = started
+    seen: list[tuple[str, float]] = []
+    real = RodLink.force_n
+
+    def force_n(self: RodLink, angle_rad: float, load_nm: float) -> float:
+        seen.append((self.thing, angle_rad))
+        return real(self, angle_rad, load_nm)
+
+    monkeypatch.setattr(RodLink, "force_n", force_n)
+    references = {**TRIM, "flap_port": TRIM["flap_port"] + math.radians(5.0)}
+    for _ in range(3):
+        before = step.angles
+        seen.clear()
+        step = drive.step(references, LOADS, 0.01)
+        assert dict(seen) == dict(before)
+        assert before["flap_port"] != references["flap_port"]
+
+
+def _bits(step: DriveStep) -> dict[str, str]:
+    return {name: value.hex() for name, value in (*step.angles.items(), *step.signals.items())}
+
+
+def test_two_drives_are_bit_equal():
+    # The two are open at the same time: an FMU with common state would differ.
+    references = {**TRIM, "rake_port": TRIM["rake_port"] + math.radians(1.0)}
+    a, b = _drive(), _drive()
+    try:
+        assert _bits(a.start(TRIM, LOADS)) == _bits(b.start(TRIM, LOADS))
+        for _ in range(20):
+            assert _bits(a.step(references, LOADS, 0.01)) == _bits(b.step(references, LOADS, 0.01))
+    finally:
+        a.close()
+        b.close()
+
+
+def test_a_drive_after_close_raises(folder, instances):
+    drive = _drive(settle_s=0.01)
+    assert not list(folder.iterdir())   # the constructor unpacks nothing
+    drive.start(TRIM, LOADS)
+    assert list(folder.iterdir())
+    assert len(instances) == 1
+    drive.close()
+    assert not list(folder.iterdir())
+    assert not instances
+    drive.close()
+    with pytest.raises(DriveFault, match="closed"):
+        drive.step(TRIM, LOADS, 0.01)
+    with pytest.raises(DriveFault, match="closed"):
+        drive.start(TRIM, LOADS)
+
+
+def test_a_drive_that_did_not_start(folder):
+    drive = _drive()
+    with pytest.raises(DriveFault, match="start"):
+        drive.step(TRIM, LOADS, 0.01)
+    drive.close()
+    assert not list(folder.iterdir())
+
+
+def test_a_second_start_is_refused():
+    for drive, _ in _started(settle_s=0.01):
+        with pytest.raises(DriveFault, match="one time"):
+            drive.start(TRIM, LOADS)
+
+
+def test_a_model_that_stops_is_a_fault_with_its_text(started, capfd):
+    # The FMU gives the status "ok" for a step in which its simulation stopped; only its message
+    # tells it.
+    drive, _ = started
+    with pytest.raises(DriveFault, match="singular.*Simulation was stopped"):
+        drive.step(TRIM, {**LOADS, "flap_port": math.nan}, 0.01)
+    assert capfd.readouterr() == ("", "")
+
+
+def test_a_start_that_fails_leaves_nothing(folder, instances, monkeypatch):
+    here = os.getcwd()
+    drive = _drive()
+    with pytest.raises(DriveFault, match="singular"):
+        drive.start(TRIM, {**LOADS, "flap_port": math.nan})
+    assert not list(folder.iterdir())
+    assert not instances
+    with pytest.raises(DriveFault, match="closed"):
+        drive.step(TRIM, LOADS, 0.01)
+    drive.close()
+
+    from fmpy import fmi1
+
+    def broken(path: str) -> None:
+        raise OSError("no library")
+
+    monkeypatch.setattr(fmi1.cdll, "LoadLibrary", broken)
+    drive = _drive()
+    with pytest.raises(DriveFault, match="no library"):
+        drive.start(TRIM, LOADS)
+    assert not list(folder.iterdir())
+    assert os.getcwd() == here   # FMPy changes the current folder before it loads the library
+    drive.close()
+
+
+def test_a_drive_prints_nothing(capfd):
+    for drive, _ in _started(settle_s=0.05):
+        drive.step(TRIM, LOADS, 0.01)
+    assert capfd.readouterr() == ("", "")
+
+
+@pytest.mark.parametrize("change, text", [
+    ({"fmu": FMU.with_name("none.fmu")}, "none.fmu"),
+    ({"fmu": FMU.parent}, "not a file"),
+    ({"links": (FLAP, RodLink("x", "elevator", 0.1, 0.1, True))}, "elevator_ref_in"),
+    ({"links": (FLAP, RodLink("flap_port", "flap_S", 0.14, 0.2, True))}, "flap_port"),
+    ({"links": (FLAP, RodLink("flap_stbd", "flap_P", 0.14, 0.2, True))}, "flap_P"),
+    ({"internal_step_s": 0.0}, "internal_step_s"),
+    ({"internal_step_s": math.nan}, "internal_step_s"),
+    ({"settle_s": 0.0}, "settle_s"),
+    ({"settle_s": -1.0}, "settle_s"),
+])
+def test_refused(change, text):
+    given = {"fmu": FMU, "links": SIX, "internal_step_s": 5e-5, "settle_s": 2.0, **change}
+    with pytest.raises(InvalidDefinition, match=text):
+        FmuDrive(given.pop("fmu"), given.pop("links"), **given)
+
+
+@pytest.mark.parametrize("lever_m, end_rad", [(0.0, 0.2), (-0.1, 0.2), (math.nan, 0.2),
+                                              (0.1, math.inf)])
+def test_a_link_with_a_bad_value_is_refused(lever_m, end_rad):
+    with pytest.raises(InvalidDefinition):
+        RodLink("flap_port", "flap_P", lever_m, end_rad, True)
+
+
+def test_a_file_that_is_not_an_fmu_is_a_fault(tmp_path):
+    path = tmp_path / "text.fmu"
+    path.write_text("text")
+    with pytest.raises(DriveFault, match=r"text\.fmu"):
+        FmuDrive(path, SIX, internal_step_s=5e-5, settle_s=2.0)
