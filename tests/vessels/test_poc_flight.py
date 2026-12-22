@@ -56,9 +56,9 @@ OTHER_SIDE_LIFT_SHARE = 0.2
 """The largest share of the lift change of the flapped side that the other side may show with
 one flap at +5 deg (no source). Measured in the record of Task 9 (`poc_craft_record.json`): the
 other side changes by +7200.2 N (port flap) and +7200.2 N (starboard flap) against +67148.4 N
-and +67147.4 N on the flapped side, a share of 0.107 (the strut and the centre of the foil carry the flow of one side to the other). The
-limit is about twice the measured share: a flap command that moves both flaps gives a share
-of 1."""
+and +67147.4 N on the flapped side, a share of 0.107 (the two halves are one lifting part with
+one lattice; the cause of the share was not measured apart). The limit is about twice the
+measured share: a flap command that moves both flaps gives a share of 1."""
 
 ROLL_GUARD_NM = 12.0
 """The guard limit of the roll row of the 25 kt trim, N m (no source; see the trim test)."""
