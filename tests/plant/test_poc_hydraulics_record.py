@@ -12,6 +12,7 @@ import json
 import math
 from collections.abc import Mapping
 from pathlib import Path
+from types import SimpleNamespace
 from typing import Any, NamedTuple
 
 import numpy as np
@@ -183,7 +184,7 @@ def test_a_largest_rate_has_its_load_its_command_step_and_its_pressure(script, m
         assert got["load_range_nm"] == [min(loads), max(loads)]
         assert got["load_direction"] == ("with the motion" if np.mean(loads) > 0
                                          else "against the motion")
-        assert got["lowest_supply_pressure_bar"] == pytest.approx(
+        assert got["lowest_junction_pressure_bar"] == pytest.approx(
             min(r.drive["p_junction"] for r in records[first:last + 1]) / 1e5)
         command = [math.degrees(r.command["flap_port_cmd"]) for r in records]
         instants = sorted({(k - 1) // 4 * 4 for k in range(first + 1, last + 1)})
@@ -191,6 +192,7 @@ def test_a_largest_rate_has_its_load_its_command_step_and_its_pressure(script, m
         for c in got["command_steps"]:
             assert c["change_deg"] == pytest.approx(
                 command[c["at_step"] + 1] - command[c["at_step"]])
+        assert got["before_settle"] is (last < 20)
     given = [r.drive["load.flap_port"] for r in records[1:]]
     assert row["load_range_nm"] == [min(given), max(given)]
     off = [math.degrees(r.actuators["flap_port.angle"] - r.command["flap_port_cmd"])
@@ -198,6 +200,38 @@ def test_a_largest_rate_has_its_load_its_command_step_and_its_pressure(script, m
     worst = row["largest_difference_to_reference"]
     assert abs(worst["difference_deg"]) == pytest.approx(max(abs(v) for v in off))
     assert worst["difference_deg"] == pytest.approx(off[worst["step"] - 1])
+
+
+def test_the_load_of_a_rate_is_the_load_of_its_own_step(script):
+    """A flight made by hand: periods of 2 steps of 0.1 s. The surface moves 1 deg in step 3 (from
+    the end of step 2) and 0.5 deg back in step 6."""
+    angle = np.array([0.0, 0.0, 0.0, 1.0, 1.0, 1.0, 0.5])
+    reference = np.array([0.0, 0.0, 0.0, 2.0, 2.0, 0.25, 0.25])
+    loads = [10.0, 11.0, 12.0, 13.0, 14.0, 15.0, 16.0]   # record k: the load in step k
+    pressures = [200e5, 199e5, 198e5, 150e5, 197e5, 190e5, 196e5]
+    records = [SimpleNamespace(drive={"load.x": n, "p_junction": p})
+               for n, p in zip(loads, pressures, strict=True)]
+    flight = script.Flight(records, 2, 0.1)
+    up = script._reached("x", angle, reference, 1, 1, flight, 0.4)
+    assert (up["from_step"], up["to_step"], up["load_nm"]) == (2, 3, 13.0)
+    assert up["rate_deg_s"] == pytest.approx(10.0) and up["before_settle"] is True
+    assert up["load_direction"] == "with the motion"
+    assert up["lowest_junction_pressure_bar"] == pytest.approx(150.0)
+    assert up["command_steps"] == [{"at_step": 2, "change_deg": 2.0}]
+    down = script._reached("x", angle, reference, 2, -1, flight, 0.4)
+    assert (down["from_step"], down["to_step"], down["load_nm"]) == (4, 6, 15.5)
+    assert down["load_range_nm"] == [15.0, 16.0] and down["before_settle"] is False
+    assert down["load_direction"] == "against the motion"
+    assert down["lowest_junction_pressure_bar"] == pytest.approx(190.0)
+    assert down["command_steps"] == [{"at_step": 4, "change_deg": -1.75}]
+    assert down["difference_at_the_start_deg"] == -0.75
+
+
+def test_the_load_in_a_record_is_the_load_that_its_step_flew(driven):
+    drive = driven.maker.made[2]   # `Run` makes one, the start of the plant one, its reset one
+    assert len(drive.steps) == len(driven.records) - 1
+    for record, (_, loads, _) in zip(driven.records[1:], drive.steps, strict=True):
+        assert {n: record.drive[f"load.{n}"] for n in SIX} == loads
 
 
 def test_the_settled_part_ends_at_the_first_set(script, monkeypatch, tmp_path, driven):
@@ -225,7 +259,7 @@ def test_the_settled_part_ends_at_the_first_set(script, monkeypatch, tmp_path, d
 
 
 def test_the_supply_has_its_lowest_pressure_and_its_largest_flow(script, monkeypatch, tmp_path,
-                                                                 driven):
+                                                                 driven, capsys):
     assert _main(script, monkeypatch, tmp_path, driven) == 0
     supply = _table(tmp_path)["supply"]
     pressures = [r.drive["p_junction"] for r in driven.records]
@@ -240,6 +274,8 @@ def test_the_supply_has_its_lowest_pressure_and_its_largest_flow(script, monkeyp
         "largest_l_min": pytest.approx(max(flows[20:61]) * 6e4),
         "mean_l_min": pytest.approx(np.mean(flows[20:61]) * 6e4)}
     assert supply["largest_flow"]["q_pump"]["l_min"] == pytest.approx(max(flows) * 6e4)
+    assert supply["largest_flow"]["q_relief"] == {"l_min": 0.0, "step": None, "time_s": None}
+    assert "largest q_relief: 0.00 l/min in all steps" in capsys.readouterr().out
 
 
 def test_a_run_with_no_drive_has_no_loads_and_no_supply(script, monkeypatch, tmp_path, lagged,
@@ -298,6 +334,8 @@ def test_a_file_that_the_script_cannot_fly_is_refused(script, monkeypatch, tmp_p
     gate["series"] = {"command": [[0, 0.1]]}
     refused("first-loop", gate=gate)
     gate = copy.deepcopy(driven.gate)
+    for key in ("run", "dt_s", "period_s", "settle_s", "sets", "series"):
+        refused(key, gate={k: v for k, v in driven.gate.items() if k != key}, run=str(other))
     gate |= {"dt_s": 0.01, "period_s": 0.04}
     refused("dt_s", gate=gate)
     refused("no drive", "--load-hold", flown=lagged)

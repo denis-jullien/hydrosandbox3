@@ -78,7 +78,8 @@ DEFINITION: Final = {
     "largest_rate_reached": (
         "The largest rate that the surface had in this flight, in each direction. It is not a "
         "limit and not a capability of the actuator: a flight that asks for no fast move shows "
-        "no fast rate. null: no motion in that direction."),
+        "no fast rate. null: no motion in that direction. The whole flight counts, also its "
+        "start: before_settle is true when the rate ends before settle_s of the gate."),
     "one_step": (
         "The difference of two successive angles over one step. It is the raw value, with no "
         "filter. The rakes of the POC FMU have a limit cycle at 82 Hz (design 4), so for a small "
@@ -112,12 +113,13 @@ DEFINITION: Final = {
         "of the rate, each with the step of its controller instant. "
         "difference_at_the_start_deg is the reference less the angle at the start of the rate: "
         "when it is much larger than the change, an earlier command causes the move."),
-    "lowest_supply_pressure_bar": (
+    "lowest_junction_pressure_bar": (
         "The lowest pressure of the junction at the ends of the steps of the rate, with the end "
         "of the step before."),
     "supply": (
         "The values at the ends of the steps, with step 0 (the settled drive). A dip or a peak "
-        "between two samples is not seen."),
+        "between two samples is not seen. step and time_s are null for a signal that has the "
+        "same value in all steps."),
     "largest_difference_to_reference": (
         "The angle at the end of a step less the reference of that step, where its size is "
         "largest."),
@@ -161,10 +163,15 @@ class Flight(NamedTuple):
 
 def checked_gate(gate: Mapping[str, Any], run_file: Path) -> None:
     """Refuse a file that is not a complete lockstep flight of `run_file`."""
-    if _named(Path(str(gate.get("run")))) != _named(run_file):
-        raise Stop(REFUSED, f"the file is a flight of the run file {gate.get('run')}, not of "
+    missing = [key for key in ("run", "dt_s", "period_s", "settle_s", "sets", "series")
+               if key not in gate]
+    if missing:
+        raise Stop(REFUSED, f"the file has no {', '.join(missing)}: give a result of the gate "
+                   "first-loop")
+    if _named(Path(str(gate["run"]))) != _named(run_file):
+        raise Stop(REFUSED, f"the file is a flight of the run file {gate['run']}, not of "
                    f"{run_file}")
-    series = gate.get("series", {})
+    series = gate["series"]
     truth, commands = series.get("truth"), series.get("command")
     if not truth or not commands or len(commands[0]) != 3:
         raise Stop(REFUSED, "the file has no true states and commands of the gate first-loop")
@@ -298,8 +305,8 @@ def _settled(angle: Array, reference: Array, flight: Flight) -> dict[str, float]
     }
 
 
-def _reached(name: str, angle: Array, reference: Array, steps: int, sign: int, flight: Flight
-             ) -> dict[str, Any] | None:
+def _reached(name: str, angle: Array, reference: Array, steps: int, sign: int, flight: Flight,
+             settle_s: float) -> dict[str, Any] | None:
     """The largest rate of `name` over `steps` steps in the direction `sign`, with its cause."""
     rates = _rates(angle, steps, flight.dt_s)
     first = int(np.argmax(sign * rates))
@@ -310,6 +317,7 @@ def _reached(name: str, angle: Array, reference: Array, steps: int, sign: int, f
     instants = range(first // period * period, last, period)
     out: dict[str, Any] = {
         "rate_deg_s": rate, "from_step": first, "to_step": last, "time_s": last * flight.dt_s,
+        "before_settle": last < round(settle_s / flight.dt_s),
         "command_steps": [{"at_step": i, "change_deg": float(reference[i + 1] - reference[i])}
                           for i in instants],
         "difference_at_the_start_deg": float(reference[first + 1] - angle[first]),
@@ -322,11 +330,12 @@ def _reached(name: str, angle: Array, reference: Array, steps: int, sign: int, f
                 "load_direction": "with the motion" if load * sign > 0.0
                 else "against the motion"}
     if JUNCTION in window[0].drive:
-        out["lowest_supply_pressure_bar"] = min(r.drive[JUNCTION] for r in window) * BAR
+        out["lowest_junction_pressure_bar"] = min(r.drive[JUNCTION] for r in window) * BAR
     return out
 
 
-def thing_rows(run: Run, flight: Flight, settled: Sequence[int] | None) -> dict[str, Any]:
+def thing_rows(run: Run, flight: Flight, settled: Sequence[int] | None, settle_s: float
+               ) -> dict[str, Any]:
     """The row of each joint, flap and moving panel of the craft."""
     records = flight.records
     things = {thing.name: thing for thing in run.simulator.craft.things()
@@ -342,7 +351,7 @@ def thing_rows(run: Run, flight: Flight, settled: Sequence[int] | None) -> dict[
             "driven": f"load.{name}" in records[0].drive,
             "angle_range_deg": [float(angle.min()), float(angle.max())],
             "largest_rate_reached": {
-                key: {word: _reached(name, angle, reference, steps, sign, flight)
+                key: {word: _reached(name, angle, reference, steps, sign, flight, settle_s)
                       for word, sign in (("plus", 1), ("minus", -1))}
                 for key, steps in (("one_step", 1), ("one_period", flight.period))},
             "settled_part": None if settled is None
@@ -372,7 +381,10 @@ def supply_of(flight: Flight, settled: Sequence[int] | None) -> dict[str, Any] |
                 ) -> dict[str, Any]:
         values = signals[name]
         step = int(find(values))
-        return {unit: float(values[step]) * scale, "step": step, "time_s": step * flight.dt_s}
+        value = float(values[step]) * scale
+        if np.ptp(values) == 0.0:
+            return {unit: value, "step": None, "time_s": None}
+        return {unit: value, "step": step, "time_s": step * flight.dt_s}
 
     part = None
     if settled is not None:
@@ -453,15 +465,19 @@ def _driven(record: StepRecord) -> list[str]:
 
 def text_of(table: Mapping[str, Any]) -> str:
     """The table as text."""
+    def at(row: Mapping[str, Any]) -> str:
+        return "in all steps" if row["step"] is None else f"at {row['time_s']:.3f} s"
+
     lines = [(f"flight: {table['flight']['vessel']} {table['flight']['label']}, "
              f"{table['flight']['steps']} steps, each true state bit equal to the file"),
              (f"period of the controller: {table['flight']['period_s']:g} s. "
              "\"Largest rate reached\" is not a limit and not a capability.")]
     has_loads = table["drive"]
     lines += ["", "| thing | angle, deg | over | largest rate reached, deg/s | at, s | "
+              "before settle | "
               "command steps, deg | difference at start, deg |"
-              + (" load, N m | supply, bar |" if has_loads else ""),
-              "|---|---|---|---|---|---|---|" + ("---|---|" if has_loads else "")]
+              + (" load, N m | lowest junction pressure, bar |" if has_loads else ""),
+              "|---|---|---|---|---|---|---|---|" + ("---|---|" if has_loads else "")]
     for name, row in table["things"].items():
         low, high = row["angle_range_deg"]
         for key, words in (("one_step", "one step"), ("one_period", "one period")):
@@ -469,15 +485,16 @@ def text_of(table: Mapping[str, Any]) -> str:
                 got = row["largest_rate_reached"][key][sign]
                 start = f"| {name} | {low:.3f} to {high:.3f} | {words} | "
                 if got is None:
-                    lines.append(start + f"none ({sign}) |" + " - |" * (5 if has_loads else 3))
+                    lines.append(start + f"none ({sign}) |" + " - |" * (6 if has_loads else 4))
                     continue
                 steps = ", ".join(f"{c['change_deg']:+.3f}" for c in got["command_steps"])
-                line = (start + f"{got['rate_deg_s']:+.3f} | {got['time_s']:.3f} | {steps} | "
+                line = (start + f"{got['rate_deg_s']:+.3f} | {got['time_s']:.3f} | "
+                        f"{'yes' if got['before_settle'] else 'no'} | {steps} | "
                         f"{got['difference_at_the_start_deg']:+.3f} |")
                 if has_loads:
                     load = (f"{got['load_nm']:.0f} {got['load_direction']}" if "load_nm" in got
                             else "absent")
-                    pressure = got.get("lowest_supply_pressure_bar")
+                    pressure = got.get("lowest_junction_pressure_bar")
                     line += (f" {load} | "
                              + ("absent" if pressure is None else f"{pressure:.1f}") + " |")
                 lines.append(line)
@@ -512,9 +529,9 @@ def text_of(table: Mapping[str, Any]) -> str:
     if "supply" in table:
         supply = table["supply"]
         lines += [""]
-        lines += [f"lowest {name}: {v['bar']:.1f} bar at {v['time_s']:.3f} s"
+        lines += [f"lowest {name}: {v['bar']:.1f} bar {at(v)}"
                   for name, v in supply["lowest_pressure"].items()]
-        lines += [f"largest {name}: {v['l_min']:.2f} l/min at {v['time_s']:.3f} s"
+        lines += [f"largest {name}: {v['l_min']:.2f} l/min {at(v)}"
                   for name, v in supply["largest_flow"].items()]
         for name, v in (supply["settled_part"] or {}).items():
             lines.append(f"settled part, {name}: " + (
@@ -552,7 +569,7 @@ def table_of(run: Run, gate: Mapping[str, Any], flight: Flight, hold: bool) -> d
         | {"steps": len(flight.records) - 1, "bit_equal": True},
         "drive": run.drive is not None,
         "settled_part": settled,
-        "things": thing_rows(run, flight, settled["steps"]),
+        "things": thing_rows(run, flight, settled["steps"], gate["settle_s"]),
     }
     if run.drive is None:
         table["absent"] = ("the run has no drive: no loads and no supply were in the flight; "
