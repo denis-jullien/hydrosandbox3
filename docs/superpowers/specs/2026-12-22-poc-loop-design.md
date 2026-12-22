@@ -1,6 +1,7 @@
 # The POC in the direct loop (project 3)
 
-Date: 2026-12-22. State: waits for the approval of Denis.
+Date: 2026-12-22. State: approved by Denis on 2026-12-22. Plan:
+`docs/superpowers/plans/2026-12-22-poc-loop.md`.
 
 This is the design that section 9 of `2026-12-20-minipoc-poc-loop-design.md` (the "loop
 design") announced. Project 1 put the MiniPOC in the direct loop. Project 2 built the full POC
