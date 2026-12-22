@@ -110,7 +110,8 @@ lockstep and real time, 2026-12-22, `docs/validation/poc_loop.md`).
 
 `vessels/poc/plant_hydraulic.py` is the same run with the Hopsan model of the hydraulics in place
 of the lags of the flaps, the rakes and the yaw joints (POC hydraulics design 5). It needs the same
-`HS_STORE`. Two differences for a reader of the topics: the mechanism id is another one, so a scene
+`HS_STORE`. Its plant node publishes the topic `/fcs/plant/drive` (pressures, flows, shaft power and
+torque, hinge loads); a run with no drive has no such topic. Two differences for a reader of the topics: the mechanism id is another one, so a scene
 node that has the craft file `vessels/poc/poc.py` gives an ERROR on `/diagnostics` ("mechanism id
 differs"; the shape and the mesh ids agree); and the control names of `/fcs/plant/run` have another
 order (the propellers first), so read a command by its names.
@@ -123,6 +124,7 @@ The topics and their QoS, for a node that subscribes (`hs_plant/plant_node.py`):
 | `/fcs/sensors/<sensor name>` | out | best effort, depth 1, for a period below 10 ms (1) |
 | `/fcs/sensors/<sensor name>` | out | reliable, depth 10, for a period of 10 ms or more |
 | `/fcs/plant/truth`, `/fcs/actuators/state` | out | reliable, depth 10 |
+| `/fcs/plant/drive` | out | reliable, depth 10; only for a run with a drive (4) |
 | `/fcs/plant/run` | out | reliable, depth 1, transient local (3) |
 | `/diagnostics`, `/tf`, `/joint_states` | out | reliable, depth 10 |
 | `/fcs/actuators/command` | in | reliable, depth 1 (only the newest command counts) |
@@ -138,6 +140,8 @@ it), `radar_names` (each A121 of the sensor suite, in the order of the suite) an
 `Footprint.half_angle_deg` in rad; the desk draws the range cones with it). The plant
 publishes it at the end of its start, after each reset and after each change of the pause; not
 for each step. A reader that starts later gets the last message (subscribe transient local).
+
+(4) `hs_interfaces/DriveState`: the signals of the drive of the plant (the outputs of the FMU without `out_`, then `load.<thing>`), with the stamp and the epoch of the `PlantTruth` of the same step. Units are SI (Pa, m3/s, m3, m, W, N m). The values are samples at the end of the plant step, so a pressure that moves faster than half of the step rate is aliased. FS2 does not read this topic.
 
 A step gives up to two VN-300 samples, and in lockstep the plant sends the steps of one
 controller period at once (8 VN-300 samples at 20 ms, 20 at 50 ms). So a subscriber of a fast

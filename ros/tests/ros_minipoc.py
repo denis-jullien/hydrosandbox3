@@ -10,13 +10,15 @@ of the trim. A plant node in another process (the launch test) makes its own sim
 """
 
 import functools
+from collections.abc import Mapping
 from pathlib import Path
 
 from built_crafts import typed_project
+from lag_drive import DriveMaker, LagDrive
 from trim_craft import TrimSetup, solve
 
 import hydrosandbox as hs
-from hydrosandbox.plant import Run
+from hydrosandbox.plant import DriveStep, Run
 
 HERE = Path(__file__).resolve().parent
 REPO_TESTS = HERE.parents[1] / "tests"
@@ -61,9 +63,29 @@ TEST_PERIOD_S = 0.05
 steps of 5 ms per period. The step counts of the tests are written for it."""
 
 
-def run(controller_period_s: float = TEST_PERIOD_S) -> Run:
-    """A run of the simulator and the trim of `made()`."""
-    return Run(*made(), controller_period_s=controller_period_s)
+class CountDrive(LagDrive):
+    """The test drive with no thing (the craft of `made()` has its actuators). Its signals are
+    `"p"` = 1.0 and `"n"`, the count of its calls of `step`: the plant step that the signals
+    belong to, so a test can tell a signal of another step."""
+
+    def start(self, angles: Mapping[str, float], loads: Mapping[str, float]) -> DriveStep:
+        return DriveStep(super().start(angles, loads).angles, {"p": 1.0, "n": 0.0})
+
+    def step(self, references: Mapping[str, float], loads: Mapping[str, float],
+             dt_s: float) -> DriveStep:
+        done = super().step(references, loads, dt_s)
+        return DriveStep(done.angles, {"p": 1.0, "n": float(len(self.steps))})
+
+
+DRIVES: DriveMaker[CountDrive] = DriveMaker(lambda: CountDrive(()))
+"""The maker of the drives of `run(drive=True)`. One for the process: a test clears `made` and
+can set `_make` (with `monkeypatch`) for a drive that fails."""
+
+
+def run(controller_period_s: float = TEST_PERIOD_S, drive: bool = False) -> Run:
+    """A run of the simulator and the trim of `made()`; with `drive`, with a drive of `DRIVES`."""
+    return Run(*made(), controller_period_s=controller_period_s,
+               drive=DRIVES if drive else None)
 
 
 def trim_command() -> tuple[tuple[str, ...], tuple[float, ...]]:
@@ -74,8 +96,9 @@ def trim_command() -> tuple[tuple[str, ...], tuple[float, ...]]:
             tuple(float(v) for v in command.values.values()))
 
 
-def run_file(folder: Path, controller_period_s: float = TEST_PERIOD_S) -> Path:
-    """A run file in `folder` that gives `run(controller_period_s)` of this module."""
+def run_file(folder: Path, controller_period_s: float = TEST_PERIOD_S, drive: bool = False
+             ) -> Path:
+    """A run file in `folder` that gives `run(controller_period_s, drive)` of this module."""
     path = folder / "run_minipoc.py"
     path.write_text(
         '"""The run file of the plant node tests (ros/tests/ros_minipoc.py)."""\n'
@@ -87,6 +110,6 @@ def run_file(folder: Path, controller_period_s: float = TEST_PERIOD_S) -> Path:
         "\n"
         "\n"
         "def run():\n"
-        f"    return ros_minipoc.run({controller_period_s!r})\n")
+        f"    return ros_minipoc.run({controller_period_s!r}, {drive!r})\n")
     return path
 

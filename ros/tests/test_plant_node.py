@@ -21,6 +21,7 @@ import pytest
 from diagnostic_msgs.msg import DiagnosticArray, DiagnosticStatus
 from hs_interfaces.msg import (
     ActuatorCommand,
+    DriveState,
     PlantRun,
     PlantTruth,
     RadarSample,
@@ -35,13 +36,14 @@ from rclpy.executors import SingleThreadedExecutor
 from rclpy.node import Node
 from rclpy.parameter import Parameter
 from rclpy.qos import DurabilityPolicy, QoSProfile, ReliabilityPolicy
-from ros_minipoc import TEST_PERIOD_S, made, run_file, trim_command
+from ros_minipoc import DRIVES, TEST_PERIOD_S, CountDrive, made, run_file, trim_command
 from rosgraph_msgs.msg import Clock
 from std_srvs.srv import SetBool, Trigger
 from tf2_msgs.msg import TFMessage
 
 import hydrosandbox as hs
 from hydrosandbox.errors import HsError
+from hydrosandbox.plant import DriveFault
 from hydrosandbox.solver.sea_step import SEA_ROWS
 
 sys.path.insert(0, str(Path(__file__).resolve().parents[1] / "scripts"))
@@ -76,6 +78,7 @@ class Loop:
         self._listen(PlantTruth, "/fcs/plant/truth", RELIABLE)
         self._listen(Clock, "/clock", BEST_EFFORT)
         self._listen(DiagnosticArray, "/diagnostics", RELIABLE)
+        self._listen(DriveState, "/fcs/plant/drive", RELIABLE)
         self._listen(RadarSample, "/fcs/sensors/radar_port", SENSOR)
         self._listen(Vn300Sample, "/fcs/sensors/imu", SENSOR)
         self.commands = self.node.create_publisher(ActuatorCommand, "/fcs/actuators/command",
@@ -144,8 +147,8 @@ def simulator() -> None:
 def loop(tmp_path) -> Iterator[Callable[..., Loop]]:
     made_loops: list[Loop] = []
 
-    def make(**parameters: Any) -> Loop:
-        given = {"run": str(run_file(tmp_path)), **parameters}
+    def make(*, drive: bool = False, **parameters: Any) -> Loop:
+        given = {"run": str(run_file(tmp_path, drive=drive)), **parameters}
         plant = PlantNode(parameter_overrides=[Parameter(k, value=v) for k, v in given.items()])
         made_loops.append(Loop(plant))
         return made_loops[-1]
@@ -633,3 +636,113 @@ def test_repeat_stops_when_the_pause_ends(loop):
     # sends that record again (command order design 6 item 4): one `/tf` for each, no new step.
     assert {t.step for t in lp.truths[steps:]} <= {10}
     assert len(seen) == len(lp.truths) - steps
+
+
+# the drive (POC hydraulics design 5.4 and 5.5) --------------------------------------------------
+
+
+@pytest.fixture
+def drives(monkeypatch):
+    """`DRIVES` of `ros_minipoc` with no drive made yet; the test can set another `_make`."""
+    DRIVES.made.clear()
+    yield DRIVES
+    DRIVES.made.clear()
+
+
+def _drive_names(lp: Loop) -> bool:
+    return lp.node.count_publishers("/fcs/plant/drive") > 0
+
+
+def test_a_run_with_no_drive_has_no_drive_topic_and_publishes_none(loop):
+    lp = loop(realtime_factor=2.0)
+    lp.spin_until(lambda: len(lp.truths) >= 3)
+    lp.command()
+    lp.spin_until(lambda: lp.truths[-1].step >= 5)
+    lp.spin_for(0.1)
+    assert not _drive_names(lp)
+    assert lp.got["/fcs/plant/drive"] == []
+
+
+def test_a_run_with_a_drive_publishes_one_drive_state_for_each_truth(loop, drives):
+    lp = loop(drive=True, realtime_factor=2.0)
+    lp.spin_until(lambda: len(lp.truths) >= 1)
+    lp.command()
+    lp.spin_until(lambda: lp.truths[-1].step >= 8)
+    lp.spin_for(0.2)  # the messages of the last truths come
+    assert _drive_names(lp)
+    drives_got = lp.got["/fcs/plant/drive"]
+    count = min(len(lp.truths), len(drives_got))  # the two topics arrive apart: a tail may lack
+    assert count >= 8
+    key = [(t.epoch, t.stamp.sec, t.stamp.nanosec) for t in lp.truths[:count]]
+    got = [(d.epoch, d.stamp.sec, d.stamp.nanosec) for d in drives_got[:count]]
+    assert got == key  # the epoch and the stamp of the truth of the step, in the same order
+    for truth, drive in zip(lp.truths[:count], drives_got[:count], strict=True):
+        assert list(drive.names) == ["p", "n"]
+        assert drive.values[0] == 1.0
+        assert drive.values[1] == float(truth.step)  # the signals of this step, not of another
+
+
+def test_a_drive_state_of_a_new_epoch_has_the_new_epoch_and_the_start_signals(loop, drives):
+    lp = loop(drive=True, realtime_factor=2.0)
+    lp.spin_until(lambda: len(lp.truths) >= 1)
+    lp.command()
+    lp.spin_until(lambda: lp.truths[-1].step >= 5)
+    assert lp.call(Trigger, "/fcs/plant/reset", Trigger.Request()).success
+    lp.spin_until(lambda: lp.truths[-1].epoch == 1)
+    lp.spin_for(0.2)
+    last = lp.got["/fcs/plant/drive"][-1]
+    assert (last.epoch, list(last.values)) == (1, [1.0, 0.0])  # step 0: n = 0, a new drive
+
+
+def test_destroy_node_closes_the_drive_and_a_second_call_does_not_fail(loop, drives):
+    lp = loop(drive=True, realtime_factor=2.0)
+    lp.spin_until(lambda: len(lp.truths) >= 1)
+    plants = drives.made[1:]  # the first one is the drive of the check of `Run`
+    assert [d.closed for d in drives.made[:-1]] == [1] * (len(drives.made) - 1)
+    assert drives.made[-1].closed == 0
+    lp.plant.destroy_node()
+    assert [d.closed for d in plants] == [1] * len(plants)
+    lp.plant.destroy_node()  # the fixture does it again
+    assert [d.closed for d in plants] == [1] * len(plants)
+
+
+class _Fails(CountDrive):
+    """A drive that raises `error` in its second step (a `DriveFault`) or a plain error."""
+
+    error: Exception = RuntimeError("the drive broke")
+
+    def step(self, references, loads, dt_s):
+        if len(self.steps) == 1:
+            raise self.error
+        return super().step(references, loads, dt_s)
+
+
+def test_a_drive_fault_gives_an_error_status_that_names_the_drive(loop, drives, monkeypatch):
+    class Fault(_Fails):
+        error = DriveFault("the pump stopped")
+
+    monkeypatch.setattr(drives, "_make", lambda: Fault(()))
+    lp = loop(drive=True, realtime_factor=2.0)
+    lp.spin_until(lambda: len(lp.truths) >= 1)
+    lp.command()
+    lp.spin_until(lambda: any(s.level == DiagnosticStatus.ERROR for s in lp.statuses()))
+    errors = [s for s in lp.statuses() if s.level == DiagnosticStatus.ERROR]
+    text = " ".join(f"{s.name} {s.message} {[(v.key, v.value) for v in s.values]}"
+                    for s in errors)
+    assert "drive" in text and "the pump stopped" in text
+    assert "faulted" in lp.notes() or lp.plant.plant.record.notes[0] == "faulted"
+
+
+def test_a_plain_drive_error_stops_as_before_and_destroy_node_still_closes_the_drive(
+        loop, drives, monkeypatch):
+    monkeypatch.setattr(drives, "_make", lambda: _Fails(()))
+    lp = loop(drive=True, realtime_factor=2.0)
+    lp.spin_until(lambda: len(lp.truths) >= 1)
+    lp.command()
+    with pytest.raises(RuntimeError, match="the drive broke"):  # out of the timer, as any error
+        lp.spin_until(lambda: False, timeout_s=10.0)
+    assert lp.plant.plant.record.notes[0] == "faulted"
+    plants = drives.made[1:]
+    lp.plant.destroy_node()
+    assert plants and all(d.closed >= 1 for d in plants)
+    assert plants[-1].closed == 1

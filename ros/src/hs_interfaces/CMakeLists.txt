@@ -8,6 +8,7 @@ find_package(builtin_interfaces REQUIRED)
 rosidl_generate_interfaces(${PROJECT_NAME}
   "msg/ActuatorCommand.msg"
   "msg/ActuatorState.msg"
+  "msg/DriveState.msg"
   "msg/RadarSample.msg"
   "msg/Vn300Sample.msg"
   "msg/PlantTruth.msg"

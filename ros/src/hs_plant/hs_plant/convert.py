@@ -22,6 +22,7 @@ from geometry_msgs.msg import TransformStamped
 from hs_interfaces.msg import (
     ActuatorCommand,
     ActuatorState,
+    DriveState,
     PlantRun,
     PlantTruth,
     RadarSample,
@@ -42,6 +43,7 @@ __all__ = [
     "actuator_state_msg",
     "command_of",
     "diagnostics_of",
+    "drive_state_msg",
     "joint_state_msg",
     "plant_run_msg",
     "sample_msg",
@@ -108,6 +110,14 @@ def actuator_state_msg(record: StepRecord) -> ActuatorState:
     return ActuatorState(stamp=stamp(record.time_s), epoch=record.epoch,
                          names=list(record.actuators),
                          values=[float(v) for v in record.actuators.values()])
+
+
+def drive_state_msg(record: StepRecord) -> DriveState:
+    """The signals of the drive of the step (`StepRecord.drive`), in the order of the record. The
+    stamp and the epoch are those of `truth_msg` of the same record."""
+    return DriveState(stamp=stamp(record.time_s), epoch=record.epoch,
+                      names=list(record.drive),
+                      values=[float(v) for v in record.drive.values()])
 
 
 def joint_state_msg(record: StepRecord) -> JointState:

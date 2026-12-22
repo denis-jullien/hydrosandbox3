@@ -20,6 +20,7 @@ from hs_plant.convert import (
     actuator_state_msg,
     command_of,
     diagnostics_of,
+    drive_state_msg,
     joint_state_msg,
     plant_run_msg,
     sample_msg,
@@ -51,6 +52,19 @@ def _record(*, position=(0.0, 0.0, 0.0), quaternion=(1.0, 0.0, 0.0, 0.0), health
         command=MappingProxyType({"prop_port_cmd": 41.5, "flap_port_cmd": 0.07}),
         drive=MappingProxyType({}),
         samples=(), health_lines=health, command_active=True, notes=notes)
+
+
+def test_drive_state_msg_keeps_the_order_the_bits_the_epoch_and_the_stamp():
+    signals = {"p_pump": 2.1e7, "load.flap_port": -3.5, "q_pump": 1.0e-4 / 3.0, "shaft_power": 0.0}
+    record = dataclasses.replace(_record(), drive=MappingProxyType(signals))
+    message = drive_state_msg(record)
+    assert (message.stamp.sec, message.stamp.nanosec) == (0, 35_000_000)
+    assert message.epoch == 2
+    assert list(message.names) == list(signals)  # the order of the record, not sorted
+    assert [v.hex() for v in message.values] == [v.hex() for v in signals.values()]
+    other = drive_state_msg(dataclasses.replace(record, time_s=1.25, epoch=5))
+    assert (other.stamp.sec, other.stamp.nanosec, other.epoch) == (1, 250_000_000, 5)
+    assert drive_state_msg(_record()).names == []  # no drive: no signal
 
 
 def _yaw(deg: float) -> tuple[float, float, float, float]:

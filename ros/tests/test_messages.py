@@ -8,6 +8,7 @@ import pytest
 from hs_interfaces.msg import (
     ActuatorCommand,
     ActuatorState,
+    DriveState,
     PlantRun,
     PlantTruth,
     RadarSample,
@@ -29,6 +30,10 @@ EXPECTED = {
         "names": "sequence<string>", "values": "sequence<double>",
     },
     ActuatorState: {
+        "stamp": TIME, "epoch": "uint32", "names": "sequence<string>",
+        "values": "sequence<double>",
+    },
+    DriveState: {
         "stamp": TIME, "epoch": "uint32", "names": "sequence<string>",
         "values": "sequence<double>",
     },

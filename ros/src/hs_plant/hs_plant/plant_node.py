@@ -44,9 +44,10 @@ Topics: `/clock`; `/fcs/sensors/<sensor name>` (a sample in the step that gives 
 its `t_sample_s`); `/fcs/plant/truth`; `/fcs/actuators/state`; `/fcs/plant/run` (transient
 local: the identity of the run and the pause state, at the end of the start, after each reset
 and after each change of the pause; not for each step); `/fcs/actuators/command` (in);
-`/fcs/sea` (in, transient local); `/diagnostics`; `/tf` (`map` ENU to `base_link` FLU);
-`/joint_states`. Services: `/fcs/plant/reset`, `/fcs/plant/pause`, `/fcs/plant/step` (only while
-paused).
+`/fcs/plant/drive` (only for a run with a drive: the signals of the drive, same stamp and epoch
+as the truth of the step); `/fcs/sea` (in, transient local); `/diagnostics`; `/tf` (`map` ENU to
+`base_link` FLU); `/joint_states`. Services: `/fcs/plant/reset`, `/fcs/plant/pause`,
+`/fcs/plant/step` (only while paused).
 """
 
 import math
@@ -55,7 +56,14 @@ from pathlib import Path
 from typing import Any
 
 from diagnostic_msgs.msg import DiagnosticArray
-from hs_interfaces.msg import ActuatorCommand, ActuatorState, PlantRun, PlantTruth, SeaTable
+from hs_interfaces.msg import (
+    ActuatorCommand,
+    ActuatorState,
+    DriveState,
+    PlantRun,
+    PlantTruth,
+    SeaTable,
+)
 from hs_interfaces.srv import Step
 from rclpy.clock import Clock as SteadyClock
 from rclpy.clock_type import ClockType
@@ -73,6 +81,7 @@ from hs_plant.convert import (
     actuator_state_msg,
     command_of,
     diagnostics_of,
+    drive_state_msg,
     joint_state_msg,
     plant_run_msg,
     sample_msg,
@@ -175,6 +184,10 @@ class PlantNode(Node):
         self._truth = self.create_publisher(PlantTruth, "/fcs/plant/truth", RELIABLE_QOS)
         self._actuators = self.create_publisher(ActuatorState, "/fcs/actuators/state",
                                                 RELIABLE_QOS)
+        self._drive_state: Publisher[Any] | None = None  # only for a run with a drive
+        if run.drive is not None:
+            self._drive_state = self.create_publisher(DriveState, "/fcs/plant/drive",
+                                                      RELIABLE_QOS)
         self._identity = self.create_publisher(PlantRun, "/fcs/plant/run", _LATCHED)
         self._diagnostics = self.create_publisher(DiagnosticArray, "/diagnostics", RELIABLE_QOS)
         self._tf = self.create_publisher(TFMessage, "/tf", RELIABLE_QOS)
@@ -209,6 +222,16 @@ class PlantNode(Node):
         self.create_timer(POSE_REPEAT_S, self._on_pose_repeat, clock=self._steady)
         self._publish_diagnostics(self._plant.record)
         self._publish_run()
+
+    def destroy_node(self) -> None:
+        """Close the drive of the plant, then destroy the node. It closes the drive also after an
+        error of the drive or of a start that did not end; a second call does no harm."""
+        plant = getattr(self, "_plant", None)  # not set when the start failed early
+        try:
+            if plant is not None:
+                plant.close()
+        finally:
+            super().destroy_node()
 
     @property
     def plant(self) -> Plant:
@@ -268,6 +291,8 @@ class PlantNode(Node):
         self._clock.publish(Clock(clock=stamp(record.time_s)))
         self._truth.publish(truth_msg(record))
         self._actuators.publish(actuator_state_msg(record))
+        if self._drive_state is not None:
+            self._drive_state.publish(drive_state_msg(record))
         if samples:
             for sample in record.samples:
                 self._sensors[sample.sensor].publish(sample_msg(sample))
