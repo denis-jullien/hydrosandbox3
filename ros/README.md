@@ -103,8 +103,8 @@ topics, the services and the pacing rules. The run file of the MiniPOC needs `HS
 none (`Run.controller_period_s`, the MPC period of the firmware). The MiniPOC run file gives
 0.05 s (10 steps of 0.005 s), the period of the FS2 controller (`SAMPLE` of FS2 `control.py`).
 The run file of the POC (`vessels/poc/plant.py`, POC craft design 6.10) also needs `HS_STORE`:
-the folder of a store with the kept section tables of the POC. It gives 0.05 s (5 steps of
-0.01 s), the period of the FS2 POC controller (FS2 `fcs_vessels/poc/control.py:45`). It has flown
+the folder of a store with the kept section tables of the POC. It gives 0.05 s (4 steps of
+0.0125 s), the period of the FS2 POC controller (FS2 `fcs_vessels/poc/control.py:45`). It has flown
 in the plant node with the FS2 node `fcs_poc_controller` (strategy `lqi`, 25 kt, base line 1.0 m;
 lockstep and real time, 2026-12-22, `docs/validation/poc_loop.md`).
 

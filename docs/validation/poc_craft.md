@@ -10,6 +10,10 @@ The craft: `vessels/poc/poc.py`. It is the full POC: a front foil with 2 flaps a
 2 aft units (elevator and rudder), 2 propellers and 2 pods. The source is the Gomboc project at
 commit `4be11b2`, beam C, date 2026-12-21.
 
+The time step: the numbers of this document are at 10 ms, the step of the craft file until
+2026-12-22. The step is now 12.5 ms with the same mesh (364 rings, 82 strips). `poc_loop.md`,
+section 10, compares the two steps.
+
 ## 1. The section tables
 
 The craft uses `hs.Solve(tables="kept")`. Its solve reads the drag tables from a store. The store

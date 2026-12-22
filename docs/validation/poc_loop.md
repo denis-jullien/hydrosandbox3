@@ -560,3 +560,48 @@ line stayed at 1.0 m. The `param set` line was tried in one more run of programs
 (`tmp/t9_desk3.sh`): the base line went to 1.200 m. The page itself (`hs desk` and a browser) was
 not tried. With the page open on this machine the plant can have late steps
 (`live_desk.md` sections 3.5 and 4).
+
+## 10. The time step of 12.5 ms
+
+Sections 1 to 8 are at a time step of 10 ms. On 2026-12-22 the step of `vessels/poc/poc.py` became
+12.5 ms (4 steps in one controller period). The chordwise counts are now in the craft file, with
+the values that the rule gave at 10 ms: at 12.5 ms the rule gives longer rings, and the
+`step_ratio` gate of the elevators fails at 15 kt (0.4986, limit 0.5). The mesh does not change:
+364 rings, 82 strips. Each gate passes from 15 to 35 kt. At 15 ms with the same counts the
+`step_ratio` gate fails at 35 kt (front strut 2.118, limit 2).
+
+The reason: the laptop GPU (NVIDIA RTX A2000 8 GB, power limit 40 W) does not hold real time. The
+velocity that the wake induces (kernel `wake_chunks`) took 14.4 ms of the 19.2 ms of GPU time of a
+step of 10 ms.
+
+`scripts/measure_step.py --craft poc` on that GPU, Warp 1.20.1:
+
+| | 10 ms | 12.5 ms |
+| --- | --- | --- |
+| Step time, p50 / p99 | 19.535 / 19.834 ms | 15.414 / 15.655 ms |
+| Time step over p50 | 0.51 | 0.81 |
+| Rows of the wake buffer | 277 | 222 |
+| Trim at 25 kt: rake / flap / shaft | 0.434 deg / 1.216 deg / 23.247 rev/s | 0.433 deg / 1.220 deg / 23.249 rev/s |
+
+One lockstep flight at each step on the same machine (`first-loop`, `lqi`, settle 5 s, the sets
+`height=2.92875@8` and `speed=13.889988@22`; compared to 30 s at the controller instants). In both
+flights the first command after each set is at 8.05 s and 22.05 s, no step is missing and the node
+log has no error.
+
+| | 10 ms | 12.5 ms |
+| --- | --- | --- |
+| Height step: 10 % / 90 % of the step after | 0.156 / 0.643 s | 0.154 / 0.644 s |
+| Height step: peak of the reference point | 2.9729 m at 1.20 s | 2.9725 m at 1.25 s |
+| Height step: in +-5 % of the step after | 2.70 s | 2.70 s |
+| Height step: pitch, min / max | -0.140 / +0.890 deg | -0.137 / +0.886 deg |
+| Height step: flap command, min / max | 0.864 / 14.142 deg | 0.879 / 14.146 deg |
+| Height step: rake command, min / max | -3.141 / 2.882 deg | -3.142 / 2.893 deg |
+| Speed step: largest surge | 14.0443 m/s | 14.0443 m/s |
+| Speed step: reference point, min / max | 2.92680 / 2.92934 m | 2.92680 / 2.92934 m |
+
+The largest difference between the two flights at one instant: height 0.8 mm, pitch 0.0052 deg,
+surge 0.0012 m/s, flap 0.062 deg, rake 0.046 deg, shaft 0.010 rev/s. No source gives a limit for
+these differences. The result files are not kept.
+
+Not measured at 12.5 ms: a real-time flight, turns, a sea, the ends of the speed band in flight,
+and the records that the FS2 model is fitted on (section 6; they are at 10 ms).

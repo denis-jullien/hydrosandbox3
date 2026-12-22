@@ -6,8 +6,8 @@
 It loads the craft file `poc.py` beside it, builds the simulator with the kept section tables
 and no sensors, and trims the craft as the acceptance of the craft does (design 6.9 item 5):
 25 kt (12.861 m/s), pitch 0, the body origin 1.0 m above calm water, the two sides tied, yaw 0;
-the flaps, the rakes and the shafts are free. The controller period is 0.05 s (5 steps of
-0.01 s), the period of the FS2 POC controller. The controller point is the origin of the FS2
+the flaps, the rakes and the shafts are free. The controller period is 0.05 s (4 steps of
+0.0125 s), the period of the FS2 POC controller. The controller point is the origin of the FS2
 POC model, the Gomboc point (6.495, 0, 1.72875): at pitch 0 and the 1.0 m trim it is 2.72875 m
 above the water. It is not the centre of gravity. The environment variable `HS_STORE` gives the
 folder of the store with the kept section tables of the POC (the solve of the craft file has
@@ -57,8 +57,8 @@ trim = sim.trim_problem(motion=hs.STRAIGHT, ties=ties).solve(
      yaws[0].command: 0.0})
 
 # The controller period 0.05 s is the sample period of the FS2 POC controller (FS2
-# fcs_vessels/poc/control.py:45, SAMPLE), 5 steps of 0.01 s. The controller point is the origin of
-# the FS2 POC model (CONTROLLER_POINT_M).
+# fcs_vessels/poc/control.py:45, SAMPLE), 4 steps of 0.0125 s. The controller point is the origin
+# of the FS2 POC model (CONTROLLER_POINT_M).
 run = hs.plant.Run(
     sim, trim,
     controller_period_s=0.05,

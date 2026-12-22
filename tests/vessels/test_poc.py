@@ -207,7 +207,7 @@ def test_the_pod_stations_are_those_of_the_script(loaded):
 def test_the_solve_has_the_step_and_the_band(loaded):
     solve = loaded.solve
     assert solve is not None
-    assert solve.dt_s == 0.01
+    assert solve.dt_s == 0.0125
     assert solve.reference_speed_ms == pytest.approx(12.861, abs=1e-3)         # 25 kt
     assert solve.speed_range_ms == pytest.approx((7.717, 18.006), abs=1e-3)    # 15 to 35 kt
     assert solve.reference_speed_ms == pytest.approx(25 * KNOT_MS, rel=1e-12)

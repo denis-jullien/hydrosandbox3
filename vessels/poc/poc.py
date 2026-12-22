@@ -172,11 +172,19 @@ def craft(p: hs.Params) -> hs.Craft:
 
 def solve(p: hs.Params) -> hs.Solve:
     """The settings that this boat is solved with by default. Not a part of the craft."""
-    return hs.Solve(
-        # 10 ms and 15 to 35 kt (Q5): below 15 kt the step_ratio gate fails at this step
-        # (design 4.3). 35 kt: the largest SOG target (APTargets.bic:31).
-        dt_s=0.01,
+    settings = hs.Solve(
+        # 12.5 ms: 4 steps in one period (0.05 s) of the FS2 controller. The band is 15 to 35 kt
+        # (Q5). 35 kt: the largest SOG target (APTargets.bic:31).
+        dt_s=0.0125,
         # The first flight of the POC is at 25 kt and 1.0 m (decision 5 of Denis, 2026-12-20).
         reference_speed_ms=25 * KNOT_MS,
         speed_range_ms=(15 * KNOT_MS, 35 * KNOT_MS),
         tables="kept")                       # the drag tables of the store
+    # The chordwise counts that the rule of `Solve.part` gives at 10 ms. At 12.5 ms the rule gives
+    # longer rings, and the step_ratio gate of the elevators fails at 15 kt (0.4986, limit 0.5).
+    # With these counts each gate passes from 15 to 35 kt.
+    for name, count in (("front_foil", 6), ("front_strut_port", 6), ("front_strut_stbd", 6),
+                        ("elevator_port", 3), ("elevator_stbd", 3),
+                        ("rudder_port", 4), ("rudder_stbd", 4)):
+        settings = settings.with_part(name, chordwise=count)
+    return settings
