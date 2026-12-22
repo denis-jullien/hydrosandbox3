@@ -8,6 +8,7 @@ facts are in the ledger of the plan."""
 
 import importlib.util
 import math
+import os
 import sys
 from pathlib import Path
 
@@ -213,3 +214,56 @@ def test_shape_errors_find_a_wrong_shape_and_a_nan(record):
     errors = record.shape_errors(doc)
     assert len(errors) == 2
     assert any("rigid_mass" in e for e in errors) and any("residual" in e for e in errors)
+
+
+def test_no_height_gives_the_pins_of_the_case(record):
+    pins = {flight.speed: 6.0, flight.height: 0.065, flight.pitch: 0.0}
+    made = record.trim_pins(pins, 8.0, None)
+    assert made == {**pins, flight.speed: 8.0}
+    assert list(made) == list(pins)
+
+
+def test_a_height_replaces_the_height_pin_only(record):
+    pins = {flight.speed: 6.0, flight.height: 0.065, flight.pitch: 0.0}
+    made = record.trim_pins(pins, 8.0, 0.6)
+    assert made == {flight.speed: 8.0, flight.height: 0.6, flight.pitch: 0.0}
+    assert list(made) == list(pins)
+    assert pins[flight.height] == 0.065  # the pins of the case do not change
+
+
+def test_the_file_of_a_height_is_named_in_millimetres(record):
+    assert record.height_file(Path("a/rec.json"), 0.6) == Path("a/rec_h0600.json")
+    assert record.height_file(Path("a/rec.json"), 1.4) == Path("a/rec_h1400.json")
+    assert record.height_file(Path("a/rec.json"), 0.065) == Path("a/rec_h0065.json")
+
+
+@pytest.mark.parametrize("heights", [["1.0", "1.0"], ["1.0", "1.0004"]])
+def test_two_heights_with_one_file_name_are_refused(record, heights):
+    with pytest.raises(SystemExit):
+        record.main(["--run", "x.py", "--speeds", "6", "--out", "a/rec.json",
+                     "--heights", *heights])
+
+
+def test_a_height_that_is_not_positive_is_refused(record):
+    with pytest.raises(SystemExit):
+        record.main(["--run", "x.py", "--speeds", "6", "--out", "a/rec.json",
+                     "--heights", "0.8", "-0.2"])
+
+
+@pytest.mark.reference_slow
+@pytest.mark.plant_run
+@pytest.mark.skipif(
+    "HS_STORE_POC" not in os.environ,
+    reason="needs HS_STORE_POC: the folder of a store with the kept section tables of the POC")
+def test_the_poc_record_at_a_height_has_that_point_height(record):
+    from hydrosandbox.plant import load_run
+    with pytest.MonkeyPatch.context() as patch:
+        patch.setenv("HS_STORE", os.environ["HS_STORE_POC"])
+        run = load_run(ROOT / "vessels" / "poc" / "plant.py")
+    doc = record.record(run, [12.8611], height_m=0.8)
+    assert len(doc["trims"]) == 1
+    trim = doc["trims"][0]
+    assert trim["origin_height_m"] == 0.8
+    assert trim["point_height_m"] == pytest.approx(2.52875, abs=1e-12)
+    assert doc["pins"]["point_height_m"] == pytest.approx(2.52875, abs=1e-12)
+    assert record.shape_errors(doc) == []

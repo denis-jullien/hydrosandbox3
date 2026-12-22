@@ -323,6 +323,8 @@ def findings_of(found: Trim | Jacobian) -> Findings:
     pins of `main` before (height 0.15 m, flap 0), have these lines and only these (measured
     2026-12-20; rulings of the controller of 2026-12-20). So a stop is a line that those trims
     do not have.
+    The 15 trims and linearizations of the POC at 20, 25 and 30 kt and 0.6 to 1.4 m (2026-12-22)
+    gave lines of the accepted kinds only.
 
     Users: the test of the MiniPOC run file (`tests/plant/test_run.py`) and the identification
     record (`scripts/identification_record.py`)."""

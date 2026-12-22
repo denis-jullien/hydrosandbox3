@@ -4,6 +4,20 @@
     HS_STORE=<store> pixi run python scripts/identification_record.py \\
         --run vessels/minipoc/plant.py --speeds 4.5 6 8 --out <file.json>
 
+The option `--heights H [H ...]` (m, heights of the body origin) replaces the height pin of the
+trim case. With it the script writes one file for each height, beside `--out`, named
+`<stem of --out>_h<height in mm, 4 digits>.json` (0.6 m: `rec_h0600.json`), and does not write
+`--out`. The run file is loaded one time. The POC at 20, 25 and 30 kt (0.514444 m/s each knot)
+and five heights:
+
+    HS_STORE=<store> pixi run python scripts/identification_record.py \\
+        --run vessels/poc/plant.py --speeds 10.28888 12.8611 15.43332 \\
+        --heights 0.6 0.8 1.0 1.2 1.4 --out <dir>/poc_hs_record.json
+
+A height that stops (exit 3) or has a fault (exit 4) ends the script with that code and a
+message that names the height. The files of the heights before it are already written and stay.
+With no `--heights`, the file and the exit codes are those of a run with the pins of the case.
+
 For each speed, the script solves the trim of the run file (the pins and the ties of
 `run.trim.case`, with only `flight.speed` changed), linearizes it (`sim.linearize`), and writes,
 at the point of the controller (`Run.controller_point_m`), in body axes and SI units: the trim,
@@ -35,7 +49,7 @@ import math
 import subprocess
 import sys
 import time
-from collections.abc import Sequence
+from collections.abc import Mapping, Sequence
 from pathlib import Path
 from typing import Any, Final
 
@@ -387,6 +401,21 @@ def _trim_entry(run: Run, trim: Trim) -> dict[str, Any]:
     }
 
 
+def trim_pins(case_pins: Mapping[Handle, float], speed: float,
+              height_m: float | None) -> dict[Handle, float]:
+    """The pins of one trim: those of the case with `flight.speed` set to `speed` and, with a
+    `height_m`, `flight.height` set to it. The order of the pins does not change."""
+    pins = {**case_pins, flight.speed: speed}
+    if height_m is not None:
+        pins[flight.height] = height_m
+    return pins
+
+
+def height_file(out: Path, height_m: float) -> Path:
+    """The file of a height, beside `out`: `<stem>_h<height in mm, 4 digits><suffix>`."""
+    return out.with_name(f"{out.stem}_h{round(height_m * 1000):04d}{out.suffix}")
+
+
 def _sha256(path: Path) -> str:
     return hashlib.sha256(path.read_bytes()).hexdigest()
 
@@ -400,9 +429,12 @@ def _git(*args: str) -> str:
                           text=True).stdout
 
 
-def record(run: Run, speeds: Sequence[float], run_file: Path | None = None) -> dict[str, Any]:
+def record(run: Run, speeds: Sequence[float], run_file: Path | None = None,
+           height_m: float | None = None) -> dict[str, Any]:
     """The identification record (module docstring) of `run` at `speeds` (m/s), as JSON data.
-    `run_file`: the path of the run file, for `made_by` (None: no path and no digest)."""
+    `run_file`: the path of the run file, for `made_by` (None: no path and no digest).
+    `height_m`: the height of the body origin (None: the height pin of the trim case). The guess
+    of the solve is that of the case at each height."""
     sim = run.simulator
     craft = sim.craft
     case = run.trim.case
@@ -415,13 +447,14 @@ def record(run: Run, speeds: Sequence[float], run_file: Path | None = None) -> d
     pitch_pin = case.pins[flight.pitch]
     pins: dict[str, float] = {
         "pitch_rad": pitch_pin,
-        "point_height_m": point_height_m(case.pins[flight.height], 0.0, pitch_pin, point),
+        "point_height_m": point_height_m(
+            case.pins[flight.height] if height_m is None else height_m, 0.0, pitch_pin, point),
     }
     pins.update({str(pin): value for pin, value in case.pins.items() if pin not in flights})
     trims = []
     for speed in speeds:
         trim = sim.trim_problem(motion=case.motion, ties=case.ties).solve(
-            {**case.pins, flight.speed: float(speed)}, guess=dict(case.guess) or None)
+            trim_pins(case.pins, float(speed), height_m), guess=dict(case.guess) or None)
         trims.append(_trim_entry(run, trim))
     columns = list(STATE_NAMES) + [str(c) for c in _angle_commands(run, (*craft.controls(),))]
     angle = {entry.command for entry in command_map_of(craft) if entry.unit == "rad"}
@@ -494,13 +527,47 @@ def shape_errors(doc: dict[str, Any]) -> list[str]:
     return errors
 
 
+def _write(doc: dict[str, Any], out: Path, start: float, label: str) -> int:
+    """Check the shapes of `doc`, write it to `out`, read it back, print the facts. `label`
+    names the height in a message ("" with no heights). The code of `main`."""
+    errors = shape_errors(doc)
+    if errors:
+        print(f"identification_record: the record{label} has faults:\n" + "\n".join(errors),
+              file=sys.stderr)
+        return 4
+    out.parent.mkdir(parents=True, exist_ok=True)
+    out.write_text(json.dumps(doc, indent=1, allow_nan=False) + "\n")
+    back = json.loads(out.read_text())
+    if shape_errors(back):
+        print(f"identification_record: the file read back{label} has faults", file=sys.stderr)
+        return 4
+    print(f"identification_record: wrote {out} ({len(doc['trims'])} trims, "
+          f"{time.monotonic() - start:.1f} s)")
+    for trim in doc["trims"]:
+        print(f"  {trim['speed_ms']:g} m/s: {len(trim['notes'])} notes, "
+              f"{len(trim['jacobian_notes'])} jacobian notes, largest spread "
+              f"{np.max(np.abs(trim['jacobian_spread'])):.4g}, conditioning "
+              f"{trim['conditioning']:.4g}")
+    return 0
+
+
 def main(argv: Sequence[str] | None = None) -> int:
     parser = argparse.ArgumentParser(
         description="The identification record of a plant run file (MiniPOC loop design 5.3).")
     parser.add_argument("--run", type=Path, required=True, help="the plant run file")
     parser.add_argument("--speeds", type=float, nargs="+", required=True, help="m/s")
+    parser.add_argument("--heights", type=float, nargs="+", default=None,
+                        help="heights of the body origin, m: one file for each, "
+                             "<stem of --out>_h<mm>.json (--out is then not written)")
     parser.add_argument("--out", type=Path, required=True, help="the JSON file to write")
     args = parser.parse_args(argv)
+    heights: list[float | None] = [None] if args.heights is None else list(args.heights)
+    if args.heights is not None:
+        if not all(math.isfinite(h) and h > 0.0 for h in args.heights):
+            parser.error("--heights: each height must be a finite number above 0")
+        names = [height_file(args.out, h) for h in args.heights]
+        if len(set(names)) != len(names):
+            parser.error("--heights: two heights give the same file name (equal in whole mm)")
     changed = _git("status", "--porcelain", "--", *CLEAN_FOLDERS)
     if changed.strip():
         print(f"identification_record: the tree has changes in {', '.join(CLEAN_FOLDERS)}; "
@@ -508,29 +575,18 @@ def main(argv: Sequence[str] | None = None) -> int:
         return 2
     start = time.monotonic()
     run_file = args.run.resolve()
-    try:
-        doc = record(load_run(run_file), args.speeds, run_file)
-    except RecordStop as stop:
-        print(f"identification_record: STOP: {stop}", file=sys.stderr)
-        return 3
-    errors = shape_errors(doc)
-    if errors:
-        print("identification_record: the record has faults:\n" + "\n".join(errors),
-              file=sys.stderr)
-        return 4
-    args.out.parent.mkdir(parents=True, exist_ok=True)
-    args.out.write_text(json.dumps(doc, indent=1, allow_nan=False) + "\n")
-    back = json.loads(args.out.read_text())
-    if shape_errors(back):
-        print("identification_record: the file read back has faults", file=sys.stderr)
-        return 4
-    print(f"identification_record: wrote {args.out} ({len(doc['trims'])} trims, "
-          f"{time.monotonic() - start:.1f} s)")
-    for trim in doc["trims"]:
-        print(f"  {trim['speed_ms']:g} m/s: {len(trim['notes'])} notes, "
-              f"{len(trim['jacobian_notes'])} jacobian notes, largest spread "
-              f"{np.max(np.abs(trim['jacobian_spread'])):.4g}, conditioning "
-              f"{trim['conditioning']:.4g}")
+    run = load_run(run_file)
+    for height in heights:
+        label = "" if height is None else f" at the height {height:g} m"
+        try:
+            doc = record(run, args.speeds, run_file, height)
+        except RecordStop as stop:
+            print(f"identification_record: STOP{label}: {stop}", file=sys.stderr)
+            return 3
+        out = args.out if height is None else height_file(args.out, height)
+        code = _write(doc, out, start, label)
+        if code:
+            return code
     return 0
 
 
