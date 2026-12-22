@@ -126,7 +126,7 @@ class FmuDrive:
     `DriveFault`: a file that FMPy cannot read, an FMU that gives an error or stops, a reference,
     an angle or a load that is not finite, a `dt_s` that is not finite and above 0, and a call that
     does not agree with the order start, step, close. After a fault of `step`, each later `step`
-    gives the same fault.
+    gives the same fault, also when the cause was a bad argument (a `dt_s`, a reference or a load).
 
     Each drive unpacks its own copy of the FMU: the library of a Hopsan FMU has its state and its
     messages in global variables, and two instances from one folder share one library, so two

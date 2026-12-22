@@ -119,6 +119,10 @@ the topics:
 - The control names of `/fcs/plant/run` have another order (the propellers first). So read a
   command by its names.
 
+At a stop the angle of the hydraulics can be a little outside the travel of the craft. The plant then
+limits it and gives the line "the command ... is ... outside its limits", also when the command of
+the controller was inside.
+
 The record of its flights is `docs/validation/poc_hydraulics.md`. Read its section 1 first: with the
 FS2 strategy `lqi` the boat holds its height and pitch, but the commands oscillate during the whole
 flight and the supply pressure is low.
@@ -381,8 +385,9 @@ The docstring gives the commands; the results of 2026-12-15 are in `docs/validat
 (`--vessel sifly`, `--vessel minipoc`, `--vessel poc` or `--vessel poc_hydraulic`, necessary;
 `--run` defaults to the run file of the vessel; `poc_hydraulic` is the POC with its hydraulics and
 the FS2 node of the POC) with a controller node of fcs-sandbox2 (branch `hs3-contract`; ROS
-controller design 6.3, 8.3 and 9; MiniPOC loop design 5.5). The height setpoint and the height band are at the
-controller point of the run file (`Run.controller_point_m`; the MiniPOC: the FS2 model origin,
+controller design 6.3, 8.3 and 9; MiniPOC loop design 5.5). The height setpoint and the height
+band are at the controller point of the run file (`Run.controller_point_m`; the MiniPOC: the FS2
+model origin,
 0.20 m above the water at the trim; the POC: the FS2 model origin,
 2.72875 m above the water at the trim); the results also give the height of the body origin (the
 HS body origin of the MiniPOC: transom, base line; not the lowest point of the hull when the
@@ -396,8 +401,8 @@ FS2 environment `ros` (an environment with no HS pixi activation; the log gives 
 the wait for its document, then `loop.launch.py`, the reset, and the measured epoch. The node gets
 `--strategy` (each vessel names its strategies and the first is the default: SiFly and MiniPOC
 `tracking`, then `lqi`; `poc` and `poc_hydraulic` `lqi` only) and the setpoint of the trim of the
-run file as its parameters (`height` at the controller point). The gate reads `PlantTruth`, `ActuatorCommand` and
-`ControllerStep` (the module docstring has the rules).
+run file as its parameters (`height` at the controller point). The gate reads `PlantTruth`,
+`ActuatorCommand` and `ControllerStep` (the module docstring has the rules).
 
 - `first-loop`: lockstep. It gives the height and the pitch against their bands, and says if each
   step, command and tick is there (`holds`). `--raise-at-step N` (the SiFly only) starts the FS2

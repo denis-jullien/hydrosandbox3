@@ -91,7 +91,7 @@ Three findings set parts of this design:
 1. **The FMU does not start at its reference.** At the start the flap rods are 3.0 mm and the rake
    rods 7.4 mm from the trim, so all six would jump. After 2 s with the trim reference and load
    the error is at most 0.003 deg. See section 5.4.
-2. **The rakes have a limit cycle at 82 Hz**, at both internal steps of the spike. (Corrected
+2. **The rakes of this model have a limit cycle at 82 Hz**, at both internal steps of the spike. (Corrected
    2026-12-22: the first text said "a slow ripple", which is wrong.) Measured with constant loads
    at an exchange of 1 ms: 0.022 deg peak to peak (rod 0.378 mm), and the force of the oil goes
    from -1020 to 9835 N around the load of 4398 N. The exchange of 10 ms samples it at 100 Hz, so

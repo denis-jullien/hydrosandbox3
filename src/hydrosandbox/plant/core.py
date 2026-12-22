@@ -49,6 +49,9 @@ nothing of this.
   command gives a line of `COMMAND_LIMITED_KIND`, as with an actuator. The drive steps with the
   references and the loads of the step before. `advance` gets the angles of the drive as the
   commands of the driven things. The loads of the step are kept for the next one.
+  An angle of the drive can be a little outside the travel, for example at a stop. `advance` then
+  limits it, and its line of `COMMAND_LIMITED_KIND` says "the command", but the value is the angle
+  of the drive and not the command of the controller (ruling P3 of the POC hydraulics).
 - A `DriveFault`, or an angle of the drive that is missing or not finite: a line of
   `DRIVE_FAULT_KIND` and no step; the plant makes no step again until `reset`; the note is
   "faulted".

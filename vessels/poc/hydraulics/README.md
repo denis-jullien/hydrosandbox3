@@ -43,6 +43,7 @@ exports them. It does not own the model.
   1. **Subsystems break the FMU** (wrong variable names, crash in fmi2Instantiate). The tool flattens the model first: it inlines the sheets, renames components `<instance>_<name>` and substitutes the sheet parameters into the expressions.
   2. **The generator drops the last character of the model file.** The flattened file ends with a newline.
   3. **The FMU is compiled without optimisation.** `fmu/cc/g++` adds `-O2` (2–3× faster).
+  - The library in the committed `poc_fmu.fmu` needs glibc 2.38 or later (`objdump -T`: `fmod` and `__isoc23_strtol` of `GLIBC_2.38`). With an older glibc the FMU does not load.
 - `fmu/drive_fmu.py`: ctypes FMI 2 driver. It replays `inputs/replay` at a 1 ms exchange and times each step.
 - `fmu/validate_fmu.py`: compares the exported FMU with the sheets, pointwise from t = 0. Exit code 1 if a limit is exceeded. Run it after each export.
 - `render_preview.py`: SVG/PNG preview of a sheet, with icons embedded.

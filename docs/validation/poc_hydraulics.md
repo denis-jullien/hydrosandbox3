@@ -14,6 +14,11 @@ with the hydraulics is unstable around the trim. An oscillation grows from the t
 maximum, and the junction pressure is low. The gate verdict does not show this: it looks at the
 height and the pitch only.
 
+This finding is for this model of the hydraulics with its provisional position loop gain. It is not a
+finding for the boat. Two sides can differ from the real boat: the actuator time of 0.1 s in the
+controller, "assumed" in its source, and the gain in the sheets, "provisional" in design section 7 (both
+below).
+
 The first report of the early flight said that the flight was good. It used the height and the
 pitch only. That was wrong; the record script showed the oscillation.
 
@@ -60,9 +65,10 @@ of `control.py:46`). The linear model of one sample comes from it (pycontrol `b3
 `design/lqi.py:4`). The angle of each servo is one of the states that the law uses (`control.py:267`).
 The HS lags have the same 0.1 s (`vessels/poc/poc.py:151`).
 
-**Proved: a shorter actuator time makes this loop unstable.** Lockstep flights of the lag boat with
-another time constant of the six lags, no hydraulics, 5 s + 15 s (copies of `vessels/poc`, not in the
-repository):
+**Proved: a lag of 0.02 s makes this loop unstable; a lag of 0.05 s does not.** Lockstep flights of the lag boat with
+another time constant of the six lags, no hydraulics, 5 s + 15 s. Each is a
+copy of `vessels/poc` with one changed value, `time_constant_s` at `vessels/poc/poc.py:151`
+(`<W>/runs/probe_0.05` and `probe_0.02`):
 
 | Time constant of the six lags | Result |
 |---|---|
@@ -70,7 +76,7 @@ repository):
 | 0.05 s | calm: largest height offset 0.0001 mm, rms command change 0.000001 deg |
 | 0.02 s | the boat is lost. The command deviation about doubles each period, from 0.0028 deg at 0.35 s to 1.08 deg at 0.85 s, and changes its side each time |
 
-**Proved: the hydraulics are much faster than 0.1 s for small moves.** The drive alone, from the trim:
+**Measured: this model of the hydraulics is much faster than 0.1 s for small moves.** The drive alone, from the trim:
 one port surface steps, the other references and all loads stay at the trim (flap -6239 N m, rake
 -4310 N m, yaw -90 N m), exchange of 1 ms, supply at rest before the step (250 bar set). Each cell is for a
 step of + / - the size.
@@ -92,6 +98,20 @@ step of + / - the size.
 
 The rake values at 0.1 deg have an error from its own oscillation of 0.022 deg (section 6).
 
+**The speed for small moves is that of a provisional gain.** The position loop is in the model of the
+drive. Its gain `kv` is a parameter of the sheets (`vessels/poc/hydraulics/models/`):
+
+| Surface | `kv`, 1/s | 1/`kv`, ms | Measured to 63 % of 0.1 deg, ms | Source |
+|---|---|---|---|---|
+| Flap | 70 | 14.3 | 18.7 / 10.6 | `flap_actuator.hmf:18` |
+| Rake | 60 | 16.7 | 18.8 / 21.3 | `rake_actuator.hmf:18` |
+| Yaw | 60 | 16.7 | 12.6 / 13.8 | `yaw_actuator.hmf:18` |
+
+Inference: `kv` sets the time of a small move. The measured times are around 1/`kv`; no other gain was
+flown. The README of the sheets says in "Open items": "`kpf` and `kv` values: re-tune with a step test on
+the new cylinders before quoting tracking figures." So the times in the two tables are figures of this
+model with this gain. They are not the times of the pump, the valve and the cylinder of the boat.
+
 **Inference: this is the cause of the oscillation with the hydraulics.** The measured times support
 it. For 0.1 deg they are 11 to 21 ms, near the lag of 0.02 s that loses the boat and not near the lag of
 0.05 s that is calm; and the two oscillations grow in the same way. It is not proved: no flight changed only
@@ -109,7 +129,7 @@ This was not tested.
   changes labels of the record script only. FS2: `8b984281` (`hs3-contract`). pycontrol: `b3dbdf1`.
 - Files: `<W>` is `~/claude-scratch/2026-12-22/poc-hydraulics`. Flights in `<W>/runs/`, tables in
   `<W>/runs/tables/`, the lag flights before and after in `<W>/before/` and `<W>/after/`. The step
-  response: `<W>/tmp/step_times.py`, result `<W>/runs/step_times.json`. The lag probes: `<W>/tmp/probe_0.05`
+  response: `<W>/runs/step_times.py`, result `<W>/runs/step_times.json`. The lag probes: `<W>/runs/probe_0.05`
   and `probe_0.02`.
 - FMU: `vessels/poc/hydraulics/poc_fmu.fmu`, SHA-256
   `d37b1cf81ec4f923d05a4e66e0b3870125e7987e06526dbeb835790fd4fd5868` (equal to `SOURCES.md`),
@@ -142,6 +162,17 @@ exit 0, "FMU matches the sheets". The largest differences:
 | Pump flow | 0.018 l/min (3.07e-7 m3/s) | 1.2 l/min (2e-5 m3/s) |
 | Gas volume of the accumulator | 4.6e-8 m3 | 1e-5 m3 |
 
+The other checks of design section 6:
+
+| Check | Result | Where |
+|---|---|---|
+| Sign and kinematics | pass: rod and angle are inverse, and a load toward + angle pushes the rod that way, for each sense | `tests/plant/test_fmu_drive.py` |
+| Start: step 1 moves a surface by 0.02 deg at most | pass: 0.0092 deg (rake); 0.0106 deg in 100 steps | `test_the_first_step_does_not_move_the_surfaces` (1) |
+| The flight after a reset | pass: bit equal to the first (true states, angles, signals of the drive) | `test_the_flight_after_a_reset_is_bit_equal` (1) |
+| Held steps of the spike | not done: `Plant` cannot hold the body velocities. In its place a step of both flaps by 5 deg reaches its reference | `test_a_flap_step_reaches_its_reference` (1) |
+
+(1) `tests/vessels/test_poc_plant_hydraulic.py`.
+
 ## 3. The flights
 
 Calm water, start at 25 kt and base line 1.0 m. Height: of the controller point (trim 2.72875 m). The
@@ -157,6 +188,10 @@ extremes are over 5 s to 65 s, for `rt` over 5 s to 60 s.
 | Speed +2 kt at 20 s, hydraulics | 2.72223 to 2.73199 | -0.024 to 0.047 | holds |
 | Speed +2 kt at 20 s, lags | 2.72658 to 2.72930 | -0.023 to 0.046 | holds |
 
+The first 5 s are not in these extremes, and there the oscillation starts. In `a` and in `rt` the lowest
+height in them is 2.7211 m (7.6 mm from the trim) and the largest pitch is 0.039 deg; both are in the
+bands.
+
 "holds False" of the two height flights is not a fault: the band of 0.05 m is around the trim height,
 and the set point moved by 0.2 m. The verdict "holds" of the hydraulic flights does not say that the
 loop is calm (section 1).
@@ -171,7 +206,8 @@ loop is calm (section 1).
 | Speed: overshoot | 0.154 m/s | 0.150 m/s |
 | Speed: last time outside 0.1 m/s of the set point | 6.52 s | 6.58 s |
 
-At the height step the command of the flap moves by 13 deg in one period. The largest difference of a
+At the height step the command of a flap moves in one period by 12.4 deg (port) and 14.0 deg (starboard)
+with the hydraulics, and by 12.9 deg (each) with the lags. The largest difference of a
 flap from its reference is then 14.1 deg with the hydraulics and 11.7 deg with the lags. The lowest junction
 pressure of that flight is 44.3 bar, at 20.10 s.
 
@@ -247,6 +283,10 @@ Flight `a` from 5 s to 65 s, with the bounded oscillation:
 
 The pressures and the flows are samples each 10 ms: a shorter dip is not seen.
 
+The largest difference of each surface from its reference in flight `a` (the lag flight: 0.006 deg or less):
+flap port -1.95 and starboard -1.76 deg, rake port 0.75 and starboard -0.91 deg, yaw port 2.57 and
+starboard 2.60 deg.
+
 ### What a controller limit can use
 
 In flight `a` the rates over one controller period reached 20 to 24 deg/s for a flap (load 6.2 kN m),
@@ -301,7 +341,12 @@ marine-alexandria server (202 MiB).
 | The flap load is quasi-steady: no added mass and no damping from the flap rate | The flaps moved at up to 57 deg/s over 10 ms, so the flap loads during fast moves are the weakest loads here |
 | The rake and yaw loads have no weight and no inertia of the units; the FMU has the inertia as `m_eq` | The loads of section 4 are hydrodynamic only |
 | The load is one step late | Section 5 |
-| The FMU is for Linux x86-64 only | All flights were on such a machine |
+| The FMU is for Linux x86-64 only, and its library needs glibc 2.38 or later | All flights were on such a machine |
+
+**A line that names the wrong cause.** At an end of the travel the drive can settle a little outside
+the travel of the craft (final review: a yaw reference of 35 deg gives 35.051 deg). `advance` limits
+the angle, which is right. But its health line then says that the *command* is outside its limits,
+although the command of the controller was inside.
 
 Which way a yaw rod moves for a positive yaw is not known (design 5.3). Calm water only: no sea and
 no turn was flown.
@@ -312,11 +357,13 @@ still draws. This is read from the code; no desk was flown.
 
 ## 9. Open points
 
-1. **The controller design against the actuator speed.** `lqi` is designed on lags of 0.1 s; the
+1. **The controller design against the actuator speed.** `lqi` is designed on lags of 0.1 s, "assumed"; the
    hydraulics are about 5 to 9 times faster to 63 % of a step of 0.1 deg, and about as slow as the lag for a
-   rake step of 2 deg.
+   rake step of 2 deg. The speed for small moves is that of the provisional gain `kv` of the sheets (section
+   1, an inference). So it is not known which of the two is nearer to the boat.
 2. **The proof of the cause.** Section 1 has an inference. It needs a flight in which only the actuator
-   model of the controller, or only the speed of the hydraulics, changes.
+   model of the controller, or only the speed of the hydraulics, changes. Such a proof is also for this model: with
+   another gain in the sheets the result can be another one.
 3. **The gate verdict.** It does not see an oscillation of the commands.
 4. **The real-time margin.** The slowest step is 9.0 of 10 ms.
 5. **The rates.** A flight with a calm loop is necessary for rates at a normal supply pressure.

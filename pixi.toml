@@ -2,6 +2,9 @@
 name = "hydrosandbox3"
 channels = ["https://prefix.dev/conda-forge"]
 platforms = ["linux-64"]
+# `conda-pypi-map` with `mapping-mode` and an inline mapping (below) is new in pixi 0.71.0 (its
+# CHANGELOG.md, 2026-06-24, "Configurable Conda to PyPI name mappings").
+requires-pixi = ">=0.71.0"
 
 # These conda packages give the PyPI packages of the same content. FMPy requires the PyPI
 # packages cmake and lark; without this map pixi installs them over the files of the conda
