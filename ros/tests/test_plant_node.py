@@ -668,15 +668,15 @@ def test_a_run_with_a_drive_publishes_one_drive_state_for_each_truth(loop, drive
     lp.spin_until(lambda: len(lp.truths) >= 1)
     lp.command()
     lp.spin_until(lambda: lp.truths[-1].step >= 8)
-    lp.spin_for(0.2)  # the messages of the last truths come
-    assert _drive_names(lp)
+    _pause(lp, True)  # no new step: the last messages of the two topics can come
+    last = lp.plant.plant.record.step
     drives_got = lp.got["/fcs/plant/drive"]
-    count = min(len(lp.truths), len(drives_got))  # the two topics arrive apart: a tail may lack
-    assert count >= 8
-    key = [(t.epoch, t.stamp.sec, t.stamp.nanosec) for t in lp.truths[:count]]
-    got = [(d.epoch, d.stamp.sec, d.stamp.nanosec) for d in drives_got[:count]]
+    lp.spin_until(lambda: lp.truths[-1].step == last and len(drives_got) >= len(lp.truths))
+    assert _drive_names(lp)
+    key = [(t.epoch, t.stamp.sec, t.stamp.nanosec) for t in lp.truths]
+    got = [(d.epoch, d.stamp.sec, d.stamp.nanosec) for d in drives_got]
     assert got == key  # the epoch and the stamp of the truth of the step, in the same order
-    for truth, drive in zip(lp.truths[:count], drives_got[:count], strict=True):
+    for truth, drive in zip(lp.truths, drives_got, strict=True):
         assert list(drive.names) == ["p", "n"]
         assert drive.values[0] == 1.0
         assert drive.values[1] == float(truth.step)  # the signals of this step, not of another
@@ -697,13 +697,12 @@ def test_a_drive_state_of_a_new_epoch_has_the_new_epoch_and_the_start_signals(lo
 def test_destroy_node_closes_the_drive_and_a_second_call_does_not_fail(loop, drives):
     lp = loop(drive=True, realtime_factor=2.0)
     lp.spin_until(lambda: len(lp.truths) >= 1)
-    plants = drives.made[1:]  # the first one is the drive of the check of `Run`
-    assert [d.closed for d in drives.made[:-1]] == [1] * (len(drives.made) - 1)
-    assert drives.made[-1].closed == 0
+    (flown,) = [d for d in drives.made if d.starts]  # the drive of the plant; a check starts none
+    assert flown.closed == 0
     lp.plant.destroy_node()
-    assert [d.closed for d in plants] == [1] * len(plants)
+    assert flown.closed == 1
     lp.plant.destroy_node()  # the fixture does it again
-    assert [d.closed for d in plants] == [1] * len(plants)
+    assert all(d.closed == 1 for d in drives.made)
 
 
 class _Fails(CountDrive):
@@ -727,10 +726,9 @@ def test_a_drive_fault_gives_an_error_status_that_names_the_drive(loop, drives, 
     lp.command()
     lp.spin_until(lambda: any(s.level == DiagnosticStatus.ERROR for s in lp.statuses()))
     errors = [s for s in lp.statuses() if s.level == DiagnosticStatus.ERROR]
-    text = " ".join(f"{s.name} {s.message} {[(v.key, v.value) for v in s.values]}"
-                    for s in errors)
-    assert "drive" in text and "the pump stopped" in text
-    assert "faulted" in lp.notes() or lp.plant.plant.record.notes[0] == "faulted"
+    assert {s.name for s in errors} == {"hs_plant: drive_fault"}
+    assert all("the pump stopped" in s.message for s in errors)
+    assert lp.notes()[-1] == "faulted"  # the status "notes" of the same message
 
 
 def test_a_plain_drive_error_stops_as_before_and_destroy_node_still_closes_the_drive(

@@ -28,18 +28,18 @@ exports them. It does not own the model.
   - `ref`: rod position reference, in m.
   - `force`: rod force, in N; positive retracts.
   - Kinematics of the design review 2026-12-15 (its strokes follow lever × sin):
-    - Flap: rod = 0.14 (sin 15° − sin flap), force = −hinge moment / (0.14 cos flap). Retract = + flap.
+    - Flap: rod = 0.14 (sin 15° − sin flap), force = −hinge moment / (0.14 cos flap). Retract = + flap. In this formula the hinge moment is positive toward − flap, so a moment toward + flap gives a positive force. The sheets agree (`tools/gen_flap.py`: "+ = retract = + flap angle").
     - Rake: rod = 0.98 (sin 4° + sin rake), force = 0 (rake loads not known yet). Extend = + rake.
     - Yaw: rod = 0.25 (sin 35° + sin yaw), held at 0°, force 0.
   - A one-off tool converted the rev-1 replay inputs (linear kinematics, P1 rake lever) to these. The tool is not kept.
 
 ## Tools (`tools/`)
-- `hscratch.py`: the temporary folders and the hopsancli call of the other tools. The flatpak of Hopsan sees the home folder only; it does not see the `/tmp` of the host, and hopsancli then writes no file. So the tools make their temporary folders in `~/.cache/poc_hydraulics/` and delete them at the end. hopsancli writes `hopsan_logfile.txt` into its current folder; the tools run it in the temporary folder, so no log stays in the repository.
+- `hscratch.py`: the temporary folders and the hopsancli call of the other tools. The flatpak of Hopsan sees the home folder only; it does not see the `/tmp` of the host, and hopsancli then writes no file. So the tools make their temporary folders in `~/.cache/poc_hydraulics/` and delete them at the end. hopsancli writes `hopsan_logfile.txt` into its current folder; the tools run it in the temporary folder, so no log stays in the repository. A tool that is killed does not delete its folder: remove the old folders in `~/.cache/poc_hydraulics/` by hand.
 - `hcli`: hopsancli in the flatpak. Give it **absolute** model paths, otherwise the external sheets are not found.
 - `check.py`: regression check.
   - It runs `poc_replay.hmf` (short sea, Hs 0.5, 25 kt, 10.5 s) and compares 13 signals with `reference_short_sea.json`.
   - Run it after every edit. If the change is intended, run `--update`.
-- `export_fmu.py`: exports `poc_fmu.hmf` to `poc_fmu.fmu` in this folder (FMI 2.0 co-simulation, linux64) in about 35 s, and writes `SOURCES.md`. The build files go to a temporary folder made by `hscratch.py`. A second argument gives another output file; then `SOURCES.md` stays as it is. It needs `org.kde.Sdk//5.15-25.08`. It works around three Hopsan 2.24.4 generator problems:
+- `export_fmu.py`: exports `poc_fmu.hmf` to `poc_fmu.fmu` in this folder (FMI 2.0 co-simulation, linux64) in about 35 s, and writes `SOURCES.md`. The build files go to a temporary folder made by `hscratch.py`. A second argument gives another output file; then `SOURCES.md` stays as it is. Another sheet needs another output file. It needs `org.kde.Sdk//5.15-25.08`. It works around three Hopsan 2.24.4 generator problems:
   1. **Subsystems break the FMU** (wrong variable names, crash in fmi2Instantiate). The tool flattens the model first: it inlines the sheets, renames components `<instance>_<name>` and substitutes the sheet parameters into the expressions.
   2. **The generator drops the last character of the model file.** The flattened file ends with a newline.
   3. **The FMU is compiled without optimisation.** `fmu/cc/g++` adds `-O2` (2–3× faster).
@@ -75,6 +75,8 @@ exports them. It does not own the model.
 - **Regression reference** updated (`check.py --update`), with yaw and shaft signals added.
 
 ## Validation (2026-12-15)
+The speed figures of this section are of 2026-12-15, from the first copy of the model.
+
 - **Sheets against the earlier flat model** (`gen_system.py` (not kept)): identical results, short-sea replay, every signal at CSV precision.
 - **Flattened model against the sheets:** identical.
 - **FMU from the sheets against the earlier flat FMU:** largest difference 0.015 Pa and 1e-12 m.

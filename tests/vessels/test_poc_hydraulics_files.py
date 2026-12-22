@@ -2,6 +2,8 @@
 
 import hashlib
 import re
+import subprocess
+import sys
 from pathlib import Path
 
 ROOT = Path(__file__).resolve().parents[2]
@@ -21,6 +23,16 @@ def test_the_fmu_is_that_of_the_sheets():
     assert set(rows) == {"poc_fmu.fmu", *(f"models/{n}.hmf" for n in SHEETS)}
     for name, sha in rows.items():
         assert hashlib.sha256((HYDRAULICS / name).read_bytes()).hexdigest() == sha, name
+
+
+def test_another_sheet_needs_another_output(tmp_path):
+    # With the default output, `SOURCES.md` would give the hash of a sheet that is not the source.
+    # The sheet of this test does not exist, so a tool without the check cannot write the FMU.
+    done = subprocess.run(
+        [sys.executable, str(HYDRAULICS / "tools/export_fmu.py"), str(tmp_path / "other.hmf")],
+        capture_output=True, text=True, check=False)
+    assert done.returncode != 0
+    assert "give another output file" in done.stderr and "Traceback" not in done.stderr
 
 
 def test_no_tool_names_a_scratch_folder():

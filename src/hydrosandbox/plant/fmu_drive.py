@@ -42,7 +42,8 @@ from hydrosandbox.plant.drive import DriveFault, DriveStep
 __all__ = ["FmuDrive", "RodLink"]
 
 _SETTLE_STEP_S: Final = 0.01
-"""The exchange step of the settling: that of the spike (design 4)."""
+"""The exchange step of the settling: that of the spike (design 4). An internal step above it is
+refused: with 1 s the start gave 0 deg for each thing and no error."""
 
 _STEP_PARAMETER: Final = "timestep"
 
@@ -119,13 +120,25 @@ class FmuDrive:
 
     Refused (`InvalidDefinition`): a path that is not a file, an FMU that is not FMI 2.0
     co-simulation, a variable that the FMU does not have, two links of one thing or of one prefix,
-    and an `internal_step_s` or a `settle_s` that is not above 0.
+    an `internal_step_s` or a `settle_s` that is not above 0, and an `internal_step_s` above 0.01 s
+    (the exchange step of the settling).
 
-    `DriveFault`: a file that FMPy cannot read, an FMU that gives an error or stops, and a call
-    that does not agree with the order start, step, close.
+    `DriveFault`: a file that FMPy cannot read, an FMU that gives an error or stops, a reference,
+    an angle or a load that is not finite, a `dt_s` that is not finite and above 0, and a call that
+    does not agree with the order start, step, close. After a fault of `step`, each later `step`
+    gives the same fault.
 
-    Limit: FMPy changes the current folder of the process for a moment while `start` loads the
-    library of the FMU."""
+    Each drive unpacks its own copy of the FMU: the library of a Hopsan FMU has its state and its
+    messages in global variables, and two instances from one folder share one library, so two
+    drives would mix them.
+
+    Limits:
+
+    - FMPy changes the current folder of the process for a moment while `start` loads the library
+      of the FMU. So do not start two drives at the same time in two threads: the process can stay
+      in a folder that is then removed.
+    - Each start and close leaves about 2 MB of memory in the process (measured with 40 starts,
+      2026-12-22): the FMU of Hopsan does not free its model. One reset of a plant is one start."""
 
     def __init__(self, fmu: str | os.PathLike[str], links: Sequence[RodLink], *,
                  internal_step_s: float, settle_s: float) -> None:
@@ -135,6 +148,10 @@ class FmuDrive:
         self._links = tuple(links)
         self._internal_step_s = check_positive(self._owner, "internal_step_s", internal_step_s,
                                                site)
+        if self._internal_step_s > _SETTLE_STEP_S:
+            raise refused(self._owner, f"internal_step_s={self._internal_step_s:g} is above "
+                          f"{_SETTLE_STEP_S:g} s, the exchange step of the settling", site,
+                          field="internal_step_s")
         self._settle_s = check_positive(self._owner, "settle_s", settle_s, site)
         for label in ("thing", "prefix"):
             names = [getattr(link, label) for link in self._links]
@@ -151,6 +168,7 @@ class FmuDrive:
         self._folder: TemporaryDirectory[str] | None = None
         self._slave: Any = None
         self._closed = False
+        self._fault: str | None = None   # the text of the first fault of `step`
         self._time_s = 0.0
         self._angles: dict[str, float] = {}
 
@@ -191,8 +209,8 @@ class FmuDrive:
             raise DriveFault(f"{self._owner}: the drive is closed")
         if self._slave is not None:
             raise DriveFault(f"{self._owner}: a drive can start one time only")
-        inputs = self._inputs(angles, angles, loads)
         try:
+            inputs = self._inputs(angles, angles, loads)
             slave = self._make_instance()
             with self._guarded("the start"):
                 slave.setReal(self._step_reference, [self._internal_step_s])
@@ -216,7 +234,16 @@ class FmuDrive:
             raise DriveFault(f"{self._owner}: the drive is closed")
         if self._slave is None:
             raise DriveFault(f"{self._owner}: call start before the first step")
-        return self._stepped(self._inputs(references, self._angles, loads), dt_s)
+        if self._fault is not None:
+            raise DriveFault(self._fault)
+        try:
+            if not (math.isfinite(dt_s) and dt_s > 0.0):
+                raise DriveFault(f"{self._owner}: dt_s={dt_s!r}; give a finite value above 0")
+            return self._stepped(self._inputs(references, self._angles, loads), dt_s)
+        except DriveFault as fault:
+            # An FMU that stopped gives no message at its next step, only frozen values.
+            self._fault = fault.message
+            raise
 
     def close(self) -> None:
         self._closed = True
@@ -235,11 +262,17 @@ class FmuDrive:
     def _inputs(self, references: Mapping[str, float], angles: Mapping[str, float],
                 loads: Mapping[str, float]) -> list[float]:
         """The inputs of the FMU, in the order of `_input_references`: the rod of each reference,
-        and the force of each load at the angle in `angles`."""
+        and the force of each load at the angle in `angles`. A value that is not finite is a
+        `DriveFault`."""
         values: list[float] = []
         for link in self._links:
             name = link.thing
-            values += (link.rod_m(references[name]), link.force_n(angles[name], loads[name]))
+            reference, angle, load = references[name], angles[name], loads[name]
+            for label, value in (("reference", reference), ("angle", angle), ("load", load)):
+                if not math.isfinite(value):
+                    raise DriveFault(f"{self._owner}: the {label} of {name} is {value!r}; it must "
+                                     "be finite")
+            values += (link.rod_m(reference), link.force_n(angle, load))
         return values
 
     def _make_instance(self) -> Any:

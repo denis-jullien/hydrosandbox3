@@ -41,8 +41,10 @@ nothing of this.
 
 - Start and `reset`: the plant closes the drive that it has and makes a new one. One throwaway
   step of a copy of the state (as `warm`), with the command of the trim, gives the loads at the
-  trim. `Drive.start` gets the trim angles and these loads. The drive does not step while the
-  plant waits, and `warm` does not touch it.
+  trim. `Drive.start` gets the trim angles and these loads. The angles that `Drive.start` gives
+  must be finite, but the plant does not use them: the record of step 0 has the angles of the
+  trim. So a drive that settles a little off the trim moves its things by that difference in
+  step 1. The drive does not step while the plant waits, and `warm` does not touch it.
 - A step: the reference of each driven thing is its command, limited to its travel; a limited
   command gives a line of `COMMAND_LIMITED_KIND`, as with an actuator. The drive steps with the
   references and the loads of the step before. `advance` gets the angles of the drive as the
@@ -191,6 +193,7 @@ class Plant:
         """Close the drive, make a new one and start it at the trim (module docstring). It gives
         the health lines of the start. An error that is not a `DriveFault` leaves the plant
         faulted at step 0 of this epoch and is raised again."""
+        limited: list[HealthLine] = []
         try:
             self.close()
             out = self._sim.advance(self._state.copy(), self._base, sea=self._sea_now())
@@ -203,7 +206,7 @@ class Plant:
             references, limited = self._references(self._base)
             _, lines = self._taken(drive.start(references, self._loads))
         except DriveFault as fault:
-            return self._drive_fault(fault.message)
+            return self._drive_fault(fault.message, limited)
         except BaseException:
             self._faulted = True
             self._record = self._made((), (), self._base)

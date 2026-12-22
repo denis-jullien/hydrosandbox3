@@ -107,6 +107,20 @@ def folder(tmp_path, monkeypatch) -> Path:
     return path
 
 
+def _break_the_input(monkeypatch) -> None:
+    """From now on the FMU gets NaN as the force of the port flap. The drive refuses an input that
+    is not finite, so the test changes the input at the call of FMPy."""
+    from fmpy.fmi2 import FMU2Slave
+
+    real = FMU2Slave.setReal
+
+    def set_real(self, references, values):
+        inputs = len(values) == 2 * len(SIX)   # not the call for the one parameter
+        real(self, references, [values[0], math.nan, *values[2:]] if inputs else values)
+
+    monkeypatch.setattr(FMU2Slave, "setReal", set_real)
+
+
 def _off_deg(step: DriveStep, references: Mapping[str, float]) -> dict[str, float]:
     return {n: math.degrees(step.angles[n] - references[n]) for n in references}
 
@@ -300,20 +314,62 @@ def test_a_second_start_is_refused():
             drive.start(TRIM, LOADS)
 
 
-def test_a_model_that_stops_is_a_fault_with_its_text(started, capfd):
+def test_a_model_that_stops_is_a_fault_with_its_text(started, capfd, monkeypatch):
     # The FMU gives the status "ok" for a step in which its simulation stopped; only its message
     # tells it.
     drive, _ = started
-    with pytest.raises(DriveFault, match="singular.*Simulation was stopped"):
-        drive.step(TRIM, {**LOADS, "flap_port": math.nan}, 0.01)
+    with monkeypatch.context() as patch:
+        _break_the_input(patch)
+        with pytest.raises(DriveFault, match="singular.*Simulation was stopped") as first:
+            drive.step(TRIM, LOADS, 0.01)
+    # The FMU gives no message for the next step: the drive must keep the fault.
+    for _ in range(2):
+        with pytest.raises(DriveFault) as later:
+            drive.step(TRIM, LOADS, 0.01)
+        assert later.value.message == first.value.message
     assert capfd.readouterr() == ("", "")
+
+
+@pytest.mark.parametrize("value", [math.nan, math.inf, -math.inf])
+@pytest.mark.parametrize("place", ["reference", "load"])
+def test_an_input_that_is_not_finite_is_a_fault_that_names_the_thing(place, value):
+    bad = {"rake_stbd": value}
+    references, loads = (TRIM | bad, LOADS) if place == "reference" else (TRIM, LOADS | bad)
+    for drive, _ in _started(settle_s=0.01):
+        with pytest.raises(DriveFault, match="rake_stbd"):
+            drive.step(references, loads, 0.01)
+        with pytest.raises(DriveFault, match="rake_stbd"):   # also a fault that stays
+            drive.step(TRIM, LOADS, 0.01)
+
+
+def test_a_start_with_an_input_that_is_not_finite_closes_the_drive(folder, instances):
+    drive = _drive()
+    with pytest.raises(DriveFault, match="flap_port"):
+        drive.start(TRIM, {**LOADS, "flap_port": math.inf})
+    assert not list(folder.iterdir()) and not instances
+    with pytest.raises(DriveFault, match="closed"):
+        drive.start(TRIM, LOADS)
+
+
+@pytest.mark.parametrize("dt_s", [math.nan, math.inf, 0.0, -0.01])
+def test_a_time_step_that_is_not_above_zero_is_a_fault(dt_s, monkeypatch):
+    from fmpy.fmi2 import FMU2Slave
+
+    for drive, _ in _started(settle_s=0.01):
+        with monkeypatch.context() as patch:
+            # The FMU must not get such a step: with NaN it does not come back.
+            patch.setattr(FMU2Slave, "doStep", lambda *args, **kwargs: None)
+            with pytest.raises(DriveFault, match="dt_s"):
+                drive.step(TRIM, LOADS, dt_s)
 
 
 def test_a_start_that_fails_leaves_nothing(folder, instances, monkeypatch):
     here = os.getcwd()
     drive = _drive()
-    with pytest.raises(DriveFault, match="singular"):
-        drive.start(TRIM, {**LOADS, "flap_port": math.nan})
+    with monkeypatch.context() as patch:
+        _break_the_input(patch)
+        with pytest.raises(DriveFault, match="singular"):
+            drive.start(TRIM, LOADS)
     assert not list(folder.iterdir())
     assert not instances
     with pytest.raises(DriveFault, match="closed"):
@@ -348,6 +404,8 @@ def test_a_drive_prints_nothing(capfd):
     ({"links": (FLAP, RodLink("flap_stbd", "flap_P", 0.14, 0.2, True))}, "flap_P"),
     ({"internal_step_s": 0.0}, "internal_step_s"),
     ({"internal_step_s": math.nan}, "internal_step_s"),
+    ({"internal_step_s": 0.0101}, "internal_step_s.*0.01 s"),
+    ({"internal_step_s": 1.0}, "internal_step_s.*0.01 s"),
     ({"settle_s": 0.0}, "settle_s"),
     ({"settle_s": -1.0}, "settle_s"),
 ])

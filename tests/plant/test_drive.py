@@ -17,6 +17,8 @@ from typing import Any
 import pytest
 from built_crafts import typed_project, typed_tables
 from lag_drive import DriveMaker, LagDrive
+from panel_wing import SPEED_MS as PANEL_SPEED_MS
+from panel_wing import panel_solve, tail_craft
 from trim_craft import TrimSetup, solve
 
 import hydrosandbox as hs
@@ -30,6 +32,7 @@ from hydrosandbox.plant import (
     Plant,
     Run,
     StepRecord,
+    core,
     loads_of,
 )
 from hydrosandbox.sim.actuators import COMMAND_LIMITED_KIND
@@ -171,6 +174,28 @@ def test_the_drive_does_not_step_while_the_plant_waits(driven):
     assert maker.made[-1].steps == []
 
 
+def test_the_drive_does_not_step_while_the_lockstep_waits(driven):
+    sim, trim = driven
+    maker = DriveMaker(lambda: LagDrive(SIX))
+    plant = Plant(Run(sim, trim, controller_period_s=2 * sim.solve.dt_s, drive=maker),
+                  lockstep=True)
+    drive, base = maker.made[-1], sim.command(trim)
+
+    def answer(step: int) -> None:
+        assert plant.offer(CommandMessage(
+            plant.record.time_s, 0, step, tuple(c.name for c in base.values),
+            tuple(base.values.values()))) is None
+
+    answer(-1)
+    for steps in (0, 2):
+        for _ in range(3):
+            assert plant.step().step == steps == len(drive.steps)
+        assert plant.record.notes == (f"waits for the answer of step {steps}",)
+        answer(steps)
+        assert [plant.step().step for _ in range(2)] == [steps + 1, steps + 2]
+        assert len(drive.steps) == steps + 2
+
+
 def test_warm_does_not_step_the_drive(driven):
     sim, trim = driven
     plant, maker = _plant(driven)
@@ -250,8 +275,8 @@ class _Faulty(LagDrive):
 
 def _stops_at_the_second_step(made: Made, kind: type[LagDrive], words: str) -> None:
     sim, trim = made
-    first = [kind]  # the drive after the reset has no fault
-    maker = DriveMaker(lambda: (first[0] if len(maker.made) < 2 else LagDrive)(SIX))
+    # The check of `Run`, then the drive of the plant; the drive after the reset has no fault.
+    maker = DriveMaker(lambda: (kind if len(maker.made) < 2 else LagDrive)(SIX))
     plant, _ = _plant(made, maker)
     _offer(plant, sim.command(trim), flap_port_cmd=0.03)
     good = plant.step()
@@ -260,6 +285,7 @@ def _stops_at_the_second_step(made: Made, kind: type[LagDrive], words: str) -> N
     assert record.notes == ("faulted",) and not record.command_active
     assert (record.step, record.time_s) == (good.step, good.time_s) == (1, plant.dt_s)
     assert record.truth == good.truth and record.actuators == good.actuators
+    assert record.drive == good.drive != {}  # the signals and the loads of the step before
     assert record.samples == ()
     (line,) = record.health_lines
     assert line.kind == DRIVE_FAULT_KIND and line.kind.fault and line.step == 1
@@ -451,6 +477,22 @@ def test_a_drive_fault_of_the_start_stops_the_plant(driven):
     assert plant.step().step == 0 and maker.made[-1].steps == []
 
 
+def test_a_drive_fault_of_the_start_keeps_the_limited_lines(driven, monkeypatch):
+    class NoStart(LagDrive):
+        def start(self, angles: Mapping[str, float], loads: Mapping[str, float]) -> DriveStep:
+            raise DriveFault("no start")
+
+    # The flap of the trim is at 0; a travel that starts at 0.01 rad limits its command.
+    real = core.travel_of
+    monkeypatch.setattr(core, "travel_of", lambda thing: (0.01, 0.2)
+                        if thing.name == "flap_port" else real(thing))
+    plant, _ = _plant(driven, DriveMaker(lambda: NoStart(SIX)))
+    limited, fault = plant.record.health_lines
+    assert limited.kind == COMMAND_LIMITED_KIND and limited.subject == ("flap_port_cmd",)
+    assert fault.kind == DRIVE_FAULT_KIND and "no start" in fault.text
+    assert limited.step == fault.step == 0
+
+
 def test_another_error_of_the_start_closes_the_drive(driven):
     class Broken(LagDrive):
         def start(self, angles: Mapping[str, float], loads: Mapping[str, float]) -> DriveStep:
@@ -472,6 +514,20 @@ def test_the_run_refuses(request, made, things, match):
     maker = DriveMaker(lambda: LagDrive(things))
     with pytest.raises(InvalidDefinition, match=match) as caught:
         Run(*request.getfixturevalue(made), drive=maker)
+    assert caught.value.data["field"] == "drive"
+    assert [d.closed for d in maker.made] == [1]
+
+
+def test_the_run_refuses_a_moving_panel():
+    craft = tail_craft().without_actuators("panel_p", "panel_s")
+    plan = dataclasses.replace(panel_solve(), free_surface="none")
+    sim = hs.build(craft, hs.mesh_unchecked(craft, plan), plan)
+    port, stbd = (craft.thing(f"panel_{side}", hs.MovingPanel).command for side in "ps")
+    trim = sim.trim_problem(motion=hs.STRAIGHT, ties={stbd: port}).solve(
+        {hs.flight.surge: PANEL_SPEED_MS})
+    maker = DriveMaker(lambda: LagDrive(("panel_p",)))
+    with pytest.raises(InvalidDefinition, match="panel_p.*moving panel.*no hinge load") as caught:
+        Run(sim, trim, controller_period_s=sim.solve.dt_s, drive=maker)
     assert caught.value.data["field"] == "drive"
     assert [d.closed for d in maker.made] == [1]
 

@@ -91,10 +91,14 @@ Three findings set parts of this design:
 1. **The FMU does not start at its reference.** At the start the flap rods are 3.0 mm and the rake
    rods 7.4 mm from the trim, so all six would jump. After 2 s with the trim reference and load
    the error is at most 0.003 deg. See section 5.4.
-2. **The rakes have a slow ripple** of 0.02 deg peak to peak at the trim, at both internal steps.
-   A rake drift of up to 0.011 deg is also there during the settling, with a constant load. So the
-   coupling does not cause it. The valve gains of the sheets are provisional. It is reported, not
-   removed.
+2. **The rakes have a limit cycle at 82 Hz**, at both internal steps of the spike. (Corrected
+   2026-12-22: the first text said "a slow ripple", which is wrong.) Measured with constant loads
+   at an exchange of 1 ms: 0.022 deg peak to peak (rod 0.378 mm), and the force of the oil goes
+   from -1020 to 9835 N around the load of 4398 N. The exchange of 10 ms samples it at 100 Hz, so
+   in the spike it looked slow. The pressures of the rakes in the records (`StepRecord.drive`,
+   `/fcs/plant/drive`) are aliased for the same reason. The loads are constant, so the coupling
+   does not cause it. The valve gains of the sheets are provisional. It is reported, and the model
+   is not tuned.
 3. **50 us is enough** at this exchange. Against 20 us the largest angle difference during the
    moves is 0.06 deg (flap), 0.05 (yaw) and 0.011 (rake); at the trim it is 0.002 deg or less.
 

@@ -110,11 +110,14 @@ lockstep and real time, 2026-12-22, `docs/validation/poc_loop.md`).
 
 `vessels/poc/plant_hydraulic.py` is the same run with the Hopsan model of the hydraulics in place
 of the lags of the flaps, the rakes and the yaw joints (POC hydraulics design 5). It needs the same
-`HS_STORE`. Its plant node publishes the topic `/fcs/plant/drive` (pressures, flows, shaft power and
-torque, hinge loads); a run with no drive has no such topic. Two differences for a reader of the topics: the mechanism id is another one, so a scene
-node that has the craft file `vessels/poc/poc.py` gives an ERROR on `/diagnostics` ("mechanism id
-differs"; the shape and the mesh ids agree); and the control names of `/fcs/plant/run` have another
-order (the propellers first), so read a command by its names.
+`HS_STORE`. Its plant node publishes the topic `/fcs/plant/drive` (pressures, flows, shaft power
+and torque, hinge loads); a run with no drive has no such topic. Two things differ for a reader of
+the topics:
+
+- The mechanism id is another one. So a scene node that has the craft file `vessels/poc/poc.py`
+  gives an ERROR on `/diagnostics` ("mechanism id differs"; the shape and the mesh ids agree).
+- The control names of `/fcs/plant/run` have another order (the propellers first). So read a
+  command by its names.
 
 The topics and their QoS, for a node that subscribes (`hs_plant/plant_node.py`):
 
@@ -141,7 +144,11 @@ it), `radar_names` (each A121 of the sensor suite, in the order of the suite) an
 publishes it at the end of its start, after each reset and after each change of the pause; not
 for each step. A reader that starts later gets the last message (subscribe transient local).
 
-(4) `hs_interfaces/DriveState`: the signals of the drive of the plant (the outputs of the FMU without `out_`, then `load.<thing>`), with the stamp and the epoch of the `PlantTruth` of the same step. Units are SI (Pa, m3/s, m3, m, W, N m). The values are samples at the end of the plant step, so a pressure that moves faster than half of the step rate is aliased. FS2 does not read this topic.
+(4) `hs_interfaces/DriveState`: the signals of the drive of the plant. They are the outputs of the
+FMU without `out_`, then `load.<thing>`. The stamp and the epoch are those of the `PlantTruth` of
+the same step. The units are SI (Pa, m3/s, m3, m, W, N m). Each value is a sample at the end of
+the plant step. So a pressure that moves faster than half of the step rate is aliased. FS2 does
+not read this topic.
 
 A step gives up to two VN-300 samples, and in lockstep the plant sends the steps of one
 controller period at once (8 VN-300 samples at 20 ms, 20 at 50 ms). So a subscriber of a fast
@@ -212,8 +219,8 @@ RMW_IMPLEMENTATION=rmw_zenoh_cpp JAX_PLATFORMS=cpu pixi run --locked -e ros ros2
 ```
 
 The POC: the same, with its run file and its node. `strategy:=lqi` is necessary (the default of the
-FS2 POC, `mpc`, is refused on the HS plant). With the hydraulics: `run:=vessels/poc/plant_hydraulic.py`
-and the same node:
+FS2 POC, `mpc`, is refused on the HS plant). With the hydraulics:
+`run:=vessels/poc/plant_hydraulic.py` and the same node:
 
 ```sh
 # Terminal 2, HS root: the plant node
@@ -367,10 +374,10 @@ of a step, the cost of a sea fade, a reset, the flight of the two environments, 
 The docstring gives the commands; the results of 2026-12-15 are in `docs/validation/plant_node.md`.
 
 `ros/scripts/vessel_loop_gate.py` flies the plant of a named vessel
-(`--vessel sifly`, `--vessel minipoc`, `--vessel poc` or `--vessel poc_hydraulic`, necessary; `--run`
-defaults to the run file of the vessel; `poc_hydraulic` is the POC with its hydraulics and the FS2
-node of the POC) with a controller node of fcs-sandbox2 (branch `hs3-contract`; ROS controller design
-6.3, 8.3 and 9; MiniPOC loop design 5.5). The height setpoint and the height band are at the
+(`--vessel sifly`, `--vessel minipoc`, `--vessel poc` or `--vessel poc_hydraulic`, necessary;
+`--run` defaults to the run file of the vessel; `poc_hydraulic` is the POC with its hydraulics and
+the FS2 node of the POC) with a controller node of fcs-sandbox2 (branch `hs3-contract`; ROS
+controller design 6.3, 8.3 and 9; MiniPOC loop design 5.5). The height setpoint and the height band are at the
 controller point of the run file (`Run.controller_point_m`; the MiniPOC: the FS2 model origin,
 0.20 m above the water at the trim; the POC: the FS2 model origin,
 2.72875 m above the water at the trim); the results also give the height of the body origin (the
@@ -384,8 +391,8 @@ The gate starts everything itself: a zenoh router, the FS2 node of the vessel
 FS2 environment `ros` (an environment with no HS pixi activation; the log gives the removed names),
 the wait for its document, then `loop.launch.py`, the reset, and the measured epoch. The node gets
 `--strategy` (each vessel names its strategies and the first is the default: SiFly and MiniPOC
-`tracking`, then `lqi`; `poc` and `poc_hydraulic` `lqi` only) and the setpoint of the trim of the run file as its
-parameters (`height` at the controller point). The gate reads `PlantTruth`, `ActuatorCommand` and
+`tracking`, then `lqi`; `poc` and `poc_hydraulic` `lqi` only) and the setpoint of the trim of the
+run file as its parameters (`height` at the controller point). The gate reads `PlantTruth`, `ActuatorCommand` and
 `ControllerStep` (the module docstring has the rules).
 
 - `first-loop`: lockstep. It gives the height and the pitch against their bands, and says if each

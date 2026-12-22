@@ -16,6 +16,7 @@ from itertools import pairwise
 from pathlib import Path
 from typing import Any
 
+import numpy as np
 import pytest
 
 import hydrosandbox as hs
@@ -97,10 +98,34 @@ def _degrees(record: StepRecord, thing: str) -> float:
     return math.degrees(record.actuators[f"{thing}.angle"])
 
 
+def _command_tolerances(run: Run) -> dict[str, float]:
+    """How far the commands of two trims of `run` can be apart, by control name (rad, rev/s).
+
+    The solver stops when each solved row is within `Trim.tolerance_of` (`TOLERANCE_FRACTION` of
+    `sim/trim.py`: 1e-5 of the weight, and for the moment times the largest span). So the rows of
+    two trims differ by two tolerances at most, and the inverse of the Jacobian over the three free
+    commands makes a command of that. A command that is pinned has the tolerance 0."""
+    solved = (hs.rows.force_x, hs.rows.force_z, hs.rows.moment_y)
+    controls = {c.name: c for c in run.simulator.command(run.trim).values}
+    free = ("flap", "rake", "prop")   # the starboard command is tied to the port command
+    jacobian = run.simulator.linearize(run.trim)
+    matrix = np.array([[sum(jacobian.of(row, controls[f"{kind}_{side}_cmd"])
+                            for side in ("port", "stbd")) for kind in free] for row in solved])
+    rows = np.array([2.0 * run.trim.tolerance_of(row) for row in solved])
+    found: dict[str, float] = {}
+    for kind, bound in zip(free, np.abs(np.linalg.inv(matrix)) @ rows, strict=True):
+        found[kind] = float(bound)
+    return {name: found.get(name.partition("_")[0], 0.0) for name in controls}
+
+
 def test_the_trim_is_that_of_the_lag_run(run: Run, lag_run: Run):
     # The trim is a steady state, and an actuator is at its command there. So the two trims solve
-    # the same rows from the same start, and each value is the same number, not only near it.
-    assert _trim_values(run) == _trim_values(lag_run)
+    # the same rows, and their values agree within the tolerance of the solver.
+    trim, lag_trim = _trim_values(run), _trim_values(lag_run)
+    assert set(trim) == set(lag_trim)
+    tolerances = _command_tolerances(run)
+    for name, tolerance in tolerances.items():
+        assert abs(trim[name] - lag_trim[name]) <= tolerance, (name, tolerance)
     for handle in (hs.flight.speed, hs.flight.height, hs.flight.pitch):
         assert run.trim[handle] == lag_run.trim[handle]
     # The solved rows are within the tolerance of `trim_problem`.
@@ -151,7 +176,7 @@ def test_the_six_links(run: Run, monkeypatch: pytest.MonkeyPatch):
 def test_the_first_step_does_not_move_the_surfaces(run: Run, plant: Plant):
     trim = _trim_values(run)
     records = _fly(plant, run, 100)
-    for record in (records[0], records[-1]):
+    for record in records:
         moved = {name: _degrees(record, name) - math.degrees(trim[f"{name}_cmd"])
                  for name in DRIVEN}
         assert max(map(abs, moved.values())) < SETTLED_DEG, (record.step, moved)

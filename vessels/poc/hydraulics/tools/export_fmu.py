@@ -9,6 +9,7 @@
 Output: ../poc_fmu.fmu (the FMU of the repository) and ../SOURCES.md (SHA-256 of the FMU and of the six sheets).
 The build files go to a temporary folder of hscratch.py (in the cache folder of the user, which the flatpak sees).
 Usage: python3 export_fmu.py [../models/poc_fmu.hmf] [out.fmu]
+Another sheet needs another output file: SOURCES.md is for ../models/poc_fmu.hmf only.
 """
 import copy, hashlib, os, re, shutil, subprocess, sys, xml.etree.ElementTree as ET
 HERE = os.path.dirname(os.path.abspath(__file__))
@@ -118,6 +119,15 @@ def export(hmf, out_fmu):
     return out_fmu
 
 
+def hopsan_version():
+    """The version of the installed Hopsan, for example 2.24.4 (the tool also gives a build number)."""
+    r = subprocess.run([os.path.join(HERE, "hcli"), "--version"], capture_output=True, text=True, cwd=hscratch.make("version_"))
+    found = re.search(r"version: (\d+\.\d+\.\d+)", r.stdout)
+    if not found:
+        raise RuntimeError("hopsancli gave no version:\n" + r.stdout + r.stderr)
+    return found.group(1)
+
+
 def write_sources():
     """Write ../SOURCES.md: one row `| path | sha256 |` for the FMU and for each sheet."""
     def sha(p):
@@ -127,7 +137,7 @@ def write_sources():
              "Written by `tools/export_fmu.py`. Do not edit by hand.",
              "The test `tests/vessels/test_poc_hydraulics_files.py` compares each hash with the file.",
              "An edited sheet or FMU does not match this table until the FMU is exported again.", "",
-             "Hopsan version: 2.24.4 (flatpak `com.github.hopsan.Hopsan`).", "",
+             f"Hopsan version: {hopsan_version()} (flatpak `com.github.hopsan.Hopsan`).", "",
              "| path | sha256 |", "| --- | --- |"]
     lines += [f"| {p} | {sha(p)} |" for p in rows]
     open(os.path.join(HYDRAULICS, "SOURCES.md"), "w").write("\n".join(lines) + "\n")
@@ -162,8 +172,11 @@ def fix_names(fmu):
 
 
 if __name__ == "__main__":
-    hmf = sys.argv[1] if len(sys.argv) > 1 else os.path.join(HYDRAULICS, "models", "poc_fmu.hmf")
-    out = os.path.abspath(sys.argv[2] if len(sys.argv) > 2 else os.path.join(HYDRAULICS, "poc_fmu.fmu"))
+    sheet, fmu = os.path.join(HYDRAULICS, "models", "poc_fmu.hmf"), os.path.join(HYDRAULICS, "poc_fmu.fmu")
+    hmf = os.path.abspath(sys.argv[1]) if len(sys.argv) > 1 else sheet
+    out = os.path.abspath(sys.argv[2]) if len(sys.argv) > 2 else fmu
+    if out == fmu and hmf != sheet:
+        sys.exit(f"{fmu} is the FMU of {sheet} (SOURCES.md); give another output file for {hmf}")
     print(export(hmf, out))
-    if out == os.path.join(HYDRAULICS, "poc_fmu.fmu"):
+    if out == fmu:
         write_sources()

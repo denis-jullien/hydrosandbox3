@@ -48,7 +48,8 @@ class DriveStep:
     - `angles`: the angle in rad of each thing of the drive at the END of the step, by the name of
       the thing.
     - `signals`: the other values of the drive, by name (for example pressures). They go into
-      `StepRecord.drive`.
+      `StepRecord.drive`. The prefix `load.` is reserved: the plant adds `load.<thing>`, and it
+      replaces a signal of the drive with that name.
     - `health_lines`: run lines (`Kind.line`). The plant makes them lines of its step."""
 
     angles: Mapping[str, float]
