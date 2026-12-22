@@ -279,7 +279,11 @@ Each place is in the axes of the file, with each joint at zero angle.
   is not square to the other part. Do not use the `moved` of the `junction` line for this: it
   can be smaller than the length that the nodes need, and a value just above it is refused (on
   the POC front struts at 5 degrees of incidence: `moved` 0.1973 m, the refusal 0.2011 m). Put
-  the measured value in a comment. Give a length only for an end of `ends_on`.
+  the measured value in a comment. Give a length only for an end of `ends_on`. An end with a
+  stated length that meets the other part, but with no node of its end row over the lattice of
+  the other part (for example, over the free tip width of a foil) and with no other part
+  joined on it, is refused by the mesh: it would get no junction. An end with no stated length
+  gets the note "no lattice of another part under it" in this case, and no error.
 - **The other side.** `hs.reflected(strut_stbd, name="strut_port")` gives the reflection of the
   starboard strut about the plane y = 0. It works on a foil or a strut of typed sections.
   Give a name to the reflection. The rules (the names of the flaps and joints, the ends, the

@@ -532,3 +532,65 @@ def test_a_stated_gap_cuts_back_an_end_that_passes_through_the_other_part():
     assert made.of(craft.part("wing")).eta[record.line] == pytest.approx(0.65, abs=1e-9)
     assert np.abs(np.asarray(made.lattices["strut"].nodes[-1])[:, 2]).max() <= 1e-12
     assert made.junction_notes == ()
+
+
+# Denis 2026-12-22 (POC craft design 6.3): an end with a stated length that gets no junction is
+# refused. An end with no stated length and an end that the record of another part joins keep
+# their notes.
+
+
+def _stated_tee_parts():
+    """The geometry of `test_end_over_the_free_tip_width_of_the_foil_gets_a_note` (the flat T,
+    the foot 2 mm above the foil and 8 mm inside its tip at y 0.392 m), with the stated length
+    0.01 m on the foot: `(foil, strut)`."""
+    foil = hs.Foil("foil", sections=tuple(hs.Section((0.0, y_m, 0.45), 0.1, AF)
+                                          for y_m in (-0.4, 0.0, 0.4)))
+    strut = hs.Strut("strut", sections=(hs.Section((0.0, 0.392, 0.0), 0.1, AF),
+                                        hs.Section((0.0, 0.392, 0.448), 0.1, AF)),
+                     ends_on={"last": foil}, end_gap_m={"last": 0.01})
+    return foil, strut
+
+
+def _stated_solve():
+    """The solve of `tee`: 4 chordwise rings on the foil and the strut."""
+    solve = hs.Solve(dt_s=0.005, reference_speed_ms=6.0, speed_range_ms=(4.0, 10.0),
+                     free_surface="none")
+    return solve.with_part("foil", chordwise=4).with_part("strut", chordwise=4)
+
+
+def test_a_stated_end_with_no_node_over_the_other_part_is_refused():
+    foil, strut = _stated_tee_parts()
+    craft = hs.Craft("stated_tee", [foil, strut], body=BODY_PART)
+    assert declared_junctions(craft.lifting_parts()).other("strut", 1) == "foil"   # accepted
+    _, free = tee(0.002, strut_y_m=0.392)                  # the same foot, no stated length
+    nodes = free.lattices["strut"].nodes.shape[1]
+    with pytest.raises(hs.InvalidDefinition, match="end_gap_m") as caught:
+        hs.mesh_unchecked(craft, _stated_solve())
+    data = caught.value.data
+    assert (data["field"], data["end"], data["part"], data["other"]) == (
+        "end_gap_m", "last", "strut", "foil")
+    assert (data["over"], data["nodes"], data["end_gap_m"]) == (0, nodes, 0.01)
+    text = str(caught.value)
+    assert text.startswith(
+        f"strut 'strut': ends_on['last']: 0 of the {nodes} nodes of the last end row")
+    assert "no junction record and no wake rule" in text
+    assert "give end_gap_m" not in text and "end_gap_m['last'] = 0.01 m" in text
+
+
+def test_a_stated_end_that_a_record_of_another_part_joins_keeps_its_note():
+    # The foot of the refused case above, and a third part whose first end is declared on the
+    # foot: its record is welded onto the last row of the strut. So the strut foot is joined and
+    # keeps its note, with no error. The third part goes up to port from the foot, so the tip of
+    # the foil (y 0.4 m) is 8 mm from it: not a free tip near it.
+    foil, strut = _stated_tee_parts()
+    third = hs.Foil("third", sections=(hs.Section((0.0, 0.392, 0.448), 0.1, AF),
+                                       hs.Section((0.0, 0.0, 0.2), 0.1, AF)),
+                    ends_on={"first": strut})
+    mesh = hs.mesh_unchecked(hs.Craft("stated_l", [foil, strut, third], body=BODY_PART),
+                             _stated_solve())
+    line = mesh.lattices["strut"].nodes.shape[0] - 1
+    assert [(r.part, r.end, r.other, r.line) for r in mesh.junctions] == [
+        ("third", 0, "strut", line)]
+    note = ("strut end 1: third end 0 is joined on this end (its record has the wake rule); "
+            "no lattice of another part under this end")
+    assert mesh.junction_notes == (note,)

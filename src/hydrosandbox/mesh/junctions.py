@@ -33,7 +33,8 @@ gets no free tip width.
   has a crossing within the stated length, the crossings at any length give the line of the
   continued end. An end whose line does not meet the other part at any length is refused. The
   snap (below) refuses an end with a stated length that does not reach each node of its end row
-  that is over the other part. An end with no entry keeps the rule above.
+  that is over the other part, and an end with a stated length that gets no junction. An end
+  with no entry keeps the rule above.
 - The place on the other part: each own station, corner and break of the other part
   (`Shape.stations`, `Shape.corners`, `Shape.breaks`; the line of a break is the node line of
   the lattice there, `Shape.node_surface`) whose line is not farther than
@@ -94,6 +95,14 @@ lattice nodes, not the points of the line of the end of `declared_junctions`: th
 the lattice. So the refusal comes from the mesh (`hs.mesh`, `hs.mesh_unchecked`, `hs.describe`
 with a solve), not from `declared_junctions`. Stated limit: a node line that meets the other
 part far from the end (a far part of a curved other part) counts as over it.
+
+An end with a stated length that gets no junction is refused also (Denis 2026-12-22; design
+6.3). This is an end whose line meets the other part in `declared_junctions`, with no node of
+its end row over the other part, and with no record of another part joined on this end. No
+length makes such an end join, so the text gives the facts (0 of the nodes of the end row are
+over the other part) and no length. An end with no stated length keeps the note "no lattice of
+another part under it". An end that the record of another part joins keeps the note that says
+that this part is joined on the end, also with a stated length.
 """
 
 from __future__ import annotations
@@ -254,7 +263,9 @@ def declared_junctions(
     A declared end that is too far from the other part is refused (`InvalidDefinition`) with
     the distance, the two part names and the site of the declaration. An end with a stated
     length (`end_gap_m`) is refused here only when its line does not meet the other part; the
-    snap (`snap_joined_ends`) refuses a stated length that is too short. `shapes` holds the shape
+    snap (`snap_joined_ends`) refuses a stated length that is too short, and an end with a
+    stated length that gets no junction (no node of its end row over the other part, and no
+    other part joined on this end). `shapes` holds the shape
     to read for each part, by name (the mesh gives the shapes that it reads, `Shape.sampled`);
     None reads `part.shape`. `tolerance` is the tolerance of the surface stations of a shape that
     is not typed (`surface_eta`). Each caller in the package gives `hs.Solve.loft_tolerance` of
@@ -652,7 +663,9 @@ def snap_joined_ends(
        than the stated length, the part is refused (`InvalidDefinition`, module docstring) with
        the largest length over these nodes. No crossing: no move, a note and no record. When the
        end line is the weld line of a record of another part (an end on an end: an L junction
-       on a cambered foil), the note says that this part is joined on the end.
+       on a cambered foil), the note says that this part is joined on the end. Else an end with
+       a stated length and no crossing is refused (module docstring): it gets no junction. The
+       refusal comes after all the parts, when all the records exist.
     2. Two parts on different frames: a note and no record. Else the node line of the other part
        (as built) nearest to the moved nodes that have a crossing, of the node lines that can
        take the weld (ruling R15): a node line at a hard point of the strip layout of the other
@@ -701,7 +714,7 @@ def snap_joined_ends(
     records: list[Junction] = []
     notes: list[str] = []
     snapped_ends: list[tuple[str, int, str]] = []
-    no_lattice: list[tuple[int, str, int]] = []
+    no_lattice: list[tuple[int, str, int, str]] = []
     for part in parts:
         built = grids[part.name]
         lat = lattices[part.name]
@@ -742,7 +755,7 @@ def snap_joined_ends(
                         end_gap_m=reach,
                     )
             if hit.size == 0:
-                no_lattice.append((len(notes), part.name, end))
+                no_lattice.append((len(notes), part.name, end, name))
                 notes.append(f"{label}: no lattice of another part under it")
                 continue
             snapped_ends.append((part.name, end, other.name))
@@ -796,7 +809,7 @@ def snap_joined_ends(
         snapped[part.name] = replace(
             lat, nodes=nodes, ring_nodes=ring_nodes, collocation=collocation
         )
-    for index, name, end in no_lattice:
+    for index, name, end, other in no_lattice:
         line = 0 if end == 0 else len(grids[name]) - 1
         joined = [f"{r.part} end {r.end}" for r in records if r.other == name and r.line == line]
         if joined:
@@ -806,7 +819,40 @@ def snap_joined_ends(
                 f"{name} end {end}: {' and '.join(joined)} {verb} joined on this end ({record} "
                 "the wake rule); no lattice of another part under this end"
             )
+            continue
+        part = by_name[name]
+        gap_m = _stated(part, end)
+        if gap_m is not None:
+            # Denis 2026-12-22 (design 6.3): a stated end that gets no junction is refused. No
+            # length makes this end join, so the text gives the facts and no length.
+            nodes = grids[name].shape[1]
+            raise refused(
+                owner_text(type(part).__name__.lower(), name),
+                _no_junction_text(end, nodes, gap_m, shape_of[other].owner),
+                part.declared_at,
+                field="end_gap_m",
+                end=END_NAMES[end],
+                part=name,
+                other=other,
+                over=0,
+                nodes=nodes,
+                end_gap_m=gap_m,
+            )
     return snapped, tuple(records), tuple(notes), tuple(snapped_ends)
+
+
+def _no_junction_text(end: int, nodes: int, gap_m: float, other_owner: str) -> str:
+    """The text of the refusal of an end with a stated length (`end_gap_m`) that gets no
+    junction (`snap_joined_ends`): no node of its end row (`nodes` nodes) is over the lattice of
+    the other part, and no record of another part is joined on this end."""
+    end_name = END_NAMES[end]
+    return (
+        f"ends_on[{end_name!r}]: 0 of the {nodes} nodes of the {end_name} end row are over the "
+        f"lattice of {other_owner} (the line along the span of each node does not meet it at "
+        f"any length), and no other part is joined on this end; with "
+        f"end_gap_m[{end_name!r}] = {gap_m:g} m the mesh gives no junction record and no wake "
+        "rule for this end"
+    )
 
 
 def _stated_reach_text(
