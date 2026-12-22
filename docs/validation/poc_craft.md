@@ -419,6 +419,8 @@ section 5 with the same calls as `tests/vessels/test_poc_flight.py`. The run:
   (`fcs_vessels/poc/control.py:45`). With dt 0.01 s this is 5 plant steps.
 - The controller point: the centre of gravity of the craft, body (6.518, 0, -1.1411744) m from
   the body origin. The run file reads it from the body of the craft (`craft.body.cg_m`).
+  Changed on 2026-12-22 (commit `4dc64f7c`): the controller point is now the origin of the FS2 POC
+  model, body (6.495, 0, -1.72875) m, a constant of the run file; see `poc_loop.md`.
 
 Open point for project 3: the centre of gravity of the HS craft and that of the FS2 POC model
 are not the same.

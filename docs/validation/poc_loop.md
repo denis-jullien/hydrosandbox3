@@ -87,6 +87,15 @@ validate them.
 Code of all the flights: HS `7e1496ab` (branch `poc-loop`), FS2 `95144f7d` (branch
 `hs3-contract`), the two trees clean (`runs/<label>.head`). Both sides were built before the
 flights with `pixi run -e ros build-ros` (exit 0; `runs/build_hs.log`, `runs/build_fs2.log`).
+
+The law is of pycontrol, a path dependency of FS2 (`pixi.toml`). The copy that flew is
+`~/claude-scratch/2026-12-17/controller/fcs-poc-python-workspace/fcs-poc-pycontrol`. It is not a git
+repository, so digests name it (sha256, first 16 digits, of the files under
+`src/fcs_poc_pycontrol/`): `control/lqi.py` `2d3b128d74677ccd`, `design/lqi.py`
+`296630ea5e1f16e2`, `core/dynamics.py` `fb4303d6a9a5013b`. All 84 `.py` files of `src/`:
+`79bb6aab628bbce2` (the sha256 of the list `find . -name '*.py' | LC_ALL=C sort | xargs sha256sum`).
+The digests were made after the flights; the newest of these files has the date 2026-12-06.
+
 Below, `<W>` is `~/claude-scratch/2026-12-22/poc-loop`, and the paths `runs/`, `record/`, `fit/`,
 `tmp/` and `before/` are under it.
 
@@ -166,8 +175,10 @@ Drift with no verdict: at 65 s the yaw is -1.9e-5 deg and the east position -1.2
 ## 4. Real-time flights (spec 5.7 items 3 and 4)
 
 Real time (factor 1), calm water, `lqi`, 60 s. During each flight `nvidia-smi pmon` took a sample
-of the GPU each 5 s (`runs/<label>.pmon`; script of the means `tmp/t9_gpu.py`); I ran no other
-command. "Late steps" are steps of the plant later than their time.
+of the GPU each 5 s (`runs/<label>.pmon`; script `tmp/t9_gpu.py`, output
+`runs/gpu.facts.txt`); I ran no other command. A sample can show a program with its memory and no
+load value: that is not a load of 0. The desktop programs and the editor Zed (194 MiB) are in
+each sample of the four flights, with no load value; the table leaves them out. "Late steps" are steps of the plant later than their time.
 
 | | `poc_rt` | `poc_rt_2` | `poc_rt_height` | `poc_rt_speed` |
 | --- | --- | --- | --- | --- |
@@ -185,7 +196,8 @@ command. "Late steps" are steps of the plant later than their time.
 | Largest answer time after step 0 | 4.33 ms | 2.88 ms | 8.50 ms | 2.80 ms |
 | Refused lines; node log errors / warnings | 0; 0 / 0 | 0; 0 / 0 | 0; 0 / 0 | 0; 0 / 0 |
 | GPU load of the plant in the epoch, mean of the samples | 42 % | 56 % | 57 % | 53 % |
-| GPU load of other compute programs in the epoch | 54 % (39 to 67 %) | not seen | not seen | not seen |
+| `marine-alexandria serve` on the GPU in the epoch | 914 MiB, load 54 % (39 to 67 %) | 918 MiB, no load value in a sample | 918 MiB, no load value in a sample | 918 MiB, no load value in a sample |
+| Other compute programs in the epoch | none in a sample | none in a sample | two, 680 MiB each, in one sample each, no load value | none in a sample |
 | GPU memory before the flight, used / free, MiB | 1803 / 14045 | 1807 / 14041 | 1807 / 14041 | 1807 / 14041 |
 | Load average before / after (1 min) | 0.93 / 2.21 | 0.84 / 1.03 | 1.88 / 1.47 | 1.43 / 0.84 |
 
@@ -194,13 +206,19 @@ Results: `runs/<label>/realtime_<label>.json` with the raw file beside it; extra
 
 - **`poc_rt` did not fly in real time.** The plant ran at 0.73 of real time. In all of this
   flight the program `marine-alexandria serve` (not of this work) used the GPU: 54 % in the
-  mean of the samples. In `poc_rt_2`, the same flight 11 minutes later, no sample shows this program
-  on the GPU, and there was no late step. The two flights are one pair with no control of other
-  conditions: they agree with the shared GPU as the cause, but do not prove it.
+  mean of the samples. In `poc_rt_2`, the same flight 11 minutes later, it held 918 MiB
+  and no sample gives a load for it, and there was no late step. The two flights are one pair with
+  no control of other conditions: they agree with the shared GPU as the cause, but do not prove it.
 - **`poc_rt_height` had 159 late steps**, between 32 s and 51 s, in bursts (the counter
   `late_steps` of `/diagnostics` in the raw file: 0 until 32 s, 6 at 33.4 s, 107 at 41.5 s, 159 at
   50.5 s, and no more after it). The
-  samples each 5 s show no other compute program at that time. Cause not measured.
+  samples each 5 s show two more compute programs (`python`, not of this work), each with 680 MiB
+  and no load value, each in one sample only: pid 459173 at 15:38:02 (sim time about 39 to 40 s)
+  and pid 459413 at 15:38:13 (about 50 to 51 s). Sim time 0 was at about 15:37:23, from the
+  monotonic times of the raw file; the error is about 1 s. The two are inside the bursts: the
+  counter goes from 26 at 38.5 s to 107 at 41.5 s, and from 107 to 159 between 41.5 s and 50.5 s
+  (122 at 49.5 s). They agree with a shared GPU as the cause, but do not prove it. The first 6 late
+  steps (seen at 33.4 s) have no such program in a sample.
 - The morning measure with the trim controller and no FS2 node (`measure/RESULTS.md`): 0 late
   steps of 6067, step mean 6.550 ms, worst 7.077 ms.
 - `poc_rt_2` against the lockstep flight `poc_lqi_A` (`runs/more.facts.txt`, script
@@ -328,8 +346,9 @@ The worst balance rows: Z at 30 kt, 1.4 m +4.83; M at 30 kt, 1.4 m -3.14; M at 2
 
 **The lateral rows are weak.** The side force per differential flap (Y over flap_d) is beyond its
 tolerance at all 15 trims, and the fit does not make this count smaller. The yaw moment per roll
-rate (N over p) is beyond at 9 trims, against 4 before the fit. Cause not measured. No flight of
-this document uses these terms: no turn and no differential flap was asked.
+rate (N over p) is beyond at 9 trims, against 4 before the fit. Cause not measured. The
+gains that flew come from a model with these terms, but no flight tests them: no turn was asked,
+and the port and starboard flap commands differ by less than 4e-4 deg in each POC flight.
 
 ### 6.3 The trims, model against HS
 
@@ -489,7 +508,9 @@ Rulings that a reader needs, open for Denis. All rulings: `sdd-records/progress.
 ### 8.3 Open points
 
 - The whole tiers (section 7).
-- The late steps of `poc_rt_height` (section 4): cause not measured.
+- The late steps of `poc_rt_height` (section 4): two other programs were on the GPU in the bursts.
+  This agrees with a shared GPU as the cause, but does not prove it; the first 6 late steps have no
+  such program in a sample.
 - The shaft command at its limit in a speed step of +2 kt (section 4).
 - The lateral rows of the model (6.2), before turns are flown on the HS plant.
 - After project 3 (spec 8): `mpc` and `mpc_lqi` on the HS plant; turns and the low end of the

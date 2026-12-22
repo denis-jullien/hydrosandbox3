@@ -455,8 +455,8 @@ the start). The docstrings give the commands; the results of 2026-12-15 are in
 `docs/validation/plant_node.md`.
 
 `ros/scripts/vessel_loop_gate.py` flies the plant of a named vessel
-(`--vessel sifly`, `--vessel minipoc` or `--vessel poc`, necessary; `--run` defaults to the run file of the
-vessel) with a controller node of fcs-sandbox2 (branch `hs3-contract`; ROS controller design
+(`--vessel sifly`, `--vessel minipoc` or `--vessel poc`, necessary; `--run` defaults to the run
+file of the vessel) with a controller node of fcs-sandbox2 (branch `hs3-contract`; ROS controller design
 6.3, 8.3 and 9; MiniPOC loop design 5.5). The height setpoint and the height band are at the
 controller point of the run file (`Run.controller_point_m`; the MiniPOC: the FS2 model origin,
 0.20 m above the water at the trim; the POC: the FS2 model origin,

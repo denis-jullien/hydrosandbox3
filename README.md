@@ -3078,7 +3078,8 @@ folder holds `assets/`, the source files (see `assets/SOURCES.md`); the craft fi
   `vessels/poc/plant.py` needs `HS_STORE`, a store with the kept section tables of the POC. It
   has 21 states (the true state, the angle of each flap and joint and the speed of each
   propeller) and 8 controls; controller period 50 ms. The record is
-  `docs/validation/poc_craft.md`.
+  `docs/validation/poc_craft.md`; the record of its flights with the FS2 controller is
+  `docs/validation/poc_loop.md`.
 
 ```bash
 pixi run python -m vessels.projects            # write vessels/*/project/ from the craft files

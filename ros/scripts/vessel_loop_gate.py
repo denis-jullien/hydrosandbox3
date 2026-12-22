@@ -29,8 +29,9 @@ SiFly has the two loops and the FS2 test entry point `RAISE_ENTRY`. The MiniPOC 
 loop only and no test entry point. The POC has the direct loop only, no test entry point and
 the strategy `lqi` only. Each vessel names its strategies (`Vessel.strategies`); with no
 `--strategy` the direct loop flies the first (`tracking` for the SiFly and the MiniPOC, `lqi` for
-the POC), and the parser refuses a strategy that the vessel does not name. The parser refuses `--loop contract` for a gate that flies a
-vessel with no contract node, and `--raise-at-step` for a vessel with no test entry point.
+the POC), and the parser refuses a strategy that the vessel does not name. The parser refuses
+`--loop contract` for a gate that flies a vessel with no contract node, and `--raise-at-step` for
+a vessel with no test entry point.
 
 The height of the controller. The height setpoint and the height band are at the controller
 point of the run file (`Run.controller_point_m`, in body axes from the body origin; the origin of
