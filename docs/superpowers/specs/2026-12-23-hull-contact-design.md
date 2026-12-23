@@ -1,6 +1,6 @@
 # The hull, step 1: contact and floating
 
-Date: 2026-12-23. State: APPROVED by Denis 2026-12-23 ("yes", D1 to D4 as proposed). Build steps 1 and 2 are done (section 11).
+Date: 2026-12-23. State: APPROVED by Denis 2026-12-23 ("yes", D1 to D4 as proposed). Build steps 1 to 3 are done (section 11).
 
 Denis, 2026-12-23: "could you look into adding hull support ? in fcs-sandbox we had an
 implemetation, whith care on handling dynamics effect". Then "ok" to: contact during flight
@@ -79,7 +79,8 @@ the weight of the water that it displaces (`garme2005` eq. 1 to 4).
 | Lift from forward speed | change along the hull of `U` x section momentum | `faltinsen2005` eq. 9.2, 9.3 |
 | Pressure loss at the transom | the whole 2-D load x `tanh(2.5 x1 / a)`, `a = 0.34 B C_v` | `garme2005` eq. 21, 22 |
 | Friction | ITTC line on the wet girth | `faltinsen2005` eq. 2.4 |
-| Side drag | cross-flow drag on the side depth of the section | GAP until read: FS2 cites `faltinsen2005` section 10.6.1 |
+| Side drag | `0.5 rho C_D D v abs(v)`, `C_D` of a circular cylinder that starts from rest (2D+t) | `faltinsen2005` eq. 10.61, 10.65. The hull is not a circular cylinder: a stated limit |
+| Pile-up | the added mass is read at the immersion x `C_pu`, `beta = atan(immersion / half beam)` | `garme2005` eq. 13. `beta` of a round section is a choice of HS. Approved by Denis 2026-12-23 |
 
 `x1` is the distance forward of the transom, `B` the beam of one hull, `C_v = U / sqrt(g B)`.
 
@@ -237,3 +238,31 @@ of pi/2 and 0.89 times the Wagner-Sydow added mass. The formula has no `beta` fo
 Section 10.6.1 states that it needs a sideways speed larger than the forward speed. Section 10.6.2
 gives less than about 60 % of it for `V L / (U R) < 5`. A MiniPOC contact in flight is there: at 6 m/s
 and 0.3 m/s sideways, `L / R` is about 15 and the ratio is below 1.
+
+**Step 3, 2026-12-23.** `hydrosandbox.hull.forces.HullStrips(tables, at_m, fluid).load(...)` gives
+`wrench - added @ a` of one hull for one step. The simulator does not use it yet. A wet hull costs
+0.67 ms and a dry one 0.035 ms on the laptop, for each hull (the rough test of section 5 had 0.08 ms).
+
+Changes to sections 4 and 5:
+
+- The heave of a station has the forward speed x the slope of its lowest line (`faltinsen2005`
+  eq. 9.2, the local trim angle). This is the bow camber of `garme2005` eq. 2, 4.
+- The lift from forward speed is in the momentum balance and not a separate term: the plane of
+  water at x was at `x + U dt` one step before.
+- Each step starts from the added mass where the last step left it (`last`). A new reading at the
+  real pose counts a part of the momentum two times. Over 8 contact phases of 8 drops, the largest
+  pitch error after 0.2 s goes from 0.72 to 0.066 deg.
+
+| Check | Result |
+|---|---|
+| C3 wet chines, 15 and 30 deg | with pile-up the force is largest at the measured depth (`z/d` 0.64); without it at 1.0. From `z/d` 1.5 up HS is low: at 2.0, 0.74 and 0.42 against 1.2 and 0.9 |
+| C3 exit | HS has no force. `tveitnes2001` eq. 7-25 measures up to `1.08 cos^2(beta) 0.5 rho w^2 b` against the motion |
+| C4 | pass: 0.02 mm and 0.002 deg |
+| C5, 20 ms mean, 5 ms against 0.25 ms | **not a full pass.** The mean over 8 contact phases is within 5 % in 7 of 8 cases; the heeled contact has -6.9 %. One single phase has up to 12 % (1 m/s, level, no speed) |
+| C6, 22 new cases, median error | lift 4.5 %, pitch moment 14 %, drag 52 % low |
+| C6, 32 scaled cases | lift 7.4 %, pitch moment 30 %, drag 42 % low |
+| C6, `C_v` 2 and more (22 of the 54) | lift 15.5 % low, pitch moment 25 % |
+
+The pile-up does not make C6 better or worse (lift 4.5 against 4.2 %, 7.4 against 8.4 %): these
+cases are steady. The FS2 value for the 22 cases is 9 %, with constants that were fitted on CFD.
+At 12.5 ms the 20 ms mean is up to 27 % low: the POC needs smaller steps in contact.
