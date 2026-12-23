@@ -149,6 +149,22 @@ change. `SERVO_TAU` is also in the flap-rate part of the FS2 boat model (`rom.py
 that use means before the number changes. The larger profit is probably in waves, and this project does
 not measure it.
 
+### Changes of 2026-12-23
+
+These rows replace what the text above says.
+
+| Section 5 says | Now | Why |
+|---|---|---|
+| Periods of 0.05 and 0.02 s | 0.05 s only | Denis, 2026-12-23: the solve time on the target is up to 0.05 s |
+| No delay | Each MPC command comes one full period (0.05 s) late | The same fact. One full period is the worst case, and it does not change from step to step |
+| Plant step of 10 ms | 12.5 ms, 4 steps in one period | `main` since 102d7a6f |
+| Not there | A test with a weaker flap: 100, 80 and 65 % of the flap lift | Denis, 2026-12-23: the hinge gaps are open, and the section tables are for a sealed flap |
+| Not there | New gains for the rake, and a yaw `kv` of 10 as an offer | Denis, 2026-12-23: the rake goes with the MPC work |
+
+The method for the delay is in the corpus: predict the state at the time when the solution is ready, with the
+commands that are already given, and solve from there (`diehl2024` section 15.4, "Delay compensation by
+prediction"; `gruene2017` section 7.5).
+
 ## 6. Tests
 
 **On the bench** (the FMU alone, 1 ms exchange), each surface, two directions, no load, the trim load

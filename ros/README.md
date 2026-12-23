@@ -235,8 +235,8 @@ HS_STORE=<store with the MiniPOC tables> pixi run -e ros ros2 launch hs_plant lo
 RMW_IMPLEMENTATION=rmw_zenoh_cpp JAX_PLATFORMS=cpu pixi run --locked -e ros ros2 run fcs_controller_node minipoc --ros-args -p strategy:=tracking
 ```
 
-The POC: the same, with its run file and its node. `strategy:=lqi` is necessary (the default of the
-FS2 POC, `mpc`, is refused on the HS plant). With the hydraulics:
+The POC: the same, with its run file and its node. The node flies `lqi` and `mpc`; the
+default of the FS2 POC is `mpc`, so give `strategy:=lqi` for the LQI. With the hydraulics:
 `run:=vessels/poc/plant_hydraulic.py` and the same node:
 
 ```sh
@@ -409,7 +409,7 @@ The gate starts everything itself: a zenoh router, the FS2 node of the vessel
 FS2 environment `ros` (an environment with no HS pixi activation; the log gives the removed names),
 the wait for its document, then `loop.launch.py`, the reset, and the measured epoch. The node gets
 `--strategy` (each vessel names its strategies and the first is the default: SiFly and MiniPOC
-`tracking`, then `lqi`; `poc` and `poc_hydraulic` `lqi` only) and the setpoint of the trim of the
+`tracking`, then `lqi`; `poc` and `poc_hydraulic` `lqi`, then `mpc`) and the setpoint of the trim of the
 run file as its parameters (`height` at the controller point). The gate reads `PlantTruth`,
 `ActuatorCommand` and `ControllerStep` (the module docstring has the rules).
 
