@@ -3,15 +3,14 @@
   "free": [
    {
     "alpha_deg": 0.0,
-    "cd": 0.0017151090477068207,
-    "cl": 0.026622771938988016,
+    "cd": 0.002441353608936662,
+    "cl": 0.031446621701415926,
     "depth_m": 0.457,
     "flap_deg": 0.0,
     "health": [
      "viscous: the free setting, viscosity 1e-06 m2/s, 2 tables",
-     "viscous: part 'foil', section 'NACA 3413' (2fdb6218718dfeba): the confidence of the free setting is 0.343 at flap 15.0 deg, Re 7.79e+04, below 0.5; the section drag there is not reliable",
-     "viscous: part 'foil', section 'NACA 3413' (2fdb6218718dfeba): the incidence sweep is open low in 6 of 49 cells; it does not reach the stall on that side and the drag outside it is the end value",
-     "viscous: part 'foil', section 'NACA 3413' (2fdb6218718dfeba): the incidence sweep is open high in 6 of 49 cells; it does not reach the stall on that side and the drag outside it is the end value",
+     "viscous: part 'foil', section 'Bladerider drawn' (aa22ac63cf25639e): the confidence of the free setting is 0.0303 at flap 15.0 deg, Re 3.5e+05, below 0.5; the section drag there is not reliable",
+     "viscous: part 'foil', section 'Bladerider drawn' (aa22ac63cf25639e): the incidence sweep is open low in 1 of 49 cells; it does not reach the stall on that side and the drag outside it is the end value",
      "viscous: part 'strut', section 'NACA 0015' (c9c2cd303235002e): the incidence sweep is open low in 3 of 4 cells; it does not reach the stall on that side and the drag outside it is the end value",
      "hinge: the solve has the free setting; the hinge value is that of the tripped setting (the hinge value has one setting)"
     ],
@@ -20,15 +19,14 @@
    },
    {
     "alpha_deg": 0.0,
-    "cd": 0.0014743714425697984,
-    "cl": 0.02241145801370941,
+    "cd": 0.0022234318951031428,
+    "cl": 0.026825252646775707,
     "depth_m": 0.1,
     "flap_deg": 0.0,
     "health": [
      "viscous: the free setting, viscosity 1e-06 m2/s, 2 tables",
-     "viscous: part 'foil', section 'NACA 3413' (2fdb6218718dfeba): the confidence of the free setting is 0.343 at flap 15.0 deg, Re 7.79e+04, below 0.5; the section drag there is not reliable",
-     "viscous: part 'foil', section 'NACA 3413' (2fdb6218718dfeba): the incidence sweep is open low in 6 of 49 cells; it does not reach the stall on that side and the drag outside it is the end value",
-     "viscous: part 'foil', section 'NACA 3413' (2fdb6218718dfeba): the incidence sweep is open high in 6 of 49 cells; it does not reach the stall on that side and the drag outside it is the end value",
+     "viscous: part 'foil', section 'Bladerider drawn' (aa22ac63cf25639e): the confidence of the free setting is 0.0303 at flap 15.0 deg, Re 3.5e+05, below 0.5; the section drag there is not reliable",
+     "viscous: part 'foil', section 'Bladerider drawn' (aa22ac63cf25639e): the incidence sweep is open low in 1 of 49 cells; it does not reach the stall on that side and the drag outside it is the end value",
      "viscous: part 'strut', section 'NACA 0015' (c9c2cd303235002e): the incidence sweep is open low in 3 of 4 cells; it does not reach the stall on that side and the drag outside it is the end value",
      "hinge: the solve has the free setting; the hinge value is that of the tripped setting (the hinge value has one setting)"
     ],
@@ -37,15 +35,14 @@
    },
    {
     "alpha_deg": 0.0,
-    "cd": 0.0033070605069815294,
-    "cl": 0.05909825733775674,
+    "cd": 0.004979430935611486,
+    "cl": 0.06511698579463235,
     "depth_m": 0.457,
     "flap_deg": 6.0,
     "health": [
      "viscous: the free setting, viscosity 1e-06 m2/s, 2 tables",
-     "viscous: part 'foil', section 'NACA 3413' (2fdb6218718dfeba): the confidence of the free setting is 0.343 at flap 15.0 deg, Re 7.79e+04, below 0.5; the section drag there is not reliable",
-     "viscous: part 'foil', section 'NACA 3413' (2fdb6218718dfeba): the incidence sweep is open low in 6 of 49 cells; it does not reach the stall on that side and the drag outside it is the end value",
-     "viscous: part 'foil', section 'NACA 3413' (2fdb6218718dfeba): the incidence sweep is open high in 6 of 49 cells; it does not reach the stall on that side and the drag outside it is the end value",
+     "viscous: part 'foil', section 'Bladerider drawn' (aa22ac63cf25639e): the confidence of the free setting is 0.0303 at flap 15.0 deg, Re 3.5e+05, below 0.5; the section drag there is not reliable",
+     "viscous: part 'foil', section 'Bladerider drawn' (aa22ac63cf25639e): the incidence sweep is open low in 1 of 49 cells; it does not reach the stall on that side and the drag outside it is the end value",
      "viscous: part 'strut', section 'NACA 0015' (c9c2cd303235002e): the incidence sweep is open low in 3 of 4 cells; it does not reach the stall on that side and the drag outside it is the end value",
      "hinge: the solve has the free setting; the hinge value is that of the tripped setting (the hinge value has one setting)"
     ],
@@ -54,15 +51,14 @@
    },
    {
     "alpha_deg": 0.0,
-    "cd": 0.0033812026992156878,
-    "cl": 0.049022803158666264,
+    "cd": 0.0050144953591694935,
+    "cl": 0.05411308436173736,
     "depth_m": 0.1,
     "flap_deg": 6.0,
     "health": [
      "viscous: the free setting, viscosity 1e-06 m2/s, 2 tables",
-     "viscous: part 'foil', section 'NACA 3413' (2fdb6218718dfeba): the confidence of the free setting is 0.343 at flap 15.0 deg, Re 7.79e+04, below 0.5; the section drag there is not reliable",
-     "viscous: part 'foil', section 'NACA 3413' (2fdb6218718dfeba): the incidence sweep is open low in 6 of 49 cells; it does not reach the stall on that side and the drag outside it is the end value",
-     "viscous: part 'foil', section 'NACA 3413' (2fdb6218718dfeba): the incidence sweep is open high in 6 of 49 cells; it does not reach the stall on that side and the drag outside it is the end value",
+     "viscous: part 'foil', section 'Bladerider drawn' (aa22ac63cf25639e): the confidence of the free setting is 0.0303 at flap 15.0 deg, Re 3.5e+05, below 0.5; the section drag there is not reliable",
+     "viscous: part 'foil', section 'Bladerider drawn' (aa22ac63cf25639e): the incidence sweep is open low in 1 of 49 cells; it does not reach the stall on that side and the drag outside it is the end value",
      "viscous: part 'strut', section 'NACA 0015' (c9c2cd303235002e): the incidence sweep is open low in 3 of 4 cells; it does not reach the stall on that side and the drag outside it is the end value",
      "hinge: the solve has the free setting; the hinge value is that of the tripped setting (the hinge value has one setting)"
     ],
@@ -71,15 +67,14 @@
    },
    {
     "alpha_deg": 0.0,
-    "cd": 0.0016419503121570486,
-    "cl": 0.026728114298070413,
+    "cd": 0.00229532028985787,
+    "cl": 0.03372059829354302,
     "depth_m": 0.457,
     "flap_deg": 0.0,
     "health": [
      "viscous: the free setting, viscosity 1e-06 m2/s, 2 tables",
-     "viscous: part 'foil', section 'NACA 3413' (2fdb6218718dfeba): the confidence of the free setting is 0.343 at flap 15.0 deg, Re 7.79e+04, below 0.5; the section drag there is not reliable",
-     "viscous: part 'foil', section 'NACA 3413' (2fdb6218718dfeba): the incidence sweep is open low in 6 of 49 cells; it does not reach the stall on that side and the drag outside it is the end value",
-     "viscous: part 'foil', section 'NACA 3413' (2fdb6218718dfeba): the incidence sweep is open high in 6 of 49 cells; it does not reach the stall on that side and the drag outside it is the end value",
+     "viscous: part 'foil', section 'Bladerider drawn' (aa22ac63cf25639e): the confidence of the free setting is 0.0303 at flap 15.0 deg, Re 3.5e+05, below 0.5; the section drag there is not reliable",
+     "viscous: part 'foil', section 'Bladerider drawn' (aa22ac63cf25639e): the incidence sweep is open low in 1 of 49 cells; it does not reach the stall on that side and the drag outside it is the end value",
      "viscous: part 'strut', section 'NACA 0015' (c9c2cd303235002e): the incidence sweep is open low in 3 of 4 cells; it does not reach the stall on that side and the drag outside it is the end value",
      "hinge: the solve has the free setting; the hinge value is that of the tripped setting (the hinge value has one setting)"
     ],
@@ -88,15 +83,14 @@
    },
    {
     "alpha_deg": 0.0,
-    "cd": 0.0014054633611468093,
-    "cl": 0.02299743287816613,
+    "cd": 0.0020893156165977976,
+    "cl": 0.029276444189906884,
     "depth_m": 0.1,
     "flap_deg": 0.0,
     "health": [
      "viscous: the free setting, viscosity 1e-06 m2/s, 2 tables",
-     "viscous: part 'foil', section 'NACA 3413' (2fdb6218718dfeba): the confidence of the free setting is 0.343 at flap 15.0 deg, Re 7.79e+04, below 0.5; the section drag there is not reliable",
-     "viscous: part 'foil', section 'NACA 3413' (2fdb6218718dfeba): the incidence sweep is open low in 6 of 49 cells; it does not reach the stall on that side and the drag outside it is the end value",
-     "viscous: part 'foil', section 'NACA 3413' (2fdb6218718dfeba): the incidence sweep is open high in 6 of 49 cells; it does not reach the stall on that side and the drag outside it is the end value",
+     "viscous: part 'foil', section 'Bladerider drawn' (aa22ac63cf25639e): the confidence of the free setting is 0.0303 at flap 15.0 deg, Re 3.5e+05, below 0.5; the section drag there is not reliable",
+     "viscous: part 'foil', section 'Bladerider drawn' (aa22ac63cf25639e): the incidence sweep is open low in 1 of 49 cells; it does not reach the stall on that side and the drag outside it is the end value",
      "viscous: part 'strut', section 'NACA 0015' (c9c2cd303235002e): the incidence sweep is open low in 3 of 4 cells; it does not reach the stall on that side and the drag outside it is the end value",
      "hinge: the solve has the free setting; the hinge value is that of the tripped setting (the hinge value has one setting)"
     ],
@@ -105,15 +99,14 @@
    },
    {
     "alpha_deg": 0.0,
-    "cd": 0.003155583696020998,
-    "cl": 0.05973079134781079,
+    "cd": 0.004682657291929495,
+    "cl": 0.06807086830619523,
     "depth_m": 0.457,
     "flap_deg": 6.0,
     "health": [
      "viscous: the free setting, viscosity 1e-06 m2/s, 2 tables",
-     "viscous: part 'foil', section 'NACA 3413' (2fdb6218718dfeba): the confidence of the free setting is 0.343 at flap 15.0 deg, Re 7.79e+04, below 0.5; the section drag there is not reliable",
-     "viscous: part 'foil', section 'NACA 3413' (2fdb6218718dfeba): the incidence sweep is open low in 6 of 49 cells; it does not reach the stall on that side and the drag outside it is the end value",
-     "viscous: part 'foil', section 'NACA 3413' (2fdb6218718dfeba): the incidence sweep is open high in 6 of 49 cells; it does not reach the stall on that side and the drag outside it is the end value",
+     "viscous: part 'foil', section 'Bladerider drawn' (aa22ac63cf25639e): the confidence of the free setting is 0.0303 at flap 15.0 deg, Re 3.5e+05, below 0.5; the section drag there is not reliable",
+     "viscous: part 'foil', section 'Bladerider drawn' (aa22ac63cf25639e): the incidence sweep is open low in 1 of 49 cells; it does not reach the stall on that side and the drag outside it is the end value",
      "viscous: part 'strut', section 'NACA 0015' (c9c2cd303235002e): the incidence sweep is open low in 3 of 4 cells; it does not reach the stall on that side and the drag outside it is the end value",
      "hinge: the solve has the free setting; the hinge value is that of the tripped setting (the hinge value has one setting)"
     ],
@@ -122,15 +115,110 @@
    },
    {
     "alpha_deg": 0.0,
-    "cd": 0.0031784511518969123,
-    "cl": 0.05067562983556842,
+    "cd": 0.004717468534313133,
+    "cl": 0.05772653633814528,
     "depth_m": 0.1,
     "flap_deg": 6.0,
     "health": [
      "viscous: the free setting, viscosity 1e-06 m2/s, 2 tables",
-     "viscous: part 'foil', section 'NACA 3413' (2fdb6218718dfeba): the confidence of the free setting is 0.343 at flap 15.0 deg, Re 7.79e+04, below 0.5; the section drag there is not reliable",
-     "viscous: part 'foil', section 'NACA 3413' (2fdb6218718dfeba): the incidence sweep is open low in 6 of 49 cells; it does not reach the stall on that side and the drag outside it is the end value",
-     "viscous: part 'foil', section 'NACA 3413' (2fdb6218718dfeba): the incidence sweep is open high in 6 of 49 cells; it does not reach the stall on that side and the drag outside it is the end value",
+     "viscous: part 'foil', section 'Bladerider drawn' (aa22ac63cf25639e): the confidence of the free setting is 0.0303 at flap 15.0 deg, Re 3.5e+05, below 0.5; the section drag there is not reliable",
+     "viscous: part 'foil', section 'Bladerider drawn' (aa22ac63cf25639e): the incidence sweep is open low in 1 of 49 cells; it does not reach the stall on that side and the drag outside it is the end value",
+     "viscous: part 'strut', section 'NACA 0015' (c9c2cd303235002e): the incidence sweep is open low in 3 of 4 cells; it does not reach the stall on that side and the drag outside it is the end value",
+     "hinge: the solve has the free setting; the hinge value is that of the tripped setting (the hinge value has one setting)"
+    ],
+    "roll_deg": 0.0,
+    "speed_ms": 3.5
+   },
+   {
+    "alpha_deg": 1.0,
+    "cd": 0.0025664416012497596,
+    "cl": 0.042737377417234164,
+    "depth_m": 0.457,
+    "flap_deg": 0.0,
+    "health": [
+     "viscous: the free setting, viscosity 1e-06 m2/s, 2 tables",
+     "viscous: part 'foil', section 'Bladerider drawn' (aa22ac63cf25639e): the confidence of the free setting is 0.0303 at flap 15.0 deg, Re 3.5e+05, below 0.5; the section drag there is not reliable",
+     "viscous: part 'foil', section 'Bladerider drawn' (aa22ac63cf25639e): the incidence sweep is open low in 1 of 49 cells; it does not reach the stall on that side and the drag outside it is the end value",
+     "viscous: part 'strut', section 'NACA 0015' (c9c2cd303235002e): the incidence sweep is open low in 3 of 4 cells; it does not reach the stall on that side and the drag outside it is the end value",
+     "hinge: the solve has the free setting; the hinge value is that of the tripped setting (the hinge value has one setting)"
+    ],
+    "roll_deg": 0.0,
+    "speed_ms": 3.5
+   },
+   {
+    "alpha_deg": 2.0,
+    "cd": 0.0028851342470674764,
+    "cl": 0.05174384228347306,
+    "depth_m": 0.457,
+    "flap_deg": 0.0,
+    "health": [
+     "viscous: the free setting, viscosity 1e-06 m2/s, 2 tables",
+     "viscous: part 'foil', section 'Bladerider drawn' (aa22ac63cf25639e): the confidence of the free setting is 0.0303 at flap 15.0 deg, Re 3.5e+05, below 0.5; the section drag there is not reliable",
+     "viscous: part 'foil', section 'Bladerider drawn' (aa22ac63cf25639e): the incidence sweep is open low in 1 of 49 cells; it does not reach the stall on that side and the drag outside it is the end value",
+     "viscous: part 'strut', section 'NACA 0015' (c9c2cd303235002e): the incidence sweep is open low in 3 of 4 cells; it does not reach the stall on that side and the drag outside it is the end value",
+     "hinge: the solve has the free setting; the hinge value is that of the tripped setting (the hinge value has one setting)"
+    ],
+    "roll_deg": 0.0,
+    "speed_ms": 3.5
+   },
+   {
+    "alpha_deg": 3.0,
+    "cd": 0.0032475610663618513,
+    "cl": 0.060738490582446854,
+    "depth_m": 0.457,
+    "flap_deg": 0.0,
+    "health": [
+     "viscous: the free setting, viscosity 1e-06 m2/s, 2 tables",
+     "viscous: part 'foil', section 'Bladerider drawn' (aa22ac63cf25639e): the confidence of the free setting is 0.0303 at flap 15.0 deg, Re 3.5e+05, below 0.5; the section drag there is not reliable",
+     "viscous: part 'foil', section 'Bladerider drawn' (aa22ac63cf25639e): the incidence sweep is open low in 1 of 49 cells; it does not reach the stall on that side and the drag outside it is the end value",
+     "viscous: part 'strut', section 'NACA 0015' (c9c2cd303235002e): the incidence sweep is open low in 3 of 4 cells; it does not reach the stall on that side and the drag outside it is the end value",
+     "hinge: the solve has the free setting; the hinge value is that of the tripped setting (the hinge value has one setting)"
+    ],
+    "roll_deg": 0.0,
+    "speed_ms": 3.5
+   },
+   {
+    "alpha_deg": 4.0,
+    "cd": 0.003653603784433583,
+    "cl": 0.06971981291330845,
+    "depth_m": 0.457,
+    "flap_deg": 0.0,
+    "health": [
+     "viscous: the free setting, viscosity 1e-06 m2/s, 2 tables",
+     "viscous: part 'foil', section 'Bladerider drawn' (aa22ac63cf25639e): the confidence of the free setting is 0.0303 at flap 15.0 deg, Re 3.5e+05, below 0.5; the section drag there is not reliable",
+     "viscous: part 'foil', section 'Bladerider drawn' (aa22ac63cf25639e): the incidence sweep is open low in 1 of 49 cells; it does not reach the stall on that side and the drag outside it is the end value",
+     "viscous: part 'strut', section 'NACA 0015' (c9c2cd303235002e): the incidence sweep is open low in 3 of 4 cells; it does not reach the stall on that side and the drag outside it is the end value",
+     "hinge: the solve has the free setting; the hinge value is that of the tripped setting (the hinge value has one setting)"
+    ],
+    "roll_deg": 0.0,
+    "speed_ms": 3.5
+   },
+   {
+    "alpha_deg": 5.0,
+    "cd": 0.004110735368143567,
+    "cl": 0.07868629212317876,
+    "depth_m": 0.457,
+    "flap_deg": 0.0,
+    "health": [
+     "viscous: the free setting, viscosity 1e-06 m2/s, 2 tables",
+     "viscous: part 'foil', section 'Bladerider drawn' (aa22ac63cf25639e): the confidence of the free setting is 0.0303 at flap 15.0 deg, Re 3.5e+05, below 0.5; the section drag there is not reliable",
+     "viscous: part 'foil', section 'Bladerider drawn' (aa22ac63cf25639e): the incidence sweep is open low in 1 of 49 cells; it does not reach the stall on that side and the drag outside it is the end value",
+     "viscous: part 'strut', section 'NACA 0015' (c9c2cd303235002e): the incidence sweep is open low in 3 of 4 cells; it does not reach the stall on that side and the drag outside it is the end value",
+     "hinge: the solve has the free setting; the hinge value is that of the tripped setting (the hinge value has one setting)"
+    ],
+    "roll_deg": 0.0,
+    "speed_ms": 3.5
+   },
+   {
+    "alpha_deg": 6.0,
+    "cd": 0.004640199006671743,
+    "cl": 0.08763640266113942,
+    "depth_m": 0.457,
+    "flap_deg": 0.0,
+    "health": [
+     "viscous: the free setting, viscosity 1e-06 m2/s, 2 tables",
+     "viscous: part 'foil', section 'Bladerider drawn' (aa22ac63cf25639e): the confidence of the free setting is 0.0303 at flap 15.0 deg, Re 3.5e+05, below 0.5; the section drag there is not reliable",
+     "viscous: part 'foil', section 'Bladerider drawn' (aa22ac63cf25639e): the incidence sweep is open low in 1 of 49 cells; it does not reach the stall on that side and the drag outside it is the end value",
      "viscous: part 'strut', section 'NACA 0015' (c9c2cd303235002e): the incidence sweep is open low in 3 of 4 cells; it does not reach the stall on that side and the drag outside it is the end value",
      "hinge: the solve has the free setting; the hinge value is that of the tripped setting (the hinge value has one setting)"
     ],
@@ -139,15 +227,14 @@
    },
    {
     "alpha_deg": 0.0,
-    "cd": 0.0015818903248421593,
-    "cl": 0.02682160080951724,
+    "cd": 0.002168418038862643,
+    "cl": 0.03547095675005938,
     "depth_m": 0.457,
     "flap_deg": 0.0,
     "health": [
      "viscous: the free setting, viscosity 1e-06 m2/s, 2 tables",
-     "viscous: part 'foil', section 'NACA 3413' (2fdb6218718dfeba): the confidence of the free setting is 0.343 at flap 15.0 deg, Re 7.79e+04, below 0.5; the section drag there is not reliable",
-     "viscous: part 'foil', section 'NACA 3413' (2fdb6218718dfeba): the incidence sweep is open low in 6 of 49 cells; it does not reach the stall on that side and the drag outside it is the end value",
-     "viscous: part 'foil', section 'NACA 3413' (2fdb6218718dfeba): the incidence sweep is open high in 6 of 49 cells; it does not reach the stall on that side and the drag outside it is the end value",
+     "viscous: part 'foil', section 'Bladerider drawn' (aa22ac63cf25639e): the confidence of the free setting is 0.0303 at flap 15.0 deg, Re 3.5e+05, below 0.5; the section drag there is not reliable",
+     "viscous: part 'foil', section 'Bladerider drawn' (aa22ac63cf25639e): the incidence sweep is open low in 1 of 49 cells; it does not reach the stall on that side and the drag outside it is the end value",
      "viscous: part 'strut', section 'NACA 0015' (c9c2cd303235002e): the incidence sweep is open low in 3 of 4 cells; it does not reach the stall on that side and the drag outside it is the end value",
      "hinge: the solve has the free setting; the hinge value is that of the tripped setting (the hinge value has one setting)"
     ],
@@ -156,15 +243,14 @@
    },
    {
     "alpha_deg": 0.0,
-    "cd": 0.0013519659977566632,
-    "cl": 0.023398521030808302,
+    "cd": 0.0019729161863598415,
+    "cl": 0.031138458102988834,
     "depth_m": 0.1,
     "flap_deg": 0.0,
     "health": [
      "viscous: the free setting, viscosity 1e-06 m2/s, 2 tables",
-     "viscous: part 'foil', section 'NACA 3413' (2fdb6218718dfeba): the confidence of the free setting is 0.343 at flap 15.0 deg, Re 7.79e+04, below 0.5; the section drag there is not reliable",
-     "viscous: part 'foil', section 'NACA 3413' (2fdb6218718dfeba): the incidence sweep is open low in 6 of 49 cells; it does not reach the stall on that side and the drag outside it is the end value",
-     "viscous: part 'foil', section 'NACA 3413' (2fdb6218718dfeba): the incidence sweep is open high in 6 of 49 cells; it does not reach the stall on that side and the drag outside it is the end value",
+     "viscous: part 'foil', section 'Bladerider drawn' (aa22ac63cf25639e): the confidence of the free setting is 0.0303 at flap 15.0 deg, Re 3.5e+05, below 0.5; the section drag there is not reliable",
+     "viscous: part 'foil', section 'Bladerider drawn' (aa22ac63cf25639e): the incidence sweep is open low in 1 of 49 cells; it does not reach the stall on that side and the drag outside it is the end value",
      "viscous: part 'strut', section 'NACA 0015' (c9c2cd303235002e): the incidence sweep is open low in 3 of 4 cells; it does not reach the stall on that side and the drag outside it is the end value",
      "hinge: the solve has the free setting; the hinge value is that of the tripped setting (the hinge value has one setting)"
     ],
@@ -173,15 +259,14 @@
    },
    {
     "alpha_deg": 0.0,
-    "cd": 0.003021920456362685,
-    "cl": 0.06018749269649855,
+    "cd": 0.004391969361650787,
+    "cl": 0.07027321423672478,
     "depth_m": 0.457,
     "flap_deg": 6.0,
     "health": [
      "viscous: the free setting, viscosity 1e-06 m2/s, 2 tables",
-     "viscous: part 'foil', section 'NACA 3413' (2fdb6218718dfeba): the confidence of the free setting is 0.343 at flap 15.0 deg, Re 7.79e+04, below 0.5; the section drag there is not reliable",
-     "viscous: part 'foil', section 'NACA 3413' (2fdb6218718dfeba): the incidence sweep is open low in 6 of 49 cells; it does not reach the stall on that side and the drag outside it is the end value",
-     "viscous: part 'foil', section 'NACA 3413' (2fdb6218718dfeba): the incidence sweep is open high in 6 of 49 cells; it does not reach the stall on that side and the drag outside it is the end value",
+     "viscous: part 'foil', section 'Bladerider drawn' (aa22ac63cf25639e): the confidence of the free setting is 0.0303 at flap 15.0 deg, Re 3.5e+05, below 0.5; the section drag there is not reliable",
+     "viscous: part 'foil', section 'Bladerider drawn' (aa22ac63cf25639e): the incidence sweep is open low in 1 of 49 cells; it does not reach the stall on that side and the drag outside it is the end value",
      "viscous: part 'strut', section 'NACA 0015' (c9c2cd303235002e): the incidence sweep is open low in 3 of 4 cells; it does not reach the stall on that side and the drag outside it is the end value",
      "hinge: the solve has the free setting; the hinge value is that of the tripped setting (the hinge value has one setting)"
     ],
@@ -190,15 +275,14 @@
    },
    {
     "alpha_deg": 0.0,
-    "cd": 0.003014516431019554,
-    "cl": 0.05180265066211386,
+    "cd": 0.0044232025365095505,
+    "cl": 0.060373175470365886,
     "depth_m": 0.1,
     "flap_deg": 6.0,
     "health": [
      "viscous: the free setting, viscosity 1e-06 m2/s, 2 tables",
-     "viscous: part 'foil', section 'NACA 3413' (2fdb6218718dfeba): the confidence of the free setting is 0.343 at flap 15.0 deg, Re 7.79e+04, below 0.5; the section drag there is not reliable",
-     "viscous: part 'foil', section 'NACA 3413' (2fdb6218718dfeba): the incidence sweep is open low in 6 of 49 cells; it does not reach the stall on that side and the drag outside it is the end value",
-     "viscous: part 'foil', section 'NACA 3413' (2fdb6218718dfeba): the incidence sweep is open high in 6 of 49 cells; it does not reach the stall on that side and the drag outside it is the end value",
+     "viscous: part 'foil', section 'Bladerider drawn' (aa22ac63cf25639e): the confidence of the free setting is 0.0303 at flap 15.0 deg, Re 3.5e+05, below 0.5; the section drag there is not reliable",
+     "viscous: part 'foil', section 'Bladerider drawn' (aa22ac63cf25639e): the incidence sweep is open low in 1 of 49 cells; it does not reach the stall on that side and the drag outside it is the end value",
      "viscous: part 'strut', section 'NACA 0015' (c9c2cd303235002e): the incidence sweep is open low in 3 of 4 cells; it does not reach the stall on that side and the drag outside it is the end value",
      "hinge: the solve has the free setting; the hinge value is that of the tripped setting (the hinge value has one setting)"
     ],
@@ -207,15 +291,302 @@
    },
    {
     "alpha_deg": 0.0,
-    "cd": 0.0015375072108086084,
-    "cl": 0.02688358915146177,
+    "cd": 0.0015268727539704014,
+    "cl": 7.383139745376801e-05,
+    "depth_m": 0.457,
+    "flap_deg": -6.0,
+    "health": [
+     "viscous: the free setting, viscosity 1e-06 m2/s, 2 tables",
+     "viscous: part 'foil', section 'Bladerider drawn' (aa22ac63cf25639e): the confidence of the free setting is 0.0303 at flap 15.0 deg, Re 3.5e+05, below 0.5; the section drag there is not reliable",
+     "viscous: part 'foil', section 'Bladerider drawn' (aa22ac63cf25639e): the incidence sweep is open low in 1 of 49 cells; it does not reach the stall on that side and the drag outside it is the end value",
+     "viscous: part 'strut', section 'NACA 0015' (c9c2cd303235002e): the incidence sweep is open low in 3 of 4 cells; it does not reach the stall on that side and the drag outside it is the end value",
+     "hinge: the solve has the free setting; the hinge value is that of the tripped setting (the hinge value has one setting)"
+    ],
+    "roll_deg": 0.0,
+    "speed_ms": 4.0
+   },
+   {
+    "alpha_deg": 0.0,
+    "cd": 0.0016680354735104683,
+    "cl": 0.017823535412008016,
+    "depth_m": 0.457,
+    "flap_deg": -3.0,
+    "health": [
+     "viscous: the free setting, viscosity 1e-06 m2/s, 2 tables",
+     "viscous: part 'foil', section 'Bladerider drawn' (aa22ac63cf25639e): the confidence of the free setting is 0.0303 at flap 15.0 deg, Re 3.5e+05, below 0.5; the section drag there is not reliable",
+     "viscous: part 'foil', section 'Bladerider drawn' (aa22ac63cf25639e): the incidence sweep is open low in 1 of 49 cells; it does not reach the stall on that side and the drag outside it is the end value",
+     "viscous: part 'strut', section 'NACA 0015' (c9c2cd303235002e): the incidence sweep is open low in 3 of 4 cells; it does not reach the stall on that side and the drag outside it is the end value",
+     "hinge: the solve has the free setting; the hinge value is that of the tripped setting (the hinge value has one setting)"
+    ],
+    "roll_deg": 0.0,
+    "speed_ms": 4.0
+   },
+   {
+    "alpha_deg": 0.0,
+    "cd": 0.0030648045594865686,
+    "cl": 0.05296952542930223,
+    "depth_m": 0.457,
+    "flap_deg": 3.0,
+    "health": [
+     "viscous: the free setting, viscosity 1e-06 m2/s, 2 tables",
+     "viscous: part 'foil', section 'Bladerider drawn' (aa22ac63cf25639e): the confidence of the free setting is 0.0303 at flap 15.0 deg, Re 3.5e+05, below 0.5; the section drag there is not reliable",
+     "viscous: part 'foil', section 'Bladerider drawn' (aa22ac63cf25639e): the incidence sweep is open low in 1 of 49 cells; it does not reach the stall on that side and the drag outside it is the end value",
+     "viscous: part 'strut', section 'NACA 0015' (c9c2cd303235002e): the incidence sweep is open low in 3 of 4 cells; it does not reach the stall on that side and the drag outside it is the end value",
+     "hinge: the solve has the free setting; the hinge value is that of the tripped setting (the hinge value has one setting)"
+    ],
+    "roll_deg": 0.0,
+    "speed_ms": 4.0
+   },
+   {
+    "alpha_deg": 2.0,
+    "cd": 0.0016364930815414556,
+    "cl": 0.01785779329590932,
+    "depth_m": 0.457,
+    "flap_deg": -6.0,
+    "health": [
+     "viscous: the free setting, viscosity 1e-06 m2/s, 2 tables",
+     "viscous: part 'foil', section 'Bladerider drawn' (aa22ac63cf25639e): the confidence of the free setting is 0.0303 at flap 15.0 deg, Re 3.5e+05, below 0.5; the section drag there is not reliable",
+     "viscous: part 'foil', section 'Bladerider drawn' (aa22ac63cf25639e): the incidence sweep is open low in 1 of 49 cells; it does not reach the stall on that side and the drag outside it is the end value",
+     "viscous: part 'strut', section 'NACA 0015' (c9c2cd303235002e): the incidence sweep is open low in 3 of 4 cells; it does not reach the stall on that side and the drag outside it is the end value",
+     "hinge: the solve has the free setting; the hinge value is that of the tripped setting (the hinge value has one setting)"
+    ],
+    "roll_deg": 0.0,
+    "speed_ms": 4.0
+   },
+   {
+    "alpha_deg": 2.0,
+    "cd": 0.0020097824072322,
+    "cl": 0.03554704011927583,
+    "depth_m": 0.457,
+    "flap_deg": -3.0,
+    "health": [
+     "viscous: the free setting, viscosity 1e-06 m2/s, 2 tables",
+     "viscous: part 'foil', section 'Bladerider drawn' (aa22ac63cf25639e): the confidence of the free setting is 0.0303 at flap 15.0 deg, Re 3.5e+05, below 0.5; the section drag there is not reliable",
+     "viscous: part 'foil', section 'Bladerider drawn' (aa22ac63cf25639e): the incidence sweep is open low in 1 of 49 cells; it does not reach the stall on that side and the drag outside it is the end value",
+     "viscous: part 'strut', section 'NACA 0015' (c9c2cd303235002e): the incidence sweep is open low in 3 of 4 cells; it does not reach the stall on that side and the drag outside it is the end value",
+     "hinge: the solve has the free setting; the hinge value is that of the tripped setting (the hinge value has one setting)"
+    ],
+    "roll_deg": 0.0,
+    "speed_ms": 4.0
+   },
+   {
+    "alpha_deg": 2.0,
+    "cd": 0.0027582292352808734,
+    "cl": 0.05310170644885647,
     "depth_m": 0.457,
     "flap_deg": 0.0,
     "health": [
      "viscous: the free setting, viscosity 1e-06 m2/s, 2 tables",
-     "viscous: part 'foil', section 'NACA 3413' (2fdb6218718dfeba): the confidence of the free setting is 0.343 at flap 15.0 deg, Re 7.79e+04, below 0.5; the section drag there is not reliable",
-     "viscous: part 'foil', section 'NACA 3413' (2fdb6218718dfeba): the incidence sweep is open low in 6 of 49 cells; it does not reach the stall on that side and the drag outside it is the end value",
-     "viscous: part 'foil', section 'NACA 3413' (2fdb6218718dfeba): the incidence sweep is open high in 6 of 49 cells; it does not reach the stall on that side and the drag outside it is the end value",
+     "viscous: part 'foil', section 'Bladerider drawn' (aa22ac63cf25639e): the confidence of the free setting is 0.0303 at flap 15.0 deg, Re 3.5e+05, below 0.5; the section drag there is not reliable",
+     "viscous: part 'foil', section 'Bladerider drawn' (aa22ac63cf25639e): the incidence sweep is open low in 1 of 49 cells; it does not reach the stall on that side and the drag outside it is the end value",
+     "viscous: part 'strut', section 'NACA 0015' (c9c2cd303235002e): the incidence sweep is open low in 3 of 4 cells; it does not reach the stall on that side and the drag outside it is the end value",
+     "hinge: the solve has the free setting; the hinge value is that of the tripped setting (the hinge value has one setting)"
+    ],
+    "roll_deg": 0.0,
+    "speed_ms": 4.0
+   },
+   {
+    "alpha_deg": 2.0,
+    "cd": 0.003935981707282948,
+    "cl": 0.07047558139820741,
+    "depth_m": 0.457,
+    "flap_deg": 3.0,
+    "health": [
+     "viscous: the free setting, viscosity 1e-06 m2/s, 2 tables",
+     "viscous: part 'foil', section 'Bladerider drawn' (aa22ac63cf25639e): the confidence of the free setting is 0.0303 at flap 15.0 deg, Re 3.5e+05, below 0.5; the section drag there is not reliable",
+     "viscous: part 'foil', section 'Bladerider drawn' (aa22ac63cf25639e): the incidence sweep is open low in 1 of 49 cells; it does not reach the stall on that side and the drag outside it is the end value",
+     "viscous: part 'strut', section 'NACA 0015' (c9c2cd303235002e): the incidence sweep is open low in 3 of 4 cells; it does not reach the stall on that side and the drag outside it is the end value",
+     "hinge: the solve has the free setting; the hinge value is that of the tripped setting (the hinge value has one setting)"
+    ],
+    "roll_deg": 0.0,
+    "speed_ms": 4.0
+   },
+   {
+    "alpha_deg": 2.0,
+    "cd": 0.005436171085744357,
+    "cl": 0.0876230873064139,
+    "depth_m": 0.457,
+    "flap_deg": 6.0,
+    "health": [
+     "viscous: the free setting, viscosity 1e-06 m2/s, 2 tables",
+     "viscous: part 'foil', section 'Bladerider drawn' (aa22ac63cf25639e): the confidence of the free setting is 0.0303 at flap 15.0 deg, Re 3.5e+05, below 0.5; the section drag there is not reliable",
+     "viscous: part 'foil', section 'Bladerider drawn' (aa22ac63cf25639e): the incidence sweep is open low in 1 of 49 cells; it does not reach the stall on that side and the drag outside it is the end value",
+     "viscous: part 'strut', section 'NACA 0015' (c9c2cd303235002e): the incidence sweep is open low in 3 of 4 cells; it does not reach the stall on that side and the drag outside it is the end value",
+     "hinge: the solve has the free setting; the hinge value is that of the tripped setting (the hinge value has one setting)"
+    ],
+    "roll_deg": 0.0,
+    "speed_ms": 4.0
+   },
+   {
+    "alpha_deg": 4.0,
+    "cd": 0.001947411798539326,
+    "cl": 0.03561917418560639,
+    "depth_m": 0.457,
+    "flap_deg": -6.0,
+    "health": [
+     "viscous: the free setting, viscosity 1e-06 m2/s, 2 tables",
+     "viscous: part 'foil', section 'Bladerider drawn' (aa22ac63cf25639e): the confidence of the free setting is 0.0303 at flap 15.0 deg, Re 3.5e+05, below 0.5; the section drag there is not reliable",
+     "viscous: part 'foil', section 'Bladerider drawn' (aa22ac63cf25639e): the incidence sweep is open low in 1 of 49 cells; it does not reach the stall on that side and the drag outside it is the end value",
+     "viscous: part 'strut', section 'NACA 0015' (c9c2cd303235002e): the incidence sweep is open low in 3 of 4 cells; it does not reach the stall on that side and the drag outside it is the end value",
+     "hinge: the solve has the free setting; the hinge value is that of the tripped setting (the hinge value has one setting)"
+    ],
+    "roll_deg": 0.0,
+    "speed_ms": 4.0
+   },
+   {
+    "alpha_deg": 4.0,
+    "cd": 0.002632297960756903,
+    "cl": 0.0532290453381653,
+    "depth_m": 0.457,
+    "flap_deg": -3.0,
+    "health": [
+     "viscous: the free setting, viscosity 1e-06 m2/s, 2 tables",
+     "viscous: part 'foil', section 'Bladerider drawn' (aa22ac63cf25639e): the confidence of the free setting is 0.0303 at flap 15.0 deg, Re 3.5e+05, below 0.5; the section drag there is not reliable",
+     "viscous: part 'foil', section 'Bladerider drawn' (aa22ac63cf25639e): the incidence sweep is open low in 1 of 49 cells; it does not reach the stall on that side and the drag outside it is the end value",
+     "viscous: part 'strut', section 'NACA 0015' (c9c2cd303235002e): the incidence sweep is open low in 3 of 4 cells; it does not reach the stall on that side and the drag outside it is the end value",
+     "hinge: the solve has the free setting; the hinge value is that of the tripped setting (the hinge value has one setting)"
+    ],
+    "roll_deg": 0.0,
+    "speed_ms": 4.0
+   },
+   {
+    "alpha_deg": 4.0,
+    "cd": 0.003534329017105137,
+    "cl": 0.07067223413925583,
+    "depth_m": 0.457,
+    "flap_deg": 0.0,
+    "health": [
+     "viscous: the free setting, viscosity 1e-06 m2/s, 2 tables",
+     "viscous: part 'foil', section 'Bladerider drawn' (aa22ac63cf25639e): the confidence of the free setting is 0.0303 at flap 15.0 deg, Re 3.5e+05, below 0.5; the section drag there is not reliable",
+     "viscous: part 'foil', section 'Bladerider drawn' (aa22ac63cf25639e): the incidence sweep is open low in 1 of 49 cells; it does not reach the stall on that side and the drag outside it is the end value",
+     "viscous: part 'strut', section 'NACA 0015' (c9c2cd303235002e): the incidence sweep is open low in 3 of 4 cells; it does not reach the stall on that side and the drag outside it is the end value",
+     "hinge: the solve has the free setting; the hinge value is that of the tripped setting (the hinge value has one setting)"
+    ],
+    "roll_deg": 0.0,
+    "speed_ms": 4.0
+   },
+   {
+    "alpha_deg": 4.0,
+    "cd": 0.00493518077560913,
+    "cl": 0.08790294626772935,
+    "depth_m": 0.457,
+    "flap_deg": 3.0,
+    "health": [
+     "viscous: the free setting, viscosity 1e-06 m2/s, 2 tables",
+     "viscous: part 'foil', section 'Bladerider drawn' (aa22ac63cf25639e): the confidence of the free setting is 0.0303 at flap 15.0 deg, Re 3.5e+05, below 0.5; the section drag there is not reliable",
+     "viscous: part 'foil', section 'Bladerider drawn' (aa22ac63cf25639e): the incidence sweep is open low in 1 of 49 cells; it does not reach the stall on that side and the drag outside it is the end value",
+     "viscous: part 'strut', section 'NACA 0015' (c9c2cd303235002e): the incidence sweep is open low in 3 of 4 cells; it does not reach the stall on that side and the drag outside it is the end value",
+     "hinge: the solve has the free setting; the hinge value is that of the tripped setting (the hinge value has one setting)"
+    ],
+    "roll_deg": 0.0,
+    "speed_ms": 4.0
+   },
+   {
+    "alpha_deg": 4.0,
+    "cd": 0.006501074593447138,
+    "cl": 0.1048761094139643,
+    "depth_m": 0.457,
+    "flap_deg": 6.0,
+    "health": [
+     "viscous: the free setting, viscosity 1e-06 m2/s, 2 tables",
+     "viscous: part 'foil', section 'Bladerider drawn' (aa22ac63cf25639e): the confidence of the free setting is 0.0303 at flap 15.0 deg, Re 3.5e+05, below 0.5; the section drag there is not reliable",
+     "viscous: part 'foil', section 'Bladerider drawn' (aa22ac63cf25639e): the incidence sweep is open low in 1 of 49 cells; it does not reach the stall on that side and the drag outside it is the end value",
+     "viscous: part 'strut', section 'NACA 0015' (c9c2cd303235002e): the incidence sweep is open low in 3 of 4 cells; it does not reach the stall on that side and the drag outside it is the end value",
+     "hinge: the solve has the free setting; the hinge value is that of the tripped setting (the hinge value has one setting)"
+    ],
+    "roll_deg": 0.0,
+    "speed_ms": 4.0
+   },
+   {
+    "alpha_deg": 6.0,
+    "cd": 0.0025983138805135567,
+    "cl": 0.05334620188146402,
+    "depth_m": 0.457,
+    "flap_deg": -6.0,
+    "health": [
+     "viscous: the free setting, viscosity 1e-06 m2/s, 2 tables",
+     "viscous: part 'foil', section 'Bladerider drawn' (aa22ac63cf25639e): the confidence of the free setting is 0.0303 at flap 15.0 deg, Re 3.5e+05, below 0.5; the section drag there is not reliable",
+     "viscous: part 'foil', section 'Bladerider drawn' (aa22ac63cf25639e): the incidence sweep is open low in 1 of 49 cells; it does not reach the stall on that side and the drag outside it is the end value",
+     "viscous: part 'strut', section 'NACA 0015' (c9c2cd303235002e): the incidence sweep is open low in 3 of 4 cells; it does not reach the stall on that side and the drag outside it is the end value",
+     "hinge: the solve has the free setting; the hinge value is that of the tripped setting (the hinge value has one setting)"
+    ],
+    "roll_deg": 0.0,
+    "speed_ms": 4.0
+   },
+   {
+    "alpha_deg": 6.0,
+    "cd": 0.003525790628444238,
+    "cl": 0.07085783503570649,
+    "depth_m": 0.457,
+    "flap_deg": -3.0,
+    "health": [
+     "viscous: the free setting, viscosity 1e-06 m2/s, 2 tables",
+     "viscous: part 'foil', section 'Bladerider drawn' (aa22ac63cf25639e): the confidence of the free setting is 0.0303 at flap 15.0 deg, Re 3.5e+05, below 0.5; the section drag there is not reliable",
+     "viscous: part 'foil', section 'Bladerider drawn' (aa22ac63cf25639e): the incidence sweep is open low in 1 of 49 cells; it does not reach the stall on that side and the drag outside it is the end value",
+     "viscous: part 'strut', section 'NACA 0015' (c9c2cd303235002e): the incidence sweep is open low in 3 of 4 cells; it does not reach the stall on that side and the drag outside it is the end value",
+     "hinge: the solve has the free setting; the hinge value is that of the tripped setting (the hinge value has one setting)"
+    ],
+    "roll_deg": 0.0,
+    "speed_ms": 4.0
+   },
+   {
+    "alpha_deg": 6.0,
+    "cd": 0.004537766603302649,
+    "cl": 0.08817090865478269,
+    "depth_m": 0.457,
+    "flap_deg": 0.0,
+    "health": [
+     "viscous: the free setting, viscosity 1e-06 m2/s, 2 tables",
+     "viscous: part 'foil', section 'Bladerider drawn' (aa22ac63cf25639e): the confidence of the free setting is 0.0303 at flap 15.0 deg, Re 3.5e+05, below 0.5; the section drag there is not reliable",
+     "viscous: part 'foil', section 'Bladerider drawn' (aa22ac63cf25639e): the incidence sweep is open low in 1 of 49 cells; it does not reach the stall on that side and the drag outside it is the end value",
+     "viscous: part 'strut', section 'NACA 0015' (c9c2cd303235002e): the incidence sweep is open low in 3 of 4 cells; it does not reach the stall on that side and the drag outside it is the end value",
+     "hinge: the solve has the free setting; the hinge value is that of the tripped setting (the hinge value has one setting)"
+    ],
+    "roll_deg": 0.0,
+    "speed_ms": 4.0
+   },
+   {
+    "alpha_deg": 6.0,
+    "cd": 0.006503736885168517,
+    "cl": 0.10524010162174889,
+    "depth_m": 0.457,
+    "flap_deg": 3.0,
+    "health": [
+     "viscous: the free setting, viscosity 1e-06 m2/s, 2 tables",
+     "viscous: part 'foil', section 'Bladerider drawn' (aa22ac63cf25639e): the confidence of the free setting is 0.0303 at flap 15.0 deg, Re 3.5e+05, below 0.5; the section drag there is not reliable",
+     "viscous: part 'foil', section 'Bladerider drawn' (aa22ac63cf25639e): the incidence sweep is open low in 1 of 49 cells; it does not reach the stall on that side and the drag outside it is the end value",
+     "viscous: part 'strut', section 'NACA 0015' (c9c2cd303235002e): the incidence sweep is open low in 3 of 4 cells; it does not reach the stall on that side and the drag outside it is the end value",
+     "hinge: the solve has the free setting; the hinge value is that of the tripped setting (the hinge value has one setting)"
+    ],
+    "roll_deg": 0.0,
+    "speed_ms": 4.0
+   },
+   {
+    "alpha_deg": 6.0,
+    "cd": 0.0092574054317153,
+    "cl": 0.12202090178608745,
+    "depth_m": 0.457,
+    "flap_deg": 6.0,
+    "health": [
+     "viscous: the free setting, viscosity 1e-06 m2/s, 2 tables",
+     "viscous: part 'foil', section 'Bladerider drawn' (aa22ac63cf25639e): the confidence of the free setting is 0.0303 at flap 15.0 deg, Re 3.5e+05, below 0.5; the section drag there is not reliable",
+     "viscous: part 'foil', section 'Bladerider drawn' (aa22ac63cf25639e): the incidence sweep is open low in 1 of 49 cells; it does not reach the stall on that side and the drag outside it is the end value",
+     "viscous: part 'strut', section 'NACA 0015' (c9c2cd303235002e): the incidence sweep is open low in 3 of 4 cells; it does not reach the stall on that side and the drag outside it is the end value",
+     "hinge: the solve has the free setting; the hinge value is that of the tripped setting (the hinge value has one setting)"
+    ],
+    "roll_deg": 0.0,
+    "speed_ms": 4.0
+   },
+   {
+    "alpha_deg": 0.0,
+    "cd": 0.0020701053103461737,
+    "cl": 0.036724275025439485,
+    "depth_m": 0.457,
+    "flap_deg": 0.0,
+    "health": [
+     "viscous: the free setting, viscosity 1e-06 m2/s, 2 tables",
+     "viscous: part 'foil', section 'Bladerider drawn' (aa22ac63cf25639e): the confidence of the free setting is 0.0303 at flap 15.0 deg, Re 3.5e+05, below 0.5; the section drag there is not reliable",
+     "viscous: part 'foil', section 'Bladerider drawn' (aa22ac63cf25639e): the incidence sweep is open low in 1 of 49 cells; it does not reach the stall on that side and the drag outside it is the end value",
      "viscous: part 'strut', section 'NACA 0015' (c9c2cd303235002e): the incidence sweep is open low in 3 of 4 cells; it does not reach the stall on that side and the drag outside it is the end value",
      "hinge: the solve has the free setting; the hinge value is that of the tripped setting (the hinge value has one setting)"
     ],
@@ -224,15 +595,14 @@
    },
    {
     "alpha_deg": 0.0,
-    "cd": 0.0013120260011693916,
-    "cl": 0.02366758351911218,
+    "cd": 0.0018814891755420038,
+    "cl": 0.03248229254279777,
     "depth_m": 0.1,
     "flap_deg": 0.0,
     "health": [
      "viscous: the free setting, viscosity 1e-06 m2/s, 2 tables",
-     "viscous: part 'foil', section 'NACA 3413' (2fdb6218718dfeba): the confidence of the free setting is 0.343 at flap 15.0 deg, Re 7.79e+04, below 0.5; the section drag there is not reliable",
-     "viscous: part 'foil', section 'NACA 3413' (2fdb6218718dfeba): the incidence sweep is open low in 6 of 49 cells; it does not reach the stall on that side and the drag outside it is the end value",
-     "viscous: part 'foil', section 'NACA 3413' (2fdb6218718dfeba): the incidence sweep is open high in 6 of 49 cells; it does not reach the stall on that side and the drag outside it is the end value",
+     "viscous: part 'foil', section 'Bladerider drawn' (aa22ac63cf25639e): the confidence of the free setting is 0.0303 at flap 15.0 deg, Re 3.5e+05, below 0.5; the section drag there is not reliable",
+     "viscous: part 'foil', section 'Bladerider drawn' (aa22ac63cf25639e): the incidence sweep is open low in 1 of 49 cells; it does not reach the stall on that side and the drag outside it is the end value",
      "viscous: part 'strut', section 'NACA 0015' (c9c2cd303235002e): the incidence sweep is open low in 3 of 4 cells; it does not reach the stall on that side and the drag outside it is the end value",
      "hinge: the solve has the free setting; the hinge value is that of the tripped setting (the hinge value has one setting)"
     ],
@@ -241,15 +611,14 @@
    },
    {
     "alpha_deg": 0.0,
-    "cd": 0.002916770948074703,
-    "cl": 0.06050835364109434,
+    "cd": 0.004165037775523547,
+    "cl": 0.07175585318259943,
     "depth_m": 0.457,
     "flap_deg": 6.0,
     "health": [
      "viscous: the free setting, viscosity 1e-06 m2/s, 2 tables",
-     "viscous: part 'foil', section 'NACA 3413' (2fdb6218718dfeba): the confidence of the free setting is 0.343 at flap 15.0 deg, Re 7.79e+04, below 0.5; the section drag there is not reliable",
-     "viscous: part 'foil', section 'NACA 3413' (2fdb6218718dfeba): the incidence sweep is open low in 6 of 49 cells; it does not reach the stall on that side and the drag outside it is the end value",
-     "viscous: part 'foil', section 'NACA 3413' (2fdb6218718dfeba): the incidence sweep is open high in 6 of 49 cells; it does not reach the stall on that side and the drag outside it is the end value",
+     "viscous: part 'foil', section 'Bladerider drawn' (aa22ac63cf25639e): the confidence of the free setting is 0.0303 at flap 15.0 deg, Re 3.5e+05, below 0.5; the section drag there is not reliable",
+     "viscous: part 'foil', section 'Bladerider drawn' (aa22ac63cf25639e): the incidence sweep is open low in 1 of 49 cells; it does not reach the stall on that side and the drag outside it is the end value",
      "viscous: part 'strut', section 'NACA 0015' (c9c2cd303235002e): the incidence sweep is open low in 3 of 4 cells; it does not reach the stall on that side and the drag outside it is the end value",
      "hinge: the solve has the free setting; the hinge value is that of the tripped setting (the hinge value has one setting)"
     ],
@@ -258,15 +627,350 @@
    },
    {
     "alpha_deg": 0.0,
-    "cd": 0.002890046854397011,
-    "cl": 0.052580602882512026,
+    "cd": 0.004191021723815933,
+    "cl": 0.0621955127297346,
     "depth_m": 0.1,
     "flap_deg": 6.0,
     "health": [
      "viscous: the free setting, viscosity 1e-06 m2/s, 2 tables",
-     "viscous: part 'foil', section 'NACA 3413' (2fdb6218718dfeba): the confidence of the free setting is 0.343 at flap 15.0 deg, Re 7.79e+04, below 0.5; the section drag there is not reliable",
-     "viscous: part 'foil', section 'NACA 3413' (2fdb6218718dfeba): the incidence sweep is open low in 6 of 49 cells; it does not reach the stall on that side and the drag outside it is the end value",
-     "viscous: part 'foil', section 'NACA 3413' (2fdb6218718dfeba): the incidence sweep is open high in 6 of 49 cells; it does not reach the stall on that side and the drag outside it is the end value",
+     "viscous: part 'foil', section 'Bladerider drawn' (aa22ac63cf25639e): the confidence of the free setting is 0.0303 at flap 15.0 deg, Re 3.5e+05, below 0.5; the section drag there is not reliable",
+     "viscous: part 'foil', section 'Bladerider drawn' (aa22ac63cf25639e): the incidence sweep is open low in 1 of 49 cells; it does not reach the stall on that side and the drag outside it is the end value",
+     "viscous: part 'strut', section 'NACA 0015' (c9c2cd303235002e): the incidence sweep is open low in 3 of 4 cells; it does not reach the stall on that side and the drag outside it is the end value",
+     "hinge: the solve has the free setting; the hinge value is that of the tripped setting (the hinge value has one setting)"
+    ],
+    "roll_deg": 0.0,
+    "speed_ms": 4.5
+   },
+   {
+    "alpha_deg": 1.0,
+    "cd": 0.002340135009737532,
+    "cl": 0.045392440863524855,
+    "depth_m": 0.457,
+    "flap_deg": 0.0,
+    "health": [
+     "viscous: the free setting, viscosity 1e-06 m2/s, 2 tables",
+     "viscous: part 'foil', section 'Bladerider drawn' (aa22ac63cf25639e): the confidence of the free setting is 0.0303 at flap 15.0 deg, Re 3.5e+05, below 0.5; the section drag there is not reliable",
+     "viscous: part 'foil', section 'Bladerider drawn' (aa22ac63cf25639e): the incidence sweep is open low in 1 of 49 cells; it does not reach the stall on that side and the drag outside it is the end value",
+     "viscous: part 'strut', section 'NACA 0015' (c9c2cd303235002e): the incidence sweep is open low in 3 of 4 cells; it does not reach the stall on that side and the drag outside it is the end value",
+     "hinge: the solve has the free setting; the hinge value is that of the tripped setting (the hinge value has one setting)"
+    ],
+    "roll_deg": 0.0,
+    "speed_ms": 4.5
+   },
+   {
+    "alpha_deg": 2.0,
+    "cd": 0.002657698204166366,
+    "cl": 0.05404507190654558,
+    "depth_m": 0.457,
+    "flap_deg": 0.0,
+    "health": [
+     "viscous: the free setting, viscosity 1e-06 m2/s, 2 tables",
+     "viscous: part 'foil', section 'Bladerider drawn' (aa22ac63cf25639e): the confidence of the free setting is 0.0303 at flap 15.0 deg, Re 3.5e+05, below 0.5; the section drag there is not reliable",
+     "viscous: part 'foil', section 'Bladerider drawn' (aa22ac63cf25639e): the incidence sweep is open low in 1 of 49 cells; it does not reach the stall on that side and the drag outside it is the end value",
+     "viscous: part 'strut', section 'NACA 0015' (c9c2cd303235002e): the incidence sweep is open low in 3 of 4 cells; it does not reach the stall on that side and the drag outside it is the end value",
+     "hinge: the solve has the free setting; the hinge value is that of the tripped setting (the hinge value has one setting)"
+    ],
+    "roll_deg": 0.0,
+    "speed_ms": 4.5
+   },
+   {
+    "alpha_deg": 3.0,
+    "cd": 0.0030224279716317645,
+    "cl": 0.0626807578339823,
+    "depth_m": 0.457,
+    "flap_deg": 0.0,
+    "health": [
+     "viscous: the free setting, viscosity 1e-06 m2/s, 2 tables",
+     "viscous: part 'foil', section 'Bladerider drawn' (aa22ac63cf25639e): the confidence of the free setting is 0.0303 at flap 15.0 deg, Re 3.5e+05, below 0.5; the section drag there is not reliable",
+     "viscous: part 'foil', section 'Bladerider drawn' (aa22ac63cf25639e): the incidence sweep is open low in 1 of 49 cells; it does not reach the stall on that side and the drag outside it is the end value",
+     "viscous: part 'strut', section 'NACA 0015' (c9c2cd303235002e): the incidence sweep is open low in 3 of 4 cells; it does not reach the stall on that side and the drag outside it is the end value",
+     "hinge: the solve has the free setting; the hinge value is that of the tripped setting (the hinge value has one setting)"
+    ],
+    "roll_deg": 0.0,
+    "speed_ms": 4.5
+   },
+   {
+    "alpha_deg": 4.0,
+    "cd": 0.003435269236397332,
+    "cl": 0.07129808547307598,
+    "depth_m": 0.457,
+    "flap_deg": 0.0,
+    "health": [
+     "viscous: the free setting, viscosity 1e-06 m2/s, 2 tables",
+     "viscous: part 'foil', section 'Bladerider drawn' (aa22ac63cf25639e): the confidence of the free setting is 0.0303 at flap 15.0 deg, Re 3.5e+05, below 0.5; the section drag there is not reliable",
+     "viscous: part 'foil', section 'Bladerider drawn' (aa22ac63cf25639e): the incidence sweep is open low in 1 of 49 cells; it does not reach the stall on that side and the drag outside it is the end value",
+     "viscous: part 'strut', section 'NACA 0015' (c9c2cd303235002e): the incidence sweep is open low in 3 of 4 cells; it does not reach the stall on that side and the drag outside it is the end value",
+     "hinge: the solve has the free setting; the hinge value is that of the tripped setting (the hinge value has one setting)"
+    ],
+    "roll_deg": 0.0,
+    "speed_ms": 4.5
+   },
+   {
+    "alpha_deg": 5.0,
+    "cd": 0.0039025158926804834,
+    "cl": 0.0798956381024296,
+    "depth_m": 0.457,
+    "flap_deg": 0.0,
+    "health": [
+     "viscous: the free setting, viscosity 1e-06 m2/s, 2 tables",
+     "viscous: part 'foil', section 'Bladerider drawn' (aa22ac63cf25639e): the confidence of the free setting is 0.0303 at flap 15.0 deg, Re 3.5e+05, below 0.5; the section drag there is not reliable",
+     "viscous: part 'foil', section 'Bladerider drawn' (aa22ac63cf25639e): the incidence sweep is open low in 1 of 49 cells; it does not reach the stall on that side and the drag outside it is the end value",
+     "viscous: part 'strut', section 'NACA 0015' (c9c2cd303235002e): the incidence sweep is open low in 3 of 4 cells; it does not reach the stall on that side and the drag outside it is the end value",
+     "hinge: the solve has the free setting; the hinge value is that of the tripped setting (the hinge value has one setting)"
+    ],
+    "roll_deg": 0.0,
+    "speed_ms": 4.5
+   },
+   {
+    "alpha_deg": 6.0,
+    "cd": 0.004447539636798574,
+    "cl": 0.08847199477009068,
+    "depth_m": 0.457,
+    "flap_deg": 0.0,
+    "health": [
+     "viscous: the free setting, viscosity 1e-06 m2/s, 2 tables",
+     "viscous: part 'foil', section 'Bladerider drawn' (aa22ac63cf25639e): the confidence of the free setting is 0.0303 at flap 15.0 deg, Re 3.5e+05, below 0.5; the section drag there is not reliable",
+     "viscous: part 'foil', section 'Bladerider drawn' (aa22ac63cf25639e): the incidence sweep is open low in 1 of 49 cells; it does not reach the stall on that side and the drag outside it is the end value",
+     "viscous: part 'strut', section 'NACA 0015' (c9c2cd303235002e): the incidence sweep is open low in 3 of 4 cells; it does not reach the stall on that side and the drag outside it is the end value",
+     "hinge: the solve has the free setting; the hinge value is that of the tripped setting (the hinge value has one setting)"
+    ],
+    "roll_deg": 0.0,
+    "speed_ms": 4.5
+   },
+   {
+    "alpha_deg": 0.0,
+    "cd": 0.0014388363422249688,
+    "cl": 0.0010630909268211162,
+    "depth_m": 0.457,
+    "flap_deg": -6.0,
+    "health": [
+     "viscous: the free setting, viscosity 1e-06 m2/s, 2 tables",
+     "viscous: part 'foil', section 'Bladerider drawn' (aa22ac63cf25639e): the confidence of the free setting is 0.0303 at flap 15.0 deg, Re 3.5e+05, below 0.5; the section drag there is not reliable",
+     "viscous: part 'foil', section 'Bladerider drawn' (aa22ac63cf25639e): the incidence sweep is open low in 1 of 49 cells; it does not reach the stall on that side and the drag outside it is the end value",
+     "viscous: part 'strut', section 'NACA 0015' (c9c2cd303235002e): the incidence sweep is open low in 3 of 4 cells; it does not reach the stall on that side and the drag outside it is the end value",
+     "hinge: the solve has the free setting; the hinge value is that of the tripped setting (the hinge value has one setting)"
+    ],
+    "roll_deg": 0.0,
+    "speed_ms": 4.5
+   },
+   {
+    "alpha_deg": 0.0,
+    "cd": 0.0015775343212903559,
+    "cl": 0.01894800275236278,
+    "depth_m": 0.457,
+    "flap_deg": -3.0,
+    "health": [
+     "viscous: the free setting, viscosity 1e-06 m2/s, 2 tables",
+     "viscous: part 'foil', section 'Bladerider drawn' (aa22ac63cf25639e): the confidence of the free setting is 0.0303 at flap 15.0 deg, Re 3.5e+05, below 0.5; the section drag there is not reliable",
+     "viscous: part 'foil', section 'Bladerider drawn' (aa22ac63cf25639e): the incidence sweep is open low in 1 of 49 cells; it does not reach the stall on that side and the drag outside it is the end value",
+     "viscous: part 'strut', section 'NACA 0015' (c9c2cd303235002e): the incidence sweep is open low in 3 of 4 cells; it does not reach the stall on that side and the drag outside it is the end value",
+     "hinge: the solve has the free setting; the hinge value is that of the tripped setting (the hinge value has one setting)"
+    ],
+    "roll_deg": 0.0,
+    "speed_ms": 4.5
+   },
+   {
+    "alpha_deg": 0.0,
+    "cd": 0.0029280795849584767,
+    "cl": 0.05434298855276589,
+    "depth_m": 0.457,
+    "flap_deg": 3.0,
+    "health": [
+     "viscous: the free setting, viscosity 1e-06 m2/s, 2 tables",
+     "viscous: part 'foil', section 'Bladerider drawn' (aa22ac63cf25639e): the confidence of the free setting is 0.0303 at flap 15.0 deg, Re 3.5e+05, below 0.5; the section drag there is not reliable",
+     "viscous: part 'foil', section 'Bladerider drawn' (aa22ac63cf25639e): the incidence sweep is open low in 1 of 49 cells; it does not reach the stall on that side and the drag outside it is the end value",
+     "viscous: part 'strut', section 'NACA 0015' (c9c2cd303235002e): the incidence sweep is open low in 3 of 4 cells; it does not reach the stall on that side and the drag outside it is the end value",
+     "hinge: the solve has the free setting; the hinge value is that of the tripped setting (the hinge value has one setting)"
+    ],
+    "roll_deg": 0.0,
+    "speed_ms": 4.5
+   },
+   {
+    "alpha_deg": 2.0,
+    "cd": 0.001553283202653616,
+    "cl": 0.01855017727515371,
+    "depth_m": 0.457,
+    "flap_deg": -6.0,
+    "health": [
+     "viscous: the free setting, viscosity 1e-06 m2/s, 2 tables",
+     "viscous: part 'foil', section 'Bladerider drawn' (aa22ac63cf25639e): the confidence of the free setting is 0.0303 at flap 15.0 deg, Re 3.5e+05, below 0.5; the section drag there is not reliable",
+     "viscous: part 'foil', section 'Bladerider drawn' (aa22ac63cf25639e): the incidence sweep is open low in 1 of 49 cells; it does not reach the stall on that side and the drag outside it is the end value",
+     "viscous: part 'strut', section 'NACA 0015' (c9c2cd303235002e): the incidence sweep is open low in 3 of 4 cells; it does not reach the stall on that side and the drag outside it is the end value",
+     "hinge: the solve has the free setting; the hinge value is that of the tripped setting (the hinge value has one setting)"
+    ],
+    "roll_deg": 0.0,
+    "speed_ms": 4.5
+   },
+   {
+    "alpha_deg": 2.0,
+    "cd": 0.0019303579892394115,
+    "cl": 0.03636852474614331,
+    "depth_m": 0.457,
+    "flap_deg": -3.0,
+    "health": [
+     "viscous: the free setting, viscosity 1e-06 m2/s, 2 tables",
+     "viscous: part 'foil', section 'Bladerider drawn' (aa22ac63cf25639e): the confidence of the free setting is 0.0303 at flap 15.0 deg, Re 3.5e+05, below 0.5; the section drag there is not reliable",
+     "viscous: part 'foil', section 'Bladerider drawn' (aa22ac63cf25639e): the incidence sweep is open low in 1 of 49 cells; it does not reach the stall on that side and the drag outside it is the end value",
+     "viscous: part 'strut', section 'NACA 0015' (c9c2cd303235002e): the incidence sweep is open low in 3 of 4 cells; it does not reach the stall on that side and the drag outside it is the end value",
+     "hinge: the solve has the free setting; the hinge value is that of the tripped setting (the hinge value has one setting)"
+    ],
+    "roll_deg": 0.0,
+    "speed_ms": 4.5
+   },
+   {
+    "alpha_deg": 2.0,
+    "cd": 0.0037814987574225894,
+    "cl": 0.07153131662489814,
+    "depth_m": 0.457,
+    "flap_deg": 3.0,
+    "health": [
+     "viscous: the free setting, viscosity 1e-06 m2/s, 2 tables",
+     "viscous: part 'foil', section 'Bladerider drawn' (aa22ac63cf25639e): the confidence of the free setting is 0.0303 at flap 15.0 deg, Re 3.5e+05, below 0.5; the section drag there is not reliable",
+     "viscous: part 'foil', section 'Bladerider drawn' (aa22ac63cf25639e): the incidence sweep is open low in 1 of 49 cells; it does not reach the stall on that side and the drag outside it is the end value",
+     "viscous: part 'strut', section 'NACA 0015' (c9c2cd303235002e): the incidence sweep is open low in 3 of 4 cells; it does not reach the stall on that side and the drag outside it is the end value",
+     "hinge: the solve has the free setting; the hinge value is that of the tripped setting (the hinge value has one setting)"
+    ],
+    "roll_deg": 0.0,
+    "speed_ms": 4.5
+   },
+   {
+    "alpha_deg": 2.0,
+    "cd": 0.005203042950076813,
+    "cl": 0.08877948111843689,
+    "depth_m": 0.457,
+    "flap_deg": 6.0,
+    "health": [
+     "viscous: the free setting, viscosity 1e-06 m2/s, 2 tables",
+     "viscous: part 'foil', section 'Bladerider drawn' (aa22ac63cf25639e): the confidence of the free setting is 0.0303 at flap 15.0 deg, Re 3.5e+05, below 0.5; the section drag there is not reliable",
+     "viscous: part 'foil', section 'Bladerider drawn' (aa22ac63cf25639e): the incidence sweep is open low in 1 of 49 cells; it does not reach the stall on that side and the drag outside it is the end value",
+     "viscous: part 'strut', section 'NACA 0015' (c9c2cd303235002e): the incidence sweep is open low in 3 of 4 cells; it does not reach the stall on that side and the drag outside it is the end value",
+     "hinge: the solve has the free setting; the hinge value is that of the tripped setting (the hinge value has one setting)"
+    ],
+    "roll_deg": 0.0,
+    "speed_ms": 4.5
+   },
+   {
+    "alpha_deg": 4.0,
+    "cd": 0.0018770219074355989,
+    "cl": 0.03600717075427848,
+    "depth_m": 0.457,
+    "flap_deg": -6.0,
+    "health": [
+     "viscous: the free setting, viscosity 1e-06 m2/s, 2 tables",
+     "viscous: part 'foil', section 'Bladerider drawn' (aa22ac63cf25639e): the confidence of the free setting is 0.0303 at flap 15.0 deg, Re 3.5e+05, below 0.5; the section drag there is not reliable",
+     "viscous: part 'foil', section 'Bladerider drawn' (aa22ac63cf25639e): the incidence sweep is open low in 1 of 49 cells; it does not reach the stall on that side and the drag outside it is the end value",
+     "viscous: part 'strut', section 'NACA 0015' (c9c2cd303235002e): the incidence sweep is open low in 3 of 4 cells; it does not reach the stall on that side and the drag outside it is the end value",
+     "hinge: the solve has the free setting; the hinge value is that of the tripped setting (the hinge value has one setting)"
+    ],
+    "roll_deg": 0.0,
+    "speed_ms": 4.5
+   },
+   {
+    "alpha_deg": 4.0,
+    "cd": 0.0025553267004836647,
+    "cl": 0.05373999222757636,
+    "depth_m": 0.457,
+    "flap_deg": -3.0,
+    "health": [
+     "viscous: the free setting, viscosity 1e-06 m2/s, 2 tables",
+     "viscous: part 'foil', section 'Bladerider drawn' (aa22ac63cf25639e): the confidence of the free setting is 0.0303 at flap 15.0 deg, Re 3.5e+05, below 0.5; the section drag there is not reliable",
+     "viscous: part 'foil', section 'Bladerider drawn' (aa22ac63cf25639e): the incidence sweep is open low in 1 of 49 cells; it does not reach the stall on that side and the drag outside it is the end value",
+     "viscous: part 'strut', section 'NACA 0015' (c9c2cd303235002e): the incidence sweep is open low in 3 of 4 cells; it does not reach the stall on that side and the drag outside it is the end value",
+     "hinge: the solve has the free setting; the hinge value is that of the tripped setting (the hinge value has one setting)"
+    ],
+    "roll_deg": 0.0,
+    "speed_ms": 4.5
+   },
+   {
+    "alpha_deg": 4.0,
+    "cd": 0.004783559624202408,
+    "cl": 0.08863342443941946,
+    "depth_m": 0.457,
+    "flap_deg": 3.0,
+    "health": [
+     "viscous: the free setting, viscosity 1e-06 m2/s, 2 tables",
+     "viscous: part 'foil', section 'Bladerider drawn' (aa22ac63cf25639e): the confidence of the free setting is 0.0303 at flap 15.0 deg, Re 3.5e+05, below 0.5; the section drag there is not reliable",
+     "viscous: part 'foil', section 'Bladerider drawn' (aa22ac63cf25639e): the incidence sweep is open low in 1 of 49 cells; it does not reach the stall on that side and the drag outside it is the end value",
+     "viscous: part 'strut', section 'NACA 0015' (c9c2cd303235002e): the incidence sweep is open low in 3 of 4 cells; it does not reach the stall on that side and the drag outside it is the end value",
+     "hinge: the solve has the free setting; the hinge value is that of the tripped setting (the hinge value has one setting)"
+    ],
+    "roll_deg": 0.0,
+    "speed_ms": 4.5
+   },
+   {
+    "alpha_deg": 4.0,
+    "cd": 0.0062944310038642,
+    "cl": 0.1056988007267273,
+    "depth_m": 0.457,
+    "flap_deg": 6.0,
+    "health": [
+     "viscous: the free setting, viscosity 1e-06 m2/s, 2 tables",
+     "viscous: part 'foil', section 'Bladerider drawn' (aa22ac63cf25639e): the confidence of the free setting is 0.0303 at flap 15.0 deg, Re 3.5e+05, below 0.5; the section drag there is not reliable",
+     "viscous: part 'foil', section 'Bladerider drawn' (aa22ac63cf25639e): the incidence sweep is open low in 1 of 49 cells; it does not reach the stall on that side and the drag outside it is the end value",
+     "viscous: part 'strut', section 'NACA 0015' (c9c2cd303235002e): the incidence sweep is open low in 3 of 4 cells; it does not reach the stall on that side and the drag outside it is the end value",
+     "hinge: the solve has the free setting; the hinge value is that of the tripped setting (the hinge value has one setting)"
+    ],
+    "roll_deg": 0.0,
+    "speed_ms": 4.5
+   },
+   {
+    "alpha_deg": 6.0,
+    "cd": 0.0025297493615997826,
+    "cl": 0.05342255966091749,
+    "depth_m": 0.457,
+    "flap_deg": -6.0,
+    "health": [
+     "viscous: the free setting, viscosity 1e-06 m2/s, 2 tables",
+     "viscous: part 'foil', section 'Bladerider drawn' (aa22ac63cf25639e): the confidence of the free setting is 0.0303 at flap 15.0 deg, Re 3.5e+05, below 0.5; the section drag there is not reliable",
+     "viscous: part 'foil', section 'Bladerider drawn' (aa22ac63cf25639e): the incidence sweep is open low in 1 of 49 cells; it does not reach the stall on that side and the drag outside it is the end value",
+     "viscous: part 'strut', section 'NACA 0015' (c9c2cd303235002e): the incidence sweep is open low in 3 of 4 cells; it does not reach the stall on that side and the drag outside it is the end value",
+     "hinge: the solve has the free setting; the hinge value is that of the tripped setting (the hinge value has one setting)"
+    ],
+    "roll_deg": 0.0,
+    "speed_ms": 4.5
+   },
+   {
+    "alpha_deg": 6.0,
+    "cd": 0.0034445719005227497,
+    "cl": 0.07105097456104133,
+    "depth_m": 0.457,
+    "flap_deg": -3.0,
+    "health": [
+     "viscous: the free setting, viscosity 1e-06 m2/s, 2 tables",
+     "viscous: part 'foil', section 'Bladerider drawn' (aa22ac63cf25639e): the confidence of the free setting is 0.0303 at flap 15.0 deg, Re 3.5e+05, below 0.5; the section drag there is not reliable",
+     "viscous: part 'foil', section 'Bladerider drawn' (aa22ac63cf25639e): the incidence sweep is open low in 1 of 49 cells; it does not reach the stall on that side and the drag outside it is the end value",
+     "viscous: part 'strut', section 'NACA 0015' (c9c2cd303235002e): the incidence sweep is open low in 3 of 4 cells; it does not reach the stall on that side and the drag outside it is the end value",
+     "hinge: the solve has the free setting; the hinge value is that of the tripped setting (the hinge value has one setting)"
+    ],
+    "roll_deg": 0.0,
+    "speed_ms": 4.5
+   },
+   {
+    "alpha_deg": 6.0,
+    "cd": 0.0063522258125924365,
+    "cl": 0.10563812832608252,
+    "depth_m": 0.457,
+    "flap_deg": 3.0,
+    "health": [
+     "viscous: the free setting, viscosity 1e-06 m2/s, 2 tables",
+     "viscous: part 'foil', section 'Bladerider drawn' (aa22ac63cf25639e): the confidence of the free setting is 0.0303 at flap 15.0 deg, Re 3.5e+05, below 0.5; the section drag there is not reliable",
+     "viscous: part 'foil', section 'Bladerider drawn' (aa22ac63cf25639e): the incidence sweep is open low in 1 of 49 cells; it does not reach the stall on that side and the drag outside it is the end value",
+     "viscous: part 'strut', section 'NACA 0015' (c9c2cd303235002e): the incidence sweep is open low in 3 of 4 cells; it does not reach the stall on that side and the drag outside it is the end value",
+     "hinge: the solve has the free setting; the hinge value is that of the tripped setting (the hinge value has one setting)"
+    ],
+    "roll_deg": 0.0,
+    "speed_ms": 4.5
+   },
+   {
+    "alpha_deg": 6.0,
+    "cd": 0.00913110329631444,
+    "cl": 0.12250279205843395,
+    "depth_m": 0.457,
+    "flap_deg": 6.0,
+    "health": [
+     "viscous: the free setting, viscosity 1e-06 m2/s, 2 tables",
+     "viscous: part 'foil', section 'Bladerider drawn' (aa22ac63cf25639e): the confidence of the free setting is 0.0303 at flap 15.0 deg, Re 3.5e+05, below 0.5; the section drag there is not reliable",
+     "viscous: part 'foil', section 'Bladerider drawn' (aa22ac63cf25639e): the incidence sweep is open low in 1 of 49 cells; it does not reach the stall on that side and the drag outside it is the end value",
      "viscous: part 'strut', section 'NACA 0015' (c9c2cd303235002e): the incidence sweep is open low in 3 of 4 cells; it does not reach the stall on that side and the drag outside it is the end value",
      "hinge: the solve has the free setting; the hinge value is that of the tripped setting (the hinge value has one setting)"
     ],
@@ -277,8 +981,8 @@
   "lattice": [
    {
     "alpha_deg": 0.0,
-    "cd": 0.0002671332235790743,
-    "cl": 0.025928750596519765,
+    "cd": 0.0006455665786711507,
+    "cl": 0.04029901384685855,
     "depth_m": 0.457,
     "flap_deg": 0.0,
     "health": [],
@@ -287,8 +991,8 @@
    },
    {
     "alpha_deg": 0.0,
-    "cd": 0.0003372717148281346,
-    "cl": 0.021862474684760165,
+    "cd": 0.0008244921466781827,
+    "cl": 0.03401459686471929,
     "depth_m": 0.1,
     "flap_deg": 0.0,
     "health": [],
@@ -297,8 +1001,8 @@
    },
    {
     "alpha_deg": 0.0,
-    "cd": 0.0012980656700237077,
-    "cl": 0.05718389993663124,
+    "cd": 0.0021155068710556222,
+    "cl": 0.07304314855052649,
     "depth_m": 0.457,
     "flap_deg": 6.0,
     "health": [],
@@ -307,8 +1011,8 @@
    },
    {
     "alpha_deg": 0.0,
-    "cd": 0.001628725712013795,
-    "cl": 0.04757791471483169,
+    "cd": 0.0026605374743748156,
+    "cl": 0.060522262678287565,
     "depth_m": 0.1,
     "flap_deg": 6.0,
     "health": [],
@@ -317,8 +1021,8 @@
    },
    {
     "alpha_deg": 0.0,
-    "cd": 0.00026626918030548107,
-    "cl": 0.025911022868796194,
+    "cd": 0.0006432748094256144,
+    "cl": 0.04025335283100313,
     "depth_m": 0.457,
     "flap_deg": 0.0,
     "health": [],
@@ -327,8 +1031,8 @@
    },
    {
     "alpha_deg": 0.0,
-    "cd": 0.0003246236238324515,
-    "cl": 0.022338186388867566,
+    "cd": 0.000792488108754217,
+    "cl": 0.03471969313626374,
     "depth_m": 0.1,
     "flap_deg": 0.0,
     "health": [],
@@ -337,8 +1041,8 @@
    },
    {
     "alpha_deg": 0.0,
-    "cd": 0.001293865250908973,
-    "cl": 0.05711068099293946,
+    "cd": 0.0021077360247347353,
+    "cl": 0.07291226068488266,
     "depth_m": 0.457,
     "flap_deg": 6.0,
     "health": [],
@@ -347,8 +1051,8 @@
    },
    {
     "alpha_deg": 0.0,
-    "cd": 0.0015684325068463548,
-    "cl": 0.048591190812331875,
+    "cd": 0.0025591769415921942,
+    "cl": 0.06176112383309984,
     "depth_m": 0.1,
     "flap_deg": 6.0,
     "health": [],
@@ -356,9 +1060,69 @@
     "speed_ms": 3.5
    },
    {
+    "alpha_deg": 1.0,
+    "cd": 0.000923966981949953,
+    "cl": 0.04829360962743684,
+    "depth_m": 0.457,
+    "flap_deg": 0.0,
+    "health": [],
+    "roll_deg": 0.0,
+    "speed_ms": 3.5
+   },
+   {
+    "alpha_deg": 2.0,
+    "cd": 0.0012551067742571167,
+    "cl": 0.05632541228079836,
+    "depth_m": 0.457,
+    "flap_deg": 0.0,
+    "health": [],
+    "roll_deg": 0.0,
+    "speed_ms": 3.5
+   },
+   {
+    "alpha_deg": 3.0,
+    "cd": 0.0016365168360806851,
+    "cl": 0.06434745784547441,
+    "depth_m": 0.457,
+    "flap_deg": 0.0,
+    "health": [],
+    "roll_deg": 0.0,
+    "speed_ms": 3.5
+   },
+   {
+    "alpha_deg": 4.0,
+    "cd": 0.002067999160630201,
+    "cl": 0.07235843653333733,
+    "depth_m": 0.457,
+    "flap_deg": 0.0,
+    "health": [],
+    "roll_deg": 0.0,
+    "speed_ms": 3.5
+   },
+   {
+    "alpha_deg": 5.0,
+    "cd": 0.002549334850968017,
+    "cl": 0.08035703111350943,
+    "depth_m": 0.457,
+    "flap_deg": 0.0,
+    "health": [],
+    "roll_deg": 0.0,
+    "speed_ms": 3.5
+   },
+   {
+    "alpha_deg": 6.0,
+    "cd": 0.00308028386144391,
+    "cl": 0.08834191632511919,
+    "depth_m": 0.457,
+    "flap_deg": 0.0,
+    "health": [],
+    "roll_deg": 0.0,
+    "speed_ms": 3.5
+   },
+   {
     "alpha_deg": 0.0,
-    "cd": 0.00026452058846475335,
-    "cl": 0.025934979261494198,
+    "cd": 0.0006388998206160849,
+    "cl": 0.04027838264473067,
     "depth_m": 0.457,
     "flap_deg": 0.0,
     "health": [],
@@ -367,8 +1131,8 @@
    },
    {
     "alpha_deg": 0.0,
-    "cd": 0.0003155362759418263,
-    "cl": 0.022674389026273785,
+    "cd": 0.0007696679290376534,
+    "cl": 0.03522244163884953,
     "depth_m": 0.1,
     "flap_deg": 0.0,
     "health": [],
@@ -377,8 +1141,8 @@
    },
    {
     "alpha_deg": 0.0,
-    "cd": 0.0012853761825047346,
-    "cl": 0.057142050075932385,
+    "cd": 0.002093261427949426,
+    "cl": 0.07292783066201917,
     "depth_m": 0.457,
     "flap_deg": 6.0,
     "health": [],
@@ -387,8 +1151,8 @@
    },
    {
     "alpha_deg": 0.0,
-    "cd": 0.0015250414896896632,
-    "cl": 0.04931533580925026,
+    "cd": 0.002486783506454289,
+    "cl": 0.06265558979506414,
     "depth_m": 0.1,
     "flap_deg": 6.0,
     "health": [],
@@ -397,8 +1161,188 @@
    },
    {
     "alpha_deg": 0.0,
-    "cd": 0.00026271209525385213,
-    "cl": 0.025970281830836484,
+    "cd": 2.049314255491451e-05,
+    "cl": 0.007064751547181603,
+    "depth_m": 0.457,
+    "flap_deg": -6.0,
+    "health": [],
+    "roll_deg": 0.0,
+    "speed_ms": 4.0
+   },
+   {
+    "alpha_deg": 0.0,
+    "cd": 0.00022234715724936863,
+    "cl": 0.023719607808037644,
+    "depth_m": 0.457,
+    "flap_deg": -3.0,
+    "health": [],
+    "roll_deg": 0.0,
+    "speed_ms": 4.0
+   },
+   {
+    "alpha_deg": 0.0,
+    "cd": 0.0012650141326927614,
+    "cl": 0.05669598271471217,
+    "depth_m": 0.457,
+    "flap_deg": 3.0,
+    "health": [],
+    "roll_deg": 0.0,
+    "speed_ms": 4.0
+   },
+   {
+    "alpha_deg": 2.0,
+    "cd": 0.0002128015598307197,
+    "cl": 0.023261989165655157,
+    "depth_m": 0.457,
+    "flap_deg": -6.0,
+    "health": [],
+    "roll_deg": 0.0,
+    "speed_ms": 4.0
+   },
+   {
+    "alpha_deg": 2.0,
+    "cd": 0.0006238041583270057,
+    "cl": 0.03986204185893112,
+    "depth_m": 0.457,
+    "flap_deg": -3.0,
+    "health": [],
+    "roll_deg": 0.0,
+    "speed_ms": 4.0
+   },
+   {
+    "alpha_deg": 2.0,
+    "cd": 0.001246010075807272,
+    "cl": 0.05633524264633608,
+    "depth_m": 0.457,
+    "flap_deg": 0.0,
+    "health": [],
+    "roll_deg": 0.0,
+    "speed_ms": 4.0
+   },
+   {
+    "alpha_deg": 2.0,
+    "cd": 0.002072565038082186,
+    "cl": 0.0726368316583531,
+    "depth_m": 0.457,
+    "flap_deg": 3.0,
+    "health": [],
+    "roll_deg": 0.0,
+    "speed_ms": 4.0
+   },
+   {
+    "alpha_deg": 2.0,
+    "cd": 0.0030943762312020786,
+    "cl": 0.08872265048318617,
+    "depth_m": 0.457,
+    "flap_deg": 6.0,
+    "health": [],
+    "roll_deg": 0.0,
+    "speed_ms": 4.0
+   },
+   {
+    "alpha_deg": 4.0,
+    "cd": 0.0006090196068208797,
+    "cl": 0.03944251233513695,
+    "depth_m": 0.457,
+    "flap_deg": -6.0,
+    "health": [],
+    "roll_deg": 0.0,
+    "speed_ms": 4.0
+   },
+   {
+    "alpha_deg": 4.0,
+    "cd": 0.001227265371460411,
+    "cl": 0.055970151335314654,
+    "depth_m": 0.457,
+    "flap_deg": -3.0,
+    "health": [],
+    "roll_deg": 0.0,
+    "speed_ms": 4.0
+   },
+   {
+    "alpha_deg": 4.0,
+    "cd": 0.0020520605597407994,
+    "cl": 0.07234034524305766,
+    "depth_m": 0.457,
+    "flap_deg": 0.0,
+    "health": [],
+    "roll_deg": 0.0,
+    "speed_ms": 4.0
+   },
+   {
+    "alpha_deg": 4.0,
+    "cd": 0.0030748625196704875,
+    "cl": 0.08850872048507069,
+    "depth_m": 0.457,
+    "flap_deg": 3.0,
+    "health": [],
+    "roll_deg": 0.0,
+    "speed_ms": 4.0
+   },
+   {
+    "alpha_deg": 4.0,
+    "cd": 0.004284953610062542,
+    "cl": 0.10443158898515166,
+    "depth_m": 0.457,
+    "flap_deg": 6.0,
+    "health": [],
+    "roll_deg": 0.0,
+    "speed_ms": 4.0
+   },
+   {
+    "alpha_deg": 6.0,
+    "cd": 0.0012085627569009033,
+    "cl": 0.055595809606679,
+    "depth_m": 0.457,
+    "flap_deg": -6.0,
+    "health": [],
+    "roll_deg": 0.0,
+    "speed_ms": 4.0
+   },
+   {
+    "alpha_deg": 6.0,
+    "cd": 0.002031469133877012,
+    "cl": 0.07203347079767707,
+    "depth_m": 0.457,
+    "flap_deg": -3.0,
+    "health": [],
+    "roll_deg": 0.0,
+    "speed_ms": 4.0
+   },
+   {
+    "alpha_deg": 6.0,
+    "cd": 0.003055124117020469,
+    "cl": 0.08828329643172982,
+    "depth_m": 0.457,
+    "flap_deg": 0.0,
+    "health": [],
+    "roll_deg": 0.0,
+    "speed_ms": 4.0
+   },
+   {
+    "alpha_deg": 6.0,
+    "cd": 0.0042693311265311635,
+    "cl": 0.10430135137273472,
+    "depth_m": 0.457,
+    "flap_deg": 3.0,
+    "health": [],
+    "roll_deg": 0.0,
+    "speed_ms": 4.0
+   },
+   {
+    "alpha_deg": 6.0,
+    "cd": 0.005661792392474734,
+    "cl": 0.12004446847129423,
+    "depth_m": 0.457,
+    "flap_deg": 6.0,
+    "health": [],
+    "roll_deg": 0.0,
+    "speed_ms": 4.0
+   },
+   {
+    "alpha_deg": 0.0,
+    "cd": 0.0006344284473400965,
+    "cl": 0.0403251936484296,
     "depth_m": 0.457,
     "flap_deg": 0.0,
     "health": [],
@@ -407,8 +1351,8 @@
    },
    {
     "alpha_deg": 0.0,
-    "cd": 0.00030894254655755354,
-    "cl": 0.022915513851477283,
+    "cd": 0.0007531938726226242,
+    "cl": 0.03558533092271888,
     "depth_m": 0.1,
     "flap_deg": 0.0,
     "health": [],
@@ -417,8 +1361,8 @@
    },
    {
     "alpha_deg": 0.0,
-    "cd": 0.0012765972942574866,
-    "cl": 0.05720636795951335,
+    "cd": 0.0020785306769860695,
+    "cl": 0.07299409423050107,
     "depth_m": 0.457,
     "flap_deg": 6.0,
     "health": [],
@@ -427,9 +1371,219 @@
    },
    {
     "alpha_deg": 0.0,
-    "cd": 0.0014935239435798573,
-    "cl": 0.04983872381278796,
+    "cd": 0.002434456251495617,
+    "cl": 0.0633067269340221,
     "depth_m": 0.1,
+    "flap_deg": 6.0,
+    "health": [],
+    "roll_deg": 0.0,
+    "speed_ms": 4.5
+   },
+   {
+    "alpha_deg": 1.0,
+    "cd": 0.0009109310858660854,
+    "cl": 0.0483619161147351,
+    "depth_m": 0.457,
+    "flap_deg": 0.0,
+    "health": [],
+    "roll_deg": 0.0,
+    "speed_ms": 4.5
+   },
+   {
+    "alpha_deg": 2.0,
+    "cd": 0.001236935735924643,
+    "cl": 0.05638491201143856,
+    "depth_m": 0.457,
+    "flap_deg": 0.0,
+    "health": [],
+    "roll_deg": 0.0,
+    "speed_ms": 4.5
+   },
+   {
+    "alpha_deg": 3.0,
+    "cd": 0.001612210529286685,
+    "cl": 0.06439289162845876,
+    "depth_m": 0.457,
+    "flap_deg": 0.0,
+    "health": [],
+    "roll_deg": 0.0,
+    "speed_ms": 4.5
+   },
+   {
+    "alpha_deg": 4.0,
+    "cd": 0.002036503669162929,
+    "cl": 0.07238456215476774,
+    "depth_m": 0.457,
+    "flap_deg": 0.0,
+    "health": [],
+    "roll_deg": 0.0,
+    "speed_ms": 4.5
+   },
+   {
+    "alpha_deg": 5.0,
+    "cd": 0.0025095432872995925,
+    "cl": 0.08035862705776642,
+    "depth_m": 0.457,
+    "flap_deg": 0.0,
+    "health": [],
+    "roll_deg": 0.0,
+    "speed_ms": 4.5
+   },
+   {
+    "alpha_deg": 6.0,
+    "cd": 0.003031037275528919,
+    "cl": 0.08831378547567537,
+    "depth_m": 0.457,
+    "flap_deg": 0.0,
+    "health": [],
+    "roll_deg": 0.0,
+    "speed_ms": 4.5
+   },
+   {
+    "alpha_deg": 0.0,
+    "cd": 2.035227638184363e-05,
+    "cl": 0.007075877559293695,
+    "depth_m": 0.457,
+    "flap_deg": -6.0,
+    "health": [],
+    "roll_deg": 0.0,
+    "speed_ms": 4.5
+   },
+   {
+    "alpha_deg": 0.0,
+    "cd": 0.00022080228566981753,
+    "cl": 0.023750626084575514,
+    "depth_m": 0.457,
+    "flap_deg": -3.0,
+    "health": [],
+    "roll_deg": 0.0,
+    "speed_ms": 4.5
+   },
+   {
+    "alpha_deg": 0.0,
+    "cd": 0.00125612997686774,
+    "cl": 0.05675451758185515,
+    "depth_m": 0.457,
+    "flap_deg": 3.0,
+    "health": [],
+    "roll_deg": 0.0,
+    "speed_ms": 4.5
+   },
+   {
+    "alpha_deg": 2.0,
+    "cd": 0.00021127060570465237,
+    "cl": 0.02328847585884679,
+    "depth_m": 0.457,
+    "flap_deg": -6.0,
+    "health": [],
+    "roll_deg": 0.0,
+    "speed_ms": 4.5
+   },
+   {
+    "alpha_deg": 2.0,
+    "cd": 0.0006192772519922852,
+    "cl": 0.03990215035099364,
+    "depth_m": 0.457,
+    "flap_deg": -3.0,
+    "health": [],
+    "roll_deg": 0.0,
+    "speed_ms": 4.5
+   },
+   {
+    "alpha_deg": 2.0,
+    "cd": 0.0020574418945398286,
+    "cl": 0.07269207009288385,
+    "depth_m": 0.457,
+    "flap_deg": 3.0,
+    "health": [],
+    "roll_deg": 0.0,
+    "speed_ms": 4.5
+   },
+   {
+    "alpha_deg": 2.0,
+    "cd": 0.0030717694717497974,
+    "cl": 0.08877957739117544,
+    "depth_m": 0.457,
+    "flap_deg": 6.0,
+    "health": [],
+    "roll_deg": 0.0,
+    "speed_ms": 4.5
+   },
+   {
+    "alpha_deg": 4.0,
+    "cd": 0.0006044137923327184,
+    "cl": 0.03947597927741092,
+    "depth_m": 0.457,
+    "flap_deg": -6.0,
+    "health": [],
+    "roll_deg": 0.0,
+    "speed_ms": 4.5
+   },
+   {
+    "alpha_deg": 4.0,
+    "cd": 0.001217969060249982,
+    "cl": 0.05601098895863819,
+    "depth_m": 0.457,
+    "flap_deg": -3.0,
+    "health": [],
+    "roll_deg": 0.0,
+    "speed_ms": 4.5
+   },
+   {
+    "alpha_deg": 4.0,
+    "cd": 0.0030515396661043516,
+    "cl": 0.08855243230729117,
+    "depth_m": 0.457,
+    "flap_deg": 3.0,
+    "health": [],
+    "roll_deg": 0.0,
+    "speed_ms": 4.5
+   },
+   {
+    "alpha_deg": 4.0,
+    "cd": 0.0042524406459951425,
+    "cl": 0.1044710592730578,
+    "depth_m": 0.457,
+    "flap_deg": 6.0,
+    "health": [],
+    "roll_deg": 0.0,
+    "speed_ms": 4.5
+   },
+   {
+    "alpha_deg": 6.0,
+    "cd": 0.0011990156529499314,
+    "cl": 0.055627863583361345,
+    "depth_m": 0.457,
+    "flap_deg": -6.0,
+    "health": [],
+    "roll_deg": 0.0,
+    "speed_ms": 4.5
+   },
+   {
+    "alpha_deg": 6.0,
+    "cd": 0.002015440854757584,
+    "cl": 0.07206668790592238,
+    "depth_m": 0.457,
+    "flap_deg": -3.0,
+    "health": [],
+    "roll_deg": 0.0,
+    "speed_ms": 4.5
+   },
+   {
+    "alpha_deg": 6.0,
+    "cd": 0.004235688251904824,
+    "cl": 0.104325365360928,
+    "depth_m": 0.457,
+    "flap_deg": 3.0,
+    "health": [],
+    "roll_deg": 0.0,
+    "speed_ms": 4.5
+   },
+   {
+    "alpha_deg": 6.0,
+    "cd": 0.00561719244709264,
+    "cl": 0.12005844414745144,
+    "depth_m": 0.457,
     "flap_deg": 6.0,
     "health": [],
     "roll_deg": 0.0,
@@ -439,8 +1593,8 @@
   "lattice fine": [
    {
     "alpha_deg": 0.0,
-    "cd": 0.0002641822254746608,
-    "cl": 0.025937149005670703,
+    "cd": 0.0006449446375898254,
+    "cl": 0.040473585746758474,
     "depth_m": 0.457,
     "flap_deg": 0.0,
     "health": [],
@@ -449,18 +1603,8 @@
    },
    {
     "alpha_deg": 0.0,
-    "cd": 0.00031610512420236417,
-    "cl": 0.022710734723014266,
-    "depth_m": 0.1,
-    "flap_deg": 0.0,
-    "health": [],
-    "roll_deg": 0.0,
-    "speed_ms": 4.0
-   },
-   {
-    "alpha_deg": 0.0,
-    "cd": 0.001339614099632849,
-    "cl": 0.05839108846873074,
+    "cd": 0.002126305126212052,
+    "cl": 0.07351203953938029,
     "depth_m": 0.457,
     "flap_deg": 6.0,
     "health": [],
@@ -469,10 +1613,90 @@
    },
    {
     "alpha_deg": 0.0,
-    "cd": 0.001588783147280856,
-    "cl": 0.05036427138265407,
-    "depth_m": 0.1,
+    "cd": 1.942607691314995e-05,
+    "cl": 0.0068695654034893585,
+    "depth_m": 0.457,
+    "flap_deg": -6.0,
+    "health": [],
+    "roll_deg": 0.0,
+    "speed_ms": 4.0
+   },
+   {
+    "alpha_deg": 0.0,
+    "cd": 0.0012821296238111892,
+    "cl": 0.05708613057111036,
+    "depth_m": 0.457,
+    "flap_deg": 3.0,
+    "health": [],
+    "roll_deg": 0.0,
+    "speed_ms": 4.0
+   },
+   {
+    "alpha_deg": 2.0,
+    "cd": 0.0006242403145978417,
+    "cl": 0.0398783140744309,
+    "depth_m": 0.457,
+    "flap_deg": -3.0,
+    "health": [],
+    "roll_deg": 0.0,
+    "speed_ms": 4.0
+   },
+   {
+    "alpha_deg": 2.0,
+    "cd": 0.0020954116911237755,
+    "cl": 0.07304295235959136,
+    "depth_m": 0.457,
+    "flap_deg": 3.0,
+    "health": [],
+    "roll_deg": 0.0,
+    "speed_ms": 4.0
+   },
+   {
+    "alpha_deg": 4.0,
+    "cd": 0.0006040059741717095,
+    "cl": 0.03927986535178981,
+    "depth_m": 0.457,
+    "flap_deg": -6.0,
+    "health": [],
+    "roll_deg": 0.0,
+    "speed_ms": 4.0
+   },
+   {
+    "alpha_deg": 4.0,
+    "cd": 0.0020648124341061504,
+    "cl": 0.07256851601344952,
+    "depth_m": 0.457,
+    "flap_deg": 0.0,
+    "health": [],
+    "roll_deg": 0.0,
+    "speed_ms": 4.0
+   },
+   {
+    "alpha_deg": 4.0,
+    "cd": 0.004334765275909068,
+    "cl": 0.10504520601502076,
+    "depth_m": 0.457,
     "flap_deg": 6.0,
+    "health": [],
+    "roll_deg": 0.0,
+    "speed_ms": 4.0
+   },
+   {
+    "alpha_deg": 6.0,
+    "cd": 0.002034234188112117,
+    "cl": 0.07208385549874309,
+    "depth_m": 0.457,
+    "flap_deg": -3.0,
+    "health": [],
+    "roll_deg": 0.0,
+    "speed_ms": 4.0
+   },
+   {
+    "alpha_deg": 6.0,
+    "cd": 0.0043047066599035625,
+    "cl": 0.1047384165538981,
+    "depth_m": 0.457,
+    "flap_deg": 3.0,
     "health": [],
     "roll_deg": 0.0,
     "speed_ms": 4.0
@@ -481,15 +1705,13 @@
   "tripped": [
    {
     "alpha_deg": 0.0,
-    "cd": 0.0025354309115466944,
-    "cl": 0.02085099307826742,
+    "cd": 0.0027559889172689978,
+    "cl": 0.030211546847688838,
     "depth_m": 0.457,
     "flap_deg": 0.0,
     "health": [
      "viscous: the tripped setting, viscosity 1e-06 m2/s, 2 tables",
-     "viscous: part 'foil', section 'NACA 3413' (2fdb6218718dfeba): the confidence of the tripped setting is 0.339 at flap 15.0 deg, Re 2.4e+05, below 0.5; the section drag there is not reliable",
-     "viscous: part 'foil', section 'NACA 3413' (2fdb6218718dfeba): the incidence sweep is open low in 5 of 49 cells; it does not reach the stall on that side and the drag outside it is the end value",
-     "viscous: part 'foil', section 'NACA 3413' (2fdb6218718dfeba): the incidence sweep is open high in 6 of 49 cells; it does not reach the stall on that side and the drag outside it is the end value",
+     "viscous: part 'foil', section 'Bladerider drawn' (aa22ac63cf25639e): the confidence of the tripped setting is 0.0498 at flap 15.0 deg, Re 2.4e+05, below 0.5; the section drag there is not reliable",
      "viscous: part 'strut', section 'NACA 0015' (c9c2cd303235002e): the incidence sweep is open low in 4 of 4 cells; it does not reach the stall on that side and the drag outside it is the end value"
     ],
     "roll_deg": 0.0,
@@ -497,15 +1719,13 @@
    },
    {
     "alpha_deg": 0.0,
-    "cd": 0.001964094138270961,
-    "cl": 0.017662384544617236,
+    "cd": 0.002244244304426292,
+    "cl": 0.02577413492055719,
     "depth_m": 0.1,
     "flap_deg": 0.0,
     "health": [
      "viscous: the tripped setting, viscosity 1e-06 m2/s, 2 tables",
-     "viscous: part 'foil', section 'NACA 3413' (2fdb6218718dfeba): the confidence of the tripped setting is 0.339 at flap 15.0 deg, Re 2.4e+05, below 0.5; the section drag there is not reliable",
-     "viscous: part 'foil', section 'NACA 3413' (2fdb6218718dfeba): the incidence sweep is open low in 5 of 49 cells; it does not reach the stall on that side and the drag outside it is the end value",
-     "viscous: part 'foil', section 'NACA 3413' (2fdb6218718dfeba): the incidence sweep is open high in 6 of 49 cells; it does not reach the stall on that side and the drag outside it is the end value",
+     "viscous: part 'foil', section 'Bladerider drawn' (aa22ac63cf25639e): the confidence of the tripped setting is 0.0498 at flap 15.0 deg, Re 2.4e+05, below 0.5; the section drag there is not reliable",
      "viscous: part 'strut', section 'NACA 0015' (c9c2cd303235002e): the incidence sweep is open low in 4 of 4 cells; it does not reach the stall on that side and the drag outside it is the end value"
     ],
     "roll_deg": 0.0,
@@ -513,15 +1733,13 @@
    },
    {
     "alpha_deg": 0.0,
-    "cd": 0.0034321971122395025,
-    "cl": 0.048027267404849694,
+    "cd": 0.004012984870629351,
+    "cl": 0.05847554380304776,
     "depth_m": 0.457,
     "flap_deg": 6.0,
     "health": [
      "viscous: the tripped setting, viscosity 1e-06 m2/s, 2 tables",
-     "viscous: part 'foil', section 'NACA 3413' (2fdb6218718dfeba): the confidence of the tripped setting is 0.339 at flap 15.0 deg, Re 2.4e+05, below 0.5; the section drag there is not reliable",
-     "viscous: part 'foil', section 'NACA 3413' (2fdb6218718dfeba): the incidence sweep is open low in 5 of 49 cells; it does not reach the stall on that side and the drag outside it is the end value",
-     "viscous: part 'foil', section 'NACA 3413' (2fdb6218718dfeba): the incidence sweep is open high in 6 of 49 cells; it does not reach the stall on that side and the drag outside it is the end value",
+     "viscous: part 'foil', section 'Bladerider drawn' (aa22ac63cf25639e): the confidence of the tripped setting is 0.0498 at flap 15.0 deg, Re 2.4e+05, below 0.5; the section drag there is not reliable",
      "viscous: part 'strut', section 'NACA 0015' (c9c2cd303235002e): the incidence sweep is open low in 4 of 4 cells; it does not reach the stall on that side and the drag outside it is the end value"
     ],
     "roll_deg": 0.0,
@@ -529,15 +1747,13 @@
    },
    {
     "alpha_deg": 0.0,
-    "cd": 0.0030213879395161757,
-    "cl": 0.040119343591376457,
+    "cd": 0.003700444045276242,
+    "cl": 0.04883192567272996,
     "depth_m": 0.1,
     "flap_deg": 6.0,
     "health": [
      "viscous: the tripped setting, viscosity 1e-06 m2/s, 2 tables",
-     "viscous: part 'foil', section 'NACA 3413' (2fdb6218718dfeba): the confidence of the tripped setting is 0.339 at flap 15.0 deg, Re 2.4e+05, below 0.5; the section drag there is not reliable",
-     "viscous: part 'foil', section 'NACA 3413' (2fdb6218718dfeba): the incidence sweep is open low in 5 of 49 cells; it does not reach the stall on that side and the drag outside it is the end value",
-     "viscous: part 'foil', section 'NACA 3413' (2fdb6218718dfeba): the incidence sweep is open high in 6 of 49 cells; it does not reach the stall on that side and the drag outside it is the end value",
+     "viscous: part 'foil', section 'Bladerider drawn' (aa22ac63cf25639e): the confidence of the tripped setting is 0.0498 at flap 15.0 deg, Re 2.4e+05, below 0.5; the section drag there is not reliable",
      "viscous: part 'strut', section 'NACA 0015' (c9c2cd303235002e): the incidence sweep is open low in 4 of 4 cells; it does not reach the stall on that side and the drag outside it is the end value"
     ],
     "roll_deg": 0.0,
@@ -545,15 +1761,13 @@
    },
    {
     "alpha_deg": 0.0,
-    "cd": 0.0024626553405391305,
-    "cl": 0.021020179595395858,
+    "cd": 0.002691386245188097,
+    "cl": 0.030640964706629845,
     "depth_m": 0.457,
     "flap_deg": 0.0,
     "health": [
      "viscous: the tripped setting, viscosity 1e-06 m2/s, 2 tables",
-     "viscous: part 'foil', section 'NACA 3413' (2fdb6218718dfeba): the confidence of the tripped setting is 0.339 at flap 15.0 deg, Re 2.4e+05, below 0.5; the section drag there is not reliable",
-     "viscous: part 'foil', section 'NACA 3413' (2fdb6218718dfeba): the incidence sweep is open low in 5 of 49 cells; it does not reach the stall on that side and the drag outside it is the end value",
-     "viscous: part 'foil', section 'NACA 3413' (2fdb6218718dfeba): the incidence sweep is open high in 6 of 49 cells; it does not reach the stall on that side and the drag outside it is the end value",
+     "viscous: part 'foil', section 'Bladerider drawn' (aa22ac63cf25639e): the confidence of the tripped setting is 0.0498 at flap 15.0 deg, Re 2.4e+05, below 0.5; the section drag there is not reliable",
      "viscous: part 'strut', section 'NACA 0015' (c9c2cd303235002e): the incidence sweep is open low in 4 of 4 cells; it does not reach the stall on that side and the drag outside it is the end value"
     ],
     "roll_deg": 0.0,
@@ -561,15 +1775,13 @@
    },
    {
     "alpha_deg": 0.0,
-    "cd": 0.0019044931479607302,
-    "cl": 0.018199981273923735,
+    "cd": 0.0021847892865177474,
+    "cl": 0.026689693806097994,
     "depth_m": 0.1,
     "flap_deg": 0.0,
     "health": [
      "viscous: the tripped setting, viscosity 1e-06 m2/s, 2 tables",
-     "viscous: part 'foil', section 'NACA 3413' (2fdb6218718dfeba): the confidence of the tripped setting is 0.339 at flap 15.0 deg, Re 2.4e+05, below 0.5; the section drag there is not reliable",
-     "viscous: part 'foil', section 'NACA 3413' (2fdb6218718dfeba): the incidence sweep is open low in 5 of 49 cells; it does not reach the stall on that side and the drag outside it is the end value",
-     "viscous: part 'foil', section 'NACA 3413' (2fdb6218718dfeba): the incidence sweep is open high in 6 of 49 cells; it does not reach the stall on that side and the drag outside it is the end value",
+     "viscous: part 'foil', section 'Bladerider drawn' (aa22ac63cf25639e): the confidence of the tripped setting is 0.0498 at flap 15.0 deg, Re 2.4e+05, below 0.5; the section drag there is not reliable",
      "viscous: part 'strut', section 'NACA 0015' (c9c2cd303235002e): the incidence sweep is open low in 4 of 4 cells; it does not reach the stall on that side and the drag outside it is the end value"
     ],
     "roll_deg": 0.0,
@@ -577,15 +1789,13 @@
    },
    {
     "alpha_deg": 0.0,
-    "cd": 0.003365079859369097,
-    "cl": 0.04839699668082779,
+    "cd": 0.003956435781806611,
+    "cl": 0.05914372304159691,
     "depth_m": 0.457,
     "flap_deg": 6.0,
     "health": [
      "viscous: the tripped setting, viscosity 1e-06 m2/s, 2 tables",
-     "viscous: part 'foil', section 'NACA 3413' (2fdb6218718dfeba): the confidence of the tripped setting is 0.339 at flap 15.0 deg, Re 2.4e+05, below 0.5; the section drag there is not reliable",
-     "viscous: part 'foil', section 'NACA 3413' (2fdb6218718dfeba): the incidence sweep is open low in 5 of 49 cells; it does not reach the stall on that side and the drag outside it is the end value",
-     "viscous: part 'foil', section 'NACA 3413' (2fdb6218718dfeba): the incidence sweep is open high in 6 of 49 cells; it does not reach the stall on that side and the drag outside it is the end value",
+     "viscous: part 'foil', section 'Bladerider drawn' (aa22ac63cf25639e): the confidence of the tripped setting is 0.0498 at flap 15.0 deg, Re 2.4e+05, below 0.5; the section drag there is not reliable",
      "viscous: part 'strut', section 'NACA 0015' (c9c2cd303235002e): the incidence sweep is open low in 4 of 4 cells; it does not reach the stall on that side and the drag outside it is the end value"
     ],
     "roll_deg": 0.0,
@@ -593,15 +1803,97 @@
    },
    {
     "alpha_deg": 0.0,
-    "cd": 0.0029414564946766853,
-    "cl": 0.04133235515774297,
+    "cd": 0.0036176927778066113,
+    "cl": 0.05046331519723998,
     "depth_m": 0.1,
     "flap_deg": 6.0,
     "health": [
      "viscous: the tripped setting, viscosity 1e-06 m2/s, 2 tables",
-     "viscous: part 'foil', section 'NACA 3413' (2fdb6218718dfeba): the confidence of the tripped setting is 0.339 at flap 15.0 deg, Re 2.4e+05, below 0.5; the section drag there is not reliable",
-     "viscous: part 'foil', section 'NACA 3413' (2fdb6218718dfeba): the incidence sweep is open low in 5 of 49 cells; it does not reach the stall on that side and the drag outside it is the end value",
-     "viscous: part 'foil', section 'NACA 3413' (2fdb6218718dfeba): the incidence sweep is open high in 6 of 49 cells; it does not reach the stall on that side and the drag outside it is the end value",
+     "viscous: part 'foil', section 'Bladerider drawn' (aa22ac63cf25639e): the confidence of the tripped setting is 0.0498 at flap 15.0 deg, Re 2.4e+05, below 0.5; the section drag there is not reliable",
+     "viscous: part 'strut', section 'NACA 0015' (c9c2cd303235002e): the incidence sweep is open low in 4 of 4 cells; it does not reach the stall on that side and the drag outside it is the end value"
+    ],
+    "roll_deg": 0.0,
+    "speed_ms": 3.5
+   },
+   {
+    "alpha_deg": 1.0,
+    "cd": 0.002912400532541119,
+    "cl": 0.03818541528966614,
+    "depth_m": 0.457,
+    "flap_deg": 0.0,
+    "health": [
+     "viscous: the tripped setting, viscosity 1e-06 m2/s, 2 tables",
+     "viscous: part 'foil', section 'Bladerider drawn' (aa22ac63cf25639e): the confidence of the tripped setting is 0.0498 at flap 15.0 deg, Re 2.4e+05, below 0.5; the section drag there is not reliable",
+     "viscous: part 'strut', section 'NACA 0015' (c9c2cd303235002e): the incidence sweep is open low in 4 of 4 cells; it does not reach the stall on that side and the drag outside it is the end value"
+    ],
+    "roll_deg": 0.0,
+    "speed_ms": 3.5
+   },
+   {
+    "alpha_deg": 2.0,
+    "cd": 0.0031838498636191197,
+    "cl": 0.04572188211127001,
+    "depth_m": 0.457,
+    "flap_deg": 0.0,
+    "health": [
+     "viscous: the tripped setting, viscosity 1e-06 m2/s, 2 tables",
+     "viscous: part 'foil', section 'Bladerider drawn' (aa22ac63cf25639e): the confidence of the tripped setting is 0.0498 at flap 15.0 deg, Re 2.4e+05, below 0.5; the section drag there is not reliable",
+     "viscous: part 'strut', section 'NACA 0015' (c9c2cd303235002e): the incidence sweep is open low in 4 of 4 cells; it does not reach the stall on that side and the drag outside it is the end value"
+    ],
+    "roll_deg": 0.0,
+    "speed_ms": 3.5
+   },
+   {
+    "alpha_deg": 3.0,
+    "cd": 0.003505820316515477,
+    "cl": 0.053249163273451416,
+    "depth_m": 0.457,
+    "flap_deg": 0.0,
+    "health": [
+     "viscous: the tripped setting, viscosity 1e-06 m2/s, 2 tables",
+     "viscous: part 'foil', section 'Bladerider drawn' (aa22ac63cf25639e): the confidence of the tripped setting is 0.0498 at flap 15.0 deg, Re 2.4e+05, below 0.5; the section drag there is not reliable",
+     "viscous: part 'strut', section 'NACA 0015' (c9c2cd303235002e): the incidence sweep is open low in 4 of 4 cells; it does not reach the stall on that side and the drag outside it is the end value"
+    ],
+    "roll_deg": 0.0,
+    "speed_ms": 3.5
+   },
+   {
+    "alpha_deg": 4.0,
+    "cd": 0.0038780479366759945,
+    "cl": 0.060766050346591764,
+    "depth_m": 0.457,
+    "flap_deg": 0.0,
+    "health": [
+     "viscous: the tripped setting, viscosity 1e-06 m2/s, 2 tables",
+     "viscous: part 'foil', section 'Bladerider drawn' (aa22ac63cf25639e): the confidence of the tripped setting is 0.0498 at flap 15.0 deg, Re 2.4e+05, below 0.5; the section drag there is not reliable",
+     "viscous: part 'strut', section 'NACA 0015' (c9c2cd303235002e): the incidence sweep is open low in 4 of 4 cells; it does not reach the stall on that side and the drag outside it is the end value"
+    ],
+    "roll_deg": 0.0,
+    "speed_ms": 3.5
+   },
+   {
+    "alpha_deg": 5.0,
+    "cd": 0.004301199407130231,
+    "cl": 0.06827132779373425,
+    "depth_m": 0.457,
+    "flap_deg": 0.0,
+    "health": [
+     "viscous: the tripped setting, viscosity 1e-06 m2/s, 2 tables",
+     "viscous: part 'foil', section 'Bladerider drawn' (aa22ac63cf25639e): the confidence of the tripped setting is 0.0498 at flap 15.0 deg, Re 2.4e+05, below 0.5; the section drag there is not reliable",
+     "viscous: part 'strut', section 'NACA 0015' (c9c2cd303235002e): the incidence sweep is open low in 4 of 4 cells; it does not reach the stall on that side and the drag outside it is the end value"
+    ],
+    "roll_deg": 0.0,
+    "speed_ms": 3.5
+   },
+   {
+    "alpha_deg": 6.0,
+    "cd": 0.004776448215604562,
+    "cl": 0.07576377240699646,
+    "depth_m": 0.457,
+    "flap_deg": 0.0,
+    "health": [
+     "viscous: the tripped setting, viscosity 1e-06 m2/s, 2 tables",
+     "viscous: part 'foil', section 'Bladerider drawn' (aa22ac63cf25639e): the confidence of the tripped setting is 0.0498 at flap 15.0 deg, Re 2.4e+05, below 0.5; the section drag there is not reliable",
      "viscous: part 'strut', section 'NACA 0015' (c9c2cd303235002e): the incidence sweep is open low in 4 of 4 cells; it does not reach the stall on that side and the drag outside it is the end value"
     ],
     "roll_deg": 0.0,
@@ -609,15 +1901,13 @@
    },
    {
     "alpha_deg": 0.0,
-    "cd": 0.002400218028881132,
-    "cl": 0.02119640747429365,
+    "cd": 0.0026355264985106295,
+    "cl": 0.031046869204179522,
     "depth_m": 0.457,
     "flap_deg": 0.0,
     "health": [
      "viscous: the tripped setting, viscosity 1e-06 m2/s, 2 tables",
-     "viscous: part 'foil', section 'NACA 3413' (2fdb6218718dfeba): the confidence of the tripped setting is 0.339 at flap 15.0 deg, Re 2.4e+05, below 0.5; the section drag there is not reliable",
-     "viscous: part 'foil', section 'NACA 3413' (2fdb6218718dfeba): the incidence sweep is open low in 5 of 49 cells; it does not reach the stall on that side and the drag outside it is the end value",
-     "viscous: part 'foil', section 'NACA 3413' (2fdb6218718dfeba): the incidence sweep is open high in 6 of 49 cells; it does not reach the stall on that side and the drag outside it is the end value",
+     "viscous: part 'foil', section 'Bladerider drawn' (aa22ac63cf25639e): the confidence of the tripped setting is 0.0498 at flap 15.0 deg, Re 2.4e+05, below 0.5; the section drag there is not reliable",
      "viscous: part 'strut', section 'NACA 0015' (c9c2cd303235002e): the incidence sweep is open low in 4 of 4 cells; it does not reach the stall on that side and the drag outside it is the end value"
     ],
     "roll_deg": 0.0,
@@ -625,15 +1915,13 @@
    },
    {
     "alpha_deg": 0.0,
-    "cd": 0.001855246233661627,
-    "cl": 0.018606729336027753,
+    "cd": 0.002137003804747594,
+    "cl": 0.02739850735721441,
     "depth_m": 0.1,
     "flap_deg": 0.0,
     "health": [
      "viscous: the tripped setting, viscosity 1e-06 m2/s, 2 tables",
-     "viscous: part 'foil', section 'NACA 3413' (2fdb6218718dfeba): the confidence of the tripped setting is 0.339 at flap 15.0 deg, Re 2.4e+05, below 0.5; the section drag there is not reliable",
-     "viscous: part 'foil', section 'NACA 3413' (2fdb6218718dfeba): the incidence sweep is open low in 5 of 49 cells; it does not reach the stall on that side and the drag outside it is the end value",
-     "viscous: part 'foil', section 'NACA 3413' (2fdb6218718dfeba): the incidence sweep is open high in 6 of 49 cells; it does not reach the stall on that side and the drag outside it is the end value",
+     "viscous: part 'foil', section 'Bladerider drawn' (aa22ac63cf25639e): the confidence of the tripped setting is 0.0498 at flap 15.0 deg, Re 2.4e+05, below 0.5; the section drag there is not reliable",
      "viscous: part 'strut', section 'NACA 0015' (c9c2cd303235002e): the incidence sweep is open low in 4 of 4 cells; it does not reach the stall on that side and the drag outside it is the end value"
     ],
     "roll_deg": 0.0,
@@ -641,15 +1929,13 @@
    },
    {
     "alpha_deg": 0.0,
-    "cd": 0.003305058659211834,
-    "cl": 0.04879333044146297,
+    "cd": 0.0039044096419680423,
+    "cl": 0.059804908253773645,
     "depth_m": 0.457,
     "flap_deg": 6.0,
     "health": [
      "viscous: the tripped setting, viscosity 1e-06 m2/s, 2 tables",
-     "viscous: part 'foil', section 'NACA 3413' (2fdb6218718dfeba): the confidence of the tripped setting is 0.339 at flap 15.0 deg, Re 2.4e+05, below 0.5; the section drag there is not reliable",
-     "viscous: part 'foil', section 'NACA 3413' (2fdb6218718dfeba): the incidence sweep is open low in 5 of 49 cells; it does not reach the stall on that side and the drag outside it is the end value",
-     "viscous: part 'foil', section 'NACA 3413' (2fdb6218718dfeba): the incidence sweep is open high in 6 of 49 cells; it does not reach the stall on that side and the drag outside it is the end value",
+     "viscous: part 'foil', section 'Bladerider drawn' (aa22ac63cf25639e): the confidence of the tripped setting is 0.0498 at flap 15.0 deg, Re 2.4e+05, below 0.5; the section drag there is not reliable",
      "viscous: part 'strut', section 'NACA 0015' (c9c2cd303235002e): the incidence sweep is open low in 4 of 4 cells; it does not reach the stall on that side and the drag outside it is the end value"
     ],
     "roll_deg": 0.0,
@@ -657,15 +1943,13 @@
    },
    {
     "alpha_deg": 0.0,
-    "cd": 0.0028784537570428945,
-    "cl": 0.04225892816763071,
+    "cd": 0.0035546644243152057,
+    "cl": 0.05172933408021893,
     "depth_m": 0.1,
     "flap_deg": 6.0,
     "health": [
      "viscous: the tripped setting, viscosity 1e-06 m2/s, 2 tables",
-     "viscous: part 'foil', section 'NACA 3413' (2fdb6218718dfeba): the confidence of the tripped setting is 0.339 at flap 15.0 deg, Re 2.4e+05, below 0.5; the section drag there is not reliable",
-     "viscous: part 'foil', section 'NACA 3413' (2fdb6218718dfeba): the incidence sweep is open low in 5 of 49 cells; it does not reach the stall on that side and the drag outside it is the end value",
-     "viscous: part 'foil', section 'NACA 3413' (2fdb6218718dfeba): the incidence sweep is open high in 6 of 49 cells; it does not reach the stall on that side and the drag outside it is the end value",
+     "viscous: part 'foil', section 'Bladerider drawn' (aa22ac63cf25639e): the confidence of the tripped setting is 0.0498 at flap 15.0 deg, Re 2.4e+05, below 0.5; the section drag there is not reliable",
      "viscous: part 'strut', section 'NACA 0015' (c9c2cd303235002e): the incidence sweep is open low in 4 of 4 cells; it does not reach the stall on that side and the drag outside it is the end value"
     ],
     "roll_deg": 0.0,
@@ -673,15 +1957,265 @@
    },
    {
     "alpha_deg": 0.0,
-    "cd": 0.0023479894110683174,
-    "cl": 0.02136362552692417,
+    "cd": 0.0022118646332380007,
+    "cl": 0.0018279286304418566,
+    "depth_m": 0.457,
+    "flap_deg": -6.0,
+    "health": [
+     "viscous: the tripped setting, viscosity 1e-06 m2/s, 2 tables",
+     "viscous: part 'foil', section 'Bladerider drawn' (aa22ac63cf25639e): the confidence of the tripped setting is 0.0498 at flap 15.0 deg, Re 2.4e+05, below 0.5; the section drag there is not reliable",
+     "viscous: part 'strut', section 'NACA 0015' (c9c2cd303235002e): the incidence sweep is open low in 4 of 4 cells; it does not reach the stall on that side and the drag outside it is the end value"
+    ],
+    "roll_deg": 0.0,
+    "speed_ms": 4.0
+   },
+   {
+    "alpha_deg": 0.0,
+    "cd": 0.002330364041019316,
+    "cl": 0.01647771752836537,
+    "depth_m": 0.457,
+    "flap_deg": -3.0,
+    "health": [
+     "viscous: the tripped setting, viscosity 1e-06 m2/s, 2 tables",
+     "viscous: part 'foil', section 'Bladerider drawn' (aa22ac63cf25639e): the confidence of the tripped setting is 0.0498 at flap 15.0 deg, Re 2.4e+05, below 0.5; the section drag there is not reliable",
+     "viscous: part 'strut', section 'NACA 0015' (c9c2cd303235002e): the incidence sweep is open low in 4 of 4 cells; it does not reach the stall on that side and the drag outside it is the end value"
+    ],
+    "roll_deg": 0.0,
+    "speed_ms": 4.0
+   },
+   {
+    "alpha_deg": 0.0,
+    "cd": 0.003152045361897812,
+    "cl": 0.04550070469891227,
+    "depth_m": 0.457,
+    "flap_deg": 3.0,
+    "health": [
+     "viscous: the tripped setting, viscosity 1e-06 m2/s, 2 tables",
+     "viscous: part 'foil', section 'Bladerider drawn' (aa22ac63cf25639e): the confidence of the tripped setting is 0.0498 at flap 15.0 deg, Re 2.4e+05, below 0.5; the section drag there is not reliable",
+     "viscous: part 'strut', section 'NACA 0015' (c9c2cd303235002e): the incidence sweep is open low in 4 of 4 cells; it does not reach the stall on that side and the drag outside it is the end value"
+    ],
+    "roll_deg": 0.0,
+    "speed_ms": 4.0
+   },
+   {
+    "alpha_deg": 2.0,
+    "cd": 0.0023285529057204754,
+    "cl": 0.017071584256476206,
+    "depth_m": 0.457,
+    "flap_deg": -6.0,
+    "health": [
+     "viscous: the tripped setting, viscosity 1e-06 m2/s, 2 tables",
+     "viscous: part 'foil', section 'Bladerider drawn' (aa22ac63cf25639e): the confidence of the tripped setting is 0.0498 at flap 15.0 deg, Re 2.4e+05, below 0.5; the section drag there is not reliable",
+     "viscous: part 'strut', section 'NACA 0015' (c9c2cd303235002e): the incidence sweep is open low in 4 of 4 cells; it does not reach the stall on that side and the drag outside it is the end value"
+    ],
+    "roll_deg": 0.0,
+    "speed_ms": 4.0
+   },
+   {
+    "alpha_deg": 2.0,
+    "cd": 0.002635996212278739,
+    "cl": 0.031671685397890156,
+    "depth_m": 0.457,
+    "flap_deg": -3.0,
+    "health": [
+     "viscous: the tripped setting, viscosity 1e-06 m2/s, 2 tables",
+     "viscous: part 'foil', section 'Bladerider drawn' (aa22ac63cf25639e): the confidence of the tripped setting is 0.0498 at flap 15.0 deg, Re 2.4e+05, below 0.5; the section drag there is not reliable",
+     "viscous: part 'strut', section 'NACA 0015' (c9c2cd303235002e): the incidence sweep is open low in 4 of 4 cells; it does not reach the stall on that side and the drag outside it is the end value"
+    ],
+    "roll_deg": 0.0,
+    "speed_ms": 4.0
+   },
+   {
+    "alpha_deg": 2.0,
+    "cd": 0.0031306559537517113,
+    "cl": 0.04616585244579713,
     "depth_m": 0.457,
     "flap_deg": 0.0,
     "health": [
      "viscous: the tripped setting, viscosity 1e-06 m2/s, 2 tables",
-     "viscous: part 'foil', section 'NACA 3413' (2fdb6218718dfeba): the confidence of the tripped setting is 0.339 at flap 15.0 deg, Re 2.4e+05, below 0.5; the section drag there is not reliable",
-     "viscous: part 'foil', section 'NACA 3413' (2fdb6218718dfeba): the incidence sweep is open low in 5 of 49 cells; it does not reach the stall on that side and the drag outside it is the end value",
-     "viscous: part 'foil', section 'NACA 3413' (2fdb6218718dfeba): the incidence sweep is open high in 6 of 49 cells; it does not reach the stall on that side and the drag outside it is the end value",
+     "viscous: part 'foil', section 'Bladerider drawn' (aa22ac63cf25639e): the confidence of the tripped setting is 0.0498 at flap 15.0 deg, Re 2.4e+05, below 0.5; the section drag there is not reliable",
+     "viscous: part 'strut', section 'NACA 0015' (c9c2cd303235002e): the incidence sweep is open low in 4 of 4 cells; it does not reach the stall on that side and the drag outside it is the end value"
+    ],
+    "roll_deg": 0.0,
+    "speed_ms": 4.0
+   },
+   {
+    "alpha_deg": 2.0,
+    "cd": 0.0038498494813337765,
+    "cl": 0.06051965794739743,
+    "depth_m": 0.457,
+    "flap_deg": 3.0,
+    "health": [
+     "viscous: the tripped setting, viscosity 1e-06 m2/s, 2 tables",
+     "viscous: part 'foil', section 'Bladerider drawn' (aa22ac63cf25639e): the confidence of the tripped setting is 0.0498 at flap 15.0 deg, Re 2.4e+05, below 0.5; the section drag there is not reliable",
+     "viscous: part 'strut', section 'NACA 0015' (c9c2cd303235002e): the incidence sweep is open low in 4 of 4 cells; it does not reach the stall on that side and the drag outside it is the end value"
+    ],
+    "roll_deg": 0.0,
+    "speed_ms": 4.0
+   },
+   {
+    "alpha_deg": 2.0,
+    "cd": 0.0048378420982608675,
+    "cl": 0.074699099288485,
+    "depth_m": 0.457,
+    "flap_deg": 6.0,
+    "health": [
+     "viscous: the tripped setting, viscosity 1e-06 m2/s, 2 tables",
+     "viscous: part 'foil', section 'Bladerider drawn' (aa22ac63cf25639e): the confidence of the tripped setting is 0.0498 at flap 15.0 deg, Re 2.4e+05, below 0.5; the section drag there is not reliable",
+     "viscous: part 'strut', section 'NACA 0015' (c9c2cd303235002e): the incidence sweep is open low in 4 of 4 cells; it does not reach the stall on that side and the drag outside it is the end value"
+    ],
+    "roll_deg": 0.0,
+    "speed_ms": 4.0
+   },
+   {
+    "alpha_deg": 4.0,
+    "cd": 0.0026455035340850848,
+    "cl": 0.0322974244183159,
+    "depth_m": 0.457,
+    "flap_deg": -6.0,
+    "health": [
+     "viscous: the tripped setting, viscosity 1e-06 m2/s, 2 tables",
+     "viscous: part 'foil', section 'Bladerider drawn' (aa22ac63cf25639e): the confidence of the tripped setting is 0.0498 at flap 15.0 deg, Re 2.4e+05, below 0.5; the section drag there is not reliable",
+     "viscous: part 'strut', section 'NACA 0015' (c9c2cd303235002e): the incidence sweep is open low in 4 of 4 cells; it does not reach the stall on that side and the drag outside it is the end value"
+    ],
+    "roll_deg": 0.0,
+    "speed_ms": 4.0
+   },
+   {
+    "alpha_deg": 4.0,
+    "cd": 0.0031408305459590105,
+    "cl": 0.04683241319467133,
+    "depth_m": 0.457,
+    "flap_deg": -3.0,
+    "health": [
+     "viscous: the tripped setting, viscosity 1e-06 m2/s, 2 tables",
+     "viscous: part 'foil', section 'Bladerider drawn' (aa22ac63cf25639e): the confidence of the tripped setting is 0.0498 at flap 15.0 deg, Re 2.4e+05, below 0.5; the section drag there is not reliable",
+     "viscous: part 'strut', section 'NACA 0015' (c9c2cd303235002e): the incidence sweep is open low in 4 of 4 cells; it does not reach the stall on that side and the drag outside it is the end value"
+    ],
+    "roll_deg": 0.0,
+    "speed_ms": 4.0
+   },
+   {
+    "alpha_deg": 4.0,
+    "cd": 0.0038252626311741458,
+    "cl": 0.061236313310675576,
+    "depth_m": 0.457,
+    "flap_deg": 0.0,
+    "health": [
+     "viscous: the tripped setting, viscosity 1e-06 m2/s, 2 tables",
+     "viscous: part 'foil', section 'Bladerider drawn' (aa22ac63cf25639e): the confidence of the tripped setting is 0.0498 at flap 15.0 deg, Re 2.4e+05, below 0.5; the section drag there is not reliable",
+     "viscous: part 'strut', section 'NACA 0015' (c9c2cd303235002e): the incidence sweep is open low in 4 of 4 cells; it does not reach the stall on that side and the drag outside it is the end value"
+    ],
+    "roll_deg": 0.0,
+    "speed_ms": 4.0
+   },
+   {
+    "alpha_deg": 4.0,
+    "cd": 0.004759961591527702,
+    "cl": 0.07547498934198683,
+    "depth_m": 0.457,
+    "flap_deg": 3.0,
+    "health": [
+     "viscous: the tripped setting, viscosity 1e-06 m2/s, 2 tables",
+     "viscous: part 'foil', section 'Bladerider drawn' (aa22ac63cf25639e): the confidence of the tripped setting is 0.0498 at flap 15.0 deg, Re 2.4e+05, below 0.5; the section drag there is not reliable",
+     "viscous: part 'strut', section 'NACA 0015' (c9c2cd303235002e): the incidence sweep is open low in 4 of 4 cells; it does not reach the stall on that side and the drag outside it is the end value"
+    ],
+    "roll_deg": 0.0,
+    "speed_ms": 4.0
+   },
+   {
+    "alpha_deg": 4.0,
+    "cd": 0.006010109429135307,
+    "cl": 0.08951479135037267,
+    "depth_m": 0.457,
+    "flap_deg": 6.0,
+    "health": [
+     "viscous: the tripped setting, viscosity 1e-06 m2/s, 2 tables",
+     "viscous: part 'foil', section 'Bladerider drawn' (aa22ac63cf25639e): the confidence of the tripped setting is 0.0498 at flap 15.0 deg, Re 2.4e+05, below 0.5; the section drag there is not reliable",
+     "viscous: part 'strut', section 'NACA 0015' (c9c2cd303235002e): the incidence sweep is open low in 4 of 4 cells; it does not reach the stall on that side and the drag outside it is the end value"
+    ],
+    "roll_deg": 0.0,
+    "speed_ms": 4.0
+   },
+   {
+    "alpha_deg": 6.0,
+    "cd": 0.003161233259297349,
+    "cl": 0.047495720508644715,
+    "depth_m": 0.457,
+    "flap_deg": -6.0,
+    "health": [
+     "viscous: the tripped setting, viscosity 1e-06 m2/s, 2 tables",
+     "viscous: part 'foil', section 'Bladerider drawn' (aa22ac63cf25639e): the confidence of the tripped setting is 0.0498 at flap 15.0 deg, Re 2.4e+05, below 0.5; the section drag there is not reliable",
+     "viscous: part 'strut', section 'NACA 0015' (c9c2cd303235002e): the incidence sweep is open low in 4 of 4 cells; it does not reach the stall on that side and the drag outside it is the end value"
+    ],
+    "roll_deg": 0.0,
+    "speed_ms": 4.0
+   },
+   {
+    "alpha_deg": 6.0,
+    "cd": 0.003845338018390656,
+    "cl": 0.061950210228875854,
+    "depth_m": 0.457,
+    "flap_deg": -3.0,
+    "health": [
+     "viscous: the tripped setting, viscosity 1e-06 m2/s, 2 tables",
+     "viscous: part 'foil', section 'Bladerider drawn' (aa22ac63cf25639e): the confidence of the tripped setting is 0.0498 at flap 15.0 deg, Re 2.4e+05, below 0.5; the section drag there is not reliable",
+     "viscous: part 'strut', section 'NACA 0015' (c9c2cd303235002e): the incidence sweep is open low in 4 of 4 cells; it does not reach the stall on that side and the drag outside it is the end value"
+    ],
+    "roll_deg": 0.0,
+    "speed_ms": 4.0
+   },
+   {
+    "alpha_deg": 6.0,
+    "cd": 0.00472155154125819,
+    "cl": 0.07624861964342923,
+    "depth_m": 0.457,
+    "flap_deg": 0.0,
+    "health": [
+     "viscous: the tripped setting, viscosity 1e-06 m2/s, 2 tables",
+     "viscous: part 'foil', section 'Bladerider drawn' (aa22ac63cf25639e): the confidence of the tripped setting is 0.0498 at flap 15.0 deg, Re 2.4e+05, below 0.5; the section drag there is not reliable",
+     "viscous: part 'strut', section 'NACA 0015' (c9c2cd303235002e): the incidence sweep is open low in 4 of 4 cells; it does not reach the stall on that side and the drag outside it is the end value"
+    ],
+    "roll_deg": 0.0,
+    "speed_ms": 4.0
+   },
+   {
+    "alpha_deg": 6.0,
+    "cd": 0.005896875629234229,
+    "cl": 0.0903571453762332,
+    "depth_m": 0.457,
+    "flap_deg": 3.0,
+    "health": [
+     "viscous: the tripped setting, viscosity 1e-06 m2/s, 2 tables",
+     "viscous: part 'foil', section 'Bladerider drawn' (aa22ac63cf25639e): the confidence of the tripped setting is 0.0498 at flap 15.0 deg, Re 2.4e+05, below 0.5; the section drag there is not reliable",
+     "viscous: part 'strut', section 'NACA 0015' (c9c2cd303235002e): the incidence sweep is open low in 4 of 4 cells; it does not reach the stall on that side and the drag outside it is the end value"
+    ],
+    "roll_deg": 0.0,
+    "speed_ms": 4.0
+   },
+   {
+    "alpha_deg": 6.0,
+    "cd": 0.007457860120791189,
+    "cl": 0.10424252910813855,
+    "depth_m": 0.457,
+    "flap_deg": 6.0,
+    "health": [
+     "viscous: the tripped setting, viscosity 1e-06 m2/s, 2 tables",
+     "viscous: part 'foil', section 'Bladerider drawn' (aa22ac63cf25639e): the confidence of the tripped setting is 0.0498 at flap 15.0 deg, Re 2.4e+05, below 0.5; the section drag there is not reliable",
+     "viscous: part 'strut', section 'NACA 0015' (c9c2cd303235002e): the incidence sweep is open low in 4 of 4 cells; it does not reach the stall on that side and the drag outside it is the end value"
+    ],
+    "roll_deg": 0.0,
+    "speed_ms": 4.0
+   },
+   {
+    "alpha_deg": 0.0,
+    "cd": 0.0025885650707062023,
+    "cl": 0.03141728921495479,
+    "depth_m": 0.457,
+    "flap_deg": 0.0,
+    "health": [
+     "viscous: the tripped setting, viscosity 1e-06 m2/s, 2 tables",
+     "viscous: part 'foil', section 'Bladerider drawn' (aa22ac63cf25639e): the confidence of the tripped setting is 0.0498 at flap 15.0 deg, Re 2.4e+05, below 0.5; the section drag there is not reliable",
      "viscous: part 'strut', section 'NACA 0015' (c9c2cd303235002e): the incidence sweep is open low in 4 of 4 cells; it does not reach the stall on that side and the drag outside it is the end value"
     ],
     "roll_deg": 0.0,
@@ -689,15 +2223,13 @@
    },
    {
     "alpha_deg": 0.0,
-    "cd": 0.0018147902511171461,
-    "cl": 0.01892297694589318,
+    "cd": 0.002098526012557516,
+    "cl": 0.027962872719344573,
     "depth_m": 0.1,
     "flap_deg": 0.0,
     "health": [
      "viscous: the tripped setting, viscosity 1e-06 m2/s, 2 tables",
-     "viscous: part 'foil', section 'NACA 3413' (2fdb6218718dfeba): the confidence of the tripped setting is 0.339 at flap 15.0 deg, Re 2.4e+05, below 0.5; the section drag there is not reliable",
-     "viscous: part 'foil', section 'NACA 3413' (2fdb6218718dfeba): the incidence sweep is open low in 5 of 49 cells; it does not reach the stall on that side and the drag outside it is the end value",
-     "viscous: part 'foil', section 'NACA 3413' (2fdb6218718dfeba): the incidence sweep is open high in 6 of 49 cells; it does not reach the stall on that side and the drag outside it is the end value",
+     "viscous: part 'foil', section 'Bladerider drawn' (aa22ac63cf25639e): the confidence of the tripped setting is 0.0498 at flap 15.0 deg, Re 2.4e+05, below 0.5; the section drag there is not reliable",
      "viscous: part 'strut', section 'NACA 0015' (c9c2cd303235002e): the incidence sweep is open low in 4 of 4 cells; it does not reach the stall on that side and the drag outside it is the end value"
     ],
     "roll_deg": 0.0,
@@ -705,15 +2237,13 @@
    },
    {
     "alpha_deg": 0.0,
-    "cd": 0.003254307046518615,
-    "cl": 0.04917271104143463,
+    "cd": 0.0038599458935511567,
+    "cl": 0.06042118210487373,
     "depth_m": 0.457,
     "flap_deg": 6.0,
     "health": [
      "viscous: the tripped setting, viscosity 1e-06 m2/s, 2 tables",
-     "viscous: part 'foil', section 'NACA 3413' (2fdb6218718dfeba): the confidence of the tripped setting is 0.339 at flap 15.0 deg, Re 2.4e+05, below 0.5; the section drag there is not reliable",
-     "viscous: part 'foil', section 'NACA 3413' (2fdb6218718dfeba): the incidence sweep is open low in 5 of 49 cells; it does not reach the stall on that side and the drag outside it is the end value",
-     "viscous: part 'foil', section 'NACA 3413' (2fdb6218718dfeba): the incidence sweep is open high in 6 of 49 cells; it does not reach the stall on that side and the drag outside it is the end value",
+     "viscous: part 'foil', section 'Bladerider drawn' (aa22ac63cf25639e): the confidence of the tripped setting is 0.0498 at flap 15.0 deg, Re 2.4e+05, below 0.5; the section drag there is not reliable",
      "viscous: part 'strut', section 'NACA 0015' (c9c2cd303235002e): the incidence sweep is open low in 4 of 4 cells; it does not reach the stall on that side and the drag outside it is the end value"
     ],
     "roll_deg": 0.0,
@@ -721,15 +2251,307 @@
    },
    {
     "alpha_deg": 0.0,
-    "cd": 0.0028291281041443713,
-    "cl": 0.04298218796223103,
+    "cd": 0.0035066543257954116,
+    "cl": 0.052735343617917485,
     "depth_m": 0.1,
     "flap_deg": 6.0,
     "health": [
      "viscous: the tripped setting, viscosity 1e-06 m2/s, 2 tables",
-     "viscous: part 'foil', section 'NACA 3413' (2fdb6218718dfeba): the confidence of the tripped setting is 0.339 at flap 15.0 deg, Re 2.4e+05, below 0.5; the section drag there is not reliable",
-     "viscous: part 'foil', section 'NACA 3413' (2fdb6218718dfeba): the incidence sweep is open low in 5 of 49 cells; it does not reach the stall on that side and the drag outside it is the end value",
-     "viscous: part 'foil', section 'NACA 3413' (2fdb6218718dfeba): the incidence sweep is open high in 6 of 49 cells; it does not reach the stall on that side and the drag outside it is the end value",
+     "viscous: part 'foil', section 'Bladerider drawn' (aa22ac63cf25639e): the confidence of the tripped setting is 0.0498 at flap 15.0 deg, Re 2.4e+05, below 0.5; the section drag there is not reliable",
+     "viscous: part 'strut', section 'NACA 0015' (c9c2cd303235002e): the incidence sweep is open low in 4 of 4 cells; it does not reach the stall on that side and the drag outside it is the end value"
+    ],
+    "roll_deg": 0.0,
+    "speed_ms": 4.5
+   },
+   {
+    "alpha_deg": 1.0,
+    "cd": 0.0028121996184837282,
+    "cl": 0.03900698923446897,
+    "depth_m": 0.457,
+    "flap_deg": 0.0,
+    "health": [
+     "viscous: the tripped setting, viscosity 1e-06 m2/s, 2 tables",
+     "viscous: part 'foil', section 'Bladerider drawn' (aa22ac63cf25639e): the confidence of the tripped setting is 0.0498 at flap 15.0 deg, Re 2.4e+05, below 0.5; the section drag there is not reliable",
+     "viscous: part 'strut', section 'NACA 0015' (c9c2cd303235002e): the incidence sweep is open low in 4 of 4 cells; it does not reach the stall on that side and the drag outside it is the end value"
+    ],
+    "roll_deg": 0.0,
+    "speed_ms": 4.5
+   },
+   {
+    "alpha_deg": 2.0,
+    "cd": 0.003085568629088601,
+    "cl": 0.04658380917422262,
+    "depth_m": 0.457,
+    "flap_deg": 0.0,
+    "health": [
+     "viscous: the tripped setting, viscosity 1e-06 m2/s, 2 tables",
+     "viscous: part 'foil', section 'Bladerider drawn' (aa22ac63cf25639e): the confidence of the tripped setting is 0.0498 at flap 15.0 deg, Re 2.4e+05, below 0.5; the section drag there is not reliable",
+     "viscous: part 'strut', section 'NACA 0015' (c9c2cd303235002e): the incidence sweep is open low in 4 of 4 cells; it does not reach the stall on that side and the drag outside it is the end value"
+    ],
+    "roll_deg": 0.0,
+    "speed_ms": 4.5
+   },
+   {
+    "alpha_deg": 3.0,
+    "cd": 0.003408251149256426,
+    "cl": 0.05414654966333023,
+    "depth_m": 0.457,
+    "flap_deg": 0.0,
+    "health": [
+     "viscous: the tripped setting, viscosity 1e-06 m2/s, 2 tables",
+     "viscous: part 'foil', section 'Bladerider drawn' (aa22ac63cf25639e): the confidence of the tripped setting is 0.0498 at flap 15.0 deg, Re 2.4e+05, below 0.5; the section drag there is not reliable",
+     "viscous: part 'strut', section 'NACA 0015' (c9c2cd303235002e): the incidence sweep is open low in 4 of 4 cells; it does not reach the stall on that side and the drag outside it is the end value"
+    ],
+    "roll_deg": 0.0,
+    "speed_ms": 4.5
+   },
+   {
+    "alpha_deg": 4.0,
+    "cd": 0.0037801342157630724,
+    "cl": 0.06169400821072184,
+    "depth_m": 0.457,
+    "flap_deg": 0.0,
+    "health": [
+     "viscous: the tripped setting, viscosity 1e-06 m2/s, 2 tables",
+     "viscous: part 'foil', section 'Bladerider drawn' (aa22ac63cf25639e): the confidence of the tripped setting is 0.0498 at flap 15.0 deg, Re 2.4e+05, below 0.5; the section drag there is not reliable",
+     "viscous: part 'strut', section 'NACA 0015' (c9c2cd303235002e): the incidence sweep is open low in 4 of 4 cells; it does not reach the stall on that side and the drag outside it is the end value"
+    ],
+    "roll_deg": 0.0,
+    "speed_ms": 4.5
+   },
+   {
+    "alpha_deg": 5.0,
+    "cd": 0.004201853855333747,
+    "cl": 0.06922497860807757,
+    "depth_m": 0.457,
+    "flap_deg": 0.0,
+    "health": [
+     "viscous: the tripped setting, viscosity 1e-06 m2/s, 2 tables",
+     "viscous: part 'foil', section 'Bladerider drawn' (aa22ac63cf25639e): the confidence of the tripped setting is 0.0498 at flap 15.0 deg, Re 2.4e+05, below 0.5; the section drag there is not reliable",
+     "viscous: part 'strut', section 'NACA 0015' (c9c2cd303235002e): the incidence sweep is open low in 4 of 4 cells; it does not reach the stall on that side and the drag outside it is the end value"
+    ],
+    "roll_deg": 0.0,
+    "speed_ms": 4.5
+   },
+   {
+    "alpha_deg": 6.0,
+    "cd": 0.004674355782113305,
+    "cl": 0.07673825034500141,
+    "depth_m": 0.457,
+    "flap_deg": 0.0,
+    "health": [
+     "viscous: the tripped setting, viscosity 1e-06 m2/s, 2 tables",
+     "viscous: part 'foil', section 'Bladerider drawn' (aa22ac63cf25639e): the confidence of the tripped setting is 0.0498 at flap 15.0 deg, Re 2.4e+05, below 0.5; the section drag there is not reliable",
+     "viscous: part 'strut', section 'NACA 0015' (c9c2cd303235002e): the incidence sweep is open low in 4 of 4 cells; it does not reach the stall on that side and the drag outside it is the end value"
+    ],
+    "roll_deg": 0.0,
+    "speed_ms": 4.5
+   },
+   {
+    "alpha_deg": 0.0,
+    "cd": 0.0021606645488430045,
+    "cl": 0.0019335180024357647,
+    "depth_m": 0.457,
+    "flap_deg": -6.0,
+    "health": [
+     "viscous: the tripped setting, viscosity 1e-06 m2/s, 2 tables",
+     "viscous: part 'foil', section 'Bladerider drawn' (aa22ac63cf25639e): the confidence of the tripped setting is 0.0498 at flap 15.0 deg, Re 2.4e+05, below 0.5; the section drag there is not reliable",
+     "viscous: part 'strut', section 'NACA 0015' (c9c2cd303235002e): the incidence sweep is open low in 4 of 4 cells; it does not reach the stall on that side and the drag outside it is the end value"
+    ],
+    "roll_deg": 0.0,
+    "speed_ms": 4.5
+   },
+   {
+    "alpha_deg": 0.0,
+    "cd": 0.00228069412455078,
+    "cl": 0.016717794609258665,
+    "depth_m": 0.457,
+    "flap_deg": -3.0,
+    "health": [
+     "viscous: the tripped setting, viscosity 1e-06 m2/s, 2 tables",
+     "viscous: part 'foil', section 'Bladerider drawn' (aa22ac63cf25639e): the confidence of the tripped setting is 0.0498 at flap 15.0 deg, Re 2.4e+05, below 0.5; the section drag there is not reliable",
+     "viscous: part 'strut', section 'NACA 0015' (c9c2cd303235002e): the incidence sweep is open low in 4 of 4 cells; it does not reach the stall on that side and the drag outside it is the end value"
+    ],
+    "roll_deg": 0.0,
+    "speed_ms": 4.5
+   },
+   {
+    "alpha_deg": 0.0,
+    "cd": 0.003107050392391768,
+    "cl": 0.045996713741427955,
+    "depth_m": 0.457,
+    "flap_deg": 3.0,
+    "health": [
+     "viscous: the tripped setting, viscosity 1e-06 m2/s, 2 tables",
+     "viscous: part 'foil', section 'Bladerider drawn' (aa22ac63cf25639e): the confidence of the tripped setting is 0.0498 at flap 15.0 deg, Re 2.4e+05, below 0.5; the section drag there is not reliable",
+     "viscous: part 'strut', section 'NACA 0015' (c9c2cd303235002e): the incidence sweep is open low in 4 of 4 cells; it does not reach the stall on that side and the drag outside it is the end value"
+    ],
+    "roll_deg": 0.0,
+    "speed_ms": 4.5
+   },
+   {
+    "alpha_deg": 2.0,
+    "cd": 0.002278857119991574,
+    "cl": 0.017236248827257678,
+    "depth_m": 0.457,
+    "flap_deg": -6.0,
+    "health": [
+     "viscous: the tripped setting, viscosity 1e-06 m2/s, 2 tables",
+     "viscous: part 'foil', section 'Bladerider drawn' (aa22ac63cf25639e): the confidence of the tripped setting is 0.0498 at flap 15.0 deg, Re 2.4e+05, below 0.5; the section drag there is not reliable",
+     "viscous: part 'strut', section 'NACA 0015' (c9c2cd303235002e): the incidence sweep is open low in 4 of 4 cells; it does not reach the stall on that side and the drag outside it is the end value"
+    ],
+    "roll_deg": 0.0,
+    "speed_ms": 4.5
+   },
+   {
+    "alpha_deg": 2.0,
+    "cd": 0.0025881908002440483,
+    "cl": 0.03196521874742668,
+    "depth_m": 0.457,
+    "flap_deg": -3.0,
+    "health": [
+     "viscous: the tripped setting, viscosity 1e-06 m2/s, 2 tables",
+     "viscous: part 'foil', section 'Bladerider drawn' (aa22ac63cf25639e): the confidence of the tripped setting is 0.0498 at flap 15.0 deg, Re 2.4e+05, below 0.5; the section drag there is not reliable",
+     "viscous: part 'strut', section 'NACA 0015' (c9c2cd303235002e): the incidence sweep is open low in 4 of 4 cells; it does not reach the stall on that side and the drag outside it is the end value"
+    ],
+    "roll_deg": 0.0,
+    "speed_ms": 4.5
+   },
+   {
+    "alpha_deg": 2.0,
+    "cd": 0.00380565145377822,
+    "cl": 0.061057017006480876,
+    "depth_m": 0.457,
+    "flap_deg": 3.0,
+    "health": [
+     "viscous: the tripped setting, viscosity 1e-06 m2/s, 2 tables",
+     "viscous: part 'foil', section 'Bladerider drawn' (aa22ac63cf25639e): the confidence of the tripped setting is 0.0498 at flap 15.0 deg, Re 2.4e+05, below 0.5; the section drag there is not reliable",
+     "viscous: part 'strut', section 'NACA 0015' (c9c2cd303235002e): the incidence sweep is open low in 4 of 4 cells; it does not reach the stall on that side and the drag outside it is the end value"
+    ],
+    "roll_deg": 0.0,
+    "speed_ms": 4.5
+   },
+   {
+    "alpha_deg": 2.0,
+    "cd": 0.00479237825587723,
+    "cl": 0.07535030355367112,
+    "depth_m": 0.457,
+    "flap_deg": 6.0,
+    "health": [
+     "viscous: the tripped setting, viscosity 1e-06 m2/s, 2 tables",
+     "viscous: part 'foil', section 'Bladerider drawn' (aa22ac63cf25639e): the confidence of the tripped setting is 0.0498 at flap 15.0 deg, Re 2.4e+05, below 0.5; the section drag there is not reliable",
+     "viscous: part 'strut', section 'NACA 0015' (c9c2cd303235002e): the incidence sweep is open low in 4 of 4 cells; it does not reach the stall on that side and the drag outside it is the end value"
+    ],
+    "roll_deg": 0.0,
+    "speed_ms": 4.5
+   },
+   {
+    "alpha_deg": 4.0,
+    "cd": 0.0025961472641857775,
+    "cl": 0.03251355704536468,
+    "depth_m": 0.457,
+    "flap_deg": -6.0,
+    "health": [
+     "viscous: the tripped setting, viscosity 1e-06 m2/s, 2 tables",
+     "viscous: part 'foil', section 'Bladerider drawn' (aa22ac63cf25639e): the confidence of the tripped setting is 0.0498 at flap 15.0 deg, Re 2.4e+05, below 0.5; the section drag there is not reliable",
+     "viscous: part 'strut', section 'NACA 0015' (c9c2cd303235002e): the incidence sweep is open low in 4 of 4 cells; it does not reach the stall on that side and the drag outside it is the end value"
+    ],
+    "roll_deg": 0.0,
+    "speed_ms": 4.5
+   },
+   {
+    "alpha_deg": 4.0,
+    "cd": 0.003093422832525688,
+    "cl": 0.04717168663390323,
+    "depth_m": 0.457,
+    "flap_deg": -3.0,
+    "health": [
+     "viscous: the tripped setting, viscosity 1e-06 m2/s, 2 tables",
+     "viscous: part 'foil', section 'Bladerider drawn' (aa22ac63cf25639e): the confidence of the tripped setting is 0.0498 at flap 15.0 deg, Re 2.4e+05, below 0.5; the section drag there is not reliable",
+     "viscous: part 'strut', section 'NACA 0015' (c9c2cd303235002e): the incidence sweep is open low in 4 of 4 cells; it does not reach the stall on that side and the drag outside it is the end value"
+    ],
+    "roll_deg": 0.0,
+    "speed_ms": 4.5
+   },
+   {
+    "alpha_deg": 4.0,
+    "cd": 0.004714134643674302,
+    "cl": 0.07604584450553312,
+    "depth_m": 0.457,
+    "flap_deg": 3.0,
+    "health": [
+     "viscous: the tripped setting, viscosity 1e-06 m2/s, 2 tables",
+     "viscous: part 'foil', section 'Bladerider drawn' (aa22ac63cf25639e): the confidence of the tripped setting is 0.0498 at flap 15.0 deg, Re 2.4e+05, below 0.5; the section drag there is not reliable",
+     "viscous: part 'strut', section 'NACA 0015' (c9c2cd303235002e): the incidence sweep is open low in 4 of 4 cells; it does not reach the stall on that side and the drag outside it is the end value"
+    ],
+    "roll_deg": 0.0,
+    "speed_ms": 4.5
+   },
+   {
+    "alpha_deg": 4.0,
+    "cd": 0.005961711307828539,
+    "cl": 0.09019304390171261,
+    "depth_m": 0.457,
+    "flap_deg": 6.0,
+    "health": [
+     "viscous: the tripped setting, viscosity 1e-06 m2/s, 2 tables",
+     "viscous: part 'foil', section 'Bladerider drawn' (aa22ac63cf25639e): the confidence of the tripped setting is 0.0498 at flap 15.0 deg, Re 2.4e+05, below 0.5; the section drag there is not reliable",
+     "viscous: part 'strut', section 'NACA 0015' (c9c2cd303235002e): the incidence sweep is open low in 4 of 4 cells; it does not reach the stall on that side and the drag outside it is the end value"
+    ],
+    "roll_deg": 0.0,
+    "speed_ms": 4.5
+   },
+   {
+    "alpha_deg": 6.0,
+    "cd": 0.003110717056547785,
+    "cl": 0.04775566798225254,
+    "depth_m": 0.457,
+    "flap_deg": -6.0,
+    "health": [
+     "viscous: the tripped setting, viscosity 1e-06 m2/s, 2 tables",
+     "viscous: part 'foil', section 'Bladerider drawn' (aa22ac63cf25639e): the confidence of the tripped setting is 0.0498 at flap 15.0 deg, Re 2.4e+05, below 0.5; the section drag there is not reliable",
+     "viscous: part 'strut', section 'NACA 0015' (c9c2cd303235002e): the incidence sweep is open low in 4 of 4 cells; it does not reach the stall on that side and the drag outside it is the end value"
+    ],
+    "roll_deg": 0.0,
+    "speed_ms": 4.5
+   },
+   {
+    "alpha_deg": 6.0,
+    "cd": 0.0037966353796373047,
+    "cl": 0.062327482593358324,
+    "depth_m": 0.457,
+    "flap_deg": -3.0,
+    "health": [
+     "viscous: the tripped setting, viscosity 1e-06 m2/s, 2 tables",
+     "viscous: part 'foil', section 'Bladerider drawn' (aa22ac63cf25639e): the confidence of the tripped setting is 0.0498 at flap 15.0 deg, Re 2.4e+05, below 0.5; the section drag there is not reliable",
+     "viscous: part 'strut', section 'NACA 0015' (c9c2cd303235002e): the incidence sweep is open low in 4 of 4 cells; it does not reach the stall on that side and the drag outside it is the end value"
+    ],
+    "roll_deg": 0.0,
+    "speed_ms": 4.5
+   },
+   {
+    "alpha_deg": 6.0,
+    "cd": 0.005846986673200021,
+    "cl": 0.09095366002917038,
+    "depth_m": 0.457,
+    "flap_deg": 3.0,
+    "health": [
+     "viscous: the tripped setting, viscosity 1e-06 m2/s, 2 tables",
+     "viscous: part 'foil', section 'Bladerider drawn' (aa22ac63cf25639e): the confidence of the tripped setting is 0.0498 at flap 15.0 deg, Re 2.4e+05, below 0.5; the section drag there is not reliable",
+     "viscous: part 'strut', section 'NACA 0015' (c9c2cd303235002e): the incidence sweep is open low in 4 of 4 cells; it does not reach the stall on that side and the drag outside it is the end value"
+    ],
+    "roll_deg": 0.0,
+    "speed_ms": 4.5
+   },
+   {
+    "alpha_deg": 6.0,
+    "cd": 0.007405047060330676,
+    "cl": 0.10493998607630999,
+    "depth_m": 0.457,
+    "flap_deg": 6.0,
+    "health": [
+     "viscous: the tripped setting, viscosity 1e-06 m2/s, 2 tables",
+     "viscous: part 'foil', section 'Bladerider drawn' (aa22ac63cf25639e): the confidence of the tripped setting is 0.0498 at flap 15.0 deg, Re 2.4e+05, below 0.5; the section drag there is not reliable",
      "viscous: part 'strut', section 'NACA 0015' (c9c2cd303235002e): the incidence sweep is open low in 4 of 4 cells; it does not reach the stall on that side and the drag outside it is the end value"
     ],
     "roll_deg": 0.0,

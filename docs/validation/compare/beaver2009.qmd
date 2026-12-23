@@ -82,7 +82,7 @@ def percent(value, reference):
   difference (Hungry Beaver, 6 in) is not larger than the scatter: the two runs there give 139 and 151 lb.
 - **Drag:** the measured drag is between the tripped and the natural setting of each code. HS and LL agree
   within 3 counts.
-- Day 2019 shows the same excess of the flap effect (27 to 61 % at 457 mm). The section
+- Day 2019 shows a larger excess (the flap effect of HS is 2.1 to 3.2 times the measured one). The section
   [Cause of the flap excess](#cause-of-the-flap-excess) gives what is known about it.
 
 ## Input and limits
