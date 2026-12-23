@@ -367,3 +367,15 @@ still draws. This is read from the code; no desk was flown.
 3. **The gate verdict.** It does not see an oscillation of the commands.
 4. **The real-time margin.** The slowest step is 9.0 of 10 ms.
 5. **The rates.** A flight with a calm loop is necessary for rates at a normal supply pressure.
+
+## 10. The whole test tiers
+
+One time each on `1da95a32`, 2026-12-23, logs in `<W>/tiers/`:
+
+| Tier | Result | Time |
+|---|---|---|
+| `pixi run test-all` | 4830 passed, 1 skipped, 24 xfailed | 802 s |
+| `pixi run -e ros test-ros` | 180 passed | 78 s |
+| `pixi run lint` | no error | |
+| `pixi run typecheck` | 6 errors, the same count as on `main` (`test_ends_on.py`, `test_junction_snap.py`) | 69 s |
+| `pixi run -e ros typecheck-ros` | 0 errors | 5 s |
