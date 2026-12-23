@@ -9,18 +9,23 @@ measures the loop before and after a change of the loop.
 Cases (the exchange step is 1 ms, the internal step is 50 us, the settling is 2 s):
 
 - `steps`: one port surface steps by 0.1, 0.5 and 2 deg, up and down, with the load at 0, at the
-  trim load, and at the margin load (each sign). Gives t63, t90 and the overshoot.
+  trim load, and at the margin load (each sign). Gives t63, t90, the overshoot and the offset
+  from the reference at the end of the settling.
 - `ramp`: one port surface follows a ramp for 1 s. Gives the following error after 0.5 s.
 - `all_six`: the six surfaces go to a large angle and come back. Gives the 10 to 90 % rate and
-  the 20 to 60 % rate for each surface and direction, and the lowest junction pressure.
+  the 20 to 60 % rate for each surface and direction, the part of the commanded move that was
+  reached, and the lowest junction pressure.
+- `alone`: each port surface makes the move of `all_six` with its loads, the others hold.
 - `load`: the references are constant and the load steps from 0 to the trim load. Gives the
   largest error and the error after 1 s.
-- `hold`: constant loads and references for 5 s. Gives the peak to peak of each surface.
+- `hold`: constant loads and references for 10 s, with the load at 0, at the trim load and at the
+  margin load of each sign, on the six surfaces at the same time. Gives the peak to peak of the
+  angle and of the rod force `pA A1 - pB A2` in the last 5 s, and the main frequency of the force.
 - `flip`: all six references change by plus and minus 0.5 deg each 50 ms for 3 s. Gives the rms
   of the angle over the rms of the reference, and the lowest junction pressure.
 
-The JSON has the units in the names of the keys: deg, deg/s, ms, bar, N m. Each row names its
-case, surface, sign and load.
+The JSON has the units in the names of the keys: deg, deg/s, ms, bar, N, N m, Hz. Each row names
+its case, surface, sign and load. A value that was never reached is null.
 """
 
 from __future__ import annotations
@@ -34,6 +39,7 @@ import sys
 from collections.abc import Callable, Mapping, Sequence
 from dataclasses import dataclass
 from pathlib import Path
+from typing import Any
 
 import numpy as np
 
@@ -47,6 +53,7 @@ SETTLE_S = 2.0           # the value of vessels/poc/plant_hydraulic.py
 # `Plant(load_run(...)).record` values, as in `step_times.py` of the first measurement.
 # Source: main at commit 15aa4da2.
 THINGS = ("flap_port", "flap_stbd", "rake_port", "rake_stbd", "yaw_port", "yaw_stbd")
+PORT = ("flap_port", "rake_port", "yaw_port")
 TRIM_RAD: dict[str, float] = {
     "flap_port": 0.021219734518331267, "flap_stbd": 0.021219734518331267,
     "rake_port": 0.007577004658023195, "rake_stbd": 0.007577004658023195,
@@ -60,6 +67,7 @@ TRIM_LOAD_NM: dict[str, float] = {
 
 # The numbers below are the choices of the task brief (the margin loads and the sizes are not
 # measured values).
+# "zero" load of `steps`, `load` and `hold`: 0 N m on the six surfaces, not on one only.
 MARGIN_LOAD_NM = {"flap": 9000.0, "rake": 25000.0, "yaw": 6000.0}
 STEP_SIZES_DEG = (0.1, 0.5, 2.0)
 RAMP_RATE_DEG_S = {"flap": 5.0, "rake": 2.5, "yaw": 5.0}
@@ -67,19 +75,22 @@ RAMP_S = 1.0
 RAMP_SKIP_S = 0.5
 ALL_SIX_TARGET_DEG = {"flap": 10.0, "rake": 5.0, "yaw": 20.0}
 # The largest loads of the flights. The yaw load of the starboard side has the opposite sign, as
-# at the trim (a choice).
+# at the trim (a choice); its move has the same sign as that of the port side (a choice).
 ALL_SIX_LOAD_NM = {"flap": -6986.0, "rake": -6941.0, "yaw": 633.0}
-ALL_SIX_LEG_S = 3.0   # a choice: long enough for the slowest rod to arrive
+ALL_SIX_LEG_S = 3.0   # a choice: a surface that needs more time gives a reached part below 1
 STEP_S = 1.0
 LOAD_S = 2.0
 LOAD_LATE_S = 1.0
-HOLD_S = 5.0
+HOLD_S = 10.0
+HOLD_JUDGED_S = 5.0   # the last part; a slow decay of the start is not in it
 FLIP_AMPLITUDE_DEG = 0.5
 FLIP_PERIOD_S = 0.05
 FLIP_S = 3.0
 BAR_PER_PA = 1e-5
+# Bore and rod diameter in m of the actuator sheets (vessels/poc/hydraulics/models/).
+BORE_ROD_M = {"flap": (74e-3, 25.4e-3), "rake": (44e-3, 19e-3), "yaw": (44e-3, 19e-3)}
 
-CASES = ("steps", "ramp", "all_six", "load", "hold", "flip")
+CASES = ("steps", "ramp", "all_six", "alone", "load", "hold", "flip")
 
 
 def time_to(part: Sequence[float], level: float, dt_s: float) -> float:
@@ -97,7 +108,9 @@ def time_to(part: Sequence[float], level: float, dt_s: float) -> float:
 def rate_between(part: Sequence[float], size: float, dt_s: float, low: float, high: float
                  ) -> float:
     """The rate of a move of `size` between the parts `low` and `high` of it, in the unit of
-    `size` per s. `part` is the move from 0 to 1."""
+    `size` per s. `part` is the move from 0 to 1. NaN if the move starts above `low`."""
+    if part[0] > low:
+        return math.nan
     return (high - low) * size / (time_to(part, high, dt_s) - time_to(part, low, dt_s))
 
 
@@ -123,6 +136,34 @@ def rms(values: Sequence[float]) -> float:
     return float(np.sqrt(np.mean(np.square(np.asarray(values)))))
 
 
+def main_frequency_hz(values: Sequence[float], dt_s: float) -> float:
+    """The frequency of the largest peak of the spectrum without the mean (Hann window). NaN for a
+    constant. A frequency above `0.5 / dt_s` shows at a lower, wrong value."""
+    signal = np.asarray(values) - np.mean(values)
+    if not np.any(signal):
+        return math.nan
+    spectrum = np.abs(np.fft.rfft(signal * np.hanning(len(signal))))
+    return float(np.fft.rfftfreq(len(signal), dt_s)[1 + np.argmax(spectrum[1:])])
+
+
+def rod_force_n(kind: str, p_a: Any, p_b: Any) -> Any:
+    """The force of the oil on the rod in N, `pA A1 - pB A2`, positive when it extends the rod.
+    At rest it is equal to the load that retracts the rod."""
+    bore, rod = BORE_ROD_M[kind]
+    return math.pi / 4 * (p_a * bore**2 - p_b * (bore**2 - rod**2))
+
+
+def json_text(result: Any) -> str:
+    """`result` as JSON, with null for each value that is not finite."""
+    def clean(value: Any) -> Any:
+        if isinstance(value, dict):
+            return {k: clean(v) for k, v in value.items()}
+        if isinstance(value, list):
+            return [clean(v) for v in value]
+        return None if isinstance(value, float) and not math.isfinite(value) else value
+    return json.dumps(clean(result), indent=1, allow_nan=False)
+
+
 # ---------------------------------------------------------------- the FMU
 
 Plan = Callable[[int], tuple[Mapping[str, float], Mapping[str, float]]]
@@ -131,10 +172,12 @@ Plan = Callable[[int], tuple[Mapping[str, float], Mapping[str, float]]]
 @dataclass(frozen=True)
 class Trace:
     """What one run gives. `before_deg` are the angles at the end of the settling, and
-    `angle_deg[name][j]` is the angle after j+1 steps. All in deg, junction pressure in bar."""
+    `angle_deg[name][j]` is the angle after j+1 steps. All in deg, junction pressure in bar.
+    `force_n` is the force of the oil on each rod at the same samples."""
 
     before_deg: dict[str, float]
     angle_deg: dict[str, np.ndarray]
+    force_n: dict[str, np.ndarray]
     lowest_junction_bar: float
 
 
@@ -155,16 +198,21 @@ class Bench:
             first = drive.start(TRIM_RAD, start_loads)
             before = {n: math.degrees(first.angles[n]) for n in THINGS}
             angles: dict[str, list[float]] = {n: [] for n in THINGS}
+            forces: dict[str, list[float]] = {n: [] for n in THINGS}
+            prefix = {link.thing: link.prefix for link in self.links}
             lowest = first.signals["p_junction"]
             for k in range(steps):
                 refs, loads = plan(k)
                 step = drive.step(refs, loads, EXCHANGE_S)
                 for n in THINGS:
                     angles[n].append(math.degrees(step.angles[n]))
+                    forces[n].append(rod_force_n(_kind(n), step.signals[f"{prefix[n]}_pA"],
+                                                 step.signals[f"{prefix[n]}_pB"]))
                 lowest = min(lowest, step.signals["p_junction"])
         finally:
             drive.close()
-        return Trace(before, {n: np.array(a) for n, a in angles.items()}, lowest * BAR_PER_PA)
+        return Trace(before, {n: np.array(a) for n, a in angles.items()},
+                     {n: np.array(f) for n, f in forces.items()}, lowest * BAR_PER_PA)
 
 
 def _kind(thing: str) -> str:
@@ -178,9 +226,10 @@ def _trim_deg(thing: str) -> float:
 def _part(trace: Trace, thing: str, start_deg: float, target_deg: float, first: int = 0,
           last: int | None = None) -> np.ndarray:
     """The move of `thing` from `start_deg` to `target_deg`, as a part from 0 to 1. The sample 0
-    is the angle `start_deg`; the next samples are those of the trace from `first`."""
-    samples = trace.angle_deg[thing][first:last]
-    return np.concatenate(([0.0], (samples - start_deg) / (target_deg - start_deg)))
+    is the angle before the sample `first` of the trace; the next samples are those from `first`."""
+    before = trace.angle_deg[thing][first - 1] if first else trace.before_deg[thing]
+    samples = np.concatenate(([before], trace.angle_deg[thing][first:last]))
+    return (samples - start_deg) / (target_deg - start_deg)
 
 
 def _rad(deg: float) -> float:
@@ -192,7 +241,7 @@ def _rad(deg: float) -> float:
 
 def case_steps(bench: Bench) -> list[dict]:
     rows = []
-    for thing in ("flap_port", "rake_port", "yaw_port"):
+    for thing in PORT:
         kind = _kind(thing)
         loads = {
             "zero": {n: 0.0 for n in THINGS},
@@ -212,6 +261,7 @@ def case_steps(bench: Bench) -> list[dict]:
                     rows.append({
                         "case": "steps", "surface": thing, "sign": sign, "step_deg": size,
                         "load_case": load_name, "load_nm": load[thing],
+                        "start_offset_deg": a0 - _trim_deg(thing),
                         "t63_ms": 1e3 * time_to(part, 1 - math.exp(-1), EXCHANGE_S),
                         "t90_ms": 1e3 * time_to(part, 0.9, EXCHANGE_S),
                         "part_at_50ms": float(part[round(0.05 / EXCHANGE_S)]),
@@ -224,7 +274,7 @@ def case_steps(bench: Bench) -> list[dict]:
 def case_ramp(bench: Bench) -> list[dict]:
     rows = []
     steps = round(RAMP_S / EXCHANGE_S)
-    for thing in ("flap_port", "rake_port", "yaw_port"):
+    for thing in PORT:
         rate = RAMP_RATE_DEG_S[_kind(thing)]
         for sign in (1, -1):
             def plan(k: int, thing: str = thing, rate: float = rate, sign: int = sign):
@@ -244,30 +294,38 @@ def case_ramp(bench: Bench) -> list[dict]:
     return rows
 
 
-def case_all_six(bench: Bench) -> list[dict]:
+def _out_and_back(bench: Bench, case: str, movers: Sequence[str]) -> list[dict]:
+    """The surfaces `movers` go to the large angle and come back, the others hold."""
     leg = round(ALL_SIX_LEG_S / EXCHANGE_S)
-    target = {n: TRIM_RAD[n] + _rad(ALL_SIX_TARGET_DEG[_kind(n)]) for n in THINGS}
+    target = {n: TRIM_RAD[n] + (_rad(ALL_SIX_TARGET_DEG[_kind(n)]) if n in movers else 0.0)
+              for n in THINGS}
     loads = {n: ALL_SIX_LOAD_NM[_kind(n)] * (-1.0 if n == "yaw_stbd" else 1.0) for n in THINGS}
     # The references move at the sample 0 of each leg; the second leg brings them back.
     trace = bench.run(loads, lambda k: (target if k < leg else TRIM_RAD, loads), 2 * leg)
     rows = []
-    for thing in THINGS:
-        start = trace.before_deg[thing]
-        top = math.degrees(target[thing])
-        end = _trim_deg(thing)
-        top_reached = float(trace.angle_deg[thing][leg - 1])
-        for direction, a0, a1, first, last in (("out", start, top, 0, leg),
-                                               ("back", top_reached, end, leg, 2 * leg)):
+    for thing in movers:
+        top, end = math.degrees(target[thing]), _trim_deg(thing)
+        for direction, a0, a1, first, last in (("out", trace.before_deg[thing], top, 0, leg),
+                                               ("back", top, end, leg, 2 * leg)):
             part = _part(trace, thing, a0, a1, first, last)
             size = abs(a1 - a0)
             rows.append({
-                "case": "all_six", "surface": thing, "direction": direction,
+                "case": case, "surface": thing, "direction": direction,
                 "sign": 1 if a1 > a0 else -1, "load_nm": loads[thing], "size_deg": size,
+                "start_part": float(part[0]), "reached_part": float(part[-1]),
                 "rate_10_90_deg_s": rate_10_90(part, size, EXCHANGE_S),
                 "rate_20_60_deg_s": rate_between(part, size, EXCHANGE_S, 0.2, 0.6),
                 "lowest_junction_bar": trace.lowest_junction_bar,
             })
     return rows
+
+
+def case_all_six(bench: Bench) -> list[dict]:
+    return _out_and_back(bench, "all_six", THINGS)
+
+
+def case_alone(bench: Bench) -> list[dict]:
+    return [row for thing in PORT for row in _out_and_back(bench, "alone", (thing,))]
 
 
 def case_load(bench: Bench) -> list[dict]:
@@ -287,11 +345,28 @@ def case_load(bench: Bench) -> list[dict]:
 
 
 def case_hold(bench: Bench) -> list[dict]:
-    trace = bench.run(TRIM_LOAD_NM, lambda k: (TRIM_RAD, TRIM_LOAD_NM),
-                      round(HOLD_S / EXCHANGE_S))
-    return [{"case": "hold", "surface": n, "sign": 1, "load_nm": TRIM_LOAD_NM[n],
-             "peak_to_peak_deg": peak_to_peak(trace.angle_deg[n]),
-             "lowest_junction_bar": trace.lowest_junction_bar} for n in THINGS]
+    cases = {
+        "zero": {n: 0.0 for n in THINGS},
+        "trim": dict(TRIM_LOAD_NM),
+        "margin_plus": {n: MARGIN_LOAD_NM[_kind(n)] for n in THINGS},
+        "margin_minus": {n: -MARGIN_LOAD_NM[_kind(n)] for n in THINGS},
+    }
+    judged = round(HOLD_JUDGED_S / EXCHANGE_S)
+    rows = []
+    for load_name, loads in cases.items():
+        trace = bench.run(loads, lambda k, loads=loads: (TRIM_RAD, loads),
+                          round(HOLD_S / EXCHANGE_S))
+        for n in THINGS:
+            force = trace.force_n[n][-judged:]
+            rows.append({
+                "case": "hold", "surface": n, "sign": 1, "load_case": load_name,
+                "load_nm": loads[n],
+                "peak_to_peak_deg": peak_to_peak(trace.angle_deg[n][-judged:]),
+                "force_peak_to_peak_n": peak_to_peak(force),
+                "force_frequency_hz": main_frequency_hz(force, EXCHANGE_S),
+                "lowest_junction_bar": trace.lowest_junction_bar,
+            })
+    return rows
 
 
 def case_flip(bench: Bench) -> list[dict]:
@@ -318,8 +393,8 @@ def case_flip(bench: Bench) -> list[dict]:
 
 
 RUNNERS: dict[str, Callable[[Bench], list[dict]]] = {
-    "steps": case_steps, "ramp": case_ramp, "all_six": case_all_six, "load": case_load,
-    "hold": case_hold, "flip": case_flip,
+    "steps": case_steps, "ramp": case_ramp, "all_six": case_all_six,
+    "alone": case_alone, "load": case_load, "hold": case_hold, "flip": case_flip,
 }
 
 
@@ -342,7 +417,7 @@ def main(argv: Sequence[str] | None = None) -> int:
         result["rows"] += rows
         print(f"{name}: {len(rows)} rows", flush=True)
     args.out.parent.mkdir(parents=True, exist_ok=True)
-    args.out.write_text(json.dumps(result, indent=1))
+    args.out.write_text(json_text(result))
     return 0
 
 
