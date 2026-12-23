@@ -19,7 +19,8 @@ Goals:
 
 1. The POC flies at 25 kt and 1.0 m with `lqi` and the hydraulics, and the commands are calm.
 2. The rod follows its shaped reference in the two directions, with the loads of the flight.
-3. The loop uses only signals that the M7 has: the rod position and the pressures pA and pB at the
+3. `lqi` is tuned to use the faster actuators (Denis, 2026-12-23): section 5.
+4. The loop uses only signals that the M7 has: the rod position and the pressures pA and pB at the
    valve ports. There is no supply or return pressure sensor (Denis, 2026-12-23).
 
 Not in this project: the loop as M7 code outside the FMU (it needs an exchange of 1 ms, and the
@@ -104,7 +105,7 @@ Values:
 | Parameter | First value | Reason |
 |---|---|---|
 | `T` | 0.1 s | The value that `lqi` has now. FS2 does not change, so the flight changes only the hydraulics and tests the cause of the oscillation |
-| `kv`, `kpf` | As today | Tuned again only if the bench tests of section 5 fail |
+| `kv`, `kpf` | As today | Tuned again only if the bench tests of section 6 fail |
 | `v_max` | From the bench tests | See below |
 | Corner of the low-pass, `V_min` | From the bench tests | No source |
 
@@ -112,12 +113,38 @@ Values:
 rake shows the need: a step of 2 deg with `T` = 0.1 s asks for 20 deg/s, and the calculated maximum is
 11 to 15 deg/s. `lqi` does not know this limit; that is the later step of a rate limit in the controller.
 
-After the flight with `T` = 0.1 s is calm, a second flight has `T` = 0.05 s in the sheets and in FS2
-(`poc/physical.py:69`, `SERVO_TAU`). A faster actuator should bring the overshoot of the height step
-down. The better of the two stays. This change of FS2 is on `hs3-contract`, and it is not pushed without the word
-of Denis.
+## 5. Tuning of `lqi` for faster actuators
 
-## 5. Tests
+What is there today (FS2 `poc/control.py`):
+
+- The gains are computed from the model with `SERVO_TAU` = 0.1 s and a period of 0.05 s. The model has the
+  servo angle as a state, so another `T` gives other gains with no other change.
+- The weights are "first values". No flight changed them.
+- The fastest modes of the boat, heave and pitch, have time constants of 0.12 to 0.23 s. So an actuator of
+  0.1 s is about as slow as the boat, and a faster one can help.
+- The period of 0.05 s limits the gain: with `T` much below it, the wait for the next command is the
+  longest delay. So the period is in the search too.
+
+The search, in this order:
+
+1. **Base:** `T` = 0.1 s, `lqi` not changed. It must be calm before the search starts.
+2. **On the linear model** (no flight): `T` of 0.1, 0.07, 0.05 and 0.03 s; period of 0.05 and 0.02 s (multiples
+   of the plant step of 10 ms); and one factor on the weights of the commands, from today's value to
+   less costly commands. For each: the height step, the response to a vertical force, the largest actuator speed,
+   and the stability when the real lag is 0.5 to 2 times the lag of the design.
+3. **Drop** each setting that asks for more than `v_max`, or that loses the stability in that range.
+4. **In flight:** the best two or three, with the hydraulics, and the runs of section 6. The oil flow counts:
+   a setting that keeps the pump near its maximum is not better.
+
+The result is one setting and a table that shows what each step gave. FS2 changes on
+`hs3-contract` only, and it is not pushed without the word of Denis. pycontrol does not change.
+`SERVO_TAU` is also in the flap-rate part of the FS2 boat model (`rom.py:259`); the plan checks what that use
+means before the number changes.
+
+The calm-water runs show the step and the effort. The larger profit is probably in waves, and this
+project does not measure it.
+
+## 6. Tests
 
 **On the bench** (the FMU alone, 1 ms exchange), each surface, two directions, no load, the trim load
 and the loads of the margin study:
@@ -142,7 +169,7 @@ The lag flights must stay bit equal. `check.py` and `validate_fmu.py` run after 
 reference of `check.py` is updated because the response changes on purpose. The whole tiers run one
 time, at the end.
 
-## 6. Limits
+## 7. Limits
 
 - The areas, the valve data and the levers come from the design review and the catalog. The line
   lengths, the masses, the accumulator and the pump regulator are placeholders. So the tuned gains are
@@ -154,13 +181,13 @@ time, at the end.
 - If the supply pressure falls much, the rod does not follow its shaped reference. Without a supply
   sensor the M7 sees this only as a position error.
 
-## 7. Decisions for Denis
+## 8. Decisions for Denis
 
 1. The load correction with the set pressure (section 3, B), and not only two fixed gains.
-2. The first-order reference with `T` = 0.1 s first, then 0.05 s.
+2. The first-order reference with `T` = 0.1 s first, then the search of section 5 (`T`, period, weight of the commands).
 3. "Calm" is below 0.05 deg rms for each command.
 
-## 8. Sources
+## 9. Sources
 
 - Watton 2009, *Fundamentals of Fluid Power Control*, section 4.8, eq. 4.61 and 4.66: speed of a
   single-rod cylinder, extending and retracting, with a load.
