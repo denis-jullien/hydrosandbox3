@@ -14,6 +14,7 @@ from scripts.poc_actuator_bench import (
     peak_to_peak,
     rate_10_90,
     rate_between,
+    ripple_events,
     rod_force_n,
     time_to,
 )
@@ -99,3 +100,44 @@ def test_a_ripple_that_grows_is_found_when_it_is_still_small():
     # 17 N at first; the limit of the flap is 446 N.
     assert force_ripple(_force(8.0, growth_per_s=0.3), 0.001)["force_ripple_grows"]
     assert not force_ripple(_force(0.5, growth_per_s=0.3), 0.001)["force_ripple_grows"]
+
+
+def _long_force(ripple):
+    """A force of 75 s with the pad of the filter, with `ripple(t)` on a slow drift."""
+    count = round((75.0 + 2 * FORCE_PAD_S) * 1000)
+    return [4.0e4 + 50.0 * t + ripple(t - FORCE_PAD_S) for t in (k * 0.001 for k in range(count))]
+
+
+def test_a_cycle_that_grows_slowly_is_found_in_a_long_hold():
+    # It grows by 1.1 in 2 s, from 2 N peak to peak: the check of 5 s cannot see it.
+    slow = _long_force(lambda t: math.exp(math.log(1.1) / 2.0 * t) * math.sin(880.0 * t))
+    assert not force_ripple(slow[:5400], 0.001)["force_ripple_grows"]
+    events = ripple_events(slow, 0.001)
+    assert events["cycle_n"] == pytest.approx(2.0 * math.exp(math.log(1.1) / 2.0 * 75.0), rel=0.05)
+    assert events["cycle_hz"] == pytest.approx(880.0 / (2.0 * math.pi), abs=0.5)
+    assert events["cycle_from_s"] == pytest.approx(math.log(10.0) / math.log(1.1) * 2.0, abs=1.0)
+    assert events["jolt_n"] == 0.0
+
+
+def test_a_chamber_that_fills_is_a_jolt_and_no_cycle():
+    jolt = _long_force(lambda t: 0.0 if t < 28.0 else
+                       3.0e4 * math.exp(-10.0 * (t - 28.0)) * math.sin(700.0 * (t - 28.0)))
+    events = ripple_events(jolt, 0.001)
+    assert events["cycle_n"] == 0.0
+    assert events["cycle_from_s"] is None
+    assert events["jolt_n"] == pytest.approx(5.8e4, rel=0.1)
+    assert events["jolt_at_s"] == pytest.approx(28.0, abs=0.5)
+
+
+def test_a_cycle_that_ends_and_a_cycle_at_the_end_are_cycles():
+    ends = _long_force(lambda t: 100.0 * math.sin(880.0 * t) if 20.0 < t < 40.0 else 0.0)
+    assert ripple_events(ends, 0.001)["cycle_n"] == pytest.approx(200.0, rel=0.2)
+    # Shorter than a jolt may last, but the run stops before it is known if it stays.
+    late = _long_force(lambda t: 100.0 * math.sin(880.0 * t) if t > 74.0 else 0.0)
+    assert ripple_events(late, 0.001)["cycle_n"] == pytest.approx(200.0, rel=0.2)
+
+
+def test_a_quiet_long_hold_has_no_event():
+    events = ripple_events(_long_force(lambda t: 5.0 * math.sin(880.0 * t)), 0.001)
+    assert events["cycle_n"] == events["jolt_n"] == 0.0
+    assert events["last_ripple_n"] == pytest.approx(10.0, rel=0.05)

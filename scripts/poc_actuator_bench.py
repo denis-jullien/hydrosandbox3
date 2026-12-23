@@ -23,6 +23,10 @@ Cases (the exchange step is 1 ms, the internal step is 50 us, the settling is 2 
   trim. At 1 s the two references move by 0.1 deg for 50 ms. The last 5 s are judged. Gives the
   peak to peak of the angle, and of the rod force `pA A1 - pB A2` above 20 Hz (the ripple: a
   cycle) and below it (the drift), and if the ripple grows. Each point has the two starts below.
+- `long_hold`: as `hold`, for 80 s, with the margin loads only, and with one more angle near each
+  end of the travel. The ripple is judged from 5 s to the end, in windows of 0.5 s. A ripple above
+  20 N for more than 2 s, or at the end of the run, is a cycle. A shorter one is a jolt: a chamber
+  that was empty and fills.
 - `flip`: all six references change by plus and minus 0.5 deg each 50 ms for 3 s. Gives the rms
   of the angle over the rms of the reference, and the lowest junction pressure.
 
@@ -104,6 +108,11 @@ HOLD_KICK_DEG, HOLD_KICK_AT_S, HOLD_KICK_S = 0.1, 1.0, 0.05
 RIPPLE_FROM_HZ = 20.0
 FORCE_PAD_S = 0.2   # half of the length of the filter that parts ripple and drift
 GROWTH, GROWTH_FROM_N = 1.5, 20.0   # a ripple that grows more than this in 2.5 s is a cycle
+LONG_HOLD_S = 80.0   # a choice: the review found a yaw cycle that starts after 44 s
+LONG_FROM_S = 5.0
+LONG_MORE_DEG = {"flap": (-8.5, 14.0), "rake": (-3.7, 9.7), "yaw": (-34.0, 34.0)}
+WINDOW_S = 0.5
+JOLT_S = 2.0   # a choice: the longest time of a jolt
 PROCESSES = 6
 FLIP_AMPLITUDE_DEG = 0.5
 FLIP_PERIOD_S = 0.05
@@ -112,7 +121,8 @@ BAR_PER_PA = 1e-5
 # Bore and rod diameter in m of the actuator sheets (vessels/poc/hydraulics/models/).
 BORE_ROD_M = {"flap": (74e-3, 25.4e-3), "rake": (44e-3, 19e-3), "yaw": (44e-3, 19e-3)}
 
-CASES = ("steps", "ramp", "all_six", "alone", "load", "hold", "flip")
+CASES = ("steps", "ramp", "all_six", "alone", "load", "hold", "long_hold",
+         "flip")
 
 
 Samples = Sequence[float] | np.ndarray
@@ -178,17 +188,52 @@ def rod_force_n(kind: str, p_a: Any, p_b: Any) -> Any:
     return math.pi / 4 * (p_a * bore**2 - p_b * (bore**2 - rod**2))
 
 
-def force_ripple(force_n: Samples, dt_s: float) -> dict[str, float | bool | int]:
-    """The ripple above 20 Hz and the drift below it of a force, without the first and the last
-    `FORCE_PAD_S` of the samples. The ripple grows if its peak to peak in the second half is more
-    than 1.5 times that in the first half and more than 20 N. `force_drift_turns` is the number of
-    times that the drift crosses the line from its first to its last value."""
+def ripple_and_drift(force_n: Samples, dt_s: float) -> tuple[np.ndarray, np.ndarray]:
+    """The parts of a force above and below 20 Hz, without the first and the last `FORCE_PAD_S` of
+    the samples."""
     force, pad = np.asarray(force_n, dtype=float), round(FORCE_PAD_S / dt_s)
     # A low-pass of 20 Hz: a sinc with a Hamming window, with no phase shift.
     k = np.arange(-pad, pad + 1)
     weights = np.sinc(2.0 * RIPPLE_FROM_HZ * dt_s * k) * np.hamming(2 * pad + 1)
     drift = np.convolve(force, weights / weights.sum(), mode="valid")
-    ripple = force[pad:-pad] - drift
+    return force[pad:-pad] - drift, drift
+
+
+def ripple_events(force_n: Samples, dt_s: float) -> dict[str, float | int | None]:
+    """The cycles and the jolts in the ripple of a long force (`long_hold` in the module text). The
+    times are from the first sample after the pad. `cycle_n` and `jolt_n` are the largest peak to
+    peak of a window, 0 with no event. `last_ripple_n` is that of the last window."""
+    ripple, _ = ripple_and_drift(force_n, dt_s)
+    size = round(WINDOW_S / dt_s)
+    count = len(ripple) // size
+    sizes = np.array([peak_to_peak(ripple[k * size:(k + 1) * size]) for k in range(count)])
+    edges = np.flatnonzero(np.diff(np.concatenate(([0], sizes > GROWTH_FROM_N, [0]))))
+    events = [(int(a), int(b)) for a, b in edges.reshape(-1, 2)]
+    cycles = [(a, b) for a, b in events if (b - a) * WINDOW_S > JOLT_S or b == count]
+    jolts = [event for event in events if event not in cycles]
+
+    def largest(some: list[tuple[int, int]]) -> float:
+        return max((float(sizes[a:b].max()) for a, b in some), default=0.0)
+    worst = max(cycles, key=lambda e: sizes[e[0]:e[1]].max(), default=None)
+    return {
+        "cycle_n": largest(cycles),
+        "cycle_hz": None if worst is None else main_frequency_hz(
+            ripple[worst[0] * size:worst[1] * size], dt_s),
+        "cycle_from_s": cycles[0][0] * WINDOW_S if cycles else None,
+        "cycle_time_s": sum(b - a for a, b in cycles) * WINDOW_S,
+        "jolt_n": largest(jolts), "jolts": len(jolts),
+        "jolt_at_s": jolts[0][0] * WINDOW_S if jolts else None,
+        "last_ripple_n": float(sizes[-1]),
+    }
+
+
+def force_ripple(force_n: Samples, dt_s: float) -> dict[str, float | bool | int]:
+    """The ripple above 20 Hz and the drift below it of a force, without the first and the last
+    `FORCE_PAD_S` of the samples. The ripple grows if its peak to peak in the second half is more
+    than 1.5 times that in the first half and more than 20 N; a slower growth is for
+    `ripple_events`. `force_drift_turns` is the number of times that the drift crosses the line
+    from its first to its last value."""
+    ripple, drift = ripple_and_drift(force_n, dt_s)
     first, second = (peak_to_peak(half) for half in np.array_split(ripple, 2))
     side = np.sign(drift - np.linspace(drift[0], drift[-1], len(drift)))[1:-1]
     return {
@@ -421,37 +466,96 @@ def hold_loads(kind: str) -> dict[str, dict[str, float]]:
     return loads
 
 
-def hold_point(fmu: Path, kind: str, angle_rad: float, load_name: str,
-               load: Mapping[str, float], start: str) -> list[dict]:
-    """One run of `hold`: the two surfaces of `kind` at `angle_rad` with `load`."""
+def _held(fmu: Path, angle_rad: float, load: Mapping[str, float], start: str, time_s: float
+          ) -> tuple[Bench, Trace, dict[str, float]]:
+    """The two surfaces of `load` at `angle_rad` with `load`, and the disturbance, for `time_s` and
+    the pad of the filter. The other surfaces are at the trim. Gives the loads too."""
     references = {**TRIM_RAD, **dict.fromkeys(load, angle_rad)}
     kicked = {**references, **dict.fromkeys(load, angle_rad + _rad(HOLD_KICK_DEG))}
     loads = {**TRIM_LOAD_NM, **load}
-    pad, judged = round(FORCE_PAD_S / EXCHANGE_S), round(HOLD_JUDGED_S / EXCHANGE_S)
     kick = range(round(HOLD_KICK_AT_S / EXCHANGE_S),
                  round((HOLD_KICK_AT_S + HOLD_KICK_S) / EXCHANGE_S))
     bench = Bench(fmu)
     trace = bench.run(loads, lambda k: (kicked if k in kick else references, loads),
-                      round(HOLD_S / EXCHANGE_S) + pad, references, start)
-    link = {link.thing: link for link in bench.links}
+                      round((time_s + FORCE_PAD_S) / EXCHANGE_S), references, start)
+    return bench, trace, loads
+
+
+def _off_balance_n(bench: Bench, trace: Trace, thing: str, load_nm: float, from_s: float,
+                   to_s: float) -> float:
+    """The mean force of the oil between two times of the run, less the load at rest."""
+    link = next(link for link in bench.links if link.thing == thing)
+    part = slice(round(from_s / EXCHANGE_S), round(to_s / EXCHANGE_S))
+    angle_rad = _rad(float(trace.angle_deg[thing][part][-1]))
+    return float(np.mean(trace.force_n[thing][part])) - link.force_n(angle_rad, load_nm)
+
+
+def hold_point(fmu: Path, kind: str, angle_rad: float, load_name: str,
+               load: Mapping[str, float], start: str) -> list[dict]:
+    """One run of `hold`: the two surfaces of `kind` at `angle_rad` with `load`."""
+    bench, trace, loads = _held(fmu, angle_rad, load, start, HOLD_S)
+    pad, judged = round(FORCE_PAD_S / EXCHANGE_S), round(HOLD_JUDGED_S / EXCHANGE_S)
     return [{
         "case": "hold", "surface": n, "angle_deg": math.degrees(angle_rad), "sign": 1,
         "load_case": load_name, "load_nm": loads[n], "start": start,
         "peak_to_peak_deg": peak_to_peak(trace.angle_deg[n][-judged - pad:-pad]),
-        "off_balance_n": float(np.mean(trace.force_n[n][-judged:]))
-        - link[n].force_n(_rad(float(trace.angle_deg[n][-1])), loads[n]),
+        "off_balance_n": _off_balance_n(bench, trace, n, loads[n],
+                                        HOLD_S - HOLD_JUDGED_S, HOLD_S),
         **force_ripple(trace.force_n[n][-judged - 2 * pad:], EXCHANGE_S),
         "lowest_junction_bar": trace.lowest_junction_bar,
     } for n in load]
 
 
-def case_hold(bench: Bench) -> list[dict]:
-    points = [(bench.fmu, kind, angle, name, load, start)
-              for kind, angles in HOLD_ANGLES_DEG.items()
-              for angle in sorted([TRIM_RAD[f"{kind}_port"], *map(_rad, angles)])
-              for name, load in hold_loads(kind).items() for start in STARTS]
+def long_hold_point(fmu: Path, kind: str, angle_rad: float, load_name: str,
+                    load: Mapping[str, float], start: str) -> list[dict]:
+    """One run of `long_hold`. The times are those of the run, as in `hold`."""
+    bench, trace, loads = _held(fmu, angle_rad, load, start, LONG_HOLD_S)
+    first = round((LONG_FROM_S - FORCE_PAD_S) / EXCHANGE_S)
+    rows = []
+    for n in load:
+        events = ripple_events(trace.force_n[n][first:], EXCHANGE_S)
+        for key in ("cycle_from_s", "jolt_at_s"):
+            at = events[key]
+            events[key] = None if at is None else at + LONG_FROM_S
+        rows.append({
+            "case": "long_hold", "surface": n, "angle_deg": math.degrees(angle_rad), "sign": 1,
+            "load_case": load_name, "load_nm": loads[n], "start": start, **events,
+            "off_balance_at_10s_n": _off_balance_n(bench, trace, n, loads[n], 9.0, 10.0),
+            "off_balance_n": _off_balance_n(bench, trace, n, loads[n],
+                                            LONG_HOLD_S - 1.0, LONG_HOLD_S),
+            "lowest_junction_bar": trace.lowest_junction_bar,
+        })
+    return rows
+
+
+def _in_parallel(point: Callable[..., list[dict]], points: Sequence[tuple]) -> list[dict]:
     with ProcessPoolExecutor(PROCESSES) as pool:
-        return [row for rows in pool.map(hold_point, *zip(*points, strict=True)) for row in rows]
+        return [row for rows in pool.map(point, *zip(*points, strict=True)) for row in rows]
+
+
+def hold_points(fmu: Path, kind: str) -> list[tuple]:
+    """The arguments of `hold_point` for the points of `kind`."""
+    angles = sorted([TRIM_RAD[f"{kind}_port"], *map(_rad, HOLD_ANGLES_DEG[kind])])
+    return [(fmu, kind, angle, name, load, start) for angle in angles
+            for name, load in hold_loads(kind).items() for start in STARTS]
+
+
+def long_hold_points(fmu: Path, kind: str) -> list[tuple]:
+    """The arguments of `long_hold_point` for the points of `kind`."""
+    angles = sorted([TRIM_RAD[f"{kind}_port"],
+                     *map(_rad, HOLD_ANGLES_DEG[kind] + LONG_MORE_DEG[kind])])
+    margin = list(hold_loads(kind).items())[-2:]   # the margin load comes last, with each sign
+    return [(fmu, kind, angle, name, load, start) for angle in angles for name, load in margin
+            for start in STARTS]
+
+
+def case_hold(bench: Bench) -> list[dict]:
+    return _in_parallel(hold_point, [p for k in HOLD_LOADS_NM for p in hold_points(bench.fmu, k)])
+
+
+def case_long_hold(bench: Bench) -> list[dict]:
+    return _in_parallel(long_hold_point,
+                        [p for k in HOLD_LOADS_NM for p in long_hold_points(bench.fmu, k)])
 
 
 def case_flip(bench: Bench) -> list[dict]:
@@ -479,7 +583,8 @@ def case_flip(bench: Bench) -> list[dict]:
 
 RUNNERS: dict[str, Callable[[Bench], list[dict]]] = {
     "steps": case_steps, "ramp": case_ramp, "all_six": case_all_six,
-    "alone": case_alone, "load": case_load, "hold": case_hold, "flip": case_flip,
+    "alone": case_alone, "load": case_load, "hold": case_hold,
+    "long_hold": case_long_hold, "flip": case_flip,
 }
 
 
