@@ -198,3 +198,26 @@ time, at the end.
   the controller with a feedforward gain `G_ff(s)`.
 - No source: `T`, `V_min`, the corner of the low-pass, the limit of "calm". They are design choices or
   results of the bench tests.
+
+## 10. Results
+
+Date: 2026-12-23. The record is `docs/validation/poc_actuator_loop.md`. All values are for this model.
+
+Values found (first plan):
+
+| Parameter | Flap | Rake | Yaw |
+|---|---|---|---|
+| `T`, s | 0.1 | 0.1 | 0.1 |
+| `kv`, 1/s | 27 | 7 | 11 |
+| `kpf`, m/Pa | 1e-12 | 3e-12 | 3e-12 |
+| `v_max`, deg/s at 0 deg | 17.8 | 5.7 | 22.1 |
+| Corner of the low-pass, Hz | 20 | 20 | 20 |
+| Limit of the net force, in place of `V_min` (`n_min`) | 0.1 | 0.1 | 0.1 |
+
+- **Goal 1 is met:** `lqi`, not changed, flies the POC with the hydraulics, and the commands are calm. The rms change in one period is 0.000033 deg or less (today up to 1.37 deg, limit 0.05), and it does not grow. The junction pressure is 249.6 bar (today 108, mean),
+  the pump flow 2.98 l/min (today 25.6, mean).
+- The oscillation came from the actuator loop of the FMU with `lqi`: only that loop changed. That its speed is the cause is supported, but not proved, because more than the speed changed.
+- A 10 Hz oscillation of some thousandths of a degree decays with a time constant of 2.8 s. The margin for very small moves is small. This is important for the search of a smaller `T` (section 5).
+- Height step of 0.2 m: 0.71 s to 90 % and 0.062 m overshoot (today 1.32 s and 0.099 m, lags 0.65 s and 0.044 m). The flap and the rake are at `v_max` in it; `lqi` does not know this limit.
+- Real time: 0 late steps in 60 s, slowest step 8.97 of 10 ms.
+- Open: cycles near the ends of the travel of the rake and the yaw (record, section 3). The flights did not go there: lowest rake angle -0.73 deg.
