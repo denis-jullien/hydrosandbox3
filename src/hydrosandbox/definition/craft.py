@@ -17,6 +17,8 @@
   reference. The placement of a reference (`hs.Placement`) is written against the axes of this
   craft file (ruling X11 of stage 3): its `axes` are the axes of the file against the axes of
   the craft file (the default: the same axes), and its `at_m` is in the axes of the craft file.
+- `hulls` is a list of hull bodies (`hs.Hull`): the closed meshes that the water can touch. The
+  placement of a hull is written and turned as that of a reference.
 
 The axes of the file (design 7.1). For axes that are not the body axes the craft turns each
 place, direction, axis and inertia of the parts, the body, the joints and the mounts to body
@@ -109,7 +111,8 @@ The craft checks its values at construction:
   thing that it drives must be in the walk
   (`UnknownKeys`), and no thing has two actuators (`InvalidDefinition`); no two commands have
   one name (`DuplicateName`);
-- each item of `references` is an `hs.Reference` with a name of its own (`DuplicateName`).
+- each item of `references` is an `hs.Reference` with a name of its own (`DuplicateName`);
+- each item of `hulls` is an `hs.Hull` with a name of its own (`DuplicateName`).
 
 After construction nothing changes: the attributes are read-only. `craft.part(name)` gives a
 part by its name and `craft.thing(name)` a thing; with a kind (`hs.Foil`, `hs.Joint`, ...) the
@@ -131,6 +134,7 @@ from hydrosandbox.axes import REFLECTED_MARK, Axes, has_mark, marked, turn_of
 from hydrosandbox.definition.axes import marked_objects, turned, turned_item
 from hydrosandbox.definition.display_mesh import DisplayMesh
 from hydrosandbox.definition.frames import FrameTree, frame_tree
+from hydrosandbox.definition.hull import Hull
 from hydrosandbox.definition.parts import (
     BODY_NAME,
     Body,
@@ -184,6 +188,8 @@ class CraftIds(NamedTuple):
     - `propulsion`: the propellers and their open-water records.
     - `sensors`: the height radars and VN-300.
     - `actuation`: the law of each actuator (its time constant and its limits).
+    - `hull`: the hull bodies (`hs.Hull`): the name, the SHA-256 of the file and the placement
+      against the body axes of each (not the path).
     - `references`: the references (`hs.Reference`): the SHA-256 of each file, its placement
       against the body axes, `measure`, `match` and `deflection_m` (not the path: a file that
       moves to another folder with the same bytes keeps the id). Nothing reads it yet. The keys
@@ -207,6 +213,7 @@ class CraftIds(NamedTuple):
     propulsion: str
     sensors: str
     actuation: str
+    hull: str
     references: str
     whole: str
 
@@ -228,6 +235,7 @@ class Craft:
         "_declared_at",
         "_display",
         "_frames",
+        "_hulls",
         "_id",
         "_ids",
         "_laws",
@@ -249,6 +257,7 @@ class Craft:
         axes: Axes | None = None,
         actuators: Sequence[FirstOrder] = (),
         references: Sequence[Reference] = (),
+        hulls: Sequence[Hull] = (),
         display: Sequence[DisplayMesh] = (),
         declared_at: str | None = None,
     ) -> None:
@@ -264,13 +273,15 @@ class Craft:
         check_type(owner, "body", body, Body, site)
         given_axes = _file_axes(owner, Axes.BODY if axes is None else axes, site)
         refs = _references(owner, references, site)
+        bodies = _hulls(owner, hulls, site)
         shown = _display(owner, display, site)
         if given_axes != Axes.BODY:
-            _refuse_marked(owner, given_axes, items, body, actuators, refs, site)
+            _refuse_marked(owner, given_axes, items, body, actuators, refs, bodies, site)
             _refuse_reflected(owner, given_axes, items, body, actuators, site)
             items, body, acts_given = turned(given_axes, items, body, actuators)
             actuators = cast(Sequence[FirstOrder], acts_given)  # `_actuators` checks the value
             refs = tuple(ref.turned(given_axes, marked(ref.declared_at)) for ref in refs)
+            bodies = tuple(h.turned(given_axes, marked(h.declared_at)) for h in bodies)
             shown = tuple(m.turned(given_axes, marked(m.declared_at)) for m in shown)
         _ends_on_parts(owner, items, site)
         frames, things = walk(owner, items, site)
@@ -285,6 +296,7 @@ class Craft:
         self._axes_given: bool = axes is not None
         self._actuators: tuple[FirstOrder, ...] = acts
         self._references: tuple[Reference, ...] = refs
+        self._hulls: tuple[Hull, ...] = bodies
         self._display: tuple[DisplayMesh, ...] = shown
         self._map: tuple[CommandEntry, ...] = entries
         by_command = {str(act.command): act for act in acts}
@@ -345,6 +357,12 @@ class Craft:
         """The references, in the order of the list given at construction, each placement
         against the body axes (module docstring)."""
         return self._references
+
+    @property
+    def hulls(self) -> tuple[Hull, ...]:
+        """The hull bodies, in the order of the list given at construction, each placement
+        against the body axes (module docstring)."""
+        return self._hulls
 
     @property
     def display(self) -> tuple[DisplayMesh, ...]:
@@ -525,10 +543,10 @@ class Craft:
 
     def with_parts(self, *added: Part) -> Craft:
         """A new craft: the parts of this craft, then `added`; the same name, body, axes,
-        references and record of the given axes (a craft made with the default axes stays one,
-        so `hs.load` still refuses it: ruling W9); the actuators made again on the things of the
-        new part list (a part that `added` gives has to be in body axes, as `craft.parts` are, so
-        give a sensor part, which has no turn). Refused (`InvalidDefinition`, field `parts`): no
+        references, hulls and record of the given axes (a craft made with the default axes stays
+        one, so `hs.load` still refuses it: ruling W9); the actuators made again on the things of
+        the new part list (a part that `added` gives has to be in body axes, as `craft.parts` are,
+        so give a sensor part, which has no turn). Refused (`InvalidDefinition`, field `parts`): no
         part given, or a part name that this craft has."""
         site = caller_site()
         if not added:
@@ -594,7 +612,8 @@ class Craft:
         """This craft with other parts and actuators, in body axes."""
         made = craft_of_document(
             self._name, parts, body=self._body, axes=self._axes, actuators=actuators,
-            references=self._references, declared_at=self._declared_at,
+            references=self._references, hulls=self._hulls,
+            declared_at=self._declared_at,
         )
         made._display = self._display
         made._axes_given = self._axes_given
@@ -802,20 +821,21 @@ def _refuse_marked(
     body: Body,
     actuators: object,
     references: Sequence[Reference],
+    hulls: Sequence[Hull],
     site: str,
 ) -> None:
     """Refuse (`InvalidDefinition`) a craft in the axes `axes` (not the body axes) with a given
     object that is in body axes already: its site carries the mark of the turn
     (`hydrosandbox.axes.TURNED_MARK`). A second turn would give the numbers of the
-    file as body numbers. A reference of `craft.references` and its placement have the mark
-    too."""
+    file as body numbers. A reference of `craft.references`, a hull of
+    `craft.hulls` and their placements have the mark too."""
     found = marked_objects(items, body, actuators)
-    for ref in references:
-        if has_mark(ref.declared_at):
-            found.append(f"the reference {ref.name!r} (declared at {ref.declared_at})")
-        elif has_mark(ref.placement.declared_at):
-            found.append(f"the placement of the reference {ref.name!r} (declared at "
-                         f"{ref.placement.declared_at})")
+    for what, item in (*(("reference", r) for r in references), *(("hull", h) for h in hulls)):
+        if has_mark(item.declared_at):
+            found.append(f"the {what} {item.name!r} (declared at {item.declared_at})")
+        elif has_mark(item.placement.declared_at):
+            found.append(f"the placement of the {what} {item.name!r} (declared at "
+                         f"{item.placement.declared_at})")
     if not found:
         return
     raise refused(
@@ -870,13 +890,14 @@ def craft_of_document(
     axes: Axes,
     actuators: Sequence[FirstOrder],
     references: Sequence[Reference],
+    hulls: Sequence[Hull],
     declared_at: str,
 ) -> Craft:
     """The craft of a craft document (inside the package; `hydrosandbox.project.document`): the
-    parts, the body, the actuators and the references are in body axes already, as the craft
-    held them. The craft turns nothing and keeps `axes` as the axes of its file."""
+    parts, the body, the actuators, the references and the hulls are in body axes already, as
+    the craft held them. The craft turns nothing and keeps `axes` as the axes of its file."""
     craft = Craft(name, parts, body=body, actuators=actuators, references=references,
-                  declared_at=declared_at)
+                  hulls=hulls, declared_at=declared_at)
     craft._axes = _file_axes(owner_text("craft", name), axes, declared_at)
     craft._axes_given = True  # a document holds the axes of its file
     return craft
@@ -999,6 +1020,27 @@ def _references(owner: str, references: object, site: str) -> tuple[Reference, .
             data={"owner": owner, "duplicates": twice, "site": site},
         )
     return refs
+
+
+def _hulls(owner: str, hulls: object, site: str) -> tuple[Hull, ...]:
+    """The hull bodies: a list or a tuple of `hs.Hull`, each with a name of its own
+    (`DuplicateName`)."""
+    if not isinstance(hulls, list | tuple):
+        raise refused(owner, f"hulls is {type(hulls).__name__}, give a list or a tuple of "
+                      "hs.Hull", site, field="hulls")
+    items = cast(Sequence[object], hulls)
+    for index, item in enumerate(items):
+        if not isinstance(item, Hull):
+            raise refused(owner, f"hulls[{index}] is {type(item).__name__}, give hs.Hull", site,
+                          field="hulls")
+    bodies = cast(tuple[Hull, ...], tuple(items))
+    names = [hull.name for hull in bodies]
+    twice = sorted({name for name in names if names.count(name) > 1})
+    if twice:
+        raise DuplicateName(
+            f"{owner}: two hulls have the name {twice[0]!r}, declared at {site}; give each hull "
+            "its own name", data={"owner": owner, "duplicates": twice, "site": site})
+    return bodies
 
 
 def _display(owner: str, display: object, site: str) -> tuple[DisplayMesh, ...]:

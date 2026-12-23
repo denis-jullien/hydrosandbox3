@@ -1,47 +1,64 @@
-// The spectral wake's forcing elements from the simulator's state (pure): foil lift from the
-// streamed per-panel circulation Γ (`/fcs/aux/ll_core/gamma`) on the latched panel geometry
-// (`/fcs/panels`, each panel in the frame of a link of the vessel) — the vertical Kutta–Joukowski force
-// ρΓ(V × (b − a)), as fcs-sim's ll_core computes it (core.py F_kj) — the struts' thickness as
-// thin-ship source / sink pairs, the hull's contact test, and the packing for a band's uniforms.
+// The spectral wake's forcing elements from the plant's state (pure): foil lift from the force of each
+// strip of the solver (`/fcs/view/loads`) at its point in the lattice of `/fcs/scene`, moved with the
+// frame that carries it; the struts' thickness as thin-ship source / sink pairs; the hull's contact
+// test; and the packing for a band's uniforms.
 import { Vector3, type Matrix4 } from 'three';
-import { GAMMA_STALE_S, MAX_ELEMENTS, RHO, SIGMA_MIN } from './params';
+import type { CraftSceneMsg } from '$lib/vessel/scene';
+import { FORCE_STALE_S, MAX_ELEMENTS, RHO, SIGMA_MIN } from './params';
 
 export interface WakeElement { x: number; z: number; h: number; sigma: number; s: number; kind: 'P' | 'Q' }
-export interface PanelSet { links: string[]; a: Float64Array; b: Float64Array; cp: Float64Array }
-type Pt = { x: number; y: number; z: number };
+/** The strips of the lattice of `/fcs/scene`: the frame that carries each strip, its point (body FSD
+ *  at zero angles, m) and its width (m). */
+export interface StripSet { frames: string[]; points: Float64Array; widths: Float64Array }
 
-export function panelSetFromMessage(m: { link_names: string[]; control_points: Pt[]; bound_a: Pt[]; bound_b: Pt[] }): PanelSet {
-    const flat = (ps: Pt[]) => Float64Array.from(ps.flatMap((p) => [p.x, p.y, p.z]));
-    return { links: [...m.link_names], a: flat(m.bound_a), b: flat(m.bound_b), cp: flat(m.control_points) };
+/** The strips of a scene. A strip is carried by the frame of a mesh of its triangles; a strip with
+ *  triangles on a moving surface and on its part is carried by the part (a flap turns behind it). */
+export function stripsOfScene(scene: Pick<CraftSceneMsg, 'lattice' | 'meshes' | 'frames'>): StripSet {
+    const { ring_corners: c, ring_strip, strip_points } = scene.lattice;
+    const n = strip_points.length / 3;
+    const frames = new Array<string>(n).fill('');
+    const surfaces = new Set(scene.frames.filter((f) => f.kind === 'surface').map((f) => f.name));
+    for (const moving of [true, false]) for (const m of scene.meshes) {
+        if (surfaces.has(m.frame) !== moving) continue;
+        for (let i = 0; i < m.strip.length; i++) if (m.strip[i] >= 0) frames[m.strip[i]] = m.frame;
+    }
+    // The bound edge of a ring (corners 0 and 1) goes across the strip.
+    const widths = new Float64Array(n);
+    for (let r = 0; r < ring_strip.length; r++) {
+        const o = 12 * r;
+        widths[ring_strip[r]] = Math.hypot(c[o + 3] - c[o], c[o + 4] - c[o + 1], c[o + 5] - c[o + 2]);
+    }
+    return { frames, points: Float64Array.from(strip_points), widths };
 }
 
-/** 1 while Γ is fresh, 0 when older than 2 × GAMMA_STALE_S (linear between). */
+/** 1 while the strip forces are fresh, 0 when older than 2 × FORCE_STALE_S (linear between). */
 export function staleFade(age: number): number {
-    return Math.min(1, Math.max(0, 1 - (age - GAMMA_STALE_S) / GAMMA_STALE_S));
+    return Math.min(1, Math.max(0, 1 - (age - FORCE_STALE_S) / FORCE_STALE_S));
 }
 
-const _a = new Vector3(), _b = new Vector3(), _c = new Vector3(), _v = new Vector3(), _f = new Vector3();
+const _p = new Vector3(), _v = new Vector3(), _f = new Vector3();
 
+/** One element for each strip below the sea: the upward part of its force (`force`: 3 S, N, body FSD),
+ *  as the pressure load of the water above it. The forces are those of the solver; the bands divide a
+ *  load by RHO, so a load is scaled by RHO / the density of the run. A strip above the sea gives none. */
 export function liftElements(
-    panels: PanelSet, gamma: ArrayLike<number>, fade: number,
-    linkWorld: (name: string) => Matrix4 | null,
-    waterVelocity: (p: Vector3, out: Vector3) => Vector3,
+    strips: StripSet, force: ArrayLike<number>, fade: number, densityKgm3: number,
+    body: Matrix4, frameWorld: (name: string) => Matrix4 | null,
     seaHeight: (x: number, z: number) => number,
     out: WakeElement[],
     sigmaMin = SIGMA_MIN,
 ): void {
-    const n = Math.min(panels.links.length, gamma.length);
-    for (let i = 0; i < n; i++) {
-        const m = linkWorld(panels.links[i]);
+    if (force.length !== 3 * strips.frames.length) return;         // another craft, or a scene not come yet
+    for (let i = 0; i < strips.frames.length; i++) {
+        const m = frameWorld(strips.frames[i]);
         if (!m) continue;
-        _a.fromArray(panels.a, 3 * i).applyMatrix4(m);
-        _b.fromArray(panels.b, 3 * i).applyMatrix4(m);
-        _c.fromArray(panels.cp, 3 * i).applyMatrix4(m);
-        waterVelocity(_c, _v);
-        _f.copy(_v).cross(_b.sub(_a));                              // V × (b − a)
-        const s = RHO * gamma[i] * _f.y * fade;
-        const span = _b.length();                                   // |b − a| after the sub above
-        out.push({ x: _c.x, z: _c.z, h: Math.max(0, seaHeight(_c.x, _c.z) - _c.y), sigma: Math.max(0.5 * span, sigmaMin), s, kind: 'P' });
+        _p.fromArray(strips.points, 3 * i).applyMatrix4(m);
+        const h = seaHeight(_p.x, _p.z) - _p.y;
+        if (!(h > 0)) continue;
+        const e = body.elements;                                    // the body's axes in the world: their y rows
+        _f.fromArray(force, 3 * i);
+        const up = e[1] * _f.x + e[5] * _f.y + e[9] * _f.z;
+        out.push({ x: _p.x, z: _p.z, h, sigma: Math.max(0.5 * strips.widths[i], sigmaMin), s: ((up * RHO) / densityKgm3) * fade, kind: 'P' });
     }
 }
 

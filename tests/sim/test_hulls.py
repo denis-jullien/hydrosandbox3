@@ -1,0 +1,110 @@
+"""The hulls of a craft in a flight (`hydrosandbox.sim.hulls`): when a flight has them, the load
+of a step, and `advance` with them."""
+
+import numpy as np
+import pytest
+from trim_craft import boat_craft
+from trim_craft import solve as solved_trim
+
+import hydrosandbox as hs
+from hydrosandbox.hull.forces import Fluid, HullStrips
+from hydrosandbox.hull.tables import station_tables
+from hydrosandbox.sim.body import quaternion
+from hydrosandbox.sim.hulls import (
+    HULL_IN_WATER_KIND,
+    HULL_OUTSIDE_SOURCE_KIND,
+    FlightHulls,
+    flight_hulls,
+)
+from hydrosandbox.store import Store
+
+LEVEL = quaternion(0.0, 0.0)
+DT = 0.005
+
+
+def _box() -> np.ndarray:
+    """A closed box, 2 m x 0.2 m x 0.3 m, its bottom at z = 0, its triangles outward."""
+    c = np.array([(a, b, d) for a in (0.0, 2.0) for b in (-0.1, 0.1) for d in (-0.3, 0.0)])
+    quads = [(0, 1, 3, 2), (4, 6, 7, 5), (0, 4, 5, 1), (2, 3, 7, 6), (0, 2, 6, 4), (1, 5, 7, 3)]
+    tri = [c[[q[0], q[i], q[i + 1]]] for q in quads for i in (1, 2)]
+    middle = c.mean(axis=0)
+    return np.array([t if np.dot(np.cross(t[1] - t[0], t[2] - t[0]), t[0] - middle) > 0
+                     else t[::-1] for t in tri])
+
+
+@pytest.fixture(scope="module")
+def hulls() -> FlightHulls:
+    tables = station_tables(_box(), stations=6, heel_rad=np.radians([-10.0, 0.0, 10.0]),
+                            immersions=8)
+    fluid = Fluid(1025.0, 1.2e-6, 9.80665)
+    return FlightHulls({"stbd": HullStrips(tables, (-1.0, 0.4, 0.0), fluid),
+                        "port": HullStrips(tables, (-1.0, -0.4, 0.0), fluid)})
+
+
+def _step(hulls: FlightHulls, depth_m: float, nu, *, sea=None, last=None):
+    return hulls.step(np.array([0.0, 0.0, depth_m]), LEVEL, np.asarray(nu, float), DT, 0.0, sea,
+                      last)
+
+
+def test_a_flight_says_when_the_water_does_not_touch_its_hulls():
+    loaded = hs.load("vessels/minipoc/minipoc.py")
+    found, words = flight_hulls(loaded.craft, loaded.solve, Store())
+    assert found is None and "hull_stbd, hull_port" in words and "hs hull" in words
+    found, words = flight_hulls(loaded.craft, loaded.solve.with_(free_surface="none"), None)
+    assert found is None and "free_surface" in words
+
+
+def test_a_dry_step_then_a_wet_step(hulls: FlightHulls):
+    dry = _step(hulls, -0.05, [6.0, 0, 0, 0, 0, 0])
+    assert not dry.wet and dry.clearance_m == pytest.approx((0.05, 0.05))
+    assert not hulls.contacts(dry, np.zeros(6))["port"].wrench_body.any()
+    wet = _step(hulls, 0.05, [6.0, 0, 0.5, 0, 0, 0], last=dry)
+    contacts = hulls.contacts(wet, np.zeros(6))
+    stbd, port = contacts["stbd"].wrench_body, contacts["port"].wrench_body
+    assert stbd[2] < 0.0 and stbd[0] < 0.0  # up and against the motion
+    np.testing.assert_allclose(stbd, port * [1, -1, 1, -1, 1, -1], rtol=1e-6, atol=1e-6)
+    assert contacts["stbd"].clearance_m == pytest.approx(-0.0525)
+    lines = hulls.lines(wet)
+    assert [line.kind for line in lines] == [HULL_IN_WATER_KIND] * 2
+    slow = hulls.lines(_step(hulls, 0.05, [1.0, 0, 0, 0, 0, 0]))
+    assert HULL_OUTSIDE_SOURCE_KIND in [line.kind for line in slow]
+
+
+def test_a_crest_of_the_sea_touches_a_dry_hull(hulls: FlightHulls):
+    sea = hs.Sea.regular(height_m=0.2, period_s=2.0, from_deg=0.0)
+    calm = _step(hulls, -0.05, [0.0] * 6)
+    heights = [_at(hulls, sea, t) for t in np.linspace(0.0, 2.0, 9)]
+    assert not calm.wet
+    assert any(step.wet for step in heights) and not all(step.wet for step in heights)
+
+
+def _at(hulls: FlightHulls, sea, time_s: float):
+    return hulls.step(np.array([0.0, 0.0, -0.05]), LEVEL, np.zeros(6), DT, time_s, sea, None)
+
+
+@pytest.mark.gpu
+def test_advance_with_hulls(hulls: FlightHulls):
+    """Dry hulls change no bit of a flight. Wet hulls push the body up, and the mean wrench of
+    the step is the change that they make."""
+    setup = boat_craft()
+    trim = solved_trim(setup).trim
+    command = setup.sim.command(trim)
+
+    def fly(with_hulls: FlightHulls | None, depth_m: float):
+        state = setup.sim.state(trim)
+        state._hulls = with_hulls
+        state._position[2] = depth_m
+        outs = [setup.sim.advance(state, command) for _ in range(3)]
+        return state, outs
+
+    plain, _ = fly(None, -1.0)
+    dry, outs = fly(hulls, -1.0)
+    assert plain._nu.tobytes() == dry._nu.tobytes()
+    assert outs[-1].hulls["port"].clearance_m > 0.9
+    wet, outs = fly(hulls, 0.05)
+    assert wet._nu[2] < plain._nu[2]
+    assert HULL_IN_WATER_KIND in [line.kind for line in outs[0].health_lines]
+    assert "hull" not in wet.made_by  # the simulator of this test has no hull of its own
+    twin = wet.copy()
+    a, b = setup.sim.advance(wet, command), setup.sim.advance(twin, command)
+    assert a.hulls["stbd"].wrench_body.tobytes() == b.hulls["stbd"].wrench_body.tobytes()

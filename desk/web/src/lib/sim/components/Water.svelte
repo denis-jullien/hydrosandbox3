@@ -7,11 +7,11 @@
   Structure:
 
     Vertex (positionNode):
-      • Airy-spectrum height of the /fcs/waves sea (fcs_waves; $lib/waves
+      • Airy-spectrum height of the sea of the plant (/fcs/plant/sea; $lib/waves
         sea.ts is the TS reference): the steady component set in a float
-        data texture, sim-time phase →
+        uniform array, sim-time phase →
         object-space y offset. Distance-from-vessel fade matches Godot's
-        vertex_distance_clamped × (1.0 - clamp(dist/85, 0, 1)).
+        vertex_distance_clamped × (full to 45 m, 0 at 85 m).
       • Macro normal: the analytic gradient from the same one-pass sum.
 
     Fragment (normalNode + colorNode):
@@ -178,8 +178,8 @@
     const u_saa              = uniform(1.0);   // 1: specular AA on (the Graphics panel's switch)
     $effect(() => { u_saa.value = $renderFeatures.specularAA ? 1 : 0; });
 
-    // The /fcs/waves sea: $lib/waves/surface (the wave function shared with the effects layers).
-    const offSea = sea.subscribe(writeSea);
+    // The sea of the plant: $lib/waves/surface (the wave function shared with the effects layers),
+    // written in the task below.
     const u_noise_scale      = uniform(20.0);
     const u_wave_direction   = uniform(new Vector2( 0.5, -0.2));
     const u_wave_direction2  = uniform(new Vector2(-0.5,  0.5));
@@ -446,7 +446,6 @@
 
     useTask((delta) => {
         const dt = Math.min(delta, MAX_FRAME_DT_S);
-        waveUniforms.t.value = poseTracker.currentSimT();
         rippleClock += dt;
         (u_ripple_time as unknown as { value: number }).value = rippleClock;
         const below = undersideVisible();
@@ -459,7 +458,7 @@
         if (group && target) {
             group.position.x = target.position.x;
             group.position.z = target.position.z;
-            waveUniforms.center.value.set(group.position.x, group.position.z);
+            writeSea(get(sea), poseTracker.currentSimT(), group.position.x, group.position.z);
         }
         if (fineMesh && target && fineOn) {
             const [fx, fz] = fineTileCentre(target.position, (wakeBands.strut.on.value as number) > 0.5 ? wakeBands.forwardF64 : null, FINE_SPACING);
@@ -526,7 +525,6 @@
         offReflection();
         offSize();
         offQuality();
-        offSea();
         for (const g of geomBySub.values()) g.dispose();
         flatGeometry.dispose();
         material.dispose();

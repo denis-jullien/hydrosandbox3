@@ -56,7 +56,7 @@ from hydrosandbox._site import absolute_path, caller_folder, caller_site
 from hydrosandbox.axes import Axes
 from hydrosandbox.placement import Placement
 
-__all__ = ["Reference"]
+__all__ = ["Reference", "hashed_file"]
 
 _SHA256 = re.compile(r"[0-9a-f]{64}")
 
@@ -119,19 +119,8 @@ class Reference:
         pairs = _match(owner, match, site)
         deflection = (None if deflection_m is None
                       else check_positive(owner, "deflection_m", deflection_m, site))
-        if not isinstance(located, str):
-            raise refused(owner, f"located={located!r} is not a path", site, field="located")
-        if sha256 == "":
-            located = located or absolute_path(written, caller_folder())
-            if not Path(located).is_file():
-                raise refused(owner, f"there is no file at {written!r} ({located}): put the "
-                              "file at that path, or remove the reference from the craft file",
-                              site, field="path", path=written, located=located)
-            with open(located, "rb") as handle:
-                sha256 = hashlib.file_digest(handle, "sha256").hexdigest()
-        elif not isinstance(sha256, str) or _SHA256.fullmatch(sha256) is None:
-            raise refused(owner, f"sha256={sha256!r} is not 64 hex digits", site,
-                          field="sha256")
+        sha256, located = hashed_file(owner, "reference", written, sha256, located,
+                                      caller_folder(), site)
         for name, value in (("path", written), ("placement", placement), ("measure", measure),
                             ("match", pairs), ("deflection_m", deflection), ("sha256", sha256),
                             ("located", located), ("declared_at", site)):
@@ -164,6 +153,26 @@ class Reference:
         body axes (`Placement.turned`, which composes the axes and refuses a second turn), with
         the site `site` (the caller marks it)."""
         return replace(self, placement=self.placement.turned(axes), declared_at=site)
+
+
+def hashed_file(owner: str, what: str, written: str, sha256: str, located: str,
+                folder: str | None, site: str) -> tuple[str, str]:
+    """The SHA-256 and the absolute path of the outside file `written` (a path from `folder`) of
+    `owner`, a `what` of a craft file. An empty `sha256`: the file is read. A `sha256` of a
+    document: it is checked, no file is read and `located` stays."""
+    if not isinstance(located, str):
+        raise refused(owner, f"located={located!r} is not a path", site, field="located")
+    if sha256 == "":
+        located = located or absolute_path(written, folder)
+        if not Path(located).is_file():
+            raise refused(owner, f"there is no file at {written!r} ({located}): put the "
+                          f"file at that path, or remove the {what} from the craft file",
+                          site, field="path", path=written, located=located)
+        with open(located, "rb") as handle:
+            sha256 = hashlib.file_digest(handle, "sha256").hexdigest()
+    elif not isinstance(sha256, str) or _SHA256.fullmatch(sha256) is None:
+        raise refused(owner, f"sha256={sha256!r} is not 64 hex digits", site, field="sha256")
+    return sha256, located
 
 
 def _match(owner: str, given: object, site: str) -> Match:

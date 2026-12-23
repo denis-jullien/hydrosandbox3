@@ -67,6 +67,7 @@ SMALL_MOVES = {
     "radar place z +0.01 m": {"sensors"},
     "time constant of rake 0.05 to 0.08 s": {"actuation"},
     "measure of the reference to False": {"references"},
+    "place of the hull z -0.1 m": {"hull"},
     "dt_s 0.005 to 0.004 s": {"mesh", "flow"},
     "step_ratio_limits (0.5, 2.0) to (0.45, 2.0)": {"mesh"},
     "density_kgm3 to 1000": {"flow"},

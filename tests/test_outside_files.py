@@ -31,6 +31,7 @@ def test_the_minipoc_gives_its_two_foil_files_then_its_two_references():
     assert files[2].parts == files[3].parts == ()
     assert files[2].references == ("minipoc_surfaces_and_points",)
     assert files[3].references == ("MINIPOC_2m_cut",)
+    assert [f.hulls for f in files] == [(), (), (), ("hull_stbd", "hull_port")]
     for item in files:
         assert isinstance(item, hs.OutsideFile) and item.path.is_absolute()
         assert item.sha256 == _sha256(item.path)

@@ -155,6 +155,12 @@ def test_a_flight_through_the_core_equals_advance_with_the_same_commands(made):
                                                reference[hs.flight.yaw_rate])
         assert record.samples == out.samples
         assert record.health_lines == out.health_lines
+        # the strip forces of the desk: the rows of the part loads, in the order of the layout
+        assert np.array_equal(record.strip_force_n, out.strip_force_n)
+        held = [out.loads.of(part) for part in sim.craft.lifting_parts()]
+        assert sum(len(load.strip_force_n) for load in held) == len(record.strip_force_n)
+        assert record.strip_force_n.sum(axis=0) == pytest.approx(
+            sum(load.wrench_body[:3] for load in held), abs=1e-3)  # sums of f32 values of the device
     assert plant.record.actuators[str(sim.craft.thing("rake_port", hs.Joint).angle)] == \
         reference[sim.craft.thing("rake_port", hs.Joint).angle]
 

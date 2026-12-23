@@ -4,8 +4,8 @@
 export const DEFAULT_WIND_DIR_DEG = 60;
 export const CLOUD_DRIFT_MPS = 15;
 
-export function windDirection(sea: { model: string; directionDeg: number }): [number, number, number] {
-    const deg = sea.model !== 'none' && Number.isFinite(sea.directionDeg) ? sea.directionDeg : DEFAULT_WIND_DIR_DEG;
+export function windDirection(sea: { kind: string; directionDeg: number }): [number, number, number] {
+    const deg = sea.kind !== 'calm' && Number.isFinite(sea.directionDeg) ? sea.directionDeg : DEFAULT_WIND_DIR_DEG;
     const r = (deg * Math.PI) / 180;
     return [Math.sin(r), 0, -Math.cos(r)];
 }

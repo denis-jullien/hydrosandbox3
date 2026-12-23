@@ -7,6 +7,7 @@
 // Yu & Turk anisotropic kernels; the smoothed centres / ellipsoid matrices are copied into three storage
 // buffers each frame for the renderer.
 /* eslint-disable @typescript-eslint/no-explicit-any */
+import { SEA_ROWS } from '$lib/waves/sea';
 import * as S from './wgsl';
 
 // The project carries no @webgpu/types: the few WebGPU types this module names, loosely.
@@ -67,14 +68,6 @@ export function calibrate(d: number, rho0: number): { mass: number; denomRest: n
         g2 += w[0] ** 2 + w[1] ** 2 + w[2] ** 2;
     }
     return { mass, denomRest: g2 + gs[0] ** 2 + gs[1] ** 2 + gs[2] ** 2 };
-}
-
-/** An upper bound of the sea's height (m): the live components' amplitudes summed (seaTexel row 0 x;
- *  the fade is ≤ 1) — particles above it cannot have landed. */
-export function waveBound(sea: Float32Array, n: number, wakeOn = false): number {
-    let a = 0;
-    for (let i = 0; i < n; i++) a += Math.abs(sea[i * 4]);
-    return a + (wakeOn ? WAKE_BOUND : 0);
 }
 
 /** The spectral wake's height bound (m): a hull-borne wake stays well under it. */
@@ -223,7 +216,7 @@ export class P4ASim {
         alloc('blockSum', (Math.ceil((this.nCells + 2) / WG) + 2) * 4); alloc('cursor', (this.nCells + 2) * 4);
         alloc('spawn', MAX_EMITTERS * 2 * SPAWN_K_WGSL * 2 * 16);
         alloc('emitters', MAX_EMITTERS * 16);
-        alloc('sea', 128 * 16);
+        alloc('sea', SEA_ROWS * 16);
         // Placeholders for the wake's deposit buffers until they exist (never written while off).
         alloc('dummyA', 16); alloc('dummyB', 16); alloc('dummyC', 16); alloc('dummyD', 16); alloc('dummyE', 16);
         alloc('hull', 160 * 160 * 8);
@@ -323,11 +316,11 @@ export class P4ASim {
         }
     }
     private readonly wave = new Float32Array(8);
-    /** The sea (surface.ts seaTexel, 128 vec4) and its uniforms: t, fadeRadius, live slots n,
+    /** The sea (surface.ts seaTexel, SEA_ROWS vec4) and its uniforms: fadeRadius, height bound, live slots n,
      *  vessel x, z, anchor x, z. */
-    setWave(sea: Float32Array, w: { t: number; fade: number; n: number; cx: number; cz: number; ax: number; az: number }): void {
+    setWave(sea: Float32Array, w: { fade: number; bound: number; n: number; cx: number; cz: number; ax: number; az: number }): void {
         this.dev.queue.writeBuffer(this.buf.sea, 0, sea);
-        this.wave.set([w.t, w.fade, waveBound(sea, w.n), w.n, w.cx, w.cz, w.ax, w.az]);
+        this.wave.set([0, w.fade, w.bound, w.n, w.cx, w.cz, w.ax, w.az]);
     }
     private upload(dt: number, frameDt: number, nEmit: number, shift: number[]): void {
         const p = this.params, F = this.uniF, U = this.uniU;

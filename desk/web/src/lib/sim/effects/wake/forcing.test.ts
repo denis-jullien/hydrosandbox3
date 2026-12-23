@@ -1,47 +1,62 @@
 import { describe, expect, it } from 'vitest';
 import { Matrix4, Vector3 } from 'three';
 import { RHO, SIGMA_MIN } from './params';
-import { hullWet, liftElements, offsetF32, packElements, panelSetFromMessage, staleFade, strutElements, type WakeElement } from './forcing';
+import { hullWet, liftElements, offsetF32, packElements, staleFade, stripsOfScene, strutElements, type WakeElement } from './forcing';
 
-const P = (x: number, y: number, z: number) => ({ x, y, z });
-
-describe('lift elements (Kutta–Joukowski, as fcs-sim ll_core: F = ρΓ(V × (b − a)))', () => {
-    // One horizontal panel along +z in its link frame, the link 0.5 m under the sea (y = 0),
-    // the boat moving +x at 8 m/s: water flows −x past the panel.
-    const panels = panelSetFromMessage({
-        link_names: ['foil'], control_points: [P(0, 0, 0)], bound_a: [P(0, 0, -0.05)], bound_b: [P(0, 0, 0.05)],
+describe('lift elements (the strip forces of the solver)', () => {
+    // Two strips, 0.2 m and 0.1 m wide: strip 0 on the fixed part of `foil` with a flap behind it,
+    // strip 1 on a moving panel only.
+    const ring = (y: number, w: number) => [0, y, 0, 0, y + w, 0, -0.1, y + w, 0, -0.1, y, 0];
+    const mesh = (frame: string, strip: number[]) => ({ part: 'foil', kind: 'foil', frame, points: [], triangles: [], strip, ring: [] });
+    const frame = (name: string, kind: string) => ({ name, kind, parent: '', pivot: [], axis: [], lower_rad: 0, upper_rad: 0, signal: '' });
+    const strips = stripsOfScene({
+        frames: [frame('body', 'body'), frame('flap', 'surface'), frame('panel', 'surface')],
+        meshes: [mesh('body', [0, 0, -1]), mesh('flap', [0]), mesh('panel', [1])],
+        lattice: { ring_corners: [...ring(0, 0.2), ...ring(0.2, 0.1)], ring_strip: [0, 1], ring_part: [0, 0], part_names: ['foil'], strip_points: [1, 0.1, 0.5, 1, 0.25, 0.5] },
     });
-    const link = new Matrix4().makeTranslation(3, -0.5, 1);
-    const run = (gamma: number, fade = 1) => {
-        const out: WakeElement[] = [];
-        liftElements(panels, [gamma], fade, () => link, (_p, v) => v.set(-8, 0, 0), () => 0, out);
+    // The body frame of the scene (x forward, y starboard, z down), level: forward → x, down → −y.
+    const level = new Matrix4().makeBasis(new Vector3(1, 0, 0), new Vector3(0, 0, 1), new Vector3(0, -1, 0));
+    const run = (force: number[], o: { body?: Matrix4; fade?: number; density?: number; sea?: number; frames?: (n: string) => Matrix4 | null } = {}) => {
+        const out: WakeElement[] = [], body = o.body ?? level;
+        liftElements(strips, force, o.fade ?? 1, o.density ?? RHO, body, o.frames ?? (() => body), () => o.sea ?? 0, out);
         return out;
     };
-    it('places the element at the posed control point, its depth below the sea, σ floored', () => {
-        const [e] = run(0.1);
-        expect(e.x).toBeCloseTo(3); expect(e.z).toBeCloseTo(1);
-        expect(e.h).toBeCloseTo(0.5);
-        expect(e.sigma).toBe(SIGMA_MIN);
-        expect(e.kind).toBe('P');
+    const LIFT = [3, 0, -40, 0, 5, -10];          // N, body axes: 40 N and 10 N upward
+
+    it('takes the frame of the part for a strip with a flap, and of the panel for a strip of a panel', () => {
+        expect(strips.frames).toEqual(['body', 'panel']);
+        expect([...strips.widths]).toEqual([expect.closeTo(0.2, 9), expect.closeTo(0.1, 9)]);
     });
-    it('the load is the vertical Kutta–Joukowski force: ρ·Γ·((V × (b − a))·ŷ)', () => {
-        const [e] = run(0.1);
-        // V × (b − a) = (−8, 0, 0) × (0, 0, 0.1) = (0, 0.8, 0) → upward lift → a positive load (trough).
-        expect(e.s).toBeCloseTo(RHO * 0.1 * 0.8, 6);
+    it('gives one element for each strip: its place, its depth, half its width, its upward force', () => {
+        const [a, b] = run(LIFT);
+        expect(a).toMatchObject({ x: 1, z: expect.closeTo(0.1, 9), h: expect.closeTo(0.5, 9), sigma: expect.closeTo(0.1, 9), s: expect.closeTo(40, 9), kind: 'P' });
+        expect(b).toMatchObject({ s: expect.closeTo(10, 9), sigma: SIGMA_MIN });
+        expect(a.s + b.s).toBeCloseTo(50, 9);       // all the vertical force of the strips
     });
-    it('stale Γ fades the load', () => {
-        expect(run(0.1, 0.5)[0].s).toBeCloseTo(RHO * 0.1 * 0.8 * 0.5, 6);
+    it('turns the force with the body: at 90° of roll the side force is the vertical one', () => {
+        const rolled = new Matrix4().makeRotationX(Math.PI / 2).multiply(level);
+        const up = -rolled.elements[5] * 5;
+        expect(Math.abs(up)).toBeCloseTo(5, 9);
+        expect(run(LIFT, { body: rolled, sea: 9 })[1].s).toBeCloseTo(-up, 9);
+    });
+    it('a frame that moves carries its strip', () => {
+        const down = new Matrix4().makeTranslation(0, -0.3, 0).multiply(level);
+        const [a, b] = run(LIFT, { frames: (n) => (n === 'panel' ? down : level) });
+        expect([a.h, b.h]).toEqual([expect.closeTo(0.5, 9), expect.closeTo(0.8, 9)]);
+    });
+    it('the density of the run scales the load (the bands divide by RHO)', () => {
+        expect(run(LIFT, { density: 1025 })[0].s).toBeCloseTo((40 * RHO) / 1025, 9);
+    });
+    it('stale forces fade the load', () => {
+        expect(run(LIFT, { fade: 0.5 })[0].s).toBeCloseTo(20, 9);
         expect(staleFade(0.2)).toBe(1);
         expect(staleFade(0.75)).toBeCloseTo(0.5);
         expect(staleFade(2)).toBe(0);
     });
-    it('a panel above the sea has depth 0; a missing link skips it', () => {
-        const out: WakeElement[] = [];
-        liftElements(panels, [0.1], 1, () => new Matrix4().makeTranslation(0, 0.2, 0), (_p, v) => v.set(-8, 0, 0), () => 0, out);
-        expect(out[0].h).toBe(0);
-        const none: WakeElement[] = [];
-        liftElements(panels, [0.1], 1, () => null, (_p, v) => v.set(-8, 0, 0), () => 0, none);
-        expect(none).toHaveLength(0);
+    it('no element for a strip above the sea, a frame that is missing, or forces of another craft', () => {
+        expect(run(LIFT, { sea: -0.6 })).toHaveLength(0);
+        expect(run(LIFT, { frames: (n) => (n === 'body' ? level : null) })).toHaveLength(1);
+        expect(run([0, 0, -1])).toHaveLength(0);
     });
 });
 

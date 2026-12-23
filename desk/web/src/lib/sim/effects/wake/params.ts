@@ -21,13 +21,14 @@ export const SPONGE_BETA_STRUT = 2.5;
 export const spongeBetaPerFrame = (beta: number, substeps: number): number => (beta * substeps) / SPONGE_EVERY;
 /** The forcing loop stops at the first element (sorted by depth) with k·h above this: e^{−k·h} < 10⁻⁴. */
 export const CULL_KH = 9.2;
-export const MAX_ELEMENTS = 96;
+/** The POC has 82 strips, and each surface-piercing part adds 8 elements. */
+export const MAX_ELEMENTS = 256;
 /** The forcing floor (m) without a strut band (Low); with one, the strut band's cell (band.ts sigmaFloor).
  *  Applied once before banding: both bands must see the same σ. */
 export const SIGMA_MIN = 0.06;
 /** A substep advances the elements by at most this (m) — or half the band's cell, if larger. */
 export const SUBSTEP_LENGTH = 0.03;
-export const GAMMA_STALE_S = 0.5;
+export const FORCE_STALE_S = 0.5;
 export const MAX_SUBSTEPS = 4;
 
 export type Split = 'none' | 'broad' | 'strut';

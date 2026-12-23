@@ -19,8 +19,9 @@ def test_without_actuators():
     assert less.axes == craft.axes and axes_given(less) == axes_given(craft)
     assert less.references == craft.references and less.display == craft.display
     assert less.declared_at == craft.declared_at
+    assert craft.hulls and less.hulls == craft.hulls
     before, after = craft.ids, less.ids
-    for layer in ("shape", "mass", "propulsion", "sensors", "references"):
+    for layer in ("shape", "mass", "propulsion", "sensors", "hull", "references"):
         assert getattr(after, layer) == getattr(before, layer), layer
     # The actuators and what they drive are a part of the mechanism (design 3 of the hydraulics).
     assert after.mechanism != before.mechanism and after.actuation != before.actuation

@@ -27,6 +27,9 @@ Commands:
   its unit, its axes (against the body axes), whether it is measured, the deflection used, its
   triangle count, its box in body axes, its groups with their counts (a group with faces that
   gave no triangles is marked) and the notes.
+- `hs hull <path> [--workers N] [--kept F | --no-kept] [--json]`: make the station tables of each
+  hull of the craft (`hs.Craft(hulls=...)`, `hydrosandbox.hull.kept`) and keep them, or read the
+  kept ones; print the file, the place and the volume of the tables of each hull.
 - `hs distance <path> [--tolerance-mm X] [--cap-mm Y] [--kept F | --no-kept] [--json]`: measure each
   foil, strut and pod of the craft against the references with `measure=True`
   (`hs.reference.distances`): the vertices of each loft, at zero joint angles, to the nearest
@@ -168,6 +171,8 @@ from typing import NoReturn
 from hydrosandbox.cli.craft import run_check, run_mesh
 from hydrosandbox.cli.desk import BRIDGE_ADDRESS, BRIDGE_PORT, run_desk
 from hydrosandbox.cli.export import EXPORT_RHINO_HELP, run_export_rhino
+from hydrosandbox.cli.hull import HULL_HELP, default_workers, run_hull
+from hydrosandbox.cli.hull import KEPT as HULL_KEPT
 from hydrosandbox.cli.kept import add_kept
 from hydrosandbox.cli.motion import POSE_HELP, SET_HELP, run_pose
 from hydrosandbox.cli.output import ERROR, GATE_FAILED, emit, fail
@@ -302,6 +307,15 @@ def _parser() -> argparse.ArgumentParser:
     references.add_argument("path", type=Path, help=TARGET)
     add_kept(references, REFERENCE_KEPT)
     references.set_defaults(run=run_references)
+
+    hulls = commands.add_parser("hull", parents=[common],
+                                help="make the station tables of the hulls",
+                                description=HULL_HELP)
+    hulls.add_argument("path", type=Path, help=TARGET)
+    hulls.add_argument("--workers", type=int, default=default_workers(), metavar="N",
+                       help="the count of worker processes (default: %(default)s)")
+    add_kept(hulls, HULL_KEPT)
+    hulls.set_defaults(run=run_hull)
 
     measured = commands.add_parser("distance", parents=[common],
                                    help="measure the built parts against the references",

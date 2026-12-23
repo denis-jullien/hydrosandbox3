@@ -10,9 +10,11 @@ from hs_interfaces.msg import (
     ActuatorState,
     DriveState,
     PlantRun,
+    PlantSea,
     PlantTruth,
     RadarSample,
     SeaTable,
+    ViewLoads,
     Vn300Sample,
 )
 from hs_interfaces.srv import Step
@@ -60,9 +62,14 @@ EXPECTED = {
         "dt_s": "double", "controller_period_s": "double", "epoch": "uint32",
         "paused": "boolean", "sensor_names": "sequence<string>",
         "sensor_periods_s": "sequence<double>", "control_names": "sequence<string>",
-        "mesh_id": "string", "radar_names": "sequence<string>",
+        "mesh_id": "string", "density_kgm3": "double", "radar_names": "sequence<string>",
         "radar_half_angle_rad": "sequence<double>",
     },
+    PlantSea: {
+        "stamp": TIME, "epoch": "uint32", "before": "hs_interfaces/SeaTable",
+        "after": "hs_interfaces/SeaTable", "fade_start_s": "double", "fade_length_s": "double",
+    },
+    ViewLoads: {"stamp": TIME, "epoch": "uint32", "strip_force_n": "sequence<float>"},
     SeaTable: {
         "amplitude_m": "sequence<double>", "omega_rads": "sequence<double>",
         "toward_rad": "sequence<double>", "phase_rad": "sequence<double>", "depth_m": "double",

@@ -12,6 +12,8 @@ export interface PlantRunMsg {
     dt_s: number;
     epoch: number;
     paused: boolean;
+    /** The water density of the run. */
+    density_kgm3: number;
     radar_names: string[];
     radar_half_angle_rad: ArrayLike<number>;
 }
@@ -19,7 +21,7 @@ export interface PlantRunMsg {
 export const plantRun = readable<PlantRunMsg | null>(null, (set) =>
     watchTopics((topic) => topic === PLANT_RUN_TOPIC, (_topic, m: PlantRunMsg) => {
         set({
-            craft_name: m.craft_name, dt_s: m.dt_s, epoch: m.epoch, paused: m.paused,
+            craft_name: m.craft_name, dt_s: m.dt_s, epoch: m.epoch, paused: m.paused, density_kgm3: m.density_kgm3,
             radar_names: [...m.radar_names], radar_half_angle_rad: Array.from(m.radar_half_angle_rad),
         });
     }));

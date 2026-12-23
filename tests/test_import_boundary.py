@@ -245,7 +245,7 @@ def test_a_build_with_the_reference_engine_does_not_import_warp(surface, pose):
 LAYERS = {
     # base: no import of a higher layer
     "_checks": 0, "_site": 0, "_version": 0, "conventions": 0, "errors": 0, "flight": 0,
-    "handles": 0, "health": 0, "units": 0, "wrench": 0, "axes": 0, "placement": 0,
+    "handles": 0, "stl": 0, "health": 0, "units": 0, "wrench": 0, "axes": 0, "placement": 0,
     "store": 0,                         # the kept results; Shape.sampled names its type
     "_python_file": 0,                  # runs a craft file or a run file (hs.load, hs.plant.load_run)
     "definition": 1,
@@ -255,6 +255,7 @@ LAYERS = {
     "cad": 3,                           # the CAD session and the solid kind; may import definition and mesh
     "solver": 3,                        # the flow solver; may import definition and mesh, not case
     "sensors": 3,                       # stateful sensors; may import health, sea, definition, case
+    "hull": 3,                          # the hull in the water; its forces and its kept tables; may import definition
     "sim": 4,                           # joins case and solver
     "export": 5, "project": 5,          # one layer, and none of them imports another; export may import rhino (export.rhino)
     "importers": 5,                     # reads source files; may import definition, mesh and cad

@@ -139,6 +139,8 @@ The topics and their QoS, for a node that subscribes (`hs_plant/plant_node.py`):
 | `/fcs/plant/truth`, `/fcs/actuators/state` | out | reliable, depth 10 |
 | `/fcs/plant/drive` | out | reliable, depth 10; only for a run with a drive (4) |
 | `/fcs/plant/run` | out | reliable, depth 1, transient local (3) |
+| `/fcs/plant/sea` | out | reliable, depth 1, transient local (4) |
+| `/fcs/view/loads` | out | reliable, depth 1, only with a reader (5) |
 | `/diagnostics`, `/tf`, `/joint_states` | out | reliable, depth 10 |
 | `/fcs/actuators/command` | in | reliable, depth 1 (only the newest command counts) |
 | `/fcs/sea` | in | reliable, depth 1, transient local (2) |
@@ -153,6 +155,11 @@ it), `radar_names` (each A121 of the sensor suite, in the order of the suite) an
 `Footprint.half_angle_deg` in rad; the desk draws the range cones with it). The plant
 publishes it at the end of its start, after each reset and after each change of the pause; not
 for each step. A reader that starts later gets the last message (subscribe transient local).
+`density_kgm3` (2026-12-23) is the water density of the run. (4) `hs_interfaces/PlantSea`: the sea in
+which the plant flies: the table before, the table after, the start and the length of the fade. It
+goes out at the end of the start, after each accepted `/fcs/sea` and after each reset. The desk
+draws its water from this topic. (5) `hs_interfaces/ViewLoads`: the lattice force of each strip, in
+body axes, each 50 ms of sim time. The desk makes the waves of the foils with it.
 
 (4) `hs_interfaces/DriveState`: the signals of the drive of the plant. They are the outputs of the
 FMU without `out_`, then `load.<thing>`. The stamp and the epoch are those of the `PlantTruth` of
@@ -453,5 +460,5 @@ MiniPOC in `docs/validation/minipoc_loop.md` and those of the POC in `docs/valid
 `ros/scripts/desk_gate.py` measures the plant with the desk page open, and `ros/scripts/burst_probe.py`
 measures the machine during a flight. The two fly the MiniPOC plant with no controller: the script
 sends the command of the trim one time after each reset, and the plant holds it
-(`fly_trim` of `ros/scripts/gate_parts.py`, the parts that the gates share). `desk_gate.py --sifly`
+(`fly_trim` of `ros/scripts/gate_parts.py`, the parts that the gates share). `desk_gate.py --loop sifly`
 flies the loop of the SiFly with its FS2 node.

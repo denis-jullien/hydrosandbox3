@@ -334,8 +334,10 @@ def trim_answer(truth: Any) -> Any | None:
 
 
 def fly_trim(folder: Path, label: str, seconds: float,
-             windows: dict[str, tuple[float, float]] | None = None) -> TrimFlight:
-    """The flight of the plant alone (module docstring). The log of the launch is
+             windows: dict[str, tuple[float, float]] | None = None,
+             sea: str | None = None) -> TrimFlight:
+    """The flight of the plant alone (module docstring), in the sea `sea` of
+    `scripts/plant_gate.py` (None: calm water). The log of the launch is
     `realtime_<label>.launch.log` in `folder`. It needs `rclpy.init` and a router."""
     from diagnostic_msgs.msg import DiagnosticArray
     from hs_interfaces.msg import ActuatorCommand, PlantTruth
@@ -343,6 +345,7 @@ def fly_trim(folder: Path, label: str, seconds: float,
 
     deep = QoSProfile(depth=DEPTH, reliability=ReliabilityPolicy.RELIABLE)
     log = folder / f"realtime_{label}.launch.log"
+    flown = RUN_FILE if sea is None else run_file(folder, f"{label}_run", RUN_FILE, sea)
     probe = Probe({"/diagnostics": (DiagnosticArray, deep)})
     commands = probe.node.create_publisher(ActuatorCommand, "/fcs/actuators/command", 1)
     arrays = probe.got["/diagnostics"]
@@ -356,8 +359,7 @@ def fly_trim(folder: Path, label: str, seconds: float,
 
     probe.node.create_subscription(PlantTruth, "/fcs/plant/truth", on_truth, deep)
     try:
-        with launched(log, f"run:={RUN_FILE}", "mode:=realtime", "realtime_factor:=1.0"
-                      ) as process:
+        with launched(log, f"run:={flown}", "mode:=realtime", "realtime_factor:=1.0") as process:
             first_step_s = probe.spin_until(lambda: bool(truths) and truths[-1][1].step > 0,
                                             START_LIMIT_S, "a step of the plant", process, log)
             probe.reset()
@@ -374,7 +376,7 @@ def fly_trim(folder: Path, label: str, seconds: float,
         probe.close()
     epoch = [(t, m) for t, m in truths if m.epoch == 1]
     heights = [(_seconds(m.stamp), -float(m.position_ned_m[2])) for _, m in epoch]
-    result = step_times(arrays[reset_index:], heights, label=label, period_s=None, sea=None,
+    result = step_times(arrays[reset_index:], heights, label=label, period_s=None, sea=sea,
                         change_at_s=None, first_step_after_s=first_step_s, wall_s=wall_s, gpu=gpu,
                         trim_height_m=heights[0][1] if heights else math.nan, windows=windows)
     result["first_step_before_reset_after_s"] = first_step_s

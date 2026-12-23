@@ -247,12 +247,13 @@ def text_stl(path: Path) -> Path:
 
 
 def small_craft(folder: Path) -> hs.Craft:
-    """The craft S: the reference boat with the height radar `radar` and one reference, the
-    text STL `plate.stl` that this call writes in `folder`."""
+    """The craft S: the reference boat with the height radar `radar`, one reference and one hull,
+    both the text STL `plate.stl` that this call writes in `folder` (no test reads the hull)."""
     boat = hs.reference_boat()
     radar = hs.HeightRadar("radar", (0.5, 0.0, -0.3))
     return hs.Craft("small", [*boat.parts, radar], body=boat.body, actuators=boat.actuators,
-                    references=(hs.Reference(text_stl(folder / "plate.stl")),))
+                    references=(hs.Reference(text_stl(folder / "plate.stl")),),
+                    hulls=(hs.Hull("hull", folder / "plate.stl"),))
 
 
 def small_solve(engine: str) -> hs.Solve:
@@ -281,9 +282,10 @@ def minipoc(params: Mapping[str, float] | None = None) -> Subject:
 
 def remade(craft: hs.Craft, parts: list[Any] | None = None, *, body: hs.Body | None = None,
            actuators: list[hs.FirstOrder] | None = None,
-           references: list[hs.Reference] | None = None) -> hs.Craft:
-    """`craft` made again in body axes with `parts`, `body`, `actuators` and `references` (None:
-    those of `craft`). The `ends_on` of each foil and strut is on the part of `parts` with that
+           references: list[hs.Reference] | None = None,
+           hulls: list[hs.Hull] | None = None) -> hs.Craft:
+    """`craft` made again in body axes with `parts`, `body`, `actuators`, `references` and
+    `hulls` (None: those of `craft`). The `ends_on` of each foil and strut is on the part of `parts` with that
     name, and each actuator drives the things of `parts` with the names of its things."""
     given = list(craft.parts) if parts is None else parts
     by_name = {part.name: part for part in given}
@@ -305,7 +307,8 @@ def remade(craft: hs.Craft, parts: list[Any] | None = None, *, body: hs.Body | N
             for act in (craft.actuators if actuators is None else actuators)]
     return hs.Craft(craft.name, new_parts, body=craft.body if body is None else body,
                     actuators=acts,
-                    references=craft.references if references is None else references)
+                    references=craft.references if references is None else references,
+                    hulls=craft.hulls if hulls is None else hulls)
 
 
 def with_part(craft: hs.Craft, name: str, **fields: Any) -> hs.Craft:
@@ -371,6 +374,13 @@ def with_reference(craft: hs.Craft, name: str, **fields: Any) -> hs.Craft:
     assert any(ref.name == name for ref in craft.references), name
     return remade(craft, references=[dataclasses.replace(ref, **fields) if ref.name == name
                                      else ref for ref in craft.references])
+
+
+def with_hull(craft: hs.Craft, name: str, **fields: Any) -> hs.Craft:
+    """`craft` with the hull `name` changed by `fields`."""
+    assert any(hull.name == name for hull in craft.hulls), name
+    return remade(craft, hulls=[dataclasses.replace(hull, **fields) if hull.name == name
+                                else hull for hull in craft.hulls])
 
 
 # The edits.
@@ -453,6 +463,9 @@ def small_edits(base: Subject) -> tuple[Edit, ...]:
         _edit("measure of the reference to False", "references",
               _craft(lambda c, v: with_reference(c, "plate", measure=v)),
               craft.references[0].measure, False, NOTHING),
+        _edit("place of the hull z -0.1 m", "hull",
+              _craft(lambda c, v: with_hull(c, "hull", placement=v)),
+              craft.hulls[0].placement, hs.Placement((0.0, 0.0, -0.1)), NOTHING),
         # dt_s is in the mesh id and in the flow id (module docstring).
         _edit("dt_s 0.005 to 0.004 s", "mesh flow", _solve("dt_s"), solve.dt_s, 0.004, ALL),
         _edit("step_ratio_limits (0.5, 2.0) to (0.45, 2.0)", "mesh", _solve("step_ratio_limits"),

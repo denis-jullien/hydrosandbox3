@@ -103,6 +103,11 @@ sea step) and before the `start` of item 4; nothing is written to the state befo
   work ends the pending step as in item 4.
 - A state keeps no memory of a sea: each call uses the sea of the call. `K` and `Ma` stay those
   measured in calm water (ruling C8).
+
+The hulls (hull contact design, 2026-12-23): when the flight has hulls (`sim.hulls`), their load
+is made in the host work between `start` and `finish`, at the pose and `nu` of the start of the
+step. A step with a hull in the water adds the load to the body update (item 5) and its health
+lines to those of the step. A step with dry hulls changes nothing.
 """
 
 from __future__ import annotations
@@ -149,6 +154,7 @@ from hydrosandbox.sensors.suite import SuiteState, sample_lines
 from hydrosandbox.sensors.trajectory import StepEnd, trajectory_of
 from hydrosandbox.sim import body, statics
 from hydrosandbox.sim.actuators import Command, actuator_step
+from hydrosandbox.sim.hulls import FlightHulls, HullContact, HullStep
 from hydrosandbox.sim.linearize import VELOCITIES, velocity_steps
 from hydrosandbox.sim.sea_report import (
     POINT_ABOVE_SEA_STEP,
@@ -270,6 +276,8 @@ class FlapLoad:
     section_nm: float | None
     lattice_nm: float
 
+
+_NO_HULLS: Mapping[str, HullContact] = MappingProxyType({})
 
 SPEED_RANGE_TEXT = "outside the speed range of the solve"
 """The words of the line of `speed_line`."""
@@ -552,7 +560,8 @@ class State:
     and rates; the propeller speeds; the places of the point masses at the joint and flap angles and
     their velocities against the body over the last step (zero at the start: the things start at
     rest). The private field that `with_samples` writes: the sensor state (`SuiteState`, None
-    with no sensor suite).
+    with no sensor suite). `_hulls` are the hulls of the flight (None: the water touches no hull)
+    and `_hull_step` the hull load of the last step, from which the momentum of the water goes on.
     """
 
     def __init__(
@@ -597,6 +606,8 @@ class State:
         self._k = _matrix(np.zeros((6, 6)))
         self._ma = _matrix(np.zeros((6, 6)))
         self._sensors: SuiteState | None = None
+        self._hulls: FlightHulls | None = None
+        self._hull_step: HullStep | None = None
 
     @property
     def made_by(self) -> Mapping[str, str]:
@@ -711,6 +722,7 @@ class State:
         out._time_s, out._steps, out._faulted = self._time_s, self._steps, self._faulted
         out._k, out._ma = self._k, self._ma
         out._sensors = None if self._sensors is None else self._sensors.copy()
+        out._hulls, out._hull_step = self._hulls, self._hull_step
         return out
 
 
@@ -824,6 +836,10 @@ class Outputs:
       sensor)` (sensors design 6.1). Empty with no sensor suite and for a call that makes no
       step.
 
+    - `hulls`: the contact of each hull (`sim.hulls.HullContact`), by name: its wrench, the
+      immersion of its stations and its clearance. Empty when the flight has no hulls
+      (`sim.hulls.flight_hulls`) and for a call that makes no step.
+
     When `stepped` is False the state is as before (but after a fault of the body update: the
     flow state is one step ahead of the body). Then:
 
@@ -858,6 +874,7 @@ class Outputs:
     _accel: NDArray[np.float64] = field(repr=False)
     _step: _StepLoads | None = field(repr=False)
     samples: tuple[Sample, ...] = ()
+    hulls: Mapping[str, HullContact] = _NO_HULLS
 
     def __post_init__(self) -> None:
         object.__setattr__(self, "health_lines",
@@ -918,6 +935,13 @@ class Outputs:
             for prop, load in zip(table.propellers, step.propellers, strict=True)
         }
         return LoadsView(parts, pods, propellers, craft=table.craft)
+
+    @property
+    def strip_force_n(self) -> NDArray[np.float64]:
+        """The lattice force of every strip of the step, (S, 3) in N, body axes, in the strip
+        order of the layout (`strip_point` of `hs.export.scene`): the rows that `loads` gives by
+        part. Read only. `UnknownKeys` when no step was made."""
+        return _read_only(self._made("loads").strip_force_n)
 
     def joint_load_of(self, joint: Joint) -> JointLoad:
         """The `JointLoad` of the joint `joint` (design 19.34, "The joint load"; design 6.9:
@@ -1070,8 +1094,8 @@ def _held(held: Sequence[Quantity]) -> tuple[Quantity, ...]:
     return tuple(h for h in VELOCITIES if h in held)
 
 
-def make_state(trim: Trim, held: Sequence[Quantity], sensors: SuiteState | None = None
-               ) -> State:
+def make_state(trim: Trim, held: Sequence[Quantity], sensors: SuiteState | None = None,
+               hulls: FlightHulls | None = None) -> State:
     """The state at `trim`: the body at the origin of NED with roll 0, the pitch of the trim and
     yaw 0 (with `free_surface` not `"none"` the body origin is at NED z = -height, the pinned
     height of the trim: free-surface design 6; with `"none"` the height has no effect and the
@@ -1080,7 +1104,8 @@ def make_state(trim: Trim, held: Sequence[Quantity], sensors: SuiteState | None 
     have; design 19.36: a start at 0 would give a jump of the whole thrust); a copy of the
     settled flow state; `p = M nu`; `K` and `Ma` measured. Its `made_by` is that of the trim
     with the actuation id of the craft of the trim. `sensors`: the sensor state of the flight
-    (None: no sensor). The caller checked the ids of the trim."""
+    (None: no sensor). `hulls`: the hulls that the flight can put in the water; the state then has
+    the id of the hull layer too. The caller checked the ids of the trim."""
     held_in_order = _held(held)
     problem = problem_of(trim)
     context = context_of(problem)
@@ -1094,16 +1119,18 @@ def make_state(trim: Trim, held: Sequence[Quantity], sensors: SuiteState | None 
         else:
             angles[thing.angle] = trim.angles[thing.angle]
             rates[thing.rate] = 0.0
+    made_by = {**trim.made_by, "actuation": craft.ids.actuation}
+    if hulls is not None:
+        made_by["hull"] = craft.ids.hull
     state = State(
-        context=context, table=StepTable(context),
-        made_by={**trim.made_by, "actuation": craft.ids.actuation}, held=held_in_order,
+        context=context, table=StepTable(context), made_by=made_by, held=held_in_order,
         nu=np.array(trim.nu, dtype=np.float64),
         attitude=body.quaternion(0.0, trim[flight.pitch]), angles=angles, rates=rates,
         speeds=speeds, flow=context.engine.copy_state(flow_state_of(trim)), momentum=None,
     )
     if state._table.surface:
         state._position[2] = -float(trim[flight.height])
-    state._sensors = sensors
+    state._sensors, state._hulls = sensors, hulls
     measure_inertia(state)
     return state
 
@@ -1411,6 +1438,7 @@ def advance(
     flow_s = time.perf_counter() - began
     sea_out: SeaStepRecord | None = None
     sea_line: HealthLine | None = None
+    hull_step: HullStep | None = None
     try:
         poses = table.poses(angles)
         places = table.mass_places(poses)
@@ -1436,6 +1464,9 @@ def advance(
                      if sea_step is None
                      else terms_of(state._context, state._nu, angles, act.speeds, poses,
                                    pose=pose, sea=sea_step))
+        if state._hulls is not None:
+            hull_step = state._hulls.step(state._position, state._attitude, state._nu, dt,
+                                          state._time_s, sea, state._hull_step)
         if sea_step is not None:
             # The record of the sea step (ruling C7: the function of `Result.sea`) and, with a
             # free surface, the count of the fit points above the sea (ruling C6).
@@ -1499,11 +1530,19 @@ def advance(
         table_lines = (*table_lines, sea_line)
     # The lines of the step: those of the actuators, of the engine, of the section tables, the
     # hinge, the struts, the propellers, the sea and the speed, at the step `at`.
+    if state._hulls is not None and hull_step is not None and hull_step.wet:
+        table_lines = (*table_lines, *state._hulls.lines(hull_step))
     found = (*act.health_lines, *flow.health_lines, *table_lines, *out_of_range)
     step_lines = at_step(found, at) if found else ()
     wrench = flow_wrench + still
+    inertia = state._k.matrix
+    if hull_step is not None and hull_step.wet:
+        # The load of the hulls is `wrench - added @ a`. `body_update` multiplies `inertia` by
+        # the last acceleration too, so that part goes out of the wrench here.
+        inertia = inertia + hull_step.added
+        wrench = wrench + hull_step.wrench - hull_step.added @ state._accel
     step = body_step(
-        mass=mass, inertia=state._k.matrix, momentum_before=state._momentum,
+        mass=mass, inertia=inertia, momentum_before=state._momentum,
         relative_now=relative, nu=state._nu, accel_before=state._accel, wrench=wrench,
         held=state._held_index, dt_s=dt,
     )
@@ -1536,6 +1575,7 @@ def advance(
     state._momentum = mass @ nu + relative
     state._time_s = number * dt
     state._steps = number
+    state._hull_step = hull_step
     return Outputs(
         time_s=state._time_s,
         step=at,
@@ -1548,6 +1588,8 @@ def advance(
         stepped=True,
         made_by=state._made_by,
         sea=sea_out,
+        hulls=(_NO_HULLS if state._hulls is None or hull_step is None
+               else state._hulls.contacts(hull_step, step.accel)),
         _values=MappingProxyType(state._values()),
         _accel=_read_only(step.accel),
         _step=_StepLoads(

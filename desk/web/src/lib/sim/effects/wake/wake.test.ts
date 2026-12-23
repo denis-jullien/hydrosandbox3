@@ -1,6 +1,6 @@
 import { describe, expect, it, vi } from 'vitest';
 import { Group, Matrix4, Vector3 } from 'three';
-import { EPOCH_TOPIC, SpectralWake, latestGamma, shouldClear, wakeForSpray, wakeIdle, watchEpoch, type WakeInput } from './wake';
+import { EPOCH_TOPIC, LOADS_TOPIC, SpectralWake, shouldClear, wakeForSpray, wakeIdle, watchEpoch, type WakeInput } from './wake';
 import { GpuBand } from './band';
 import { FFT, GlobalFFT } from './fft';
 import { get } from 'svelte/store';
@@ -15,7 +15,6 @@ vi.mock('$lib/ros/topics', () => ({
         return () => {};
     },
 }));
-vi.mock('$lib/sim/stores/auxOutputsTracker', () => ({ auxOutputsTracker: { acquire: () => () => {}, getByKind: () => new Map() } }));
 
 describe('the epoch of the wake', () => {
     it('the wake reset reads the epoch of /fcs/plant/run (sent again at each reset: ruling R-T11c)', () => {
@@ -61,21 +60,6 @@ describe('shouldClear (Review Focus 1)', () => {
     });
 });
 
-describe('latestGamma', () => {
-    it('picks the ll_core gamma sample among the per-panel outputs', () => {
-        const samples = new Map([
-            ['ll_core/cl_per_panel', { t: 5, outputName: 'cl_per_panel', values: new Float32Array([1]) }],
-            ['ll_core/gamma', { t: 4.5, outputName: 'gamma', values: new Float32Array([0.1, 0.2]) }],
-        ]);
-        const g = latestGamma(samples as never);
-        expect(g?.t).toBe(4.5);
-        expect([...g!.values]).toEqual([expect.closeTo(0.1, 6), expect.closeTo(0.2, 6)]);
-    });
-    it('null when the simulator streams no gamma (an older simulator)', () => {
-        expect(latestGamma(new Map() as never)).toBeNull();
-    });
-});
-
 describe('SpectralWake on a fake renderer (review fixes)', () => {
     const renderer: any = {
         compute: () => {},
@@ -86,7 +70,7 @@ describe('SpectralWake on a fake renderer (review fixes)', () => {
     const input = (x: number, strutX: number): WakeInput => ({
         dt: 1 / 60, boat: new Vector3(x, 0, 0), velocity: new Vector3(8, 0, 0), angular: new Vector3(), vessel: new Group(),
         emitters: [{ id: 3, point: new Vector3(strutX, 0, 0), bottom: new Vector3(strutX, -0.8, 0), chordDir: new Vector3(1, 0, 0), chord: 0.1, thickness: 0.012, flowSpeed: 8 }],
-        hull: null, seaHeight: () => 0, depth: Infinity, simT: 10, jumped: false, heightOn: true, splashOn: false,
+        hull: null, seaHeight: () => 0, depth: Infinity, simT: 10, scene: null, densityKgm3: 1000, jumped: false, heightOn: true, splashOn: false,
     });
     const make = async () => {
         const w = new SpectralWake(renderer, 'low', () => {});
@@ -100,6 +84,34 @@ describe('SpectralWake on a fake renderer (review fixes)', () => {
         const map = { nx: 8, nz: 8, x0: -1, z0: -1, cell: 0.25, data: new Float32Array(2 * 64).fill(-0.5) };
         w.step(renderer, { ...input(0, 0), hull: { map, pose: new Matrix4(), wet: false }, seaHeight: () => { seaCalls++; return 0; } });
         expect(seaCalls).toBe(0);
+        w.dispose();
+    });
+    it('the strip forces of /fcs/view/loads force the bands; those of an epoch before a reset do not', async () => {
+        const w = await make();
+        const step = vi.spyOn(GpuBand.prototype, 'step');
+        const vessel = new Group(), body = new Group();
+        body.userData = { sceneFrame: 'body', sceneKind: 'body' };
+        // body FSD → three.js world: forward → x, starboard → z, down → −y
+        body.matrixWorld.makeBasis(new Vector3(1, 0, 0), new Vector3(0, 0, 1), new Vector3(0, -1, 0));
+        vessel.add(body);
+        const scene: any = {
+            frames: [{ name: 'body', kind: 'body' }], meshes: [{ frame: 'body', strip: [0] }],
+            lattice: { ring_corners: [0, 0, 0, 0, 0.2, 0, 0, 0.2, 0, 0, 0, 0], ring_strip: [0], strip_points: [0, 0, 0.5] },
+        };
+        const on = (topic: string) => watched.filter((e) => e.match(topic)).at(-1)!;
+        const elements = () => {
+            step.mockClear();
+            w.step(renderer, { ...input(0, 0), vessel, emitters: [], scene });
+            return (w as any).els.length;
+        };
+        on(EPOCH_TOPIC).onMessage(EPOCH_TOPIC, { epoch: 1 });
+        expect(elements()).toBe(0);
+        on(LOADS_TOPIC).onMessage(LOADS_TOPIC, { stamp: { sec: 10, nanosec: 0 }, epoch: 1, strip_force_n: new Float32Array([0, 0, -50]) });
+        expect(elements()).toBe(1);
+        expect((w as any).els[0]).toMatchObject({ h: 0.5, s: 50, kind: 'P' });
+        on(EPOCH_TOPIC).onMessage(EPOCH_TOPIC, { epoch: 2 });
+        expect(elements()).toBe(0);
+        step.mockRestore();
         w.dispose();
     });
     it("the fine tile's offset comes from this frame's band origin (it lagged a frame: the V trailed the strut)", async () => {

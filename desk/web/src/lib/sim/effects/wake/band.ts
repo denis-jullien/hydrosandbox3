@@ -334,8 +334,12 @@ export class GpuBand {
             const idx = uint(clamp(ck, 0, g.w.sub(1)).mul(g.w).add(clamp(ci, 0, g.w.sub(1))) as any);
             const bottom = (this.hullMap.element(idx) as any).x;
             const yb = (u.fromMap.mul(vec4(m.x, bottom, m.z, 1)) as any).y;
-            const sea = (waveSurface(rel.add(u.origin)) as any).x;
-            const hullP = select(inside.and(bottom.lessThan(1e5)), max(float(0), sea.sub(yb)).mul(RHO * G), float(0));
+            // The sea (hundreds of components) is summed only under the hull.
+            const hullP: any = float(0).toVar();
+            If(inside.and(bottom.lessThan(1e5)), () => {
+                const sea = (waveSurface(rel.add(u.origin)) as any).x;
+                hullP.assign(max(float(0), sea.sub(yb)).mul(RHO * G));
+            });
             B.element(instanceIndex).assign(vec4(hullP, 0, 0, 0));
         })().compute(NN);
         const pressureStore = Fn(() => {

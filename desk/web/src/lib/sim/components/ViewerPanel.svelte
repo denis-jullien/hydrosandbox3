@@ -3,7 +3,7 @@
   steps with them) only while `visible`; its shortcuts and manual input's keys too.
 
   Layout slots:
-    top-left      FlightCard (actual → setpoint, manual-input arm chip) + SeaCard (/fcs/waves)
+    top-left      FlightCard (actual → setpoint, manual-input arm chip) + SeaCard (/fcs/plant/sea)
     top-right     ViewerToolbar (F / G / X / V / D / ? chips + help popover)
     bottom-left   ActuatorStrip (surface deflection vs cmd, shaft speeds)
     bottom-right  VortexLegend (the vortex layer's colour key, while on), GoogleAttribution (Google 3D tiles' logo and credits)

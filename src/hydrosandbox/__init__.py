@@ -11,6 +11,7 @@ from hydrosandbox.conventions import CONVENTIONS, Conventions
 from hydrosandbox.definition.airfoil import Airfoil
 from hydrosandbox.definition.craft import Craft, CraftIds
 from hydrosandbox.definition.display_mesh import DisplayMesh
+from hydrosandbox.definition.hull import Hull
 from hydrosandbox.definition.parts import (
     Body,
     FirstOrder,
@@ -101,6 +102,7 @@ from hydrosandbox.sensors.suite import SensorSuite
 from hydrosandbox.sensors.vn300 import Vn300Model
 from hydrosandbox.sim.actuators import Command
 from hydrosandbox.sim.advance import FlapLoad, JointLoad, Outputs, State, WrenchMatrix
+from hydrosandbox.sim.hulls import HullContact
 from hydrosandbox.sim.linear import LinearModel
 from hydrosandbox.sim.linearize import Jacobian
 from hydrosandbox.sim.simulator import Simulator, build
@@ -144,6 +146,8 @@ __all__ = [
     "HeightRadar",
     "Hold",
     "HsError",
+    "Hull",
+    "HullContact",
     "IllPosedTrim",
     "InvalidDefinition",
     "InvalidGeometry",

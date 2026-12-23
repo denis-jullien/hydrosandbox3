@@ -83,6 +83,17 @@ def test_the_glb_keel_line_is_the_keel_line_of_the_stl_within_1_5_millimetres():
     assert len(keel) == 10
 
 
+def test_the_two_hulls_of_the_craft_file_are_at_the_hulls_of_the_glb():
+    # The middle of the port hull of the glb below 0.2 m is at y = 0.401 to 0.404 m at five
+    # stations; the STL file is one demihull about y = 0, and the craft file puts it at 0.400 m.
+    glb = _glb_points()
+    for station in (0.1, 0.5, 0.9, 1.3, 1.7):
+        near = glb[(np.abs(glb[:, 0] - station) < HALF_WIDTH_M) & (glb[:, 2] < 0.2)]
+        for side in (1.0, -1.0):
+            y = side * near[side * near[:, 1] > 0.0, 1]
+            assert 0.5 * (y.min() + y.max()) == pytest.approx(0.400, abs=5e-3)
+
+
 def test_the_glb_is_centred_in_y_and_starts_at_the_stern():
     glb = _glb_points()
     assert glb[:, 1].min() == pytest.approx(-glb[:, 1].max(), abs=5e-3)

@@ -28,6 +28,7 @@ const SAMPLES: [string, string, unknown][] = [
         run_file: '/r.py', craft_name: 'MiniPOC', shape_id: 'a', mechanism_id: 'b', mode: 'realtime', realtime_factor: 1,
         dt_s: 0.005, controller_period_s: 0.05, epoch: 1, paused: false, sensor_names: ['imu'], sensor_periods_s: [0.0025],
         control_names: ['shaft_cmd'], mesh_id: 'c', radar_names: ['radar_port'], radar_half_angle_rad: [0.46],
+        density_kgm3: 1025,
     }],
     ['/diagnostics', 'diagnostic_msgs/DiagnosticArray', {
         header: { stamp, frame_id: '' },

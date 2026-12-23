@@ -22,7 +22,10 @@
     import { frameSimDt, poseTracker } from '$lib/sim/stores/poseTracker';
     import { sunDirection } from '$lib/sim/sun';
     import { sea } from '$lib/waves/store';
-    import { waterHeight } from '$lib/waves/surface';
+    import { SeaPatch } from '$lib/waves/patch';
+    import { heightBound } from '$lib/waves/sea';
+    import { plantRun } from '$lib/vessel/plantRun';
+    import { vesselScene } from '$lib/vessel/scene';
     import { effectiveLevels } from '$lib/sim/effects/levels';
     import { resolveWaterType } from '$lib/sim/effects/waterTypes';
     import { applyOptics, runup, trail as trailHooks, wakeBands } from '$lib/sim/effects/waterHooks';
@@ -37,6 +40,7 @@
     import { FluidSim, SIDE_FLOATS, checkDevice, resumed, sheetLayers, withValidation } from '$lib/sim/effects/fluid/fluid';
     import { SpectralWake, wakeForSpray } from '$lib/sim/effects/wake/wake';
     import { hullWet } from '$lib/sim/effects/wake/forcing';
+    import { RHO } from '$lib/sim/effects/wake/params';
     import { TrailField } from '$lib/sim/effects/trail/trailField';
     import { TRAIL_SPECS } from '$lib/sim/effects/trail/params';
     import { trailResumed } from '$lib/sim/effects/trail/sources';
@@ -128,9 +132,8 @@
             }
         });
     });
-    /** The sea's height bound (m): Σ amplitudes (the hull test skips the sea above it). */
-    const seaBoundOf = (s: { current: { amplitude: number[] } }): number =>
-        s.current.amplitude.reduce((a, v) => a + Math.abs(v), 0);
+    /** The sea near the vessel in this frame, shared by the reads of the frame. */
+    const seaPatch = new SeaPatch();
     // The vessel's hull map (built with the emitters): the spray hitting the hull is deflected.
     let hullMap: HullMap | null = null;
     // Map frame → vessel (the vessel's up as y), and the map frame's world matrix this frame.
@@ -226,12 +229,11 @@
     const runSpectral = guardLayer('spectral wake', () => {
         const t = target;
         if (!t || !ensureSpectral() || !spectral) return;
-        const seaNow = get(sea), simT = poseTracker.currentSimT(), cx = t.position.x, cz = t.position.z;
         spectral.step(gpu, {
             dt: frame.dt, boat: t.position, velocity: velocity.linear, angular: velocity.angular, vessel: t,
             emitters: frame.list, hull: hullMap ? { map: hullMap, pose: hullPose, wet: frame.hullWet } : null,
-            seaHeight: (x, z) => waterHeight(seaNow, x, z, simT, cx, cz),
-            depth: $waterEffects.seabed ? $waterEffects.seabedDepthM : Infinity, simT,
+            seaHeight: seaPatch.height, scene: $vesselScene.vessel?.scene ?? null, densityKgm3: $plantRun?.density_kgm3 ?? RHO,
+            depth: $waterEffects.seabed ? $waterEffects.seabedDepthM : Infinity, simT: poseTracker.currentSimT(),
             jumped: frame.jumped, heightOn: wakeHeightFactor(levels.foam, get(viewerOptions).exactSurface) === 1,
             splashOn: levels.spray > 0 && !!fluid && !!spectral?.bands.some((b) => b.spec.split === 'strut'),
         });
@@ -246,7 +248,6 @@
     const runTrail = guardLayer('trail', () => {
         const t = target;
         if (!trail || !t) return;
-        const seaNow = get(sea), simT = poseTracker.currentSimT(), cx = t.position.x, cz = t.position.z;
         trail.step(gpu, {
             dt: frame.dt, boat: t.position, velocity: velocity.linear, speed: Math.hypot(velocity.linear.x, velocity.linear.z),
             struts: frame.list.map((e) => ({ point: e.point, prev: e.prev, chordDir: e.chordDir, chord: e.chord, thickness: e.thickness, flowSpeed: e.flowSpeed })),
@@ -324,15 +325,14 @@
             for (const h of histories) h?.clear();
         }
         const seaNow = get(sea);
-        const simT = poseTracker.currentSimT();
-        const cx = t.position.x, cz = t.position.z;
+        seaPatch.begin(seaNow, poseTracker.currentSimT(), t.position.x, t.position.z);
         vesselPose(t, hullFrame, hullPose);
         // Whether the hull touches the sea: tested once here for the wake and the trail (a sum over the
         // sea's components under ~1000 bottom cells while foilborne).
-        frame.hullWet = hullMap ? hullWet(hullMap, hullPose, (x, z) => waterHeight(seaNow, x, z, simT, cx, cz), seaBoundOf(seaNow)) : false;
+        frame.hullWet = hullMap ? hullWet(hullMap, hullPose, seaPatch.height, heightBound(seaNow)) : false;
         // The contact: sea + the wake read back at the struts (one frame late; the exact surface: the sea).
         const wakeOn = !!spectral?.ready && !get(viewerOptions).exactSurface;
-        frame.list = emitters?.update((x, z) => waterHeight(seaNow, x, z, simT, cx, cz) + (wakeOn ? spectral!.heightNear(x, z) : 0), {
+        frame.list = emitters?.update((x, z) => seaPatch.height(x, z) + (wakeOn ? spectral!.heightNear(x, z) : 0), {
             position: t.position, velocity: velocity.linear, angular: velocity.angular,
         }) ?? [];
     }, (name) => {

@@ -7,7 +7,7 @@ group of each triangle and the groups (design 7.3 of the studio workbench). `ref
 An error names the file of the reference. The bytes of the file must have the SHA-256 of the
 reference: a file that changed after the reference was made is refused (`InvalidDefinition`).
 
-- STL (`.stl`): `hydrosandbox.reference.stl`, one group. The points of the file are in its unit:
+- STL (`.stl`): `hydrosandbox.stl`, one group. The points of the file are in its unit:
   they are made metres with the unit of the placement.
 - STEP (`.stp`, `.step`): `hydrosandbox.cad.kernel.triangles`, one group for each shape (each
   solid, then each shell that is in no solid, then each face that is in no shell), from one
@@ -64,8 +64,8 @@ from hydrosandbox.definition import reference_file
 from hydrosandbox.errors import InvalidDefinition
 from hydrosandbox.placement import UNITS
 from hydrosandbox.reference import rhino as rhino_file
-from hydrosandbox.reference import stl
 from hydrosandbox.reference.names import numbered
+from hydrosandbox.stl import read as read_stl
 from hydrosandbox.store import Store, file_hash, key_of
 
 __all__ = ["BUDGET", "KIND", "LARGEST_RHINO_FILE_MB", "VERSION", "Group", "ReferenceMesh", "kept",
@@ -236,7 +236,7 @@ Record = dict[str, Any]
 
 
 def _stl(reference: reference_file.Reference, file: Path, budget: int) -> tuple[Arrays, Record]:
-    points, triangles, name = stl.read(file, budget)
+    points, triangles, name = read_stl(file, budget)
     points *= UNITS[reference.unit]  # the reader gives a new float64 array: made metres in place
     body = reference.placement.to_body(points)
     del points
