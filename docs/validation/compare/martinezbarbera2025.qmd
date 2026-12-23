@@ -1,0 +1,96 @@
+---
+title: "Martinez-Barbera 2025: a kitefoil in a towing tank"
+jupyter: python3
+---
+
+```{python}
+#| include: false
+from common import *
+
+DEEP, SHALLOW = data("martinezbarbera2025_deep")["rows"], data("martinezbarbera2025_shallow")["rows"]
+CHORD = data("martinezbarbera2025_deep")["mean_chord_m"]
+C9, M4 = record("lift")["c9"], record("free_surface")["m4"]["rows"]
+LL_RUNS = read(RESULTS / "martinezbarbera2025_ll.json")["runs"]
+
+
+def ll(setting, row, h_c):
+    return next(r for r in LL_RUNS[setting] if (r["speed_ms"], r["alpha_deg"]) == (row["speed_ms"], row["alpha_deg"])
+                and abs(r["depth_m"] / CHORD - h_c) < 1e-6)["cl"]
+
+
+FOUND = {name: column(C9[run]["factors"], "cl") for name, run in HS.items()}
+FOUND |= {name: np.array([ll(run, r, 9.5) for r in DEEP]) for name, run in LL.items()}
+ALPHA, CL, SPEED = (column(DEEP, k) for k in ("alpha_deg", "cl", "speed_ms"))
+```
+
+## Results
+
+- **Lift slope, deep:** the four models are from -2.4 to +5.8 %. HS is at -2.4 % and LL at +1.3 % with
+  their defaults: LL is slightly nearer.
+- **Zero-lift angle:** all the models are about 1.4 deg too high, so their lift is about 0.13 too low
+  at the same incidence. The two codes agree on this. The authors name transition,
+  bending of the foil and the tank walls as possible causes.
+- **Loss of lift near the surface:** at the depths with three or more tests (1 to 4 chords) HS is
+  within 1 % of the test in the mean, and LL is 1 to 5 % high.
+- **10 deg:** LL gives 1.10 to 1.15 and HS 1.16 to 1.26 (test: 1.15). HS in this lift mode has no
+  stall, so its good value with the default is not a proof.
+
+## Input and limits
+
+Kitefoil, area 0.059 m2, mean chord 0.0735 m, Re 2.6e5 to 2.9e5. HS is check C9 of `lift.md` (deep) and
+check M4 of `free_surface.md` (shallow).
+
+- LL has the two wings only. In HS the mast and the fuselage give no lift (below 0.0001).
+- LL uses one section for each wing. The zero-lift angle of the true sections changes by less than
+  0.04 deg along the span.
+- **LL near stall depends on its start.** At 10 deg the runner goes up in steps of 0.5 deg. With other
+  steps the default setting gives 1.15 and not 1.10. The depths with one row (0.5 c and 3 to 6 c) are at
+  10 deg, so their LL values have this error.
+- **Mesh.** Two times the panels change LL by less than 0.6 % (at 5 deg and less).
+- **Tank walls** are not in the models.
+
+## Deep (9.5 chords)
+
+```{python}
+#| label: fig-lift
+#| fig-cap: "Lift coefficient at 3.5 m/s. Points: Tables B1 to B3; their uncertainty is smaller than the marker."
+fig, ax = plt.subplots()
+at = SPEED == 3.5
+ax.plot(ALPHA[at], CL[at], "o", **MEASURED, label="measured")
+for name, cl in FOUND.items():
+    ax.plot(ALPHA[at], cl[at], label=name, **STYLE[name])
+ax.set(xlabel="incidence (deg)", ylabel="CL")
+ax.legend()
+plt.show()
+```
+
+```{python}
+#| label: tbl-lift
+#| tbl-cap: "Line fit from -2.5 to 5 deg, the two speeds together, and the lift at 10 deg."
+fit = np.abs(ALPHA - 1.25) < 4
+slope, zero = line(ALPHA[fit], CL[fit])
+rows = [["Measured", f"{slope:.4f}", f"{zero:+.2f} deg", f"{CL[ALPHA == 10][0]:.3f}"]]
+for name, cl in FOUND.items():
+    s, z = line(ALPHA[fit], cl[fit])
+    rows.append([name, f"{s:.4f} ({100 * (s / slope - 1):+.1f} %)", f"{z:+.2f} deg", f"{cl[ALPHA == 10][0]:.3f}"])
+table(["", "Lift slope (per deg)", "Zero-lift angle", "CL at 10 deg"], rows)
+```
+
+## Loss of lift near the surface
+
+```{python}
+#| label: tbl-depth
+#| tbl-cap: "Lift over the lift at 9.5 chords, at the same incidence and speed (2.5 deg and more): mean of the rows."
+groups = {}
+for row, hs in zip(SHALLOW, M4):
+    if row["alpha_deg"] >= 2.5:
+        groups.setdefault(row["h_c"], []).append(
+            [hs["measured_ratio"], hs["ratio"], *(ll(s, row, row["h_c"]) / ll(s, row, 9.5) for s in LL.values())])
+rows = []
+for h_c in sorted(groups):
+    v = np.array(groups[h_c])
+    e = 100 * (v[:, 1:] / v[:, :1] - 1).mean(axis=0)
+    rows.append([f"{h_c:g} c", len(v), f"{v[:, 0].mean():.3f}",
+                 *(f"{v[:, k + 1].mean():.3f} ({e[k]:+.1f} %)" for k in range(3))])
+table(["Depth", "Rows", "Measured", "HS, tripped (default)", *LL], rows)
+```

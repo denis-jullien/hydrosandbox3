@@ -1,0 +1,72 @@
+---
+title: "Kramer 2018: a tapered wing near the surface, against CFD"
+jupyter: python3
+---
+
+```{python}
+#| include: false
+from common import *
+
+D, RUNS = data("kramer2018_free_surface"), runs("kramer2018")
+G = 9.81
+
+
+def ratios(rows):
+    """The incidence that gives the CFD lift with no free surface, and the lift ratio there."""
+    found = []
+    for case in D["cases"]:
+        depth = case["depth_c"] * D["mean_chord_m"]
+        speed = case["froude_h"] * np.sqrt(G * depth)
+        at = [r for r in rows if abs(r["speed_ms"] - speed) < 1e-6]
+        deep, near = ([r for r in at if (r["depth_m"] is None) == none] for none in (True, False))
+        alpha = np.interp(D["cl_no_surface"], column(deep, "cl"), column(deep, "alpha_deg"))
+        found.append((alpha, np.interp(alpha, column(near, "alpha_deg"), column(near, "cl")) / D["cl_no_surface"]))
+    return found
+
+
+FOUND = {name: ratios(rows) for name, rows in RUNS.items()}
+CFD = [c["cl"] / D["cl_no_surface"] for c in D["cases"]]
+```
+
+## Results
+
+- **HS** is within 0.6 % of the CFD at 1 chord, Fr_h 4, and 1.7 % high at Fr_h 6.
+- **LL** is 1.1 to 3.5 % low at 1 chord.
+- **At 2 chords** the two codes lose more lift than the CFD: HS by 2.4 %, LL by 3.1 to 3.3 %.
+- The transition setting changes these ratios by less than 1 %.
+
+## Input and limits
+
+Planar wing, aspect ratio 8, taper 0.5, mean chord 0.5 m, section LS(1)-0417.
+
+- **The reference is a CFD** (OpenFOAM, k-omega SST), not a measurement.
+- **The incidence is not stated.** Each model runs at the incidence that gives the CFD lift with no free
+  surface (0.365), and the page compares the ratio only. The incidence is from -0.4 to +0.1 deg.
+- **The sweep is not stated.** The page takes a straight quarter-chord line.
+- **Mesh.** A finer mesh changes the HS lift by 1 to 3 % and its ratio by less than 0.1 %.
+
+## Loss of lift
+
+```{python}
+#| label: tbl-ratio
+#| tbl-cap: "Lift over the lift with no free surface, and the difference from the CFD."
+table(["Depth", "Fr_h", "CFD", *FOUND], [
+    [f"{c['depth_c']:g} c", f"{c['froude_h']:g}", f"{CFD[k]:.3f}",
+     *(f"{v[k][1]:.3f} ({100 * (v[k][1] / CFD[k] - 1):+.1f} %)" for v in FOUND.values())]
+    for k, c in enumerate(D["cases"])])
+```
+
+```{python}
+#| label: fig-ratio
+#| fig-cap: "The same values."
+fig, ax = plt.subplots()
+x = np.arange(3)
+ax.plot(x, CFD, "o", **MEASURED, label="CFD")
+for k, (name, v) in enumerate(FOUND.items()):
+    ax.plot(x + 0.06 * (k + 1), [r for _, r in v], "x" if "lattice" in name else "s" if name.startswith("HS") else "^", ms=5,
+            color=STYLE[name]["color"], mfc="w" if "ls" in STYLE[name] else None, label=name)
+ax.set_xticks(x, [f"{c['depth_c']:g} c, Fr_h {c['froude_h']:g}" for c in D["cases"]])
+ax.set(ylabel="lift / lift with no free surface")
+ax.legend()
+plt.show()
+```

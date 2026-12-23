@@ -1,0 +1,490 @@
+{
+ "panels": {
+  "n_crit 0": 96,
+  "n_crit 9": 96,
+  "n_crit 9 fine": 192
+ },
+ "runs": {
+  "n_crit 0": [
+   {
+    "alpha_deg": 0.0,
+    "cd": 0.001640009562174479,
+    "cl": 0.022439892239040797,
+    "cl_wings": [
+     0.022439892070937075
+    ],
+    "depth_m": 0.457,
+    "flap_deg": 0.0,
+    "roll_deg": 0.0,
+    "speed_ms": 3.0,
+    "stalled": false
+   },
+   {
+    "alpha_deg": 0.0,
+    "cd": 0.0017876033782958985,
+    "cl": 0.01874032253689236,
+    "cl_wings": [
+     0.01874032351384974
+    ],
+    "depth_m": 0.1,
+    "flap_deg": 0.0,
+    "roll_deg": 0.0,
+    "speed_ms": 3.0,
+    "stalled": false
+   },
+   {
+    "alpha_deg": 0.0,
+    "cd": 0.0026694306267632376,
+    "cl": 0.049140272352430556,
+    "cl_wings": [
+     0.04914027255959809
+    ],
+    "depth_m": 0.457,
+    "flap_deg": 6.0,
+    "roll_deg": 0.0,
+    "speed_ms": 3.0,
+    "stalled": false
+   },
+   {
+    "alpha_deg": 0.0,
+    "cd": 0.003404009924994575,
+    "cl": 0.04170818752712674,
+    "cl_wings": [
+     0.04170818672556844
+    ],
+    "depth_m": 0.1,
+    "flap_deg": 6.0,
+    "roll_deg": 0.0,
+    "speed_ms": 3.0,
+    "stalled": false
+   },
+   {
+    "alpha_deg": 0.0,
+    "cd": 0.001588538967833227,
+    "cl": 0.022553750797193878,
+    "cl_wings": [
+     0.022553752316808215
+    ],
+    "depth_m": 0.457,
+    "flap_deg": 0.0,
+    "roll_deg": 0.0,
+    "speed_ms": 3.5,
+    "stalled": false
+   },
+   {
+    "alpha_deg": 0.0,
+    "cd": 0.0017116770841637437,
+    "cl": 0.01926540078922194,
+    "cl_wings": [
+     0.019265400234799907
+    ],
+    "depth_m": 0.1,
+    "flap_deg": 0.0,
+    "roll_deg": 0.0,
+    "speed_ms": 3.5,
+    "stalled": false
+   },
+   {
+    "alpha_deg": 0.0,
+    "cd": 0.002609809719786352,
+    "cl": 0.04953940628985969,
+    "cl_wings": [
+     0.0495394041565608
+    ],
+    "depth_m": 0.457,
+    "flap_deg": 6.0,
+    "roll_deg": 0.0,
+    "speed_ms": 3.5,
+    "stalled": false
+   },
+   {
+    "alpha_deg": 0.0,
+    "cd": 0.0032257307402941645,
+    "cl": 0.04294111228475765,
+    "cl_wings": [
+     0.042941112433313104
+    ],
+    "depth_m": 0.1,
+    "flap_deg": 6.0,
+    "roll_deg": 0.0,
+    "speed_ms": 3.5,
+    "stalled": false
+   },
+   {
+    "alpha_deg": 0.0,
+    "cd": 0.0015448864698410034,
+    "cl": 0.02268509101867676,
+    "cl_wings": [
+     0.022685091528343037
+    ],
+    "depth_m": 0.457,
+    "flap_deg": 0.0,
+    "roll_deg": 0.0,
+    "speed_ms": 4.0,
+    "stalled": false
+   },
+   {
+    "alpha_deg": 0.0,
+    "cd": 0.0016526287794113158,
+    "cl": 0.01965209197998047,
+    "cl_wings": [
+     0.01965209185628919
+    ],
+    "depth_m": 0.1,
+    "flap_deg": 0.0,
+    "roll_deg": 0.0,
+    "speed_ms": 4.0,
+    "stalled": false
+   },
+   {
+    "alpha_deg": 0.0,
+    "cd": 0.002552011013031006,
+    "cl": 0.049943687438964844,
+    "cl_wings": [
+     0.04994368412019685
+    ],
+    "depth_m": 0.457,
+    "flap_deg": 6.0,
+    "roll_deg": 0.0,
+    "speed_ms": 4.0,
+    "stalled": false
+   },
+   {
+    "alpha_deg": 0.0,
+    "cd": 0.003092989206314087,
+    "cl": 0.04386122131347656,
+    "cl_wings": [
+     0.043861220073420554
+    ],
+    "depth_m": 0.1,
+    "flap_deg": 6.0,
+    "roll_deg": 0.0,
+    "speed_ms": 4.0,
+    "stalled": false
+   },
+   {
+    "alpha_deg": 0.0,
+    "cd": 0.001507875042197145,
+    "cl": 0.02281394073109568,
+    "cl_wings": [
+     0.022813940603653958
+    ],
+    "depth_m": 0.457,
+    "flap_deg": 0.0,
+    "roll_deg": 0.0,
+    "speed_ms": 4.5,
+    "stalled": false
+   },
+   {
+    "alpha_deg": 0.0,
+    "cd": 0.0016055572886525848,
+    "cl": 0.01994519344376929,
+    "cl_wings": [
+     0.01994519350650134
+    ],
+    "depth_m": 0.1,
+    "flap_deg": 0.0,
+    "roll_deg": 0.0,
+    "speed_ms": 4.5,
+    "stalled": false
+   },
+   {
+    "alpha_deg": 0.0,
+    "cd": 0.0025013103720582562,
+    "cl": 0.0503255298755787,
+    "cl_wings": [
+     0.050325530377343115
+    ],
+    "depth_m": 0.457,
+    "flap_deg": 6.0,
+    "roll_deg": 0.0,
+    "speed_ms": 4.5,
+    "stalled": false
+   },
+   {
+    "alpha_deg": 0.0,
+    "cd": 0.0029934458791473764,
+    "cl": 0.04457255497685185,
+    "cl_wings": [
+     0.04457255754721018
+    ],
+    "depth_m": 0.1,
+    "flap_deg": 6.0,
+    "roll_deg": 0.0,
+    "speed_ms": 4.5,
+    "stalled": false
+   }
+  ],
+  "n_crit 9": [
+   {
+    "alpha_deg": 0.0,
+    "cd": 0.001155896504720052,
+    "cl": 0.026410987006293404,
+    "cl_wings": [
+     0.026410986331808897
+    ],
+    "depth_m": 0.457,
+    "flap_deg": 0.0,
+    "roll_deg": 0.0,
+    "speed_ms": 3.0,
+    "stalled": false
+   },
+   {
+    "alpha_deg": 0.0,
+    "cd": 0.0013797792858547635,
+    "cl": 0.021914449055989584,
+    "cl_wings": [
+     0.02191444930092742
+    ],
+    "depth_m": 0.1,
+    "flap_deg": 0.0,
+    "roll_deg": 0.0,
+    "speed_ms": 3.0,
+    "stalled": false
+   },
+   {
+    "alpha_deg": 0.0,
+    "cd": 0.002805863274468316,
+    "cl": 0.0576207275390625,
+    "cl_wings": [
+     0.05762072668390142
+    ],
+    "depth_m": 0.457,
+    "flap_deg": 6.0,
+    "roll_deg": 0.0,
+    "speed_ms": 3.0,
+    "stalled": false
+   },
+   {
+    "alpha_deg": 0.0,
+    "cd": 0.0037304772271050347,
+    "cl": 0.04718773057725695,
+    "cl_wings": [
+     0.04718773379766693
+    ],
+    "depth_m": 0.1,
+    "flap_deg": 6.0,
+    "roll_deg": 0.0,
+    "speed_ms": 3.0,
+    "stalled": false
+   },
+   {
+    "alpha_deg": 0.0,
+    "cd": 0.0010817682694415657,
+    "cl": 0.02598175422512755,
+    "cl_wings": [
+     0.025981753951964937
+    ],
+    "depth_m": 0.457,
+    "flap_deg": 0.0,
+    "roll_deg": 0.0,
+    "speed_ms": 3.5,
+    "stalled": false
+   },
+   {
+    "alpha_deg": 0.0,
+    "cd": 0.0012835241823780294,
+    "cl": 0.022451191804846938,
+    "cl_wings": [
+     0.022451190716377935
+    ],
+    "depth_m": 0.1,
+    "flap_deg": 0.0,
+    "roll_deg": 0.0,
+    "speed_ms": 3.5,
+    "stalled": false
+   },
+   {
+    "alpha_deg": 0.0,
+    "cd": 0.002719979733836894,
+    "cl": 0.05995672731983418,
+    "cl_wings": [
+     0.05995672585070133
+    ],
+    "depth_m": 0.457,
+    "flap_deg": 6.0,
+    "roll_deg": 0.0,
+    "speed_ms": 3.5,
+    "stalled": false
+   },
+   {
+    "alpha_deg": 0.0,
+    "cd": 0.0035675403828523597,
+    "cl": 0.05072001554528061,
+    "cl_wings": [
+     0.05072001956144766
+    ],
+    "depth_m": 0.1,
+    "flap_deg": 6.0,
+    "roll_deg": 0.0,
+    "speed_ms": 3.5,
+    "stalled": false
+   },
+   {
+    "alpha_deg": 0.0,
+    "cd": 0.0010279078483581543,
+    "cl": 0.025751968383789063,
+    "cl_wings": [
+     0.025751966322422958
+    ],
+    "depth_m": 0.457,
+    "flap_deg": 0.0,
+    "roll_deg": 0.0,
+    "speed_ms": 4.0,
+    "stalled": false
+   },
+   {
+    "alpha_deg": 0.0,
+    "cd": 0.0012118606567382813,
+    "cl": 0.022763141632080076,
+    "cl_wings": [
+     0.02276314290269511
+    ],
+    "depth_m": 0.1,
+    "flap_deg": 0.0,
+    "roll_deg": 0.0,
+    "speed_ms": 4.0,
+    "stalled": false
+   },
+   {
+    "alpha_deg": 0.0,
+    "cd": 0.0026371667385101318,
+    "cl": 0.061448974609375,
+    "cl_wings": [
+     0.06144897337350994
+    ],
+    "depth_m": 0.457,
+    "flap_deg": 6.0,
+    "roll_deg": 0.0,
+    "speed_ms": 4.0,
+    "stalled": false
+   },
+   {
+    "alpha_deg": 0.0,
+    "cd": 0.0034177637100219725,
+    "cl": 0.05298744201660156,
+    "cl_wings": [
+     0.05298744501080364
+    ],
+    "depth_m": 0.1,
+    "flap_deg": 6.0,
+    "roll_deg": 0.0,
+    "speed_ms": 4.0,
+    "stalled": false
+   },
+   {
+    "alpha_deg": 0.0,
+    "cd": 0.0009899623541184414,
+    "cl": 0.025681284963348764,
+    "cl_wings": [
+     0.025681283728621992
+    ],
+    "depth_m": 0.457,
+    "flap_deg": 0.0,
+    "roll_deg": 0.0,
+    "speed_ms": 4.5,
+    "stalled": false
+   },
+   {
+    "alpha_deg": 0.0,
+    "cd": 0.001159534689820843,
+    "cl": 0.02297899184992284,
+    "cl_wings": [
+     0.02297899111259131
+    ],
+    "depth_m": 0.1,
+    "flap_deg": 0.0,
+    "roll_deg": 0.0,
+    "speed_ms": 4.5,
+    "stalled": false
+   },
+   {
+    "alpha_deg": 0.0,
+    "cd": 0.0025586883168161653,
+    "cl": 0.06228408323688272,
+    "cl_wings": [
+     0.06228408608833949
+    ],
+    "depth_m": 0.457,
+    "flap_deg": 6.0,
+    "roll_deg": 0.0,
+    "speed_ms": 4.5,
+    "stalled": false
+   },
+   {
+    "alpha_deg": 0.0,
+    "cd": 0.003283256624951775,
+    "cl": 0.05432792004243827,
+    "cl_wings": [
+     0.05432791428948626
+    ],
+    "depth_m": 0.1,
+    "flap_deg": 6.0,
+    "roll_deg": 0.0,
+    "speed_ms": 4.5,
+    "stalled": false
+   }
+  ],
+  "n_crit 9 fine": [
+   {
+    "alpha_deg": 0.0,
+    "cd": 0.0010280144214630128,
+    "cl": 0.025753395080566406,
+    "cl_wings": [
+     0.025753396254927792
+    ],
+    "depth_m": 0.457,
+    "flap_deg": 0.0,
+    "roll_deg": 0.0,
+    "speed_ms": 4.0,
+    "stalled": false
+   },
+   {
+    "alpha_deg": 0.0,
+    "cd": 0.0012119773626327515,
+    "cl": 0.02276436233520508,
+    "cl_wings": [
+     0.022764364290393132
+    ],
+    "depth_m": 0.1,
+    "flap_deg": 0.0,
+    "roll_deg": 0.0,
+    "speed_ms": 4.0,
+    "stalled": false
+   },
+   {
+    "alpha_deg": 0.0,
+    "cd": 0.0026374356746673585,
+    "cl": 0.06145220947265625,
+    "cl_wings": [
+     0.06145221290923655
+    ],
+    "depth_m": 0.457,
+    "flap_deg": 6.0,
+    "roll_deg": 0.0,
+    "speed_ms": 4.0,
+    "stalled": false
+   },
+   {
+    "alpha_deg": 0.0,
+    "cd": 0.003418073892593384,
+    "cl": 0.05299017333984375,
+    "cl_wings": [
+     0.0529901749749406
+    ],
+    "depth_m": 0.1,
+    "flap_deg": 6.0,
+    "roll_deg": 0.0,
+    "speed_ms": 4.0,
+    "stalled": false
+   }
+  ]
+ },
+ "version": {
+  "date": "2026-12-23 06:16",
+  "device": "cuda:0",
+  "fcs_sandbox2": "8b984281",
+  "hydrosandbox3": "db27b30f-dirty",
+  "jax": "0.11.2"
+ }
+}

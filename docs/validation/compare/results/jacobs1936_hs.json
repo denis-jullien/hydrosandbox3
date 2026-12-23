@@ -1,0 +1,453 @@
+{
+ "runs": {
+  "free": [
+   {
+    "alpha_deg": -8.0,
+    "cd": 0.021736341789206366,
+    "cl": -0.5267665348769136,
+    "depth_m": null,
+    "flap_deg": 0.0,
+    "health": [
+     "viscous: the free setting, viscosity 1.55637e-07 m2/s, 1 tables",
+     "viscous: part 'wing', section 'NACA 23012' (1938c2624a6cfa95): the incidence sweep is open low in 3 of 3 cells; it does not reach the stall on that side and the drag outside it is the end value",
+     "viscous: part 'wing', section 'NACA 23012' (1938c2624a6cfa95): the incidence sweep is open high in 1 of 3 cells; it does not reach the stall on that side and the drag outside it is the end value"
+    ],
+    "roll_deg": 0.0,
+    "speed_ms": 10.0
+   },
+   {
+    "alpha_deg": -6.0,
+    "cd": 0.014120210528964849,
+    "cl": -0.3761809363855376,
+    "depth_m": null,
+    "flap_deg": 0.0,
+    "health": [
+     "viscous: the free setting, viscosity 1.55637e-07 m2/s, 1 tables",
+     "viscous: part 'wing', section 'NACA 23012' (1938c2624a6cfa95): the incidence sweep is open low in 3 of 3 cells; it does not reach the stall on that side and the drag outside it is the end value",
+     "viscous: part 'wing', section 'NACA 23012' (1938c2624a6cfa95): the incidence sweep is open high in 1 of 3 cells; it does not reach the stall on that side and the drag outside it is the end value"
+    ],
+    "roll_deg": 0.0,
+    "speed_ms": 10.0
+   },
+   {
+    "alpha_deg": -4.0,
+    "cd": 0.009099644203211998,
+    "cl": -0.22506800656418371,
+    "depth_m": null,
+    "flap_deg": 0.0,
+    "health": [
+     "viscous: the free setting, viscosity 1.55637e-07 m2/s, 1 tables",
+     "viscous: part 'wing', section 'NACA 23012' (1938c2624a6cfa95): the incidence sweep is open low in 3 of 3 cells; it does not reach the stall on that side and the drag outside it is the end value",
+     "viscous: part 'wing', section 'NACA 23012' (1938c2624a6cfa95): the incidence sweep is open high in 1 of 3 cells; it does not reach the stall on that side and the drag outside it is the end value"
+    ],
+    "roll_deg": 0.0,
+    "speed_ms": 10.0
+   },
+   {
+    "alpha_deg": -2.0,
+    "cd": 0.006649992786275961,
+    "cl": -0.07363594577489768,
+    "depth_m": null,
+    "flap_deg": 0.0,
+    "health": [
+     "viscous: the free setting, viscosity 1.55637e-07 m2/s, 1 tables",
+     "viscous: part 'wing', section 'NACA 23012' (1938c2624a6cfa95): the incidence sweep is open low in 3 of 3 cells; it does not reach the stall on that side and the drag outside it is the end value",
+     "viscous: part 'wing', section 'NACA 23012' (1938c2624a6cfa95): the incidence sweep is open high in 1 of 3 cells; it does not reach the stall on that side and the drag outside it is the end value"
+    ],
+    "roll_deg": 0.0,
+    "speed_ms": 10.0
+   },
+   {
+    "alpha_deg": 0.0,
+    "cd": 0.0064434127534960155,
+    "cl": 0.07790619928616364,
+    "depth_m": null,
+    "flap_deg": 0.0,
+    "health": [
+     "viscous: the free setting, viscosity 1.55637e-07 m2/s, 1 tables",
+     "viscous: part 'wing', section 'NACA 23012' (1938c2624a6cfa95): the incidence sweep is open low in 3 of 3 cells; it does not reach the stall on that side and the drag outside it is the end value",
+     "viscous: part 'wing', section 'NACA 23012' (1938c2624a6cfa95): the incidence sweep is open high in 1 of 3 cells; it does not reach the stall on that side and the drag outside it is the end value"
+    ],
+    "roll_deg": 0.0,
+    "speed_ms": 10.0
+   },
+   {
+    "alpha_deg": 2.0,
+    "cd": 0.008200041593683401,
+    "cl": 0.22934908465072892,
+    "depth_m": null,
+    "flap_deg": 0.0,
+    "health": [
+     "viscous: the free setting, viscosity 1.55637e-07 m2/s, 1 tables",
+     "viscous: part 'wing', section 'NACA 23012' (1938c2624a6cfa95): the incidence sweep is open low in 3 of 3 cells; it does not reach the stall on that side and the drag outside it is the end value",
+     "viscous: part 'wing', section 'NACA 23012' (1938c2624a6cfa95): the incidence sweep is open high in 1 of 3 cells; it does not reach the stall on that side and the drag outside it is the end value"
+    ],
+    "roll_deg": 0.0,
+    "speed_ms": 10.0
+   },
+   {
+    "alpha_deg": 4.0,
+    "cd": 0.012971549137506746,
+    "cl": 0.380483619624568,
+    "depth_m": null,
+    "flap_deg": 0.0,
+    "health": [
+     "viscous: the free setting, viscosity 1.55637e-07 m2/s, 1 tables",
+     "viscous: part 'wing', section 'NACA 23012' (1938c2624a6cfa95): the incidence sweep is open low in 3 of 3 cells; it does not reach the stall on that side and the drag outside it is the end value",
+     "viscous: part 'wing', section 'NACA 23012' (1938c2624a6cfa95): the incidence sweep is open high in 1 of 3 cells; it does not reach the stall on that side and the drag outside it is the end value"
+    ],
+    "roll_deg": 0.0,
+    "speed_ms": 10.0
+   },
+   {
+    "alpha_deg": 6.0,
+    "cd": 0.0205220440464618,
+    "cl": 0.5311015160375306,
+    "depth_m": null,
+    "flap_deg": 0.0,
+    "health": [
+     "viscous: the free setting, viscosity 1.55637e-07 m2/s, 1 tables",
+     "viscous: part 'wing', section 'NACA 23012' (1938c2624a6cfa95): the incidence sweep is open low in 3 of 3 cells; it does not reach the stall on that side and the drag outside it is the end value",
+     "viscous: part 'wing', section 'NACA 23012' (1938c2624a6cfa95): the incidence sweep is open high in 1 of 3 cells; it does not reach the stall on that side and the drag outside it is the end value"
+    ],
+    "roll_deg": 0.0,
+    "speed_ms": 10.0
+   },
+   {
+    "alpha_deg": 8.0,
+    "cd": 0.030718614418486397,
+    "cl": 0.6809958334259054,
+    "depth_m": null,
+    "flap_deg": 0.0,
+    "health": [
+     "viscous: the free setting, viscosity 1.55637e-07 m2/s, 1 tables",
+     "viscous: part 'wing', section 'NACA 23012' (1938c2624a6cfa95): the incidence sweep is open low in 3 of 3 cells; it does not reach the stall on that side and the drag outside it is the end value",
+     "viscous: part 'wing', section 'NACA 23012' (1938c2624a6cfa95): the incidence sweep is open high in 1 of 3 cells; it does not reach the stall on that side and the drag outside it is the end value"
+    ],
+    "roll_deg": 0.0,
+    "speed_ms": 10.0
+   }
+  ],
+  "lattice": [
+   {
+    "alpha_deg": -8.0,
+    "cd": 0.014302563751448782,
+    "cl": -0.5146217502668395,
+    "depth_m": null,
+    "flap_deg": 0.0,
+    "health": [],
+    "roll_deg": 0.0,
+    "speed_ms": 10.0
+   },
+   {
+    "alpha_deg": -6.0,
+    "cd": 0.007321908917706457,
+    "cl": -0.3684264787560573,
+    "depth_m": null,
+    "flap_deg": 0.0,
+    "health": [],
+    "roll_deg": 0.0,
+    "speed_ms": 10.0
+   },
+   {
+    "alpha_deg": -4.0,
+    "cd": 0.00264899229862535,
+    "cl": -0.2217254548844871,
+    "depth_m": null,
+    "flap_deg": 0.0,
+    "health": [],
+    "roll_deg": 0.0,
+    "speed_ms": 10.0
+   },
+   {
+    "alpha_deg": -2.0,
+    "cd": 0.00030012805587531814,
+    "cl": -0.0747180442275642,
+    "depth_m": null,
+    "flap_deg": 0.0,
+    "health": [],
+    "roll_deg": 0.0,
+    "speed_ms": 10.0
+   },
+   {
+    "alpha_deg": 0.0,
+    "cd": 0.0002835686754855406,
+    "cl": 0.07239558816252127,
+    "depth_m": null,
+    "flap_deg": 0.0,
+    "health": [],
+    "roll_deg": 0.0,
+    "speed_ms": 10.0
+   },
+   {
+    "alpha_deg": 2.0,
+    "cd": 0.0025994732203291587,
+    "cl": 0.21941499539478795,
+    "depth_m": null,
+    "flap_deg": 0.0,
+    "health": [],
+    "roll_deg": 0.0,
+    "speed_ms": 10.0
+   },
+   {
+    "alpha_deg": 4.0,
+    "cd": 0.007239906301119515,
+    "cl": 0.3661399677803423,
+    "depth_m": null,
+    "flap_deg": 0.0,
+    "health": [],
+    "roll_deg": 0.0,
+    "speed_ms": 10.0
+   },
+   {
+    "alpha_deg": 6.0,
+    "cd": 0.014188867773635282,
+    "cl": 0.5123710506517362,
+    "depth_m": null,
+    "flap_deg": 0.0,
+    "health": [],
+    "roll_deg": 0.0,
+    "speed_ms": 10.0
+   },
+   {
+    "alpha_deg": 8.0,
+    "cd": 0.02342235296934059,
+    "cl": 0.657910058344547,
+    "depth_m": null,
+    "flap_deg": 0.0,
+    "health": [],
+    "roll_deg": 0.0,
+    "speed_ms": 10.0
+   }
+  ],
+  "lattice fine": [
+   {
+    "alpha_deg": -8.0,
+    "cd": 0.014394118615170603,
+    "cl": -0.5162847576712657,
+    "depth_m": null,
+    "flap_deg": 0.0,
+    "health": [],
+    "roll_deg": 0.0,
+    "speed_ms": 10.0
+   },
+   {
+    "alpha_deg": -6.0,
+    "cd": 0.007383970745537088,
+    "cl": -0.37000985951604654,
+    "depth_m": null,
+    "flap_deg": 0.0,
+    "health": [],
+    "roll_deg": 0.0,
+    "speed_ms": 10.0
+   },
+   {
+    "alpha_deg": -4.0,
+    "cd": 0.0026846181785190517,
+    "cl": -0.22323866511977405,
+    "depth_m": null,
+    "flap_deg": 0.0,
+    "health": [],
+    "roll_deg": 0.0,
+    "speed_ms": 10.0
+   },
+   {
+    "alpha_deg": -2.0,
+    "cd": 0.0003116726438472745,
+    "cl": -0.07616607645414732,
+    "depth_m": null,
+    "flap_deg": 0.0,
+    "health": [],
+    "roll_deg": 0.0,
+    "speed_ms": 10.0
+   },
+   {
+    "alpha_deg": 0.0,
+    "cd": 0.00027309089579097577,
+    "cl": 0.07101227843959328,
+    "depth_m": null,
+    "flap_deg": 0.0,
+    "health": [],
+    "roll_deg": 0.0,
+    "speed_ms": 10.0
+   },
+   {
+    "alpha_deg": 2.0,
+    "cd": 0.0025691478220339348,
+    "cl": 0.21810050879452322,
+    "depth_m": null,
+    "flap_deg": 0.0,
+    "health": [],
+    "roll_deg": 0.0,
+    "speed_ms": 10.0
+   },
+   {
+    "alpha_deg": 4.0,
+    "cd": 0.007192434775805148,
+    "cl": 0.36490292565729626,
+    "depth_m": null,
+    "flap_deg": 0.0,
+    "health": [],
+    "roll_deg": 0.0,
+    "speed_ms": 10.0
+   },
+   {
+    "alpha_deg": 6.0,
+    "cd": 0.014127883143775137,
+    "cl": 0.511224505529276,
+    "depth_m": null,
+    "flap_deg": 0.0,
+    "health": [],
+    "roll_deg": 0.0,
+    "speed_ms": 10.0
+   },
+   {
+    "alpha_deg": 8.0,
+    "cd": 0.023352813011792737,
+    "cl": 0.6568713510214913,
+    "depth_m": null,
+    "flap_deg": 0.0,
+    "health": [],
+    "roll_deg": 0.0,
+    "speed_ms": 10.0
+   }
+  ],
+  "tripped": [
+   {
+    "alpha_deg": -8.0,
+    "cd": 0.023771002191938822,
+    "cl": -0.5320841014372941,
+    "depth_m": null,
+    "flap_deg": 0.0,
+    "health": [
+     "viscous: the tripped setting, viscosity 1.55637e-07 m2/s, 1 tables",
+     "viscous: part 'wing', section 'NACA 23012' (1938c2624a6cfa95): the confidence of the tripped setting is 0.433 at flap 0.0 deg, Re 1.19e+07, below 0.5; the section drag there is not reliable",
+     "viscous: part 'wing', section 'NACA 23012' (1938c2624a6cfa95): the incidence sweep is open low in 3 of 3 cells; it does not reach the stall on that side and the drag outside it is the end value",
+     "viscous: part 'wing', section 'NACA 23012' (1938c2624a6cfa95): the incidence sweep is open high in 1 of 3 cells; it does not reach the stall on that side and the drag outside it is the end value"
+    ],
+    "roll_deg": 0.0,
+    "speed_ms": 10.0
+   },
+   {
+    "alpha_deg": -6.0,
+    "cd": 0.01587883883271385,
+    "cl": -0.38027196770058214,
+    "depth_m": null,
+    "flap_deg": 0.0,
+    "health": [
+     "viscous: the tripped setting, viscosity 1.55637e-07 m2/s, 1 tables",
+     "viscous: part 'wing', section 'NACA 23012' (1938c2624a6cfa95): the confidence of the tripped setting is 0.433 at flap 0.0 deg, Re 1.19e+07, below 0.5; the section drag there is not reliable",
+     "viscous: part 'wing', section 'NACA 23012' (1938c2624a6cfa95): the incidence sweep is open low in 3 of 3 cells; it does not reach the stall on that side and the drag outside it is the end value",
+     "viscous: part 'wing', section 'NACA 23012' (1938c2624a6cfa95): the incidence sweep is open high in 1 of 3 cells; it does not reach the stall on that side and the drag outside it is the end value"
+    ],
+    "roll_deg": 0.0,
+    "speed_ms": 10.0
+   },
+   {
+    "alpha_deg": -4.0,
+    "cd": 0.010611935227739396,
+    "cl": -0.2279258817060488,
+    "depth_m": null,
+    "flap_deg": 0.0,
+    "health": [
+     "viscous: the tripped setting, viscosity 1.55637e-07 m2/s, 1 tables",
+     "viscous: part 'wing', section 'NACA 23012' (1938c2624a6cfa95): the confidence of the tripped setting is 0.433 at flap 0.0 deg, Re 1.19e+07, below 0.5; the section drag there is not reliable",
+     "viscous: part 'wing', section 'NACA 23012' (1938c2624a6cfa95): the incidence sweep is open low in 3 of 3 cells; it does not reach the stall on that side and the drag outside it is the end value",
+     "viscous: part 'wing', section 'NACA 23012' (1938c2624a6cfa95): the incidence sweep is open high in 1 of 3 cells; it does not reach the stall on that side and the drag outside it is the end value"
+    ],
+    "roll_deg": 0.0,
+    "speed_ms": 10.0
+   },
+   {
+    "alpha_deg": -2.0,
+    "cd": 0.007967866846668531,
+    "cl": -0.07525654314669587,
+    "depth_m": null,
+    "flap_deg": 0.0,
+    "health": [
+     "viscous: the tripped setting, viscosity 1.55637e-07 m2/s, 1 tables",
+     "viscous: part 'wing', section 'NACA 23012' (1938c2624a6cfa95): the confidence of the tripped setting is 0.433 at flap 0.0 deg, Re 1.19e+07, below 0.5; the section drag there is not reliable",
+     "viscous: part 'wing', section 'NACA 23012' (1938c2624a6cfa95): the incidence sweep is open low in 3 of 3 cells; it does not reach the stall on that side and the drag outside it is the end value",
+     "viscous: part 'wing', section 'NACA 23012' (1938c2624a6cfa95): the incidence sweep is open high in 1 of 3 cells; it does not reach the stall on that side and the drag outside it is the end value"
+    ],
+    "roll_deg": 0.0,
+    "speed_ms": 10.0
+   },
+   {
+    "alpha_deg": 0.0,
+    "cd": 0.007921158901081077,
+    "cl": 0.0775244876522402,
+    "depth_m": null,
+    "flap_deg": 0.0,
+    "health": [
+     "viscous: the tripped setting, viscosity 1.55637e-07 m2/s, 1 tables",
+     "viscous: part 'wing', section 'NACA 23012' (1938c2624a6cfa95): the confidence of the tripped setting is 0.433 at flap 0.0 deg, Re 1.19e+07, below 0.5; the section drag there is not reliable",
+     "viscous: part 'wing', section 'NACA 23012' (1938c2624a6cfa95): the incidence sweep is open low in 3 of 3 cells; it does not reach the stall on that side and the drag outside it is the end value",
+     "viscous: part 'wing', section 'NACA 23012' (1938c2624a6cfa95): the incidence sweep is open high in 1 of 3 cells; it does not reach the stall on that side and the drag outside it is the end value"
+    ],
+    "roll_deg": 0.0,
+    "speed_ms": 10.0
+   },
+   {
+    "alpha_deg": 2.0,
+    "cd": 0.010481849051314223,
+    "cl": 0.230205347750997,
+    "depth_m": null,
+    "flap_deg": 0.0,
+    "health": [
+     "viscous: the tripped setting, viscosity 1.55637e-07 m2/s, 1 tables",
+     "viscous: part 'wing', section 'NACA 23012' (1938c2624a6cfa95): the confidence of the tripped setting is 0.433 at flap 0.0 deg, Re 1.19e+07, below 0.5; the section drag there is not reliable",
+     "viscous: part 'wing', section 'NACA 23012' (1938c2624a6cfa95): the incidence sweep is open low in 3 of 3 cells; it does not reach the stall on that side and the drag outside it is the end value",
+     "viscous: part 'wing', section 'NACA 23012' (1938c2624a6cfa95): the incidence sweep is open high in 1 of 3 cells; it does not reach the stall on that side and the drag outside it is the end value"
+    ],
+    "roll_deg": 0.0,
+    "speed_ms": 10.0
+   },
+   {
+    "alpha_deg": 4.0,
+    "cd": 0.01565259721046631,
+    "cl": 0.382574431121567,
+    "depth_m": null,
+    "flap_deg": 0.0,
+    "health": [
+     "viscous: the tripped setting, viscosity 1.55637e-07 m2/s, 1 tables",
+     "viscous: part 'wing', section 'NACA 23012' (1938c2624a6cfa95): the confidence of the tripped setting is 0.433 at flap 0.0 deg, Re 1.19e+07, below 0.5; the section drag there is not reliable",
+     "viscous: part 'wing', section 'NACA 23012' (1938c2624a6cfa95): the incidence sweep is open low in 3 of 3 cells; it does not reach the stall on that side and the drag outside it is the end value",
+     "viscous: part 'wing', section 'NACA 23012' (1938c2624a6cfa95): the incidence sweep is open high in 1 of 3 cells; it does not reach the stall on that side and the drag outside it is the end value"
+    ],
+    "roll_deg": 0.0,
+    "speed_ms": 10.0
+   },
+   {
+    "alpha_deg": 6.0,
+    "cd": 0.023396827405876116,
+    "cl": 0.5344209468578767,
+    "depth_m": null,
+    "flap_deg": 0.0,
+    "health": [
+     "viscous: the tripped setting, viscosity 1.55637e-07 m2/s, 1 tables",
+     "viscous: part 'wing', section 'NACA 23012' (1938c2624a6cfa95): the confidence of the tripped setting is 0.433 at flap 0.0 deg, Re 1.19e+07, below 0.5; the section drag there is not reliable",
+     "viscous: part 'wing', section 'NACA 23012' (1938c2624a6cfa95): the incidence sweep is open low in 3 of 3 cells; it does not reach the stall on that side and the drag outside it is the end value",
+     "viscous: part 'wing', section 'NACA 23012' (1938c2624a6cfa95): the incidence sweep is open high in 1 of 3 cells; it does not reach the stall on that side and the drag outside it is the end value"
+    ],
+    "roll_deg": 0.0,
+    "speed_ms": 10.0
+   },
+   {
+    "alpha_deg": 8.0,
+    "cd": 0.033677924691615305,
+    "cl": 0.6855354732540343,
+    "depth_m": null,
+    "flap_deg": 0.0,
+    "health": [
+     "viscous: the tripped setting, viscosity 1.55637e-07 m2/s, 1 tables",
+     "viscous: part 'wing', section 'NACA 23012' (1938c2624a6cfa95): the confidence of the tripped setting is 0.433 at flap 0.0 deg, Re 1.19e+07, below 0.5; the section drag there is not reliable",
+     "viscous: part 'wing', section 'NACA 23012' (1938c2624a6cfa95): the incidence sweep is open low in 3 of 3 cells; it does not reach the stall on that side and the drag outside it is the end value",
+     "viscous: part 'wing', section 'NACA 23012' (1938c2624a6cfa95): the incidence sweep is open high in 1 of 3 cells; it does not reach the stall on that side and the drag outside it is the end value"
+    ],
+    "roll_deg": 0.0,
+    "speed_ms": 10.0
+   }
+  ]
+ }
+}

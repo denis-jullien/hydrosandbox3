@@ -5,35 +5,38 @@ jupyter: python3
 
 ```{python}
 #| include: false
-import json
-from pathlib import Path
+from common import *
 
-import matplotlib.pyplot as plt
-import numpy as np
-from IPython.display import Markdown
-
-ROOT = next(p for p in Path.cwd().resolve().parents if (p / "pixi.toml").exists())
-DATA = ROOT / "tests" / "validation" / "data"
-AR4 = json.loads((DATA / "wadlin1955_ar4.json").read_text())
-AR10 = json.loads((DATA / "wadlin1955_ar10.json").read_text())
-M1 = json.loads((ROOT / "docs" / "validation" / "free_surface.json").read_text())["m1"]
-C10 = json.loads((ROOT / "docs" / "validation" / "lift.json").read_text())["c10"]
-LL = json.loads((ROOT / "docs" / "validation" / "compare" / "wadlin1955_ll.json").read_text())
-
+AR4, AR10 = data("wadlin1955_ar4"), data("wadlin1955_ar10")
+M1, C10 = record("free_surface")["m1"], record("lift")["c10"]
 HS_RUNS = {"HS, tripped (default)": "factors tripped", "HS, natural": "factors free"}
 LL_RUNS = {"LL, n_crit 0 (default)": 0, "LL, n_crit 9": 9}
-STYLE = {"HS, tripped (default)": dict(color="C0"), "HS, natural": dict(color="C0", ls="--"),
-         "LL, n_crit 0 (default)": dict(color="C1"), "LL, n_crit 9": dict(color="C1", ls="--")}
-plt.rcParams.update({"axes.grid": True, "grid.alpha": 0.3, "legend.fontsize": 8})
 
 
-def table(head, rows):
-    lines = ["| " + " | ".join(head) + " |", "|" + "---|" * len(head)]
-    return Markdown("\n".join(lines + ["| " + " | ".join(map(str, r)) + " |" for r in rows]))
+def ll_lines():
+    """The LL rows as one line fit for each foil, setting, speed and depth."""
+    found = {}
+    for foil, d in (("ar4", AR4), ("ar10", AR10)):
+        chord = d["model"]["chord_m"]
+        viscosity = 1.15e-5 * 0.3048**2 if foil == "ar4" else d["model"]["viscosity_m2s"]["tank_1_44F"]
+        for setting, rows in read(RESULTS / f"wadlin1955_{foil}_ll.json")["runs"].items():
+            groups = {}
+            for r in rows:
+                key = round(r["speed_ms"] / 0.3048, 1), round(r["depth_m"] / chord, 2)
+                groups.setdefault(key, []).append(r)
+            found[f"{foil} {setting}"] = [
+                dict(zip(("slope_per_deg", "alpha0_deg"), line(column(g, "alpha_deg"), column(g, "cl"))),
+                     speed_fps=fps, depth_c=depth, re=g[0]["speed_ms"] * chord / viscosity,
+                     cl=column(g, "cl"), alpha_deg=column(g, "alpha_deg"))
+                for (fps, depth), g in groups.items()]
+    return found
+
+
+LINES = ll_lines()
 
 
 def ll_rows(foil, n_crit, depth):
-    return [r for r in LL["runs"][f"{foil} n_crit {n_crit}"] if r["depth_c"] == depth]
+    return [r for r in LINES[f"{foil} n_crit {n_crit}"] if r["depth_c"] == depth]
 
 
 def ar10_curves(key):
@@ -80,12 +83,12 @@ DEPTHS = sorted({d for d, _ in RATIO})
 ## Results
 
 - **Lift slope, deep:** HS is nearer to the measurement than LL. With natural transition the mean
-  error is -0.3 % for HS and +4.2 % for LL. With the default of each code it is -2.1 % and +2.8 %.
+  error is -0.3 % for HS and +4.2 % for LL. With the default of each code it is -2.1 % and +2.7 %.
 - **Zero-lift angle:** the transition setting decides. With natural transition HS is within
-  0.02 deg and LL within 0.08 deg in the mean. With the defaults the angle is 0.3 to 0.4 deg too high,
+  0.02 deg and LL within 0.07 deg in the mean. With the defaults the angle is 0.3 to 0.4 deg too high,
   so there is too little lift. The model of the report was polished, with no trip.
 - **Loss of lift near the surface:** at 1.09 chords and deeper, the two codes are within about 1 % of
-  the mean of the measurement. At 0.59 chords HS is 1.5 % too high and LL 4.6 to 4.8 %.
+  the mean of the measurement. At 0.59 chords HS is 1.5 % too high and LL 3.2 to 3.6 %.
 - The two tanks differ by up to 0.002 per deg (about 2.5 %), so this case cannot separate
   smaller errors of the slope.
 
@@ -144,7 +147,7 @@ table(["", "Lift slope", "Zero-lift angle"], [
 ```{python}
 #| label: fig-lift
 #| fig-cap: "Lift coefficient at 25 fps minus the middle of the measured band. Grey: the band of the faired lines of Fig. 7(b)."
-alpha = np.array(LL["alpha_deg"])
+alpha = ll_rows("ar10", 9, 3.84)[0]["alpha_deg"]
 band = np.array([AR10["fig_7b"]["band_cl"][f"{a:g}"] for a in alpha])
 middle = band.mean(axis=1)
 fig, ax = plt.subplots()

@@ -1,0 +1,774 @@
+{
+ "runs": {
+  "free": [
+   {
+    "alpha_deg": -2.0,
+    "cd": 0.0077480948728271435,
+    "cl": 0.1819615318521189,
+    "depth_m": 0.5,
+    "flap_deg": 0.0,
+    "health": [
+     "viscous: the free setting, viscosity 1e-06 m2/s, 1 tables",
+     "viscous: part 'wing', section 'LS(1)-0417' (887c7d46903c1f98): the incidence sweep is open low in 6 of 6 cells; it does not reach the stall on that side and the drag outside it is the end value",
+     "viscous: part 'wing', section 'LS(1)-0417' (887c7d46903c1f98): the incidence sweep is open high in 6 of 6 cells; it does not reach the stall on that side and the drag outside it is the end value"
+    ],
+    "roll_deg": 0.0,
+    "speed_ms": 8.858893836140041
+   },
+   {
+    "alpha_deg": 0.0,
+    "cd": 0.01219073489003106,
+    "cl": 0.3307051935447544,
+    "depth_m": 0.5,
+    "flap_deg": 0.0,
+    "health": [
+     "viscous: the free setting, viscosity 1e-06 m2/s, 1 tables",
+     "viscous: part 'wing', section 'LS(1)-0417' (887c7d46903c1f98): the incidence sweep is open low in 6 of 6 cells; it does not reach the stall on that side and the drag outside it is the end value",
+     "viscous: part 'wing', section 'LS(1)-0417' (887c7d46903c1f98): the incidence sweep is open high in 6 of 6 cells; it does not reach the stall on that side and the drag outside it is the end value"
+    ],
+    "roll_deg": 0.0,
+    "speed_ms": 8.858893836140041
+   },
+   {
+    "alpha_deg": 2.0,
+    "cd": 0.020331678589941945,
+    "cl": 0.4769766241351021,
+    "depth_m": 0.5,
+    "flap_deg": 0.0,
+    "health": [
+     "viscous: the free setting, viscosity 1e-06 m2/s, 1 tables",
+     "viscous: part 'wing', section 'LS(1)-0417' (887c7d46903c1f98): the incidence sweep is open low in 6 of 6 cells; it does not reach the stall on that side and the drag outside it is the end value",
+     "viscous: part 'wing', section 'LS(1)-0417' (887c7d46903c1f98): the incidence sweep is open high in 6 of 6 cells; it does not reach the stall on that side and the drag outside it is the end value"
+    ],
+    "roll_deg": 0.0,
+    "speed_ms": 8.858893836140041
+   },
+   {
+    "alpha_deg": -2.0,
+    "cd": 0.007059657616870875,
+    "cl": 0.2056211264856636,
+    "depth_m": null,
+    "flap_deg": 0.0,
+    "health": [
+     "viscous: the free setting, viscosity 1e-06 m2/s, 1 tables",
+     "viscous: part 'wing', section 'LS(1)-0417' (887c7d46903c1f98): the incidence sweep is open low in 6 of 6 cells; it does not reach the stall on that side and the drag outside it is the end value",
+     "viscous: part 'wing', section 'LS(1)-0417' (887c7d46903c1f98): the incidence sweep is open high in 6 of 6 cells; it does not reach the stall on that side and the drag outside it is the end value"
+    ],
+    "roll_deg": 0.0,
+    "speed_ms": 8.858893836140041
+   },
+   {
+    "alpha_deg": 0.0,
+    "cd": 0.010614246452858536,
+    "cl": 0.3868157747624928,
+    "depth_m": null,
+    "flap_deg": 0.0,
+    "health": [
+     "viscous: the free setting, viscosity 1e-06 m2/s, 1 tables",
+     "viscous: part 'wing', section 'LS(1)-0417' (887c7d46903c1f98): the incidence sweep is open low in 6 of 6 cells; it does not reach the stall on that side and the drag outside it is the end value",
+     "viscous: part 'wing', section 'LS(1)-0417' (887c7d46903c1f98): the incidence sweep is open high in 6 of 6 cells; it does not reach the stall on that side and the drag outside it is the end value"
+    ],
+    "roll_deg": 0.0,
+    "speed_ms": 8.858893836140041
+   },
+   {
+    "alpha_deg": 2.0,
+    "cd": 0.01811643503597818,
+    "cl": 0.5676261568545444,
+    "depth_m": null,
+    "flap_deg": 0.0,
+    "health": [
+     "viscous: the free setting, viscosity 1e-06 m2/s, 1 tables",
+     "viscous: part 'wing', section 'LS(1)-0417' (887c7d46903c1f98): the incidence sweep is open low in 6 of 6 cells; it does not reach the stall on that side and the drag outside it is the end value",
+     "viscous: part 'wing', section 'LS(1)-0417' (887c7d46903c1f98): the incidence sweep is open high in 6 of 6 cells; it does not reach the stall on that side and the drag outside it is the end value"
+    ],
+    "roll_deg": 0.0,
+    "speed_ms": 8.858893836140041
+   },
+   {
+    "alpha_deg": -2.0,
+    "cd": 0.007327475820364821,
+    "cl": 0.19389180482316498,
+    "depth_m": 1.0,
+    "flap_deg": 0.0,
+    "health": [
+     "viscous: the free setting, viscosity 1e-06 m2/s, 1 tables",
+     "viscous: part 'wing', section 'LS(1)-0417' (887c7d46903c1f98): the incidence sweep is open low in 6 of 6 cells; it does not reach the stall on that side and the drag outside it is the end value",
+     "viscous: part 'wing', section 'LS(1)-0417' (887c7d46903c1f98): the incidence sweep is open high in 6 of 6 cells; it does not reach the stall on that side and the drag outside it is the end value"
+    ],
+    "roll_deg": 0.0,
+    "speed_ms": 12.52836781069266
+   },
+   {
+    "alpha_deg": 0.0,
+    "cd": 0.011528090409213279,
+    "cl": 0.3615556823629779,
+    "depth_m": 1.0,
+    "flap_deg": 0.0,
+    "health": [
+     "viscous: the free setting, viscosity 1e-06 m2/s, 1 tables",
+     "viscous: part 'wing', section 'LS(1)-0417' (887c7d46903c1f98): the incidence sweep is open low in 6 of 6 cells; it does not reach the stall on that side and the drag outside it is the end value",
+     "viscous: part 'wing', section 'LS(1)-0417' (887c7d46903c1f98): the incidence sweep is open high in 6 of 6 cells; it does not reach the stall on that side and the drag outside it is the end value"
+    ],
+    "roll_deg": 0.0,
+    "speed_ms": 12.52836781069266
+   },
+   {
+    "alpha_deg": 2.0,
+    "cd": 0.01982236285487523,
+    "cl": 0.527718912374754,
+    "depth_m": 1.0,
+    "flap_deg": 0.0,
+    "health": [
+     "viscous: the free setting, viscosity 1e-06 m2/s, 1 tables",
+     "viscous: part 'wing', section 'LS(1)-0417' (887c7d46903c1f98): the incidence sweep is open low in 6 of 6 cells; it does not reach the stall on that side and the drag outside it is the end value",
+     "viscous: part 'wing', section 'LS(1)-0417' (887c7d46903c1f98): the incidence sweep is open high in 6 of 6 cells; it does not reach the stall on that side and the drag outside it is the end value"
+    ],
+    "roll_deg": 0.0,
+    "speed_ms": 12.52836781069266
+   },
+   {
+    "alpha_deg": -2.0,
+    "cd": 0.006988589363847089,
+    "cl": 0.20562426486356963,
+    "depth_m": null,
+    "flap_deg": 0.0,
+    "health": [
+     "viscous: the free setting, viscosity 1e-06 m2/s, 1 tables",
+     "viscous: part 'wing', section 'LS(1)-0417' (887c7d46903c1f98): the incidence sweep is open low in 6 of 6 cells; it does not reach the stall on that side and the drag outside it is the end value",
+     "viscous: part 'wing', section 'LS(1)-0417' (887c7d46903c1f98): the incidence sweep is open high in 6 of 6 cells; it does not reach the stall on that side and the drag outside it is the end value"
+    ],
+    "roll_deg": 0.0,
+    "speed_ms": 12.52836781069266
+   },
+   {
+    "alpha_deg": 0.0,
+    "cd": 0.010625996750270294,
+    "cl": 0.3874827928307697,
+    "depth_m": null,
+    "flap_deg": 0.0,
+    "health": [
+     "viscous: the free setting, viscosity 1e-06 m2/s, 1 tables",
+     "viscous: part 'wing', section 'LS(1)-0417' (887c7d46903c1f98): the incidence sweep is open low in 6 of 6 cells; it does not reach the stall on that side and the drag outside it is the end value",
+     "viscous: part 'wing', section 'LS(1)-0417' (887c7d46903c1f98): the incidence sweep is open high in 6 of 6 cells; it does not reach the stall on that side and the drag outside it is the end value"
+    ],
+    "roll_deg": 0.0,
+    "speed_ms": 12.52836781069266
+   },
+   {
+    "alpha_deg": 2.0,
+    "cd": 0.018358211799350696,
+    "cl": 0.5689552696833027,
+    "depth_m": null,
+    "flap_deg": 0.0,
+    "health": [
+     "viscous: the free setting, viscosity 1e-06 m2/s, 1 tables",
+     "viscous: part 'wing', section 'LS(1)-0417' (887c7d46903c1f98): the incidence sweep is open low in 6 of 6 cells; it does not reach the stall on that side and the drag outside it is the end value",
+     "viscous: part 'wing', section 'LS(1)-0417' (887c7d46903c1f98): the incidence sweep is open high in 6 of 6 cells; it does not reach the stall on that side and the drag outside it is the end value"
+    ],
+    "roll_deg": 0.0,
+    "speed_ms": 12.52836781069266
+   },
+   {
+    "alpha_deg": -2.0,
+    "cd": 0.007517620889400425,
+    "cl": 0.186221429527909,
+    "depth_m": 0.5,
+    "flap_deg": 0.0,
+    "health": [
+     "viscous: the free setting, viscosity 1e-06 m2/s, 1 tables",
+     "viscous: part 'wing', section 'LS(1)-0417' (887c7d46903c1f98): the incidence sweep is open low in 6 of 6 cells; it does not reach the stall on that side and the drag outside it is the end value",
+     "viscous: part 'wing', section 'LS(1)-0417' (887c7d46903c1f98): the incidence sweep is open high in 6 of 6 cells; it does not reach the stall on that side and the drag outside it is the end value"
+    ],
+    "roll_deg": 0.0,
+    "speed_ms": 13.288340754210061
+   },
+   {
+    "alpha_deg": 0.0,
+    "cd": 0.011892364820759256,
+    "cl": 0.3394352055076183,
+    "depth_m": 0.5,
+    "flap_deg": 0.0,
+    "health": [
+     "viscous: the free setting, viscosity 1e-06 m2/s, 1 tables",
+     "viscous: part 'wing', section 'LS(1)-0417' (887c7d46903c1f98): the incidence sweep is open low in 6 of 6 cells; it does not reach the stall on that side and the drag outside it is the end value",
+     "viscous: part 'wing', section 'LS(1)-0417' (887c7d46903c1f98): the incidence sweep is open high in 6 of 6 cells; it does not reach the stall on that side and the drag outside it is the end value"
+    ],
+    "roll_deg": 0.0,
+    "speed_ms": 13.288340754210061
+   },
+   {
+    "alpha_deg": 2.0,
+    "cd": 0.01996758064617746,
+    "cl": 0.4899548928532928,
+    "depth_m": 0.5,
+    "flap_deg": 0.0,
+    "health": [
+     "viscous: the free setting, viscosity 1e-06 m2/s, 1 tables",
+     "viscous: part 'wing', section 'LS(1)-0417' (887c7d46903c1f98): the incidence sweep is open low in 6 of 6 cells; it does not reach the stall on that side and the drag outside it is the end value",
+     "viscous: part 'wing', section 'LS(1)-0417' (887c7d46903c1f98): the incidence sweep is open high in 6 of 6 cells; it does not reach the stall on that side and the drag outside it is the end value"
+    ],
+    "roll_deg": 0.0,
+    "speed_ms": 13.288340754210061
+   },
+   {
+    "alpha_deg": -2.0,
+    "cd": 0.006977511229603178,
+    "cl": 0.2055977691538955,
+    "depth_m": null,
+    "flap_deg": 0.0,
+    "health": [
+     "viscous: the free setting, viscosity 1e-06 m2/s, 1 tables",
+     "viscous: part 'wing', section 'LS(1)-0417' (887c7d46903c1f98): the incidence sweep is open low in 6 of 6 cells; it does not reach the stall on that side and the drag outside it is the end value",
+     "viscous: part 'wing', section 'LS(1)-0417' (887c7d46903c1f98): the incidence sweep is open high in 6 of 6 cells; it does not reach the stall on that side and the drag outside it is the end value"
+    ],
+    "roll_deg": 0.0,
+    "speed_ms": 13.288340754210061
+   },
+   {
+    "alpha_deg": 0.0,
+    "cd": 0.010648460129099297,
+    "cl": 0.3875891143397067,
+    "depth_m": null,
+    "flap_deg": 0.0,
+    "health": [
+     "viscous: the free setting, viscosity 1e-06 m2/s, 1 tables",
+     "viscous: part 'wing', section 'LS(1)-0417' (887c7d46903c1f98): the incidence sweep is open low in 6 of 6 cells; it does not reach the stall on that side and the drag outside it is the end value",
+     "viscous: part 'wing', section 'LS(1)-0417' (887c7d46903c1f98): the incidence sweep is open high in 6 of 6 cells; it does not reach the stall on that side and the drag outside it is the end value"
+    ],
+    "roll_deg": 0.0,
+    "speed_ms": 13.288340754210061
+   },
+   {
+    "alpha_deg": 2.0,
+    "cd": 0.018404660435510506,
+    "cl": 0.5691940471850452,
+    "depth_m": null,
+    "flap_deg": 0.0,
+    "health": [
+     "viscous: the free setting, viscosity 1e-06 m2/s, 1 tables",
+     "viscous: part 'wing', section 'LS(1)-0417' (887c7d46903c1f98): the incidence sweep is open low in 6 of 6 cells; it does not reach the stall on that side and the drag outside it is the end value",
+     "viscous: part 'wing', section 'LS(1)-0417' (887c7d46903c1f98): the incidence sweep is open high in 6 of 6 cells; it does not reach the stall on that side and the drag outside it is the end value"
+    ],
+    "roll_deg": 0.0,
+    "speed_ms": 13.288340754210061
+   }
+  ],
+  "lattice": [
+   {
+    "alpha_deg": -2.0,
+    "cd": 0.0020888983379093143,
+    "cl": 0.17409626787342172,
+    "depth_m": 0.5,
+    "flap_deg": 0.0,
+    "health": [],
+    "roll_deg": 0.0,
+    "speed_ms": 8.858893836140041
+   },
+   {
+    "alpha_deg": 0.0,
+    "cd": 0.0065577743999464585,
+    "cl": 0.309639675453066,
+    "depth_m": 0.5,
+    "flap_deg": 0.0,
+    "health": [],
+    "roll_deg": 0.0,
+    "speed_ms": 8.858893836140041
+   },
+   {
+    "alpha_deg": 2.0,
+    "cd": 0.01347006180917016,
+    "cl": 0.44308374027274744,
+    "depth_m": 0.5,
+    "flap_deg": 0.0,
+    "health": [],
+    "roll_deg": 0.0,
+    "speed_ms": 8.858893836140041
+   },
+   {
+    "alpha_deg": -2.0,
+    "cd": 0.0015914637394690906,
+    "cl": 0.1972177514098582,
+    "depth_m": null,
+    "flap_deg": 0.0,
+    "health": [],
+    "roll_deg": 0.0,
+    "speed_ms": 8.858893836140041
+   },
+   {
+    "alpha_deg": 0.0,
+    "cd": 0.005296542581479762,
+    "cl": 0.36218019326562756,
+    "depth_m": null,
+    "flap_deg": 0.0,
+    "health": [],
+    "roll_deg": 0.0,
+    "speed_ms": 8.858893836140041
+   },
+   {
+    "alpha_deg": 2.0,
+    "cd": 0.011163797320351785,
+    "cl": 0.526803270321895,
+    "depth_m": null,
+    "flap_deg": 0.0,
+    "health": [],
+    "roll_deg": 0.0,
+    "speed_ms": 8.858893836140041
+   },
+   {
+    "alpha_deg": -2.0,
+    "cd": 0.0018479288176562205,
+    "cl": 0.18583753846095352,
+    "depth_m": 1.0,
+    "flap_deg": 0.0,
+    "health": [],
+    "roll_deg": 0.0,
+    "speed_ms": 12.52836781069266
+   },
+   {
+    "alpha_deg": 0.0,
+    "cd": 0.006054690356748429,
+    "cl": 0.33798166924014533,
+    "depth_m": 1.0,
+    "flap_deg": 0.0,
+    "health": [],
+    "roll_deg": 0.0,
+    "speed_ms": 12.52836781069266
+   },
+   {
+    "alpha_deg": 2.0,
+    "cd": 0.01265668910236975,
+    "cl": 0.4888449331927606,
+    "depth_m": 1.0,
+    "flap_deg": 0.0,
+    "health": [],
+    "roll_deg": 0.0,
+    "speed_ms": 12.52836781069266
+   },
+   {
+    "alpha_deg": -2.0,
+    "cd": 0.0015914637394690906,
+    "cl": 0.19721775140985823,
+    "depth_m": null,
+    "flap_deg": 0.0,
+    "health": [],
+    "roll_deg": 0.0,
+    "speed_ms": 12.52836781069266
+   },
+   {
+    "alpha_deg": 0.0,
+    "cd": 0.005296542581479766,
+    "cl": 0.3621801932656276,
+    "depth_m": null,
+    "flap_deg": 0.0,
+    "health": [],
+    "roll_deg": 0.0,
+    "speed_ms": 12.52836781069266
+   },
+   {
+    "alpha_deg": 2.0,
+    "cd": 0.011163797320351792,
+    "cl": 0.5268032703218951,
+    "depth_m": null,
+    "flap_deg": 0.0,
+    "health": [],
+    "roll_deg": 0.0,
+    "speed_ms": 12.52836781069266
+   },
+   {
+    "alpha_deg": -2.0,
+    "cd": 0.001996302242251698,
+    "cl": 0.178169591267236,
+    "depth_m": 0.5,
+    "flap_deg": 0.0,
+    "health": [],
+    "roll_deg": 0.0,
+    "speed_ms": 13.288340754210061
+   },
+   {
+    "alpha_deg": 0.0,
+    "cd": 0.00629290903371725,
+    "cl": 0.3171781477535239,
+    "depth_m": 0.5,
+    "flap_deg": 0.0,
+    "health": [],
+    "roll_deg": 0.0,
+    "speed_ms": 13.288340754210061
+   },
+   {
+    "alpha_deg": 2.0,
+    "cd": 0.012933312827478992,
+    "cl": 0.45390904276351446,
+    "depth_m": 0.5,
+    "flap_deg": 0.0,
+    "health": [],
+    "roll_deg": 0.0,
+    "speed_ms": 13.288340754210061
+   },
+   {
+    "alpha_deg": -2.0,
+    "cd": 0.0015914637394690914,
+    "cl": 0.1972177514098583,
+    "depth_m": null,
+    "flap_deg": 0.0,
+    "health": [],
+    "roll_deg": 0.0,
+    "speed_ms": 13.288340754210061
+   },
+   {
+    "alpha_deg": 0.0,
+    "cd": 0.005296542581479772,
+    "cl": 0.36218019326562756,
+    "depth_m": null,
+    "flap_deg": 0.0,
+    "health": [],
+    "roll_deg": 0.0,
+    "speed_ms": 13.288340754210061
+   },
+   {
+    "alpha_deg": 2.0,
+    "cd": 0.011163797320351793,
+    "cl": 0.5268032703218951,
+    "depth_m": null,
+    "flap_deg": 0.0,
+    "health": [],
+    "roll_deg": 0.0,
+    "speed_ms": 13.288340754210061
+   }
+  ],
+  "lattice fine": [
+   {
+    "alpha_deg": -2.0,
+    "cd": 0.0019784433370563133,
+    "cl": 0.19225971612148757,
+    "depth_m": 1.0,
+    "flap_deg": 0.0,
+    "health": [],
+    "roll_deg": 0.0,
+    "speed_ms": 12.52836781069266
+   },
+   {
+    "alpha_deg": 0.0,
+    "cd": 0.006290805435220994,
+    "cl": 0.3444417224441607,
+    "depth_m": 1.0,
+    "flap_deg": 0.0,
+    "health": [],
+    "roll_deg": 0.0,
+    "speed_ms": 12.52836781069266
+   },
+   {
+    "alpha_deg": 2.0,
+    "cd": 0.013000540026237375,
+    "cl": 0.49534634012539164,
+    "depth_m": 1.0,
+    "flap_deg": 0.0,
+    "health": [],
+    "roll_deg": 0.0,
+    "speed_ms": 12.52836781069266
+   },
+   {
+    "alpha_deg": -2.0,
+    "cd": 0.0017038985672425077,
+    "cl": 0.20404092892129935,
+    "depth_m": null,
+    "flap_deg": 0.0,
+    "health": [],
+    "roll_deg": 0.0,
+    "speed_ms": 12.52836781069266
+   },
+   {
+    "alpha_deg": 0.0,
+    "cd": 0.005502697422583648,
+    "cl": 0.3690997472482515,
+    "depth_m": null,
+    "flap_deg": 0.0,
+    "health": [],
+    "roll_deg": 0.0,
+    "speed_ms": 12.52836781069266
+   },
+   {
+    "alpha_deg": 2.0,
+    "cd": 0.011466994192165684,
+    "cl": 0.5338232602797451,
+    "depth_m": null,
+    "flap_deg": 0.0,
+    "health": [],
+    "roll_deg": 0.0,
+    "speed_ms": 12.52836781069266
+   }
+  ],
+  "tripped": [
+   {
+    "alpha_deg": -2.0,
+    "cd": 0.011487450035171968,
+    "cl": 0.1561922056071694,
+    "depth_m": 0.5,
+    "flap_deg": 0.0,
+    "health": [
+     "viscous: the tripped setting, viscosity 1e-06 m2/s, 1 tables",
+     "viscous: part 'wing', section 'LS(1)-0417' (887c7d46903c1f98): the confidence of the tripped setting is 0.355 at flap 0.0 deg, Re 1.19e+07, below 0.5; the section drag there is not reliable",
+     "viscous: part 'wing', section 'LS(1)-0417' (887c7d46903c1f98): the incidence sweep is open low in 6 of 6 cells; it does not reach the stall on that side and the drag outside it is the end value",
+     "viscous: part 'wing', section 'LS(1)-0417' (887c7d46903c1f98): the incidence sweep is open high in 6 of 6 cells; it does not reach the stall on that side and the drag outside it is the end value"
+    ],
+    "roll_deg": 0.0,
+    "speed_ms": 8.858893836140041
+   },
+   {
+    "alpha_deg": 0.0,
+    "cd": 0.016202622846995227,
+    "cl": 0.3046754157577821,
+    "depth_m": 0.5,
+    "flap_deg": 0.0,
+    "health": [
+     "viscous: the tripped setting, viscosity 1e-06 m2/s, 1 tables",
+     "viscous: part 'wing', section 'LS(1)-0417' (887c7d46903c1f98): the confidence of the tripped setting is 0.355 at flap 0.0 deg, Re 1.19e+07, below 0.5; the section drag there is not reliable",
+     "viscous: part 'wing', section 'LS(1)-0417' (887c7d46903c1f98): the incidence sweep is open low in 6 of 6 cells; it does not reach the stall on that side and the drag outside it is the end value",
+     "viscous: part 'wing', section 'LS(1)-0417' (887c7d46903c1f98): the incidence sweep is open high in 6 of 6 cells; it does not reach the stall on that side and the drag outside it is the end value"
+    ],
+    "roll_deg": 0.0,
+    "speed_ms": 8.858893836140041
+   },
+   {
+    "alpha_deg": 2.0,
+    "cd": 0.023956780093673743,
+    "cl": 0.45069519558085686,
+    "depth_m": 0.5,
+    "flap_deg": 0.0,
+    "health": [
+     "viscous: the tripped setting, viscosity 1e-06 m2/s, 1 tables",
+     "viscous: part 'wing', section 'LS(1)-0417' (887c7d46903c1f98): the confidence of the tripped setting is 0.355 at flap 0.0 deg, Re 1.19e+07, below 0.5; the section drag there is not reliable",
+     "viscous: part 'wing', section 'LS(1)-0417' (887c7d46903c1f98): the incidence sweep is open low in 6 of 6 cells; it does not reach the stall on that side and the drag outside it is the end value",
+     "viscous: part 'wing', section 'LS(1)-0417' (887c7d46903c1f98): the incidence sweep is open high in 6 of 6 cells; it does not reach the stall on that side and the drag outside it is the end value"
+    ],
+    "roll_deg": 0.0,
+    "speed_ms": 8.858893836140041
+   },
+   {
+    "alpha_deg": -2.0,
+    "cd": 0.011053883509909457,
+    "cl": 0.17472513154334793,
+    "depth_m": null,
+    "flap_deg": 0.0,
+    "health": [
+     "viscous: the tripped setting, viscosity 1e-06 m2/s, 1 tables",
+     "viscous: part 'wing', section 'LS(1)-0417' (887c7d46903c1f98): the confidence of the tripped setting is 0.355 at flap 0.0 deg, Re 1.19e+07, below 0.5; the section drag there is not reliable",
+     "viscous: part 'wing', section 'LS(1)-0417' (887c7d46903c1f98): the incidence sweep is open low in 6 of 6 cells; it does not reach the stall on that side and the drag outside it is the end value",
+     "viscous: part 'wing', section 'LS(1)-0417' (887c7d46903c1f98): the incidence sweep is open high in 6 of 6 cells; it does not reach the stall on that side and the drag outside it is the end value"
+    ],
+    "roll_deg": 0.0,
+    "speed_ms": 8.858893836140041
+   },
+   {
+    "alpha_deg": 0.0,
+    "cd": 0.014979742734098215,
+    "cl": 0.35518533303185157,
+    "depth_m": null,
+    "flap_deg": 0.0,
+    "health": [
+     "viscous: the tripped setting, viscosity 1e-06 m2/s, 1 tables",
+     "viscous: part 'wing', section 'LS(1)-0417' (887c7d46903c1f98): the confidence of the tripped setting is 0.355 at flap 0.0 deg, Re 1.19e+07, below 0.5; the section drag there is not reliable",
+     "viscous: part 'wing', section 'LS(1)-0417' (887c7d46903c1f98): the incidence sweep is open low in 6 of 6 cells; it does not reach the stall on that side and the drag outside it is the end value",
+     "viscous: part 'wing', section 'LS(1)-0417' (887c7d46903c1f98): the incidence sweep is open high in 6 of 6 cells; it does not reach the stall on that side and the drag outside it is the end value"
+    ],
+    "roll_deg": 0.0,
+    "speed_ms": 8.858893836140041
+   },
+   {
+    "alpha_deg": 2.0,
+    "cd": 0.021664839647269295,
+    "cl": 0.5352663178570167,
+    "depth_m": null,
+    "flap_deg": 0.0,
+    "health": [
+     "viscous: the tripped setting, viscosity 1e-06 m2/s, 1 tables",
+     "viscous: part 'wing', section 'LS(1)-0417' (887c7d46903c1f98): the confidence of the tripped setting is 0.355 at flap 0.0 deg, Re 1.19e+07, below 0.5; the section drag there is not reliable",
+     "viscous: part 'wing', section 'LS(1)-0417' (887c7d46903c1f98): the incidence sweep is open low in 6 of 6 cells; it does not reach the stall on that side and the drag outside it is the end value",
+     "viscous: part 'wing', section 'LS(1)-0417' (887c7d46903c1f98): the incidence sweep is open high in 6 of 6 cells; it does not reach the stall on that side and the drag outside it is the end value"
+    ],
+    "roll_deg": 0.0,
+    "speed_ms": 8.858893836140041
+   },
+   {
+    "alpha_deg": -2.0,
+    "cd": 0.010787801275005582,
+    "cl": 0.16907146804112028,
+    "depth_m": 1.0,
+    "flap_deg": 0.0,
+    "health": [
+     "viscous: the tripped setting, viscosity 1e-06 m2/s, 1 tables",
+     "viscous: part 'wing', section 'LS(1)-0417' (887c7d46903c1f98): the confidence of the tripped setting is 0.355 at flap 0.0 deg, Re 1.19e+07, below 0.5; the section drag there is not reliable",
+     "viscous: part 'wing', section 'LS(1)-0417' (887c7d46903c1f98): the incidence sweep is open low in 6 of 6 cells; it does not reach the stall on that side and the drag outside it is the end value",
+     "viscous: part 'wing', section 'LS(1)-0417' (887c7d46903c1f98): the incidence sweep is open high in 6 of 6 cells; it does not reach the stall on that side and the drag outside it is the end value"
+    ],
+    "roll_deg": 0.0,
+    "speed_ms": 12.52836781069266
+   },
+   {
+    "alpha_deg": 0.0,
+    "cd": 0.015320012184161022,
+    "cl": 0.3365302700902279,
+    "depth_m": 1.0,
+    "flap_deg": 0.0,
+    "health": [
+     "viscous: the tripped setting, viscosity 1e-06 m2/s, 1 tables",
+     "viscous: part 'wing', section 'LS(1)-0417' (887c7d46903c1f98): the confidence of the tripped setting is 0.355 at flap 0.0 deg, Re 1.19e+07, below 0.5; the section drag there is not reliable",
+     "viscous: part 'wing', section 'LS(1)-0417' (887c7d46903c1f98): the incidence sweep is open low in 6 of 6 cells; it does not reach the stall on that side and the drag outside it is the end value",
+     "viscous: part 'wing', section 'LS(1)-0417' (887c7d46903c1f98): the incidence sweep is open high in 6 of 6 cells; it does not reach the stall on that side and the drag outside it is the end value"
+    ],
+    "roll_deg": 0.0,
+    "speed_ms": 12.52836781069266
+   },
+   {
+    "alpha_deg": 2.0,
+    "cd": 0.022890591340625235,
+    "cl": 0.5024915915800345,
+    "depth_m": 1.0,
+    "flap_deg": 0.0,
+    "health": [
+     "viscous: the tripped setting, viscosity 1e-06 m2/s, 1 tables",
+     "viscous: part 'wing', section 'LS(1)-0417' (887c7d46903c1f98): the confidence of the tripped setting is 0.355 at flap 0.0 deg, Re 1.19e+07, below 0.5; the section drag there is not reliable",
+     "viscous: part 'wing', section 'LS(1)-0417' (887c7d46903c1f98): the incidence sweep is open low in 6 of 6 cells; it does not reach the stall on that side and the drag outside it is the end value",
+     "viscous: part 'wing', section 'LS(1)-0417' (887c7d46903c1f98): the incidence sweep is open high in 6 of 6 cells; it does not reach the stall on that side and the drag outside it is the end value"
+    ],
+    "roll_deg": 0.0,
+    "speed_ms": 12.52836781069266
+   },
+   {
+    "alpha_deg": -2.0,
+    "cd": 0.010568603052801,
+    "cl": 0.17887775825151653,
+    "depth_m": null,
+    "flap_deg": 0.0,
+    "health": [
+     "viscous: the tripped setting, viscosity 1e-06 m2/s, 1 tables",
+     "viscous: part 'wing', section 'LS(1)-0417' (887c7d46903c1f98): the confidence of the tripped setting is 0.355 at flap 0.0 deg, Re 1.19e+07, below 0.5; the section drag there is not reliable",
+     "viscous: part 'wing', section 'LS(1)-0417' (887c7d46903c1f98): the incidence sweep is open low in 6 of 6 cells; it does not reach the stall on that side and the drag outside it is the end value",
+     "viscous: part 'wing', section 'LS(1)-0417' (887c7d46903c1f98): the incidence sweep is open high in 6 of 6 cells; it does not reach the stall on that side and the drag outside it is the end value"
+    ],
+    "roll_deg": 0.0,
+    "speed_ms": 12.52836781069266
+   },
+   {
+    "alpha_deg": 0.0,
+    "cd": 0.014574224244544368,
+    "cl": 0.3603511865762841,
+    "depth_m": null,
+    "flap_deg": 0.0,
+    "health": [
+     "viscous: the tripped setting, viscosity 1e-06 m2/s, 1 tables",
+     "viscous: part 'wing', section 'LS(1)-0417' (887c7d46903c1f98): the confidence of the tripped setting is 0.355 at flap 0.0 deg, Re 1.19e+07, below 0.5; the section drag there is not reliable",
+     "viscous: part 'wing', section 'LS(1)-0417' (887c7d46903c1f98): the incidence sweep is open low in 6 of 6 cells; it does not reach the stall on that side and the drag outside it is the end value",
+     "viscous: part 'wing', section 'LS(1)-0417' (887c7d46903c1f98): the incidence sweep is open high in 6 of 6 cells; it does not reach the stall on that side and the drag outside it is the end value"
+    ],
+    "roll_deg": 0.0,
+    "speed_ms": 12.52836781069266
+   },
+   {
+    "alpha_deg": 2.0,
+    "cd": 0.021364628223103112,
+    "cl": 0.5414422131525688,
+    "depth_m": null,
+    "flap_deg": 0.0,
+    "health": [
+     "viscous: the tripped setting, viscosity 1e-06 m2/s, 1 tables",
+     "viscous: part 'wing', section 'LS(1)-0417' (887c7d46903c1f98): the confidence of the tripped setting is 0.355 at flap 0.0 deg, Re 1.19e+07, below 0.5; the section drag there is not reliable",
+     "viscous: part 'wing', section 'LS(1)-0417' (887c7d46903c1f98): the incidence sweep is open low in 6 of 6 cells; it does not reach the stall on that side and the drag outside it is the end value",
+     "viscous: part 'wing', section 'LS(1)-0417' (887c7d46903c1f98): the incidence sweep is open high in 6 of 6 cells; it does not reach the stall on that side and the drag outside it is the end value"
+    ],
+    "roll_deg": 0.0,
+    "speed_ms": 12.52836781069266
+   },
+   {
+    "alpha_deg": -2.0,
+    "cd": 0.010860824185965906,
+    "cl": 0.1639329859322261,
+    "depth_m": 0.5,
+    "flap_deg": 0.0,
+    "health": [
+     "viscous: the tripped setting, viscosity 1e-06 m2/s, 1 tables",
+     "viscous: part 'wing', section 'LS(1)-0417' (887c7d46903c1f98): the confidence of the tripped setting is 0.355 at flap 0.0 deg, Re 1.19e+07, below 0.5; the section drag there is not reliable",
+     "viscous: part 'wing', section 'LS(1)-0417' (887c7d46903c1f98): the incidence sweep is open low in 6 of 6 cells; it does not reach the stall on that side and the drag outside it is the end value",
+     "viscous: part 'wing', section 'LS(1)-0417' (887c7d46903c1f98): the incidence sweep is open high in 6 of 6 cells; it does not reach the stall on that side and the drag outside it is the end value"
+    ],
+    "roll_deg": 0.0,
+    "speed_ms": 13.288340754210061
+   },
+   {
+    "alpha_deg": 0.0,
+    "cd": 0.015509923225207264,
+    "cl": 0.3171564652923566,
+    "depth_m": 0.5,
+    "flap_deg": 0.0,
+    "health": [
+     "viscous: the tripped setting, viscosity 1e-06 m2/s, 1 tables",
+     "viscous: part 'wing', section 'LS(1)-0417' (887c7d46903c1f98): the confidence of the tripped setting is 0.355 at flap 0.0 deg, Re 1.19e+07, below 0.5; the section drag there is not reliable",
+     "viscous: part 'wing', section 'LS(1)-0417' (887c7d46903c1f98): the incidence sweep is open low in 6 of 6 cells; it does not reach the stall on that side and the drag outside it is the end value",
+     "viscous: part 'wing', section 'LS(1)-0417' (887c7d46903c1f98): the incidence sweep is open high in 6 of 6 cells; it does not reach the stall on that side and the drag outside it is the end value"
+    ],
+    "roll_deg": 0.0,
+    "speed_ms": 13.288340754210061
+   },
+   {
+    "alpha_deg": 2.0,
+    "cd": 0.02311770831522712,
+    "cl": 0.4676876280704668,
+    "depth_m": 0.5,
+    "flap_deg": 0.0,
+    "health": [
+     "viscous: the tripped setting, viscosity 1e-06 m2/s, 1 tables",
+     "viscous: part 'wing', section 'LS(1)-0417' (887c7d46903c1f98): the confidence of the tripped setting is 0.355 at flap 0.0 deg, Re 1.19e+07, below 0.5; the section drag there is not reliable",
+     "viscous: part 'wing', section 'LS(1)-0417' (887c7d46903c1f98): the incidence sweep is open low in 6 of 6 cells; it does not reach the stall on that side and the drag outside it is the end value",
+     "viscous: part 'wing', section 'LS(1)-0417' (887c7d46903c1f98): the incidence sweep is open high in 6 of 6 cells; it does not reach the stall on that side and the drag outside it is the end value"
+    ],
+    "roll_deg": 0.0,
+    "speed_ms": 13.288340754210061
+   },
+   {
+    "alpha_deg": -2.0,
+    "cd": 0.010490275582035786,
+    "cl": 0.17954828642932494,
+    "depth_m": null,
+    "flap_deg": 0.0,
+    "health": [
+     "viscous: the tripped setting, viscosity 1e-06 m2/s, 1 tables",
+     "viscous: part 'wing', section 'LS(1)-0417' (887c7d46903c1f98): the confidence of the tripped setting is 0.355 at flap 0.0 deg, Re 1.19e+07, below 0.5; the section drag there is not reliable",
+     "viscous: part 'wing', section 'LS(1)-0417' (887c7d46903c1f98): the incidence sweep is open low in 6 of 6 cells; it does not reach the stall on that side and the drag outside it is the end value",
+     "viscous: part 'wing', section 'LS(1)-0417' (887c7d46903c1f98): the incidence sweep is open high in 6 of 6 cells; it does not reach the stall on that side and the drag outside it is the end value"
+    ],
+    "roll_deg": 0.0,
+    "speed_ms": 13.288340754210061
+   },
+   {
+    "alpha_deg": 0.0,
+    "cd": 0.014508799617881131,
+    "cl": 0.36118060859322537,
+    "depth_m": null,
+    "flap_deg": 0.0,
+    "health": [
+     "viscous: the tripped setting, viscosity 1e-06 m2/s, 1 tables",
+     "viscous: part 'wing', section 'LS(1)-0417' (887c7d46903c1f98): the confidence of the tripped setting is 0.355 at flap 0.0 deg, Re 1.19e+07, below 0.5; the section drag there is not reliable",
+     "viscous: part 'wing', section 'LS(1)-0417' (887c7d46903c1f98): the incidence sweep is open low in 6 of 6 cells; it does not reach the stall on that side and the drag outside it is the end value",
+     "viscous: part 'wing', section 'LS(1)-0417' (887c7d46903c1f98): the incidence sweep is open high in 6 of 6 cells; it does not reach the stall on that side and the drag outside it is the end value"
+    ],
+    "roll_deg": 0.0,
+    "speed_ms": 13.288340754210061
+   },
+   {
+    "alpha_deg": 2.0,
+    "cd": 0.021315890766528886,
+    "cl": 0.5424300274582349,
+    "depth_m": null,
+    "flap_deg": 0.0,
+    "health": [
+     "viscous: the tripped setting, viscosity 1e-06 m2/s, 1 tables",
+     "viscous: part 'wing', section 'LS(1)-0417' (887c7d46903c1f98): the confidence of the tripped setting is 0.355 at flap 0.0 deg, Re 1.19e+07, below 0.5; the section drag there is not reliable",
+     "viscous: part 'wing', section 'LS(1)-0417' (887c7d46903c1f98): the incidence sweep is open low in 6 of 6 cells; it does not reach the stall on that side and the drag outside it is the end value",
+     "viscous: part 'wing', section 'LS(1)-0417' (887c7d46903c1f98): the incidence sweep is open high in 6 of 6 cells; it does not reach the stall on that side and the drag outside it is the end value"
+    ],
+    "roll_deg": 0.0,
+    "speed_ms": 13.288340754210061
+   }
+  ]
+ }
+}

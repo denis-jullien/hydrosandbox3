@@ -84,7 +84,7 @@ OUTSIDE_ALLOWED = {
     # in a fixture, in the environment `tables`, and imports neither at the top). scipy is in
     # none: it is in the default environment only because libigl needs it. The maker also imports
     # the shared section shape of the CFD package (hydrosandbox_cfd.shape). The LL runners of the
-    # comparison pages (scripts/compare_ll_*.py: jax and aerosandbox) run with the Python of
+    # comparison pages (scripts/compare_ll.py: jax and aerosandbox) run with the Python of
     # fcs-sandbox2.
     "tests": {"warp"},
     "scripts": {"warp", "pterasoftware", "aerosandbox", "neuralfoil",

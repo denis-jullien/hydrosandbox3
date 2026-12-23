@@ -1,0 +1,217 @@
+{
+ "panels": {
+  "n_crit 0": 32,
+  "n_crit 9": 32,
+  "n_crit 9 fine": 64
+ },
+ "runs": {
+  "n_crit 0": [
+   {
+    "alpha_deg": 2.1,
+    "cd": 0.010931069290658261,
+    "cl": 0.1268698724418961,
+    "cl_wings": [
+     0.12686986561073033
+    ],
+    "depth_m": null,
+    "flap_deg": 0.0,
+    "roll_deg": 0.0,
+    "speed_ms": 10.0,
+    "stalled": false
+   },
+   {
+    "alpha_deg": 4.2,
+    "cd": 0.014737308209996428,
+    "cl": 0.2511759636802406,
+    "cl_wings": [
+     0.25117594855596165
+    ],
+    "depth_m": null,
+    "flap_deg": 0.0,
+    "roll_deg": 0.0,
+    "speed_ms": 10.0,
+    "stalled": false
+   },
+   {
+    "alpha_deg": 6.3,
+    "cd": 0.02094197596702325,
+    "cl": 0.37160727254240417,
+    "cl_wings": [
+     0.37160726850454484
+    ],
+    "depth_m": null,
+    "flap_deg": 0.0,
+    "roll_deg": 0.0,
+    "speed_ms": 10.0,
+    "stalled": false
+   },
+   {
+    "alpha_deg": 8.4,
+    "cd": 0.029688140148020424,
+    "cl": 0.48595299299597705,
+    "cl_wings": [
+     0.4859530030132433
+    ],
+    "depth_m": null,
+    "flap_deg": 0.0,
+    "roll_deg": 0.0,
+    "speed_ms": 10.0,
+    "stalled": false
+   },
+   {
+    "alpha_deg": 10.5,
+    "cd": 0.04059833837770756,
+    "cl": 0.5829284702327582,
+    "cl_wings": [
+     0.5829284260705316
+    ],
+    "depth_m": null,
+    "flap_deg": 0.0,
+    "roll_deg": 0.0,
+    "speed_ms": 10.0,
+    "stalled": false
+   }
+  ],
+  "n_crit 9": [
+   {
+    "alpha_deg": 2.1,
+    "cd": 0.006431060187118553,
+    "cl": 0.12616577982900687,
+    "cl_wings": [
+     0.12616578006533813
+    ],
+    "depth_m": null,
+    "flap_deg": 0.0,
+    "roll_deg": 0.0,
+    "speed_ms": 10.0,
+    "stalled": false
+   },
+   {
+    "alpha_deg": 4.2,
+    "cd": 0.010872309714433846,
+    "cl": 0.24222493330747427,
+    "cl_wings": [
+     0.24222492395753342
+    ],
+    "depth_m": null,
+    "flap_deg": 0.0,
+    "roll_deg": 0.0,
+    "speed_ms": 10.0,
+    "stalled": false
+   },
+   {
+    "alpha_deg": 6.3,
+    "cd": 0.018504236803164136,
+    "cl": 0.3793487746692585,
+    "cl_wings": [
+     0.37934876087848146
+    ],
+    "depth_m": null,
+    "flap_deg": 0.0,
+    "roll_deg": 0.0,
+    "speed_ms": 10.0,
+    "stalled": false
+   },
+   {
+    "alpha_deg": 8.4,
+    "cd": 0.027948558848698016,
+    "cl": 0.4986000411118764,
+    "cl_wings": [
+     0.4986000528516448
+    ],
+    "depth_m": null,
+    "flap_deg": 0.0,
+    "roll_deg": 0.0,
+    "speed_ms": 10.0,
+    "stalled": false
+   },
+   {
+    "alpha_deg": 10.5,
+    "cd": 0.03869838666747284,
+    "cl": 0.5950161893201021,
+    "cl_wings": [
+     0.5950162503923915
+    ],
+    "depth_m": null,
+    "flap_deg": 0.0,
+    "roll_deg": 0.0,
+    "speed_ms": 10.0,
+    "stalled": false
+   }
+  ],
+  "n_crit 9 fine": [
+   {
+    "alpha_deg": 2.1,
+    "cd": 0.006439485500720881,
+    "cl": 0.12629365835283574,
+    "cl_wings": [
+     0.12629366887546112
+    ],
+    "depth_m": null,
+    "flap_deg": 0.0,
+    "roll_deg": 0.0,
+    "speed_ms": 10.0,
+    "stalled": false
+   },
+   {
+    "alpha_deg": 4.2,
+    "cd": 0.010881447302874119,
+    "cl": 0.2424576199997235,
+    "cl_wings": [
+     0.242457629942804
+    ],
+    "depth_m": null,
+    "flap_deg": 0.0,
+    "roll_deg": 0.0,
+    "speed_ms": 10.0,
+    "stalled": false
+   },
+   {
+    "alpha_deg": 6.3,
+    "cd": 0.018512952049936082,
+    "cl": 0.37977896035999453,
+    "cl_wings": [
+     0.3797789680895391
+    ],
+    "depth_m": null,
+    "flap_deg": 0.0,
+    "roll_deg": 0.0,
+    "speed_ms": 10.0,
+    "stalled": false
+   },
+   {
+    "alpha_deg": 8.4,
+    "cd": 0.027950733823463154,
+    "cl": 0.4990527654145033,
+    "cl_wings": [
+     0.49905274750746664
+    ],
+    "depth_m": null,
+    "flap_deg": 0.0,
+    "roll_deg": 0.0,
+    "speed_ms": 10.0,
+    "stalled": false
+   },
+   {
+    "alpha_deg": 10.5,
+    "cd": 0.03869793489039677,
+    "cl": 0.5955218540399935,
+    "cl_wings": [
+     0.5955218193541967
+    ],
+    "depth_m": null,
+    "flap_deg": 0.0,
+    "roll_deg": 0.0,
+    "speed_ms": 10.0,
+    "stalled": false
+   }
+  ]
+ },
+ "version": {
+  "date": "2026-12-23 06:08",
+  "device": "cuda:0",
+  "fcs_sandbox2": "8b984281",
+  "hydrosandbox3": "db27b30f-dirty",
+  "jax": "0.11.2"
+ }
+}

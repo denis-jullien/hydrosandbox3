@@ -1,0 +1,92 @@
+---
+title: "Day 2019: the T-foil of a Moth, two depths and two flap angles"
+jupyter: python3
+---
+
+```{python}
+#| include: false
+from common import *
+
+D, RUNS = data("day2019_moth"), runs("day2019")
+SPEEDS = [3.0, 3.5, 4.0, 4.5]
+STATES = [(0, 457), (0, 100), (6, 457), (6, 100)]
+
+
+def measured(flap, depth, speed):
+    return next(p["lift_area_m2"] for p in D[f"flap_{flap}"][str(depth)] if p["speed_ms"] == speed)
+
+
+def model(rows, flap, depth, speed):
+    return next(r["cl"] for r in rows if (r["speed_ms"], r["flap_deg"], round(1000 * r["depth_m"])) == (speed, flap, depth))
+```
+
+## Results
+
+- **The two codes agree with each other** (within about 8 %) but not with the measurement.
+- **Flap 0:** all the models are low, by 29 to 51 %. **Flap 6 deg:** they are within -18 and +7 %.
+- **Effect of the flap:** the models give 27 to 61 % too much at 457 mm, and more than two times the
+  measured effect at 100 mm.
+- **Effect of depth:** with flap 6 deg the models lose 13 to 15 % of the lift and the test loses 19 %.
+  With flap 0 the test shows almost no loss (1 %), but the models lose 13 to 14 %.
+- This case cannot separate HS from LL. An error of the incidence or of the flap zero in the test can
+  explain a part of the differences, but the paper does not give the data to check it.
+
+## Input and limits
+
+Moth T-foil, span 0.988 m, mean chord 0.095 m, NACA 3413 (the craft file gives the reason), flap over
+35 % of the chord, incidence 0 deg.
+
+- **The true section, the twist and the flap zero** are not in the paper.
+- The strut is in HS and not in LL. It gives no lift here.
+- LL and "HS with tables" use NeuralFoil section data for the flap at Re 3e5 to 4e5. The confidence of
+  the HS table is low (0.34) at large flap angles.
+- **Mesh.** A finer mesh changes HS by 2 % at flap 6 deg. Two times the panels change LL by less than
+  0.1 %.
+
+## Lift area
+
+```{python}
+#| label: fig-area
+#| fig-cap: "Lift area L / (0.5 rho U^2). Points: Fig. 9 of the paper."
+fig, axes = plt.subplots(1, 2, figsize=(11, 4.5), sharey=True)
+for ax, depth in zip(axes, (457, 100)):
+    for flap, marker in ((0, "o"), (6, "s")):
+        ax.plot(SPEEDS, [measured(flap, depth, s) for s in SPEEDS], marker, **MEASURED, label=f"measured, flap {flap} deg")
+        for name, rows in RUNS.items():
+            ax.plot(SPEEDS, [model(rows, flap, depth, s) for s in SPEEDS], label=name if flap == 0 else None, **STYLE[name])
+    ax.set(title=f"depth {depth} mm", xlabel="speed (m/s)", ylim=(0, None))
+axes[0].set_ylabel("lift area (m2)")
+axes[0].legend(ncol=2, loc="lower center", fontsize=7)
+axes[0].set_ylim(-0.012, None)
+plt.tight_layout()
+```
+
+```{python}
+#| label: tbl-area
+#| tbl-cap: "Lift area: mean of the four speeds (m2), and the mean error."
+rows = []
+for flap, depth in STATES:
+    ref = np.array([measured(flap, depth, s) for s in SPEEDS])
+    row = [f"flap {flap} deg, {depth} mm", f"{ref.mean():.4f}"]
+    for found in RUNS.values():
+        y = np.array([model(found, flap, depth, s) for s in SPEEDS])
+        row.append(f"{y.mean():.4f} ({100 * (y / ref - 1).mean():+.0f} %)")
+    rows.append(row)
+table(["", "Measured", *RUNS], rows)
+```
+
+```{python}
+#| label: tbl-derived
+#| tbl-cap: "Values that do not need the zero of the incidence: mean of the four speeds."
+def derived(f):
+    a, b, c, d = (np.array([f(*state, s) for s in SPEEDS]) for state in STATES)
+    return [(c - a).mean(), (d - b).mean(), (b / a).mean(), (d / c).mean()]
+
+
+ref = derived(measured)
+values = [derived(lambda *x, r=r: model(r, *x)) for r in RUNS.values()]
+table(["", "Measured", *RUNS], [
+    [name, f"{ref[k]:{f}}", *(f"{v[k]:{f}} ({100 * (v[k] / ref[k] - 1):+.0f} %)" for v in values)]
+    for k, (name, f) in enumerate((("flap 0 to 6 deg, 457 mm (m2)", ".4f"), ("flap 0 to 6 deg, 100 mm (m2)", ".4f"),
+                                   ("lift at 100 mm / 457 mm, flap 0", ".3f"), ("lift at 100 mm / 457 mm, flap 6", ".3f")))])
+```

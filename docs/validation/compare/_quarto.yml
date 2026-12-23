@@ -8,8 +8,26 @@ website:
     left:
       - href: index.qmd
         text: "All cases"
-      - href: wadlin1955.qmd
-        text: "Wadlin 1955"
+      - text: "Cases"
+        menu:
+          - href: wadlin1955.qmd
+            text: "Wadlin 1955"
+          - href: jacobs1936.qmd
+            text: "Jacobs 1936"
+          - href: wilson1983.qmd
+            text: "Wilson 1983"
+          - href: weber1951.qmd
+            text: "Weber 1951"
+          - href: martinezbarbera2025.qmd
+            text: "Martinez-Barbera 2025"
+          - href: morch1992.qmd
+            text: "Morch 1992"
+          - href: day2019.qmd
+            text: "Day 2019"
+          - href: kramer2018.qmd
+            text: "Kramer 2018"
+          - href: perali2024.qmd
+            text: "Perali 2024"
 
 format:
   html:
