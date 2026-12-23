@@ -11,6 +11,7 @@ import importlib.util
 import json
 import math
 from collections.abc import Mapping
+from dataclasses import replace
 from pathlib import Path
 from types import SimpleNamespace
 from typing import Any, NamedTuple
@@ -369,6 +370,66 @@ def test_the_load_hold_replays_the_flight(script, monkeypatch, tmp_path, driven)
     assert row["linear_loads"]["largest_difference_of_the_period_mean_deg"] <= row[
         "linear_loads"]["largest_difference_deg"]
     assert "phase" in hold["what"]
+
+
+class PortDrive(LagDrive):
+    """`LagDrive` with the port pressures of the POC FMU (test values). pB of the port flap is
+    0.5 bar for 30 successive steps of 1 ms. pA of the port rake has 2 bar peak to peak at 100 Hz."""
+
+    def start(self, angles: Mapping[str, float], loads: Mapping[str, float]) -> DriveStep:
+        return DriveStep(super().start(angles, loads).angles, self._ports())
+
+    def step(self, references: Mapping[str, float], loads: Mapping[str, float],
+             dt_s: float) -> DriveStep:
+        return DriveStep(super().step(references, loads, dt_s).angles, self._ports())
+
+    def _ports(self) -> dict[str, float]:
+        n = len(self.steps)
+        ports = {f"{kind}_{side}_{port}": 100e5 for kind in ("flap", "rake", "yaw")
+                 for side in "PS" for port in ("pA", "pB")}
+        ports["rake_P_pA"] += 1e5 * math.sin(2.0 * math.pi * 0.1 * n)
+        if 600 < n <= 630:
+            ports["flap_P_pB"] = 0.5e5
+        return ports
+
+
+def test_the_cylinders_show_a_low_pressure_and_a_fast_ripple(script, driven):
+    names = ("flap_port", "rake_port")
+    maker = DriveMaker(lambda: PortDrive(names))
+    # 1.1 s of constant loads and commands. At the last 50 steps the rake is asked for -3.9 deg.
+    base = driven.records[1]
+    ports = PortDrive(names)._ports()
+    loads = {"load.flap_port": -1000.0, "load.rake_port": 0.0}
+    low = dict(base.command) | {"rake_port_cmd": math.radians(-3.9)}
+    records = [replace(base, step=k, command=low if k > 170 else base.command, actuators={
+        "flap_port.angle": 0.0, "rake_port.angle": 0.0}, drive=ports | loads)
+        for k in range(221)]
+    craft = SimpleNamespace(thing=lambda name: SimpleNamespace(
+        command=SimpleNamespace(name=f"{name}_cmd"), limits_rad=(-1.0, 1.0)))
+    run = SimpleNamespace(simulator=SimpleNamespace(craft=craft), drive=maker)
+    with pytest.MonkeyPatch.context() as patch:
+        patch.setattr(script, "travel_of", lambda thing: thing.limits_rad)
+        table = script.cylinders(run, script.Flight(records, 4, 0.005))
+    drive = maker.made[-1]
+    assert len(drive.steps) == 1100 and drive.closed == 1
+    flap, rake = table["things"]["flap_port"], table["things"]["rake_port"]
+    assert flap["pb"]["lowest_bar"] == pytest.approx(0.5)
+    assert flap["pb"]["time_s"] == pytest.approx(0.601)
+    assert flap["pb"]["longest_below_s"] == pytest.approx(0.030)
+    assert flap["pa"]["longest_below_s"] == 0.0
+    assert rake["ripple"]["cycle_hz"] == pytest.approx(100.0, abs=3.0)
+    assert rake["ripple"]["cycle_n"] == pytest.approx(2e5 * math.pi / 4 * 44e-3**2, rel=0.1)
+    # The force of the load is not in the test pressures, so the off balance shows it.
+    area_a, area_b = (math.pi / 4 * d for d in (74e-3**2, 74e-3**2 - 25.4e-3**2))
+    # The last second has the 30 steps of the low pB.
+    assert flap["last_off_balance_n"] == pytest.approx(
+        100e5 * (area_a - area_b) + 0.030 * 99.5e5 * area_b + 1000.0 / 0.14)
+    assert rake["near_end_s"][0] > 0.0 and flap["near_end_s"] == [0.0, 0.0]
+
+
+def test_the_cylinders_need_the_port_pressures(script, monkeypatch, tmp_path, driven, capsys):
+    assert _main(script, monkeypatch, tmp_path, driven, "--cylinders") == script.REFUSED
+    assert "--cylinders" in capsys.readouterr().err
 
 
 def test_the_references_of_the_replay_are_limited_to_the_travel(script, driven):

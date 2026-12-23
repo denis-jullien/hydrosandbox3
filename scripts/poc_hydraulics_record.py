@@ -3,7 +3,7 @@ hydraulics design 5.4, 5.5 and 6, `docs/superpowers/specs/2026-12-22-poc-hydraul
 
     HS_STORE=<store> systemd-run --user --scope -q -p MemoryMax=16G -p MemorySwapMax=0 \\
         pixi run -e ros python scripts/poc_hydraulics_record.py <gate.json> \\
-        --run vessels/poc/plant_hydraulic.py --out <folder> [--load-hold]
+        --run vessels/poc/plant_hydraulic.py --out <folder> [--load-hold] [--cylinders]
 
 `<gate.json>` is a result of `ros/scripts/vessel_loop_gate.py first-loop` (lockstep). Its `series`
 has each true state and each command of epoch 1. The script flies these commands again through
@@ -30,6 +30,10 @@ flight:
 
 The result is the largest difference of 2 and of 3 to 1.
 
+`--cylinders` (a run with the drive of the POC only): the replay 2 again, with the pressures at the
+valve ports and the rod force of each cylinder at each 1 ms (`CYLINDERS_WHAT`). The steps of the
+flight are too long to show a ripple above 50 Hz.
+
 Exit codes: 0 the table is written; 1 a true state is not bit equal (the step and the name are
 in the message); 2 the input is refused; 3 the plant made no step. With 1, 2 and 3 there is no
 new table.
@@ -40,6 +44,7 @@ from __future__ import annotations
 import argparse
 import hashlib
 import json
+import math
 import subprocess
 import sys
 import time
@@ -139,6 +144,22 @@ HOLD_WHAT: Final = (
     "controller period, in which that part is much smaller. The references are held over a plant "
     "step in each run. The loads are those of the flight: the boat does not react to the other "
     "angles.")
+
+CYLINDERS_WHAT: Final = (
+    "The drive alone with the references and the held loads of the flight, at an exchange of 1 ms, "
+    "from the time 0. Its angles are not the bits of the flight: largest_difference_to_flight_deg. "
+    "pa and pb are the pressures at the valve ports, not in the chambers: a chamber can be empty "
+    "while its port has pressure. So largest_off_balance_n is given too: the mean over 1 s of "
+    "pA A1 - pB A2, less that of the load, where its size is largest. It is about 0 at rest with "
+    "two full chambers; a motion changes it too. longest_below_s is the longest time that one port "
+    "stays below below_bar. near_end_s is the time beyond the angles of near_end_deg, where the "
+    "bench has cycles at rest (`docs/validation/poc_actuator_loop.md`, section 3). ripple is the "
+    "rod force above 20 Hz, as in the case long_hold of `scripts/poc_actuator_bench.py`: a cycle "
+    "is above 20 N for more than 2 s or at the end, a jolt is shorter. A command change also makes "
+    "a ripple. The first and the last 0.2 s are not in it.")
+BELOW_BAR: Final = 1.0   # a choice
+NEAR_END_DEG: Final = {"rake": (-3.4, 9.8), "yaw": (-33.0, 34.5)}
+"""The last angles near each end with no cycle on the bench. The flap had none at an end."""
 
 
 class Stop(Exception):
@@ -455,6 +476,80 @@ def load_hold(run: Run, flight: Flight) -> dict[str, Any]:
     }
 
 
+def longest_run(held: NDArray[np.bool_]) -> int:
+    """The largest count of successive true values."""
+    edges = np.flatnonzero(np.diff(np.concatenate(([0], held.astype(int), [0]))))
+    return int(max(edges[1::2] - edges[::2], default=0))
+
+
+def cylinders(run: Run, flight: Flight) -> dict[str, Any]:
+    """The cylinders in a replay of the drive alone at 1 ms (`CYLINDERS_WHAT`)."""
+    if str(ROOT) not in sys.path:
+        sys.path.insert(0, str(ROOT))
+    from scripts.poc_actuator_bench import Bench, ripple_events, rod_force_n
+
+    records, parts = flight.records, round(flight.dt_s / EXCHANGE_S)
+    names = _driven(records[0])
+    links = {link.thing: link for link in Bench(Path()).links}
+    ports = {n: tuple(f"{links[n].prefix}_{port}" for port in ("pA", "pB"))
+             for n in names if n in links}
+    if len(ports) < len(names) or any(p not in records[0].drive for two in ports.values()
+                                      for p in two):
+        raise Stop(REFUSED, "--cylinders: the drive has not the port pressures of the POC FMU")
+    things = {name: run.simulator.craft.thing(name) for name in names}
+    angles: dict[str, list[float]] = {n: [] for n in names}
+    pressures: dict[str, list[tuple[float, float]]] = {n: [] for n in names}
+    assert run.drive is not None   # `main` refuses a run with no drive
+    drive: Drive = run.drive()
+    try:
+        for k, record in enumerate(records):
+            references = references_of(things, record.command)
+            loads = {n: record.drive[f"load.{n}"] for n in names}
+            if k == 0:
+                drive.start(references, loads)
+                continue
+            for _ in range(parts):
+                done = drive.step(references, loads, EXCHANGE_S)
+                for n in names:
+                    angles[n].append(done.angles[n])
+                    pressures[n].append((done.signals[ports[n][0]], done.signals[ports[n][1]]))
+    finally:
+        drive.close()
+
+    rows: dict[str, Any] = {}
+    second = round(1.0 / EXCHANGE_S)
+    for n in names:
+        kind, angle = n.split("_")[0], np.array(angles[n])
+        p_a, p_b = np.array(pressures[n]).T
+        force = rod_force_n(kind, p_a, p_b)
+        load = np.repeat([record.drive[f"load.{n}"] for record in records[1:]], parts)
+        rest = np.array([links[n].force_n(a, m) for a, m in zip(angle, load, strict=True)])
+        off = np.convolve(force - rest, np.full(second, 1.0 / second), mode="valid")
+        worst = int(np.argmax(np.abs(off)))
+        flown = np.array([record.actuators[f"{n}{ANGLE}"] for record in records[1:]])
+        low, high = NEAR_END_DEG.get(kind, (-math.inf, math.inf))
+        degrees = np.degrees(angle)
+        rows[n] = {
+            key: {"lowest_bar": float(p.min()) * BAR,
+                  "time_s": (int(np.argmin(p)) + 1) * EXCHANGE_S,
+                  "longest_below_s": longest_run(p * BAR < BELOW_BAR) * EXCHANGE_S}
+            for key, p in (("pa", p_a), ("pb", p_b))}
+        rows[n] |= {
+            "largest_off_balance_n": float(off[worst]),
+            "off_balance_from_s": worst * EXCHANGE_S,
+            "last_off_balance_n": float(off[-1]),
+            "angle_range_deg": [float(degrees.min()), float(degrees.max())],
+            "near_end_s": [float(np.count_nonzero(degrees < low)) * EXCHANGE_S,
+                           float(np.count_nonzero(degrees > high)) * EXCHANGE_S],
+            "ripple": ripple_events(force, EXCHANGE_S),
+            "largest_difference_to_flight_deg": float(
+                np.degrees(np.abs(angle[parts - 1::parts] - flown)).max()),
+        }
+    return {"what": CYLINDERS_WHAT, "exchange_s": EXCHANGE_S, "below_bar": BELOW_BAR,
+            "near_end_deg": {kind: list(ends) for kind, ends in NEAR_END_DEG.items()},
+            "things": rows}
+
+
 def _driven(record: StepRecord) -> list[str]:
     """The names of the things that the drive moves."""
     return [name.removeprefix("load.") for name in record.drive if name.startswith("load.")]
@@ -550,6 +645,26 @@ def text_of(table: Mapping[str, Any]) -> str:
                      for key in ("largest_difference_deg",
                                  "largest_difference_of_the_period_mean_deg")]
             lines.append(f"| {name} | {' | '.join(cells)} |")
+    if "cylinders" in table:
+        part = table["cylinders"]
+        lines += ["", f"cylinders at 1 ms, longest time below {part['below_bar']:g} bar", "",
+                  ("| thing | pA lowest, bar (below, s) | pB lowest, bar (below, s) | "
+                   "off balance, N: largest at s, last | angle, deg | beyond low, high end, s | "
+                   "cycle, N, Hz, s | jolts, N | last ripple, N | difference to the flight, deg |"),
+                  "|---|---|---|---|---|---|---|---|---|---|"]
+        for name, row in part["things"].items():
+            r = row["ripple"]
+            port = [f"{row[p]['lowest_bar']:.1f} at {row[p]['time_s']:.3f} s "
+                    f"({row[p]['longest_below_s']:.3f})" for p in ("pa", "pb")]
+            cycle = "none" if r["cycle_hz"] is None else (
+                f"{r['cycle_n']:.0f}, {r['cycle_hz']:.0f}, {r['cycle_time_s']:g}")
+            lines.append(
+                f"| {name} | {port[0]} | {port[1]} | {row['largest_off_balance_n']:.0f} at "
+                f"{row['off_balance_from_s']:.2f}, {row['last_off_balance_n']:.1f} | "
+                f"{row['angle_range_deg'][0]:.3f} to {row['angle_range_deg'][1]:.3f} | "
+                f"{row['near_end_s'][0]:.3f}, {row['near_end_s'][1]:.3f} | {cycle} | "
+                f"{r['jolts']}, {r['jolt_n']:.0f} | {r['last_ripple_n']:.2f} | "
+                f"{row['largest_difference_to_flight_deg']:.5f} |")
     return "\n".join(lines)
 
 
@@ -558,7 +673,8 @@ def _git(*args: str) -> str:
                           text=True).stdout.strip()
 
 
-def table_of(run: Run, gate: Mapping[str, Any], flight: Flight, hold: bool) -> dict[str, Any]:
+def table_of(run: Run, gate: Mapping[str, Any], flight: Flight, hold: bool,
+             cylinder: bool = False) -> dict[str, Any]:
     """The table of a flight (module docstring), with no facts of the files."""
     settled = settled_part(gate, flight)
     table: dict[str, Any] = {
@@ -582,6 +698,8 @@ def table_of(run: Run, gate: Mapping[str, Any], flight: Flight, hold: bool) -> d
             table["supply"] = supply
     if hold:
         table["load_hold"] = load_hold(run, flight)
+    if cylinder:
+        table["cylinders"] = cylinders(run, flight)
     return table
 
 
@@ -593,6 +711,8 @@ def main(argv: Sequence[str] | None = None) -> int:
     parser.add_argument("--out", type=Path, required=True, help="the folder of table.json")
     parser.add_argument("--load-hold", action="store_true",
                         help="replay the drive alone with linear loads at 1 ms")
+    parser.add_argument("--cylinders", action="store_true",
+                        help="replay the drive alone at 1 ms for the pressures and the rod forces")
     args = parser.parse_args(argv)
     start = time.monotonic()
     try:
@@ -600,12 +720,13 @@ def main(argv: Sequence[str] | None = None) -> int:
         gate = json.loads(data)
         checked_gate(gate, args.run)
         run = load_run(args.run.resolve())
-        if args.load_hold and run.drive is None:
-            raise Stop(REFUSED, "--load-hold: the run has no drive")
+        for given, name in ((args.load_hold, "--load-hold"), (args.cylinders, "--cylinders")):
+            if given and run.drive is None:
+                raise Stop(REFUSED, f"{name}: the run has no drive")
         loaded = time.monotonic()
         flight = flown_again(run, gate)
         flown = time.monotonic()
-        table = table_of(run, gate, flight, args.load_hold)
+        table = table_of(run, gate, flight, args.load_hold, args.cylinders)
     except Stop as stop:
         print(f"poc_hydraulics_record: {stop}", file=sys.stderr)
         return stop.code
