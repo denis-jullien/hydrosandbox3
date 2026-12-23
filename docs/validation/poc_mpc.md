@@ -10,7 +10,7 @@ All is for the model of the boat in HS, in calm water, at 25 kt and a flight hei
 - **The five flights pass the rule of the plan:** each ends in the air, each is calm, and the MPC accepted its plan in each of the 1301 steps of each flight. No weight was changed.
 - **Solve time beside the plant, real time, on this computer:** mean 13.2 ms, 99 % 17.9 ms, largest 18.7 ms in straight flight. With a turn of 6 deg/s: 14.9, 18.1 and 19.1 ms. The period is 50 ms. The plant had no late step. **This is not the target computer.** The value for the target is 50 ms (Denis, 2026-12-23).
 - **Each command acts from its tick on.** The plant used the new command in the first step after the tick, in 1200 of 1200 ticks.
-- **Where the MPC is worse than `lqi`:** it is slower in each step (speed: 7.8 s to 90 %, `lqi` 2.8 s). In the turn it goes 49 mm below the set height (`lqi` 22 mm). It keeps a steady error in the turn: 4.4 mm too low, and 0.13 deg/s too fast.
+- **Where the MPC is worse than `lqi`:** it is slower in each step (speed: 7.8 s to 90 %, `lqi` 2.8 s). In `turn6` it goes further below the set height: 24 mm, 1.2 s after the start of the turn (`lqi` 18 mm), and 49 mm, 1.0 s after the end of the turn (`lqi` 22 mm). It keeps a steady error in the turn: 4.4 mm too low, and 0.13 deg/s too fast.
 - **Where it is better:** less overshoot, less pitch, and it stays at the speed limits of the hydraulics (at most 0.7 % above). `lqi` asks for up to 17 times these limits, and commands the rake and the yaw to their ends.
 - The steady error in the turn comes from a side force that the model does not have. The observer has no sway axis, so it cannot find it (section 3.4).
 
@@ -36,6 +36,7 @@ All is for the model of the boat in HS, in calm water, at 25 kt and a flight hei
 
 ```
 <W>/tmp/fly.sh poc mpc|lqi hold|height|speed|kick|turn6|rt - <S> <out folder>
+<W>/tmp/fly.sh poc mpc rt - <S> <W>/runs/rt_mpc_turn6 --set turn_rate=0.104719755@20 --set turn_rate=0@40      # rt_turn6
 pixi run -e ros python <W>/tmp/flight.py <out folder>/<flight> ...      # the numbers of the lockstep flights
 pixi run -e ros python <W>/tmp/realtime.py <out folder>                 # the numbers of the real-time flight
 ```
@@ -62,6 +63,14 @@ Computer: 24 threads, RTX 5060 Ti. Before `rt`: load average 0.11, GPU load 0 %,
 - The solve time has the prediction, the observer, the solver and its checks. It does not have the update of the steady-state target and of the reference governor.
 - The first command of the epoch came 35 and 37 ms after its state. The controller starts its solver in that tick. The plant waits for this command, so nothing is late.
 - The prediction is about 40 % of the solve time. It is a CasADi function that is not compiled.
+**In lockstep**, 1301 ticks, solve time with the prediction, ms:
+
+| | `hold` | `height` | `speed` | `kick` | `turn6` | `turn6`, second flight |
+|---|---|---|---|---|---|---|
+| Mean | 13.5 | 13.8 | 14.0 | 13.8 | 15.2 | 15.1 |
+| 99 % | 17.0 | 17.5 | 17.1 | 17.8 | 18.4 | 18.4 |
+| Largest | 44.2 | 43.1 | 43.5 | 45.8 | 45.3 | 20.2 |
+
 - **In lockstep, one tick is much longer.** In five of the six `mpc` flights the tick at 5.6 s took 43 to 46 ms. About 31 ms of it are in the phase `prepare`, which else takes below 1 ms. The largest time of the second `turn6` is 20.2 ms. The real-time flights do not have such a tick. The cause is not known. On a slower computer such a tick can be longer than the period.
 
 ## 3. The lag boat
@@ -79,6 +88,7 @@ The rule: the flight ends in the air, `hold` is calm, and at most 1 % of the ste
 | `turn6` | yes | 0.000061 | no | 0 of 1301 | passes |
 
 - For the flights with sets, the windows are 5 to 20 s, and from 10 s after each set on (not after the set at 20 s of `kick`).
+- "Calm" is for the commands of the six surfaces only. The rms change of a shaft command in one period is 0.000016 rev/s (0.0009 rev/min) in `hold`, 5 to 65 s, and smaller in the second half than in the first.
 - A growth counts only above 0.001 deg (a choice). Below it, the numbers are rounding and small corrections of the target.
 - The gate gives "holds False" for `height`: the set height is outside its band. `lqi` gets the same.
 - The rule passed, so the flight with `late=False` was not made.
@@ -99,22 +109,26 @@ Bold is the worse value, where the difference has a meaning.
 | `speed`: 90 % of the step after, s | **7.76** | 2.76 |
 | `speed`: overshoot, m/s | 0.019 | **0.150** |
 | `speed`: last time outside 5 % of the step, s | **8.65** | 7.84 |
+| `speed`: pitch, lowest to highest, deg | **-0.01 to 0.15** | -0.02 to 0.05 |
 | `speed`: height error, lowest to highest, mm | -2.7 to 0.0 | -2.1 to 0.6 |
 | `kick`: largest roll, deg | 2.13 | 2.73 |
 | `kick`: largest turn rate, deg/s (2 asked for 1 s) | 1.72 | 2.04 |
 | `kick`: last time that the roll is above 5 % of its peak, s after the set at 20 s | 3.70 | 3.40 |
+| `kick`: pitch, lowest to highest, deg | -0.01 to 0.04 | -0.01 to 0.02 |
 | `kick`: height error, lowest to highest, mm | **-3.7** to 0.5 | -1.1 to 1.7 |
-| `turn6`: turn rate, 90 % after, start / end, s | **1.51 / 1.61** | 0.16 / 0.16 |
-| `turn6`: overshoot of the turn rate, start / end, deg/s | 0.00 / 0.00 | **0.28 / 0.06** |
+| `turn6`: turn rate, 90 % of the set value after, start / end, s | **1.43 / 1.61** | 0.18 / 0.16 |
+| `turn6`: turn rate, largest value past the set value, start / end, deg/s | 0.13 (it stays there) / 0.00 | **0.26 / 0.06** |
 | `turn6`: roll, 90 % after, start / end, s | **1.38 / 1.39** | 0.84 / 0.89 |
 | `turn6`: overshoot of the roll, start / end, deg | 0.45 / 0.41 | **0.71** / 0.45 |
 | `turn6`: largest roll, deg | 7.41 | 8.17 |
-| `turn6`: height error, lowest to highest, mm | **-49.0** to 4.6 | -21.8 to 4.8 |
+| `turn6`, start (20 to 40 s): height error, lowest to highest, mm | **-24.0** (21.19 s) to 0.0 | -17.8 (21.38 s) to 4.8 |
+| `turn6`, end (40 to 65 s): height error, lowest to highest, mm | **-49.0** (41.04 s) to 4.6 | -21.8 (41.08 s) to 0.6 |
 | `turn6`: pitch, lowest to highest, deg | -0.21 to 0.14 | **-1.06** to 0.00 |
 | `turn6`, steady (35 to 40 s): height error, mm | **-4.4** | 0.0 |
 | `turn6`, steady: turn rate, deg/s (6.000 asked) | **6.129** | 5.984 |
 | `turn6`, steady: roll / pitch, deg | 6.96 / -0.063 | 7.46 / -0.025 |
 
+- The roll in `turn6` has no set value, so its times and overshoot are relative to the steady value of each strategy. The turn rate is relative to the set value.
 - The slow speed step: the reference of the speed is at its end 1.5 s after the set. The shaft command then stays at 25.0 to 25.2 rev/s and falls to its own steady reference of 24.4 rev/s, and the speed comes slowly after it. Inference: the weights hold the shaft near its reference. No weight was changed to test this.
 - The 3.6 mm at the start: the observer of the MPC starts at zero and must first find the error of the model at the trim (1.27 kN in heave, -2.9 kN m in pitch). `lqi` starts from the command that flies.
 - Overshoot and largest values of the MPC are with its delay of 0.05 s.
@@ -143,7 +157,7 @@ Port and starboard together, from 5 s on. The speed that a command asks for is (
 
 In the turn the MPC holds the rakes at their speed limit for about as long as `lqi`, but it does not ask for more. In `hold` no surface moves more than 0.007 deg after 5 s. In `speed` no rate is above 1.1 deg/s. No surface angle is at an end of its travel in any flight.
 
-**The 10 Hz part of the lateral commands** (flap difference, rake difference, yaws together; largest of the three, largest in the 0.5 s after the time), deg:
+**The 10 Hz part of the lateral commands** (flap difference, rake difference, yaws together; largest of the three), deg. One value uses 19 samples, 0.9 s, and the table gives the largest value that starts in the 0.5 s after the time. So each number reads the commands of about 1.4 s after the time:
 
 | After the last set | 0 s | 1 s | 2 s | 3 s | 5 s | 10 s | 15 s |
 |---|---|---|---|---|---|---|---|
@@ -152,25 +166,26 @@ In the turn the MPC holds the rakes at their speed limit for about as long as `l
 | `turn6`, `mpc` | 0.025 | 0.000085 | 0.00030 | 0.00030 | 0.00018 | 0.0000095 | 0.0000004 |
 | `turn6`, `lqi` | 0.024 | 0.000060 | 0.0000008 | 0.0000004 | 0.0000004 | 0.0000002 | 0.0000002 |
 
-- There is no 10 Hz oscillation that stays or grows. The first second has the move itself in it.
+- There is no 10 Hz oscillation that stays or grows. The first column has the move itself in it.
 - The values of `lqi` fall with a time constant of 0.3 s (`turn6`) and 0.6 s (`kick`).
 - The values of `mpc` do not fall evenly. About each second the MPC gets a new steady-state target, and each new target gives a small kink in the commands. The kinks become smaller with the slow end of the move. A fit gives 2.0 s (`kick`) and 2.1 s (`turn6`): this is the time of the slow end of the move, not of a 10 Hz mode. The decay time of a lateral mode at 10 Hz is not known for `mpc`.
 
 ### 3.4 The steady error in the turn
 
-At 35 to 40 s of `turn6`, steady (standard deviation 0.002 mm and 0.00005 deg/s):
+At 35 to 40 s of `turn6`, steady (`mpc`: standard deviation 0.002 mm and 0.00005 deg/s):
 
-| | Asked | HS, `mpc` |
-|---|---|---|
-| Height | 0 | -4.36 mm |
-| Turn rate | 6.000 deg/s | 6.129 deg/s |
-| Sway at the controller point | 0 | 0.088 m/s |
-| Roll | no set value | 6.964 deg |
-| Pitch | 0 | -0.063 deg |
+| | Asked | HS, `mpc` | HS, `lqi` |
+|---|---|---|---|
+| Height, from the set value | 0 | -4.36 mm | 0.00 mm |
+| Turn rate | 6.000 deg/s | 6.129 deg/s | 5.984 deg/s |
+| Pitch | 0 | -0.063 deg | -0.025 deg |
+| Roll | no set value | 6.964 deg | 7.464 deg |
+| Sway at the controller point | no set value | 0.088 m/s | 0.090 m/s |
 
+The sway is not an error of the MPC: `lqi` has the same. The errors are those of the height, the turn rate and the pitch. 
 After the turn and in the straight flights there is no such error: height within 0.001 mm, roll and pitch within 0.00003 deg in the last 5 s.
 
-**The forces of the model at the flown state.** HS is steady at 39.5 s, so the net force there is zero. The model with the estimate of its observer has a net force of -4.5 kN in sway (6 N in surge, 15 N in heave). So the model lacks a side force of 4.5 kN in this turn. The observer has no sway axis and cannot find it. In the straight flights this value is below 1 N.
+**The forces of the model at the flown state.** They are in the step message of the tick at 39.5 s (`runs/lag_mpc/extra_turn6.json`): the sum of its `part_*` fields, the estimate included, and `coriolis`. HS is steady at 39.5 s, so the net force there is zero. The model with the estimate of its observer has a net force of -4.5 kN in sway (6 N in surge, 15 N in heave). So the model lacks a side force of 4.5 kN in this turn. The observer has no sway axis and cannot find it. In the straight flights this value is below 1 N.
 
 **The test on the model.** The MPC flew its own model in the same turn, and the missing forces were added from 6 s after the start of the turn on (`<W>/task3/sway.py`, result `sway.txt`):
 
@@ -182,7 +197,7 @@ After the turn and in the straight flights there is no such error: height within
 | All | -4.13 mm | 6.122 deg/s | 0.077 m/s | 6.96 deg |
 | HS plant | -4.36 mm | 6.129 deg/s | 0.088 m/s | 6.96 deg |
 
-So the sway force that the observer does not have gives almost all of the steady error. Two ways to remove it are a sway axis of the observer and a better side force in the model. This record does not choose one.
+So the sway force that the observer does not have gives almost all of the steady error in height and turn rate. The model test gives 87 % of the sway of HS. Two possible ways to remove the error, not tested: a sway axis of the observer, or a better side force in the model.
 
 ### 3.5 Two flights of `turn6`
 
@@ -193,5 +208,6 @@ Two `mpc` flights are not bit equal, because the target runs in a second thread.
 - The true state goes to the controller. There is no noise, no sea and no wind.
 - One speed, one height and one direction of turn. The steps are those of section 1.
 - The solve time is that of one computer with no other work.
+- **Open: the time of the whole tick**, with the update of the target and the reference governor, was not measured. The whole tick must fit in the 50 ms of the target, not only the solve time.
 - `lqi` and `mpc` are not compared at the same delay: only the `mpc` command is 0.05 s late.
 - The lag boat has no hydraulics. That the plans keep the speed limits here does not show how the MPC flies the hydraulic boat.
