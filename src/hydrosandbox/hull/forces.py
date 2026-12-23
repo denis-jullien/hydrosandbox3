@@ -53,6 +53,7 @@ __all__ = ["Fluid", "HullLoad", "HullStrips", "Pose", "Water", "pile_up", "side_
 
 Array = NDArray[np.float64]
 _FORWARD = np.array([1.0, 0.0, 0.0])
+_FORWARD.setflags(write=False)
 _RE_LEAST = 1e4  # the ITTC line has a pole at 100; below this the friction is some mN
 _CD_TERMS = (2.4805e-7, -3.647e-5, 1.9058e-3, -4.4173e-2, 4.3146e-1, 7.3386e-2)
 _CD_START = 0.351  # no separation before this s (`faltinsen2005` section 10.6.2)

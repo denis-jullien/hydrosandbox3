@@ -229,10 +229,20 @@ def cfd(store: Path) -> None:
               f"{np.median(abs(share[pick, 1])):.0f} % | {np.median(share[pick, 2]):+.0f} % |")
 
 
+def _lqr(a: np.ndarray, b: np.ndarray, cost: np.ndarray, price: np.ndarray) -> np.ndarray:
+    """The gain of the linear-quadratic regulator: the Riccati solution from the stable half of
+    the eigenvectors of the Hamiltonian matrix."""
+    n = len(a)
+    push = np.linalg.solve(price, b.T)
+    values, vectors = np.linalg.eig(np.block([[a, -b @ push], [-cost, -a.T]]))
+    stable = vectors[:, values.real < 0]
+    if stable.shape[1] != n:
+        raise SystemExit("the linear model has no regulator with these weights")
+    return push @ np.real(stable[n:] @ np.linalg.inv(stable[:n]))
+
+
 def flight() -> None:
     """C1 and C7: the MiniPOC of `vessels/minipoc/plant.py` with an LQR of its linear model."""
-    from scipy.linalg import solve_continuous_are  # pyright: ignore[reportMissingTypeStubs]
-
     from hydrosandbox.sim.actuators import Command
     from hydrosandbox.sim.trim import ROW_ORDER
 
@@ -242,7 +252,7 @@ def flight() -> None:
     base = sim.command(trim)
     cost = np.diag([1.0] * 6 + [400.0, 400.0, 4000.0])  # the attitude and the height
     price = np.diag([1 / np.radians(4.0) ** 2] * 6 + [1 / 15.0**2] * 2)  # 4 deg, 15 rev/s
-    gain = np.linalg.solve(price, model.b.T @ solve_continuous_are(model.a, model.b, cost, price))
+    gain = _lqr(model.a, model.b, cost, price)
     start, controls = sim.state(trim), list(base.values)
     rest = np.array([start[s] for s in model.states])
     arm = float(sim.craft.body.cg_m[0])
