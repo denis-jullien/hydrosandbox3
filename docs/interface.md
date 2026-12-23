@@ -184,6 +184,7 @@ and `hs.write_params`).
   - `property health: tuple[str, ...]`
   - `def acceleration_of(self, quantity: Quantity) -> float`
   - `property loads: LoadsView`
+  - `property strip_force_n: NDArray[np.float64]`
   - `def joint_load_of(self, joint: Joint) -> JointLoad`
   - `def flap_load_of(self, flap: Flap | MovingPanel) -> FlapLoad`
 - `class OutsideFile(path: Path, sha256: str, kind: Literal['foil_file', 'solid_file', 'reference'], parts: tuple[str, ...], references: tuple[str, ...])`
@@ -569,6 +570,7 @@ and `hs.write_params`).
   - `property dt_s: float`
   - `def offer(self, message: CommandMessage) -> Refusal | None`
   - `def set_sea(self, sea: Sea | None) -> str | None`
+  - `property sea_fade: Fade`
   - `def ready(self) -> bool`
   - `def step(self) -> StepRecord`
   - `def warm(self) -> None`
@@ -576,7 +578,7 @@ and `hs.write_params`).
   - `def waits_for(self) -> int | None`
 - `class Refusal(*values)`
 - `class Run(simulator: Simulator, trim: Trim, sea: Sea | None = None, controller_period_s: float = 0.02, controller_point_m: tuple[float, float, float] = (0.0, 0.0, 0.0))`
-- `class StepRecord(epoch: int, step: int, time_s: float, truth: Truth, actuators: Mapping[str, float], command: Mapping[str, float], samples: tuple[Sample, ...], health_lines: tuple[HealthLine, ...], command_active: bool, notes: tuple[str, ...])`
+- `class StepRecord(epoch: int, step: int, time_s: float, truth: Truth, actuators: Mapping[str, float], command: Mapping[str, float], samples: tuple[Sample, ...], health_lines: tuple[HealthLine, ...], command_active: bool, notes: tuple[str, ...], strip_force_n: NDArray[np.float64] | None = None)`
 - `class Truth(position_ned_m: tuple[float, float, float], quaternion_wxyz: tuple[float, float, float, float], velocity_body_ms: tuple[float, float, float], rate_body_rads: tuple[float, float, float])`
 - `def checked(message: CommandMessage, *, epoch: int, now_s: float, timeout_s: float, base: Command) -> Command | Refusal`
 - `def findings_of(found: Trim | Jacobian) -> Findings`
