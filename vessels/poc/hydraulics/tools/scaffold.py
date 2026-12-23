@@ -292,6 +292,9 @@ def actuator_sheet(kind):
     P("ps_design", 250e5, "Pa", "supply pressure used for the valve gain of the loop (top sheet passes p_set; the M7 has no sensor for it)")
     P("pt_design", 4e5, "Pa", "return pressure used for the valve gain of the loop (no sensor)")
     DECK = "design review 2026-12-15"
+    BENCH = "bench 2026-12-23, this model only"      # docs/validation/poc_actuator_loop.md
+    # Half of the speed of the kind alone, slower direction (35.7, 11.5 and 44.3 deg/s): the six can hold it together.
+    v_max = {"flap": 0.0436, "rake": 0.0983, "yaw": 0.0966}[kind]
     if flap:
         P("bore", 74e-3, "m", f"cylinder bore ({DECK})"); P("rod", 25.4e-3, "m", f"rod diameter ({DECK})")
         P("stroke", 58.2e-3, "m", f"cylinder stroke ({DECK}: 0.14 (sin 15 + sin 9))")
@@ -299,7 +302,8 @@ def actuator_sheet(kind):
         P("e0", 0.14 * math.sin(math.radians(15)), "m", "rod extension at flap 0 deg (rod 0 at +15 deg, retract = + flap)")
         P("q_nom", 20 / 60000, "m^3/s", "valve rated flow at 35 bar per land (D636 size 08, 20 l/min)")
         P("q_leak", 0.6 / 60000, "m^3/s", "valve null leakage at 140 bar (D636 catalog, 20 l/min size)")
-        P("kv", 70.0, "1/s", "position loop gain"); P("kpf", 3e-12, "m/Pa", "valve-port pressure feedback gain (DPF)")
+        P("kv", 26.0, "1/s", f"position loop gain ({BENCH}: half of 52 1/s, where a 345 Hz cycle starts)")
+        P("kpf", 3e-12, "m/Pa", f"valve-port pressure feedback gain (DPF) ({BENCH})")
         P("m_eq", 50.0, "kg", "flap inertia at the rod (placeholder)")
         P("l_pline", 1.0, "m", "branch pressure line length (placeholder)")
         P("l_hose", 0.5, "m", "1/4in hose at the valve"); P("d_hose", 6.3e-3, "m", "hose inner diameter")
@@ -316,9 +320,10 @@ def actuator_sheet(kind):
         P("e0", lev * math.sin(math.radians(-amin)), "m", f"rod extension at {kind} 0 deg (rod 0 at {amin} deg)")
         P("q_nom", 10 / 60000, "m^3/s", "valve rated flow at 35 bar per land (D636 size 04, 10 l/min; 20 l/min is the option)")
         P("q_leak", 0.3 / 60000, "m^3/s", "valve null leakage at 140 bar (D636 catalog, 10 l/min size)")
-        P("kv", 60.0, "1/s", "position loop gain")
-        P("kpf", 1e-11 if yaw else 3e-12, "m/Pa", "valve-port pressure feedback gain (DPF). Provisional, set on the short-sea replay: "
-          "without it the light hydraulic damping gives a ~69 Hz limit cycle at mid-stroke (yaw)")
+        P("kv", 11.0, "1/s", f"position loop gain ({BENCH}: " + ("less than half of 25 1/s, where a 70 Hz" if yaw else
+          "half of 22 1/s, where a 47 Hz") + " cycle starts)")
+        P("kpf", 5e-12 if yaw else 3e-12, "m/Pa", f"valve-port pressure feedback gain (DPF) ({BENCH}" + (
+          ": a 500 Hz cycle starts between 7e-12 and 8e-12)" if yaw else ")"))
         P("m_eq", 100.0, "kg", f"{kind} inertia at the rod (placeholder)")
         P("l_pline", 4.0, "m", "branch pressure line length (placeholder)")
         P("l_tube", 0.5, "m", "tube valve -> cylinder"); P("d_tube", 4.5e-3, "m", "tube inner diameter")
@@ -336,10 +341,10 @@ def actuator_sheet(kind):
     P("w_valve", 2 * math.pi * 300, "rad/s", "spool 2nd-order frequency (D636 fit)"); P("z_valve", 0.9, "-", "spool damping (D636 fit)")
     P("w_dpf", 2 * math.pi * 2, "rad/s", "DPF high-pass corner")
     P("t_ref", 0.1, "s", "time constant of the shaped reference (choice: the actuator lag that the lqi controller assumes)")
-    P("v_max", 1.0, "m/s", "speed limit of the shaped reference, at the rod (choice: no limit in effect)")
+    P("v_max", v_max, "m/s", f"speed limit of the shaped reference, at the rod ({BENCH}: {math.degrees(v_max / {'flap': 0.14, 'rake': 0.98, 'yaw': 0.25}[kind]):.1f} deg/s, the six can hold it together)")
     P("kff", 1.0, "-", "gain of the speed feedforward (choice: 1 = the full speed of the shaped reference)")
-    P("w_load", 2 * math.pi * 10, "rad/s", "corner of the low-pass of the load estimate (choice)")
-    P("n_min", 0.1, "-", "lower limit of the net force in the valve gain, as a fraction of ps_design A2 (choice)")
+    P("w_load", 2 * math.pi * 20, "rad/s", f"corner of the low-pass of the load estimate, 20 Hz ({BENCH})")
+    P("n_min", 0.1, "-", "lower limit of the net force in the valve gain, as a fraction of ps_design A2 (choice; 0.05 to 0.2 give no cycle on the bench)")
     P("f_s", 1000.0, "Hz", "M7 loop rate"); P("t_delay", 0.2e-3, "s", "M7 loop latency")
     P("v_dead", 15e-6, "m^3", "cylinder dead volume per chamber"); P("beta_oil", 1.2e9, "Pa", "oil bulk modulus in the cylinder")
     P("bp", 2000.0, "N s/m", "cylinder viscous friction"); P("c_leak", 1e-14, "m^3/(s Pa)", "cylinder internal leakage")

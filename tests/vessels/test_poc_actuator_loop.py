@@ -11,13 +11,16 @@ import pytest
 
 from hydrosandbox.plant import DriveStep
 from hydrosandbox.plant.fmu_drive import FmuDrive, RodLink
-from scripts.poc_actuator_bench import time_to
+from scripts.poc_actuator_bench import rate_10_90, rms, time_to
 
 ROOT = Path(__file__).resolve().parents[2]
 FMU = ROOT / "vessels/poc/hydraulics/poc_fmu.fmu"
 
 T_REF_MS = 100.0
 """`t_ref` of the actuator sheets."""
+
+V_MAX_DEG_S = {"flap": 17.8, "rake": 5.75, "yaw": 22.1}
+"""`v_max` of the actuator sheets at 0 deg."""
 
 EXCHANGE_S = 1e-3
 
@@ -78,3 +81,56 @@ def test_the_two_directions_take_the_same_time():
 def test_the_start_far_from_the_middle():
     # The shaped reference starts at 0 deg, so the start moves each surface to its reference.
     assert all(abs(off) < 0.02 for off in off_deg_after_start().values())
+
+
+def moved_deg(thing: str, legs: list[tuple[float, float, float]], loads: dict[str, float]
+              ) -> list[float]:
+    """The angle in deg of one surface at each step, from 0 deg. A leg is a time in s, a reference
+    in deg and a load in N m of that surface; the other five hold 0 deg with `loads`."""
+    drive = FmuDrive(FMU, SIX, internal_step_s=5e-5, settle_s=2.0)
+    zero, angles = _six({"flap": 0.0, "rake": 0.0, "yaw": 0.0}), []
+    try:
+        drive.start(zero, loads)
+        for time_s, reference_deg, load_nm in legs:
+            references = zero | {thing: math.radians(reference_deg)}
+            for _ in range(round(time_s / EXCHANGE_S)):
+                step = drive.step(references, loads | {thing: load_nm}, EXCHANGE_S)
+                angles.append(math.degrees(step.angles[thing]))
+    finally:
+        drive.close()
+    return angles
+
+
+def test_a_step_is_not_faster_than_v_max():
+    no_load = _six({"flap": 0.0, "rake": 0.0, "yaw": 0.0})
+    angles = moved_deg("rake_port", [(2.0, 5.0, 0.0)], no_load)
+    rate = rate_10_90([0.0, *(a / 5.0 for a in angles)], 5.0, EXCHANGE_S)
+    # The lower limit finds a rake that does not follow at all.
+    assert 0.9 * V_MAX_DEG_S["rake"] <= rate <= 1.05 * V_MAX_DEG_S["rake"]
+
+
+def test_the_rod_comes_back_from_a_reference_outside_the_travel():
+    # The yaw stops at 35 deg. In 1 s it goes to about 22 deg, so this does not test a reference
+    # that stays outside the travel until the rod is at its end.
+    back_s = 35.0 / V_MAX_DEG_S["yaw"] + 5e-3 * T_REF_MS
+    angles = moved_deg("yaw_port", [(1.0, 60.0, 0.0), (back_s, 0.0, 0.0)], _six(LOADS_NM))
+    assert max(angles) > 15.0
+    assert abs(angles[-1]) < 0.1
+
+
+@pytest.mark.parametrize("load_nm", [30e3, -30e3])
+def test_a_load_above_the_stall_load_gives_finite_values(load_nm):
+    # The net force in the valve gain is then below zero without its limit `n_min`.
+    trim = LOADS_NM["flap"]
+    angles = moved_deg("flap_port", [(1.0, 0.0, load_nm), (2.0, 0.0, trim)], _six(LOADS_NM))
+    assert all(math.isfinite(a) for a in angles)
+    assert max(map(abs, angles[:1000])) > 0.5   # the load moves the flap: it is above the stall
+    assert abs(angles[-1]) < 0.02
+
+
+def test_a_reference_that_changes_side_each_period_is_not_amplified():
+    # The old oscillation of `lqi`: a new command each 0.05 s, with the other sign.
+    for thing in ("flap_port", "rake_port", "yaw_port"):
+        load = _six(LOADS_NM)[thing]
+        legs = [(0.05, 0.5 * (-1) ** k, load) for k in range(60)]
+        assert rms(moved_deg(thing, legs, _six(LOADS_NM))) < 0.5, thing

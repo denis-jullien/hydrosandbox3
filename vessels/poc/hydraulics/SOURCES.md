@@ -8,10 +8,10 @@ Hopsan version: 2.24.4 (flatpak `com.github.hopsan.Hopsan`).
 
 | path | sha256 |
 | --- | --- |
-| poc_fmu.fmu | bdbb25bf90abc4d8534264e1a88baba72cfa9b8737bba6ad4505af60f026b39f |
-| models/flap_actuator.hmf | 0c61d9bde6aa171998356ade5afc0c64eab162de7516aa2b7dd06cc57043e686 |
-| models/rake_actuator.hmf | e0dbe47ad3532bfbd364e239f1dc4b9746aa60387154c2aa245c7d2d4463ce28 |
-| models/yaw_actuator.hmf | e8940fbd62aa99d94283ef5717da29855a625e0a411d8d834e6f455ac7a4f5f9 |
+| poc_fmu.fmu | 56be8892d9730f780cfa39472810e88df47a18462d9f954759dfc6632a12447f |
+| models/flap_actuator.hmf | 99ef8ccda7b9d1453a37fa585169e30a9fa6075b2e675fa93e2a32807aad8cc6 |
+| models/rake_actuator.hmf | 31b0ced110bea2a2b002c50a5845e09e40dc16421972f39d1ab4c27eeae22e7b |
+| models/yaw_actuator.hmf | 98af5ccba0311aa0d8dfce6137f3fbd560ec2560662964be1b225a1c4be06993 |
 | models/supply.hmf | 694fc8e618bfbc57a796c9046f5bf29a75d941a323d27a0ce8cb08b48903f4b3 |
 | models/poc_fmu.hmf | 82ab7accd0683dc91ee85fcdf3f1c6d825ab28e4d5eab730ee58cc6aa98d7e98 |
 | models/poc_replay.hmf | 861f6c2ffd2b56556ff95c613b950e7f0738cdb27cc4260359876662d5b23390 |

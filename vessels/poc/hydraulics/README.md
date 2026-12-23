@@ -29,7 +29,29 @@ exports them. It does not own the model.
   - The valve opening is `speed_cmd` over the full speed of its direction (`v_ext_full` or `v_ret_full`). That speed comes from the areas, `ps_design`, `pt_design` and `load_est`, the low-pass (`w_load`) of the load `pA A1 - pB A2`. The net force in it is not below `n_min ps_design A2`.
   - The pressure damping (`kpf`, `w_dpf`) is subtracted. Then come the 1 kHz sample and hold and the latency.
   - The shaping runs at the internal step and not at 1 kHz. With `t_ref` = 0.1 s the difference is about 0.5 %.
-  - `t_ref`, `v_max`, `kff`, `w_load` and `n_min` are choices: they have no source.
+  - In equations, with `A1`, `A2` the areas (full bore, rod side) and `load_est = LP(pA A1 - pB A2)`:
+
+    ```
+    ref_speed  = clip((ref - ref_shaped) / t_ref, -v_max, v_max)     ref_shaped = integral of ref_speed
+    v_ext_full = q_nom sqrt(max(ps_design A1 - pt_design A2 - load_est, n_min ps_design A2) / (dp_land (A1^3 + A2^3)))
+    v_ret_full = q_nom sqrt(max(ps_design A2 - pt_design A1 + load_est, n_min ps_design A2) / (dp_land (A1^3 + A2^3)))
+    xv         = xv_max speed_cmd / v_full - kpf HP(pA - pB)
+    ```
+
+    Source of the full speeds: Watton 2009, eq. 4.61 and 4.66, with the return pressure added.
+  - The values. None has a source outside this model. "Bench" is `docs/validation/poc_actuator_loop.md`: the value fits this model, with its placeholders, and not the boat.
+
+    | Parameter | Flap | Rake | Yaw | Reason |
+    |---|---|---|---|---|
+    | `t_ref`, s | 0.1 | 0.1 | 0.1 | choice: the lag that `lqi` assumes |
+    | `kff` | 1 | 1 | 1 | choice: the full speed of the shaped reference |
+    | `kv`, 1/s | 26 | 11 | 11 | bench: half of the value where a cycle starts, or less |
+    | `kpf`, m/Pa | 3e-12 | 3e-12 | 5e-12 | bench: no cycle at rest |
+    | `v_max`, m/s | 0.0436 | 0.0983 | 0.0966 | bench: a speed that the six hold together; 17.8, 5.7 and 22.1 deg/s |
+    | `w_load`, Hz | 20 | 20 | 20 | bench: the smallest error at a load step |
+    | `n_min` | 0.1 | 0.1 | 0.1 | choice: 0.05 to 0.2 give no cycle |
+    | `w_dpf`, Hz | 2 | 2 | 2 | choice, not changed |
+  - Limit: `ref` is not limited to the travel. If it stays outside, `ref_shaped` goes on past the end stop, and the rod then waits before it comes back (bench record, section 6).
 - **Values.** Placeholders unless the parameter description gives a source.
 - **Interface sign conventions:**
   - `ref`: rod position reference, in m.
@@ -46,7 +68,8 @@ exports them. It does not own the model.
 - `check.py`: regression check.
   - It runs `poc_replay.hmf` (short sea, Hs 0.5, 25 kt, 10.5 s) and compares 13 signals with `reference_short_sea.json`.
   - Run it after every edit. If the change is intended, run `--update`.
-- `check_loop.py`: runs `poc_replay.hmf` and calculates `load_est`, `v_ext_full` and `v_ret_full` a second time from the logged pressures. Exit code 1 if they differ. Run it after a change of the loop.
+- `check_loop.py`: runs the first 5 s of `poc_replay.hmf` in a scratch copy with a log each 0.1 ms, and calculates `load_est`, `v_ext_full` and `v_ret_full` a second time from the logged pressures. Exit code 1 if they differ, or if a flap or a rake does not move in the two directions. Run it after a change of the loop.
+  - The replay holds the yaws at 0 deg, so their `v_full` is checked in one direction only.
 - `export_fmu.py`: exports `poc_fmu.hmf` to `poc_fmu.fmu` in this folder (FMI 2.0 co-simulation, linux64) in about 35 s, and writes `SOURCES.md`. The build files go to a temporary folder made by `hscratch.py`. A second argument gives another output file; then `SOURCES.md` stays as it is. Another sheet needs another output file. It needs `org.kde.Sdk//5.15-25.08`. It works around three Hopsan 2.24.4 generator problems:
   1. **Subsystems break the FMU** (wrong variable names, crash in fmi2Instantiate). The tool flattens the model first: it inlines the sheets, renames components `<instance>_<name>` and substitutes the sheet parameters into the expressions.
   2. **The generator drops the last character of the model file.** The flattened file ends with a newline.
@@ -64,7 +87,7 @@ exports them. It does not own the model.
 - `layout.py`: the orthogonal connector router and the overlap check that `scaffold.py` uses.
 - `semdiff.py`: semantic diff of two `.hmf` files (components, parameters, connections). It ignores positions.
 - `variant.py`: runs `poc_replay` with sheet-parameter overrides, in a scratch copy (the folder is an argument).
-- `margins.py`: margin cases. `python3 margins.py <file>` writes `margins.md` to that file; with no argument it writes it to a temporary folder that is deleted at the end. The results of 2026-12-15 are in the section "Margin cases" below.
+- `margins.py`: margin cases. `python3 margins.py <file>` writes `margins.md` to that file; with no argument it writes it to a temporary folder that is deleted at the end. The results of 2026-12-23 are in the section "Margin cases" below.
   - Rate under load in both directions, with the load on the rod side or on the full bore.
   - All six actuators stepping at once.
 - `fit_valve.py`: fit of the D636 spool model to the catalog plots.
@@ -78,7 +101,7 @@ exports them. It does not own the model.
   - This gives 8.2 ms for a 0–100 % step and the catalog roll-off at ±5 % and ±90 % (±25 % is a little fast).
   - Null leakage is modelled as a small underlap: 0.6 l/min (20 l/min size) or 0.3 l/min (10 l/min) at 140 bar.
   - Check: with every actuator at rest, the pump delivers 3.4 l/min, against 3.2 l/min predicted.
-- **Pressure feedback (DPF)**: `kpf` 3e-12 on rake and flap, 1e-11 on yaw. Provisional, set on the short-sea replay.
+- **Pressure feedback (DPF)**: `kpf` 3e-12 on rake and flap, 1e-11 on yaw. Provisional, set on the short-sea replay. These are the values of 2026-12-15; the values of today are in the table of the M7 loop above.
   - Without it the yaw, held at mid-stroke, has a 69 Hz limit cycle (its hydraulic resonance with almost no damping).
 - **Relief** = `p_set` + 30 bar. **Supply** outputs `shaft_power` and `shaft_torque` (η 0.9 assumed). The motor stays at constant speed: its 50 N·m peak is never reached.
 - **Regression reference** updated (`check.py --update`), with yaw and shaft signals added.
@@ -114,37 +137,38 @@ The speed figures of this section are of 2026-12-15, from the first copy of the 
 
 ## Margin cases
 
-Reference sheets 2026-12-15 rev 2. Table of `margins.py` (copied from its output `margins.md`).
-
+Date: 2026-12-23, with the loop and the values of the section "Sheets". The results of 2026-12-15, with the loop before it, are in the git history of this file. The tables are those of `margins.py` (copied from its output `margins.md`); "n/a" is written by hand where a stalled surface has no return step.
 
 ### Findings
 
-1. **Flap at 16 kN.m.** The flap stalls in every case except one: load on the full bore at p_set 280 bar. In that case it moves at 7.6 deg/s, which is below the 10 deg/s target.
-   - Where it stalls, it also cannot hold the surface against the load. With the load on the rod side it is back-driven from 2 deg to about -0.5 deg. With the load on the full bore at 250 bar it is back-driven about 0.65 deg. The surface never reaches the far position, so the return step ('with' column) does not apply there (n/a).
+These are results of this model, not properties of the boat.
+
+1. **`v_max` now sets most of the rates.** Flap 17.8, rake 5.7 and yaw 22.1 deg/s. Before, the valve set them (flap 25 to 70 deg/s).
+2. **Flap at 16 kN.m.** The flap stalls in every case except one: load on the full bore at p_set 280 bar. In that case it moves at 7.7 deg/s, which is below the 10 deg/s target. The change of the loop does not change this.
+   - Where it stalls, it also cannot hold the surface against the load. The load moves it back by about 2.5 deg with the load on the rod side, and by about 0.5 deg on the full bore at 250 bar.
    - This agrees with the static force at 2 deg: the load needs 114 kN.
    - The 74/25.4 cylinder gives, with no losses: full bore 108 kN at 250 bar and 120 kN at 280 bar; annulus 95 kN and 106 kN.
    - Valve and line drops and the return pressure take more off.
-   - At 9 kN.m: 25-35 deg/s against the load. At 7.3 kN.m: 31-39 deg/s.
-2. **Rake at 25 kN.m with the 10 l/min valve.**
-   - Alone: 5.4 deg/s with the load on the rod side and 6.8 deg/s on the full bore. Target 5 deg/s.
-   - With all six moving: 3.4 deg/s at 250 bar, 4.4 deg/s at 280 bar.
+   - At 9 kN.m and at 7.3 kN.m: 17.3 to 17.5 deg/s against the load.
+3. **Rake at 25 kN.m with the 10 l/min valve.**
+   - Alone: 5.1 deg/s with the load on the rod side and 5.8 deg/s on the full bore. Target 5 deg/s.
+   - With all six moving: 3.5 deg/s at 250 bar, 4.4 deg/s at 280 bar. So `v_max` is not held at these loads; it was set at the loads of the flights.
    - The cause is pressure: 25 kN on the 44/19 annulus needs 206 bar, so a small drop in supply pressure slows it a lot.
-   - The 20 l/min valve gives 8.3 / 10.5 deg/s alone.
-3. **Yaw at 6 kN.m:** 19 / 29 deg/s alone, 14 deg/s with all six. Target 10 deg/s.
-4. **All six step against their loads:**
-   - The pump is at its maximum (26.7 l/min) for 1.25 s, and the accumulator falls to 226 bar.
-   - The junction stays at 213 bar or above.
-   - The 92 / 109 bar minimum in the table is a 7 ms dip at the return step (t = 2.7 s), when all six move with their loads. The 7 mm x 2 m trunk causes it (length is a placeholder). Tested at 250 bar: a 10 mm trunk gives 149 bar minimum, a 0.5 m trunk gives 171 bar, and the accumulator stays at 246 bar in all three.
+   - The 20 l/min valve gives 5.6 / 5.8 deg/s alone: `v_max` limits it.
+4. **Yaw at 6 kN.m:** 19 / 22 deg/s alone, 14 deg/s with all six at 250 bar. Target 10 deg/s.
+5. **All six step against their loads:**
+   - The pump reaches its maximum (26.7 l/min), and the accumulator falls to 227 bar.
+   - The lowest junction pressure is 188 bar at 250 bar and 215 bar at 280 bar. It was 92 and 109 bar before the speed limit.
+   - The lowest rake inlet pressure is 180 bar (before: 108 bar).
    - This is an upper bound: all six references step in 0.1 ms at the same moment.
-   - The rake inlet then falls to 108 bar.
-5. **Motor:**
+6. **Motor:**
    - Peak shaft torque 19.3 N.m at 250 bar (pump at maximum flow), 21.5 N.m at 280 bar.
    - This is about the 19 N.m continuous liquid-cooled rating, above the 14 N.m air-cooled rating, and far below the 50 N.m peak.
-   - Short-sea replay: mean 7.3 N.m, max 19.3 N.m.
+   - Short-sea replay (`check.py`): mean 5.1 N.m, max 13.2 N.m.
    - Torque is computed at constant speed with an assumed pump efficiency of 0.9.
 
 Caveats:
-- kv and kpf were set on the previous line sizes, so the rates are those of this controller tuning.
+- The rates are those of this tuning of the loop, on placeholder line lengths and masses.
 - The loads are constant moments, not the foil's real load.
 - The 16 kN.m load side (rod side or full bore) is not known yet.
 
@@ -154,18 +178,18 @@ Constant load; step at t = 0.8 s against the load, back at 2.7 s with it. Rate =
 
 | hinge moment | load side | p_set (bar) | rate against / with (deg/s) | t90 against / with (ms) | error (deg) |
 |---|---|---|---|---|---|
-| 7.3 kN.m | rod side | 250 | 31.4 / 63.2 | 297 / 150 | -0.00 |
-| 7.3 kN.m | rod side | 280 | 35.9 / 65.3 | 260 / 145 | -0.00 |
-| 7.3 kN.m | full bore | 250 | 35.1 / 61.5 | 265 / 154 | +0.00 |
-| 7.3 kN.m | full bore | 280 | 38.7 / 64.0 | 240 / 148 | +0.00 |
-| 9 kN.m | rod side | 250 | 25.5 / 69.9 | 364 / 137 | -0.00 |
-| 9 kN.m | rod side | 280 | 30.7 / 69.6 | 303 / 137 | -0.00 |
-| 9 kN.m | full bore | 250 | 30.0 / 64.5 | 302 / 147 | +0.00 |
-| 9 kN.m | full bore | 280 | 34.6 / 66.7 | 262 / 143 | +0.00 |
+| 7.3 kN.m | rod side | 250 | 17.5 / 17.6 | 515 / 510 | -0.01 |
+| 7.3 kN.m | rod side | 280 | 17.5 / 17.6 | 515 / 510 | -0.01 |
+| 7.3 kN.m | full bore | 250 | 17.5 / 17.5 | 517 / 513 | +0.00 |
+| 7.3 kN.m | full bore | 280 | 17.5 / 17.5 | 516 / 513 | +0.00 |
+| 9 kN.m | rod side | 250 | 17.5 / 17.6 | 517 / 510 | -0.01 |
+| 9 kN.m | rod side | 280 | 17.5 / 17.6 | 515 / 510 | -0.01 |
+| 9 kN.m | full bore | 250 | 17.3 / 17.5 | 518 / 513 | +0.01 |
+| 9 kN.m | full bore | 280 | 17.5 / 17.5 | 517 / 513 | +0.01 |
 | 16 kN.m | rod side | 250 | stall / n/a | - / n/a | -12.56 |
-| 16 kN.m | rod side | 280 | stall / n/a | - / n/a | -12.45 |
-| 16 kN.m | full bore | 250 | stall / n/a | - / n/a | +10.65 |
-| 16 kN.m | full bore | 280 | 7.6 / 78.4 | 1159 / 122 | +0.01 |
+| 16 kN.m | rod side | 280 | stall / n/a | - / n/a | -12.46 |
+| 16 kN.m | full bore | 250 | stall / n/a | - / n/a | +10.50 |
+| 16 kN.m | full bore | 280 | 7.7 / 18.4 | 1134 / 498 | +0.01 |
 
 Deck target: 10 deg/s at 16 kN.m.
 
@@ -173,10 +197,10 @@ Deck target: 10 deg/s at 16 kN.m.
 
 | valve | load side | rate against / with (deg/s) | t90 against / with (ms) | error (deg) |
 |---|---|---|---|---|
-| 10 l/min | rod side | 5.4 / 18.3 | 835 / 255 | +0.00 |
-| 10 l/min | full bore | 6.8 / 15.5 | 674 / 297 | -0.00 |
-| 20 l/min | rod side | 8.3 / 32.5 | 546 / 147 | +0.00 |
-| 20 l/min | full bore | 10.5 / 26.4 | 438 / 178 | -0.00 |
+| 10 l/min | rod side | 5.1 / 6.0 | 879 / 738 | +0.00 |
+| 10 l/min | full bore | 5.8 / 5.8 | 791 / 778 | -0.00 |
+| 20 l/min | rod side | 5.6 / 6.1 | 800 / 736 | +0.01 |
+| 20 l/min | full bore | 5.8 / 5.8 | 789 / 775 | -0.01 |
 
 Deck target: 5 deg/s at 25 kN.m.
 
@@ -184,8 +208,8 @@ Deck target: 5 deg/s at 25 kN.m.
 
 | load side | rate against / with (deg/s) | t90 against / with (ms) | error (deg) |
 |---|---|---|---|
-| rod side | 19.0 / 70.3 | 961 / 264 | +0.01 |
-| full bore | 28.7 / 60.6 | 638 / 302 | -0.00 |
+| rod side | 19.1 / 24.1 | 957 / 752 | +0.01 |
+| full bore | 22.5 / 22.6 | 807 / 793 | -0.01 |
 
 Deck target: 10 deg/s at 6 kN.m.
 
@@ -193,7 +217,8 @@ Deck target: 10 deg/s at 6 kN.m.
 
 | p_set (bar) | min junction p (bar) | min accumulator p (bar) | max pump flow (l/min) | max relief flow (l/min) | shaft torque max / rms (N.m) | rate against: flap / rake / yaw (deg/s) | t90: flap / rake / yaw (ms) | min rake valve inlet (bar) |
 |---|---|---|---|---|---|---|---|---|
-| 250 | 92 | 226 | 26.7 | 0.00 | 19.3 / 11.1 | 21.5 / 3.4 / 13.9 | 427/1295/1338 | 108 |
-| 280 | 109 | 240 | 26.6 | 0.00 | 21.5 / 12.2 | 24.8 / 4.4 / 16.5 | 369/989/1105 | 108 |
+| 250 | 188 | 227 | 26.7 | 0.00 | 19.3 / 12.4 | 17.0 / 3.5 / 13.8 | 536/1279/1324 | 180 |
+| 280 | 215 | 241 | 26.6 | 0.00 | 21.5 / 13.9 | 16.9 / 4.4 / 16.8 | 538/999/1075 | 198 |
 
 Motor GVM142-075 (48 V, winding Z): 19 N.m continuous liquid-cooled (14 air-cooled), 50 N.m peak.
+

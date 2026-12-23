@@ -15,8 +15,8 @@
       <parameter name="e0" value="0.1433941090877615" type="double" unit="m" description="rod extension at yaw 0 deg (rod 0 at -35 deg)"/>
       <parameter name="q_nom" value="0.00016666666666666666" type="double" unit="m^3/s" description="valve rated flow at 35 bar per land (D636 size 04, 10 l/min; 20 l/min is the option)"/>
       <parameter name="q_leak" value="4.9999999999999996e-06" type="double" unit="m^3/s" description="valve null leakage at 140 bar (D636 catalog, 10 l/min size)"/>
-      <parameter name="kv" value="60.0" type="double" unit="1/s" description="position loop gain"/>
-      <parameter name="kpf" value="1e-11" type="double" unit="m/Pa" description="valve-port pressure feedback gain (DPF). Provisional, set on the short-sea replay: without it the light hydraulic damping gives a ~69 Hz limit cycle at mid-stroke (yaw)"/>
+      <parameter name="kv" value="11.0" type="double" unit="1/s" description="position loop gain (bench 2026-12-23, this model only: less than half of 25 1/s, where a 70 Hz cycle starts)"/>
+      <parameter name="kpf" value="5e-12" type="double" unit="m/Pa" description="valve-port pressure feedback gain (DPF) (bench 2026-12-23, this model only: a 500 Hz cycle starts between 7e-12 and 8e-12)"/>
       <parameter name="m_eq" value="100.0" type="double" unit="kg" description="yaw inertia at the rod (placeholder)"/>
       <parameter name="l_pline" value="4.0" type="double" unit="m" description="branch pressure line length (placeholder)"/>
       <parameter name="l_tube" value="0.5" type="double" unit="m" description="tube valve -&gt; cylinder"/>
@@ -36,10 +36,10 @@
       <parameter name="z_valve" value="0.9" type="double" unit="-" description="spool damping (D636 fit)"/>
       <parameter name="w_dpf" value="12.566370614359172" type="double" unit="rad/s" description="DPF high-pass corner"/>
       <parameter name="t_ref" value="0.1" type="double" unit="s" description="time constant of the shaped reference (choice: the actuator lag that the lqi controller assumes)"/>
-      <parameter name="v_max" value="1.0" type="double" unit="m/s" description="speed limit of the shaped reference, at the rod (choice: no limit in effect)"/>
+      <parameter name="v_max" value="0.0966" type="double" unit="m/s" description="speed limit of the shaped reference, at the rod (bench 2026-12-23, this model only: 22.1 deg/s, the six can hold it together)"/>
       <parameter name="kff" value="1.0" type="double" unit="-" description="gain of the speed feedforward (choice: 1 = the full speed of the shaped reference)"/>
-      <parameter name="w_load" value="62.83185307179586" type="double" unit="rad/s" description="corner of the low-pass of the load estimate (choice)"/>
-      <parameter name="n_min" value="0.1" type="double" unit="-" description="lower limit of the net force in the valve gain, as a fraction of ps_design A2 (choice)"/>
+      <parameter name="w_load" value="125.66370614359172" type="double" unit="rad/s" description="corner of the low-pass of the load estimate, 20 Hz (bench 2026-12-23, this model only)"/>
+      <parameter name="n_min" value="0.1" type="double" unit="-" description="lower limit of the net force in the valve gain, as a fraction of ps_design A2 (choice; 0.05 to 0.2 give no cycle on the bench)"/>
       <parameter name="f_s" value="1000.0" type="double" unit="Hz" description="M7 loop rate"/>
       <parameter name="t_delay" value="0.0002" type="double" unit="s" description="M7 loop latency"/>
       <parameter name="v_dead" value="1.5e-05" type="double" unit="m^3" description="cylinder dead volume per chamber"/>
