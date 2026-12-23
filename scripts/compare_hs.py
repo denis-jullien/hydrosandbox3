@@ -12,17 +12,21 @@ the free surface "wave" (or "none" for a condition with no free surface):
   default of HS);
 - `free`: the same with natural transition (n_crit 9);
 - `lattice fine`: the lattice with 1.5 times the rings and two times the strips, at the middle
-  speed only: the mesh check.
+  speed only, `FINE_MOST` conditions or less: the mesh check.
 
 `martinezbarbera2025` here is one row only, for the lift of each part: the full HS record is
 check C9 of `lift.json` and check M4 of `free_surface.json`.
 """
 
+import itertools
 import json
 import math
+import os
 import sys
 import time
+from concurrent.futures import ProcessPoolExecutor
 from dataclasses import asdict
+from multiprocessing import get_context
 from pathlib import Path
 from typing import Any
 
@@ -39,8 +43,15 @@ from hydrosandbox.solver.table_jobs import write_jobs
 from hydrosandbox.store import Store
 
 RESULTS = cases.COMPARE / "results"
-NAMES = ("day2019", "wilson1983_calm", "jacobs1936", "weber1951", "kramer2018", "perali2024")
+NAMES = ("day2019", "wilson1983_calm", "jacobs1936", "weber1951", "kramer2018", "perali2024",
+         *(f"beaver2009_{foil}" for foil in cases.BEAVER_FOILS))
 SETTINGS = ("lattice", "tripped", "free", "lattice fine")
+SHARE = 6
+"""The largest count of conditions of one process."""
+FINE_MOST = 12
+"""The largest count of conditions of the mesh check, spread over the list."""
+THREADS = 2
+WORKERS = max(1, min(8, (os.cpu_count() or 1) // (THREADS + 1)))
 
 
 def solve_of(case: Case, speed: float, surface: bool, fine: bool = False) -> hs.Solve:
@@ -64,31 +75,37 @@ def wide_solve(case: Case) -> hs.Solve:
         speed_range_ms=(0.95 * speeds[0], 1.05 * speeds[-1]))
 
 
-def run(case: Case, setting: str, store: Store) -> list[dict[str, Any]]:
+def groups(case: Case, setting: str) -> list[tuple[Condition, ...]]:
+    """The conditions of one setting in shares of `SHARE` or less, each with one speed and with a
+    free surface or none: one build for each share."""
+    speeds = cases.speeds(case)
+    found = []
+    for speed in speeds[len(speeds) // 2:][:1] if setting == "lattice fine" else speeds:
+        for surface in (True, False):
+            group = [c for c in case.conditions
+                     if c.speed_ms == speed and (c.depth_m is not None) == surface]
+            if setting == "lattice fine":
+                group = group[::math.ceil(len(group) / FINE_MOST) or 1]
+            found += itertools.batched(group, SHARE)
+    return found
+
+
+def run(name: str, setting: str, group: tuple[Condition, ...]) -> list[dict[str, Any]]:
+    """The rows of one share. It runs in a process of its own (`main`)."""
     from hydrosandbox.mesh.mesh import mesh_unchecked
     from hydrosandbox.solver.layout import layout
     from hydrosandbox.solver.table_jobs import kept_solve
 
-    fine = setting == "lattice fine"
-    speeds = cases.speeds(case)
-    tables: Any = None
+    case = cases.CASES[name]()
+    solve = solve_of(case, group[0].speed_ms, group[0].depth_m is not None,
+                     setting == "lattice fine")
     if setting in ("tripped", "free"):
         wide = wide_solve(case).with_(tables="kept")
         tables = kept_solve(case.craft, layout(case.craft, mesh_unchecked(case.craft, wide)),
-                            wide, store).tables
-    rows = []
-    for speed in speeds[len(speeds) // 2:][:1] if fine else speeds:
-        for surface in (True, False):
-            group = [c for c in case.conditions
-                     if c.speed_ms == speed and (c.depth_m is not None) == surface]
-            if not group:
-                continue
-            solve = solve_of(case, speed, surface, fine)
-            if tables is not None:
-                solve = solve.with_(tables=tables, transition=setting, lift="factors")
-            sim = hs.build(case.craft, hs.mesh(case.craft, solve), solve)
-            rows += [{**asdict(c), **forces(case, sim, c)} for c in group]
-    return rows
+                            wide, Store(default_kept_folder())).tables
+        solve = solve.with_(tables=tables, transition=setting, lift="factors")
+    sim = hs.build(case.craft, hs.mesh(case.craft, solve), solve)
+    return [{**asdict(c), **forces(case, sim, c)} for c in group]
 
 
 def forces(case: Case, sim: Any, c: Condition) -> dict[str, Any]:
@@ -138,6 +155,9 @@ def kitefoil_parts() -> dict[str, Any]:
 
 
 def main() -> None:
+    # The processes share the cores: the numeric libraries of each one get `THREADS` threads.
+    for library in ("OPENBLAS", "OMP", "MKL"):
+        os.environ[f"{library}_NUM_THREADS"] = str(THREADS)
     store = Store(default_kept_folder())
     if sys.argv[1:] == ["--jobs"]:
         jobs = {job.key: job for name in NAMES for case in (cases.CASES[name](),)
@@ -153,7 +173,11 @@ def main() -> None:
             found = kitefoil_parts()
         else:
             case = cases.CASES[name]()
-            found = {"runs": {s: run(case, s, store) for s in SETTINGS}}
+            with ProcessPoolExecutor(WORKERS, get_context("spawn")) as pool:
+                shares = {s: [pool.submit(run, name, s, g) for g in groups(case, s)]
+                          for s in reversed(SETTINGS)}
+                found = {"runs": {s: [row for share in found for row in share.result()]
+                                  for s, found in shares.items()}}
         path = RESULTS / f"{name}_hs.json"
         path.write_text(json.dumps(found, indent=1, sort_keys=True) + "\n")
         print(f"wrote {path} in {time.perf_counter() - start:.0f} s", flush=True)

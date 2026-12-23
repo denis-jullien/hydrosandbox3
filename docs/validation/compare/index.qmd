@@ -39,6 +39,9 @@ The mean errors with the default settings of each code, and with natural transit
 | | loss of lift, 1 chord | -0.6 % | +2.1 % / +3.1 % |
 | [Morch 1992](morch1992.qmd) | lift ratio of the aft foil, mean size of the error, front 0 / 4 deg | 0.13 / 0.10 (lattice) | 0.12 / 0.14 (default) |
 | [Day 2019](day2019.qmd) | lift area of a Moth T-foil, flap 0 / flap 6 deg, 457 mm | -44 % / -18 % (default) | -40 % / -16 % (default) |
+| [Beaver 2009](beaver2009.qmd) | lift slope, Vendor2 rudder / Hungry Beaver / Vendor2 daggerboard | +3.6 / -4.0 / +7.8 % (default) | +9.5 / +1.0 / +13.0 % (default) |
+| | effect of the flap, Hungry Beaver, flap down | +33 % / +41 % | +37 % / +52 % |
+| | lift at 6 in / 24 in, Vendor2 rudder (test 0.931) | 0.937 / 0.937 | 0.919 / 0.919 |
 | [Kramer 2018](kramer2018.qmd) (CFD) | loss of lift, 1 chord, Fr_h 4 | +0.5 % / +0.6 % | -2.7 % / -3.5 % |
 | [Perali 2024](perali2024.qmd) (RANS) | loss of lift, 0.5 chords, heel 20 deg | +5.7 % / +4.8 % | -0.3 % / -0.7 % |
 
@@ -49,6 +52,7 @@ The mean errors with the default settings of each code, and with natural transit
 | Kim and Yamato 2004 | the flap chord and the places of the struts are not given |
 | Godo 2024 (HFF1) | the twist and the ordinates are not in the corpus |
 | Two-dimensional sections | the two codes take their section data from NeuralFoil: this is a test of NeuralFoil |
+| Beaver 2009, the other three foils | Vendor1: the sections are not named; Hungry Beaver rudder: a second plain foil, the Vendor2 rudder is the cleaner case |
 | Theodorsen, Halfman | theory or two-dimensional; the Wilson waves test the unsteady lift |
 | Ventilation cases | HS has no ventilation model |
 | POC RANS (66 cases) | StarCCM runs on a geometry that is not known exactly |

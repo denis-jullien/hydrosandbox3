@@ -25,6 +25,7 @@ for _folder in (ROOT / "src", ROOT / "tests"):
     if str(_folder) not in sys.path:
         sys.path.insert(0, str(_folder))
 
+import functools
 import itertools
 
 import hydrosandbox as hs
@@ -34,7 +35,10 @@ CRAFTS = ROOT / "tests" / "data" / "crafts"
 COMPARE = ROOT / "docs" / "validation" / "compare"
 G = 9.81
 FPS = 0.3048
+INCH = 0.0254
 KRAMER_ALPHA_DEG = (-2.0, 0.0, 2.0)
+BEAVER_ALPHA_DEG = (-6.0, -4.0, -2.0, 0.0, 2.0, 4.0, 6.0)
+BEAVER_FLAP_DEG = (-10.0, -5.0, 0.0, 5.0, 10.0, 15.0)
 JACOBS_ALPHA_DEG = (-8.0, -6.0, -4.0, -2.0, 0.0, 2.0, 4.0, 6.0, 8.0)
 
 
@@ -238,11 +242,44 @@ def perali2024() -> Case:
         Condition(speed, 0.0, h * chord, roll_deg=d["heel_deg"]) for h in d["depth_c"]))
 
 
+def beaver2009(foil: str) -> Case:
+    """One T-foil of `beaver2009`, without its strut (no lift at zero sideslip). The zero of the
+    pitch angle of the test is not known, so the conditions are a grid of incidence, flap and
+    depth: the page finds the pitch shift and reads the grid between its points. The body origin
+    is the quarter chord of the root (the point of the depth). One hinge for the whole flap, from
+    its area fraction (the hinge line of the drawing is straight, and the chord is not constant).
+    The coefficients are on the printed area."""
+    d = data("beaver2009_tfoils")
+    f = d["foils"][foil]
+    half, planform = 0.5 * f["span_in"] * INCH, f["planform"]
+    section = _section(f"{foil} drawn", f)
+    x0 = 0.25 * planform[0]["chord_in"] * INCH
+    right = [hs.Section((x0 - p["le_aft_in"] * INCH, p["eta"] * half, 0.0),
+                        p["chord_in"] * INCH, section) for p in planform]
+    left = [hs.Section((s.le_m[0], -s.le_m[1], 0.0), s.chord_m, section) for s in right[:0:-1]]
+    flapped = "flap_area_fraction" in f
+    flaps = (hs.Flap("flap", 1.0 - f["flap_area_fraction"], limits_deg=(-15, 15)),
+             ) if flapped else ()
+    craft = hs.Craft(f"beaver2009_{foil}", axes=hs.Axes.BODY,
+                     parts=[hs.Foil("wing", sections=(*left, *right), flaps=flaps)],
+                     body=hs.Body(10.0, cg_m=(0.0, 0.0, 0.0), gyradius_m=(0.5, 0.5, 0.5)))
+    area = f["area_in2"] * INCH**2
+    points = [(a, h, 18.0) for h in (BEAVER_FLAP_DEG if flapped else (0.0,))
+              for a in BEAVER_ALPHA_DEG]
+    points += [(a, h, depth) for depth in (6.0, 12.0, 24.0)
+               for h in ((-5.0, 0.0) if flapped else (0.0,)) for a in BEAVER_ALPHA_DEG[2:]]
+    return Case(craft, area, area / (2.0 * half), f["viscosity_m2s"], tuple(
+        Condition(20.05 * FPS, a, depth * INCH, flap_deg=h) for a, h, depth in points),
+        density_kgm3=d["density_kgm3"], chordwise=8, strips=32)
+
+
+BEAVER_FOILS = ("vendor2_rudder", "hungry_beaver_daggerboard", "vendor2_daggerboard")
 CASES: dict[str, Callable[[], Case]] = {
     "wadlin1955_ar4": wadlin_ar4, "wadlin1955_ar10": wadlin_ar10, "day2019": day2019,
     "martinezbarbera2025": martinezbarbera2025, "wilson1983_calm": wilson1983_calm,
     "jacobs1936": jacobs1936, "weber1951": weber1951, "kramer2018": kramer2018,
     "perali2024": perali2024,
+    **{f"beaver2009_{foil}": functools.partial(beaver2009, foil) for foil in BEAVER_FOILS},
 }
 """The cases of one craft. `morch1992` has one craft for each spacing and front angle: the LL
 runner makes them; the HS values are check M2 of `free_surface.json`."""

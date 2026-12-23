@@ -1,0 +1,2940 @@
+{
+ "runs": {
+  "free": [
+   {
+    "alpha_deg": -6.0,
+    "cd": 0.0671789035046616,
+    "cl": -0.9101729700600996,
+    "depth_m": 0.4572,
+    "flap_deg": -10.0,
+    "health": [
+     "viscous: the free setting, viscosity 1.076e-06 m2/s, 1 tables",
+     "viscous: part 'wing', section 'hungry_beaver_daggerboard drawn' (9e3b281b81995a5b): the confidence of the free setting is 0.00819 at flap -15.0 deg, Re 3.71e+05, below 0.5; the section drag there is not reliable",
+     "viscous: part 'wing', section 'hungry_beaver_daggerboard drawn' (9e3b281b81995a5b): the incidence sweep is open low in 12 of 35 cells; it does not reach the stall on that side and the drag outside it is the end value",
+     "hinge: the solve has the free setting; the hinge value is that of the tripped setting (the hinge value has one setting)"
+    ],
+    "roll_deg": 0.0,
+    "speed_ms": 6.1112400000000004
+   },
+   {
+    "alpha_deg": -4.0,
+    "cd": 0.04035114539939506,
+    "cl": -0.7433044428126712,
+    "depth_m": 0.4572,
+    "flap_deg": -10.0,
+    "health": [
+     "viscous: the free setting, viscosity 1.076e-06 m2/s, 1 tables",
+     "viscous: part 'wing', section 'hungry_beaver_daggerboard drawn' (9e3b281b81995a5b): the confidence of the free setting is 0.00819 at flap -15.0 deg, Re 3.71e+05, below 0.5; the section drag there is not reliable",
+     "viscous: part 'wing', section 'hungry_beaver_daggerboard drawn' (9e3b281b81995a5b): the incidence sweep is open low in 12 of 35 cells; it does not reach the stall on that side and the drag outside it is the end value",
+     "hinge: the solve has the free setting; the hinge value is that of the tripped setting (the hinge value has one setting)"
+    ],
+    "roll_deg": 0.0,
+    "speed_ms": 6.1112400000000004
+   },
+   {
+    "alpha_deg": -2.0,
+    "cd": 0.026548255622959312,
+    "cl": -0.5759261501275333,
+    "depth_m": 0.4572,
+    "flap_deg": -10.0,
+    "health": [
+     "viscous: the free setting, viscosity 1.076e-06 m2/s, 1 tables",
+     "viscous: part 'wing', section 'hungry_beaver_daggerboard drawn' (9e3b281b81995a5b): the confidence of the free setting is 0.00819 at flap -15.0 deg, Re 3.71e+05, below 0.5; the section drag there is not reliable",
+     "viscous: part 'wing', section 'hungry_beaver_daggerboard drawn' (9e3b281b81995a5b): the incidence sweep is open low in 12 of 35 cells; it does not reach the stall on that side and the drag outside it is the end value",
+     "hinge: the solve has the free setting; the hinge value is that of the tripped setting (the hinge value has one setting)"
+    ],
+    "roll_deg": 0.0,
+    "speed_ms": 6.1112400000000004
+   },
+   {
+    "alpha_deg": 0.0,
+    "cd": 0.017117524590782206,
+    "cl": -0.4082048536565086,
+    "depth_m": 0.4572,
+    "flap_deg": -10.0,
+    "health": [
+     "viscous: the free setting, viscosity 1.076e-06 m2/s, 1 tables",
+     "viscous: part 'wing', section 'hungry_beaver_daggerboard drawn' (9e3b281b81995a5b): the confidence of the free setting is 0.00819 at flap -15.0 deg, Re 3.71e+05, below 0.5; the section drag there is not reliable",
+     "viscous: part 'wing', section 'hungry_beaver_daggerboard drawn' (9e3b281b81995a5b): the incidence sweep is open low in 12 of 35 cells; it does not reach the stall on that side and the drag outside it is the end value",
+     "hinge: the solve has the free setting; the hinge value is that of the tripped setting (the hinge value has one setting)"
+    ],
+    "roll_deg": 0.0,
+    "speed_ms": 6.1112400000000004
+   },
+   {
+    "alpha_deg": 2.0,
+    "cd": 0.012080140352322185,
+    "cl": -0.24030750384681665,
+    "depth_m": 0.4572,
+    "flap_deg": -10.0,
+    "health": [
+     "viscous: the free setting, viscosity 1.076e-06 m2/s, 1 tables",
+     "viscous: part 'wing', section 'hungry_beaver_daggerboard drawn' (9e3b281b81995a5b): the confidence of the free setting is 0.00819 at flap -15.0 deg, Re 3.71e+05, below 0.5; the section drag there is not reliable",
+     "viscous: part 'wing', section 'hungry_beaver_daggerboard drawn' (9e3b281b81995a5b): the incidence sweep is open low in 12 of 35 cells; it does not reach the stall on that side and the drag outside it is the end value",
+     "hinge: the solve has the free setting; the hinge value is that of the tripped setting (the hinge value has one setting)"
+    ],
+    "roll_deg": 0.0,
+    "speed_ms": 6.1112400000000004
+   },
+   {
+    "alpha_deg": 4.0,
+    "cd": 0.0110524157837489,
+    "cl": -0.07240112916966758,
+    "depth_m": 0.4572,
+    "flap_deg": -10.0,
+    "health": [
+     "viscous: the free setting, viscosity 1.076e-06 m2/s, 1 tables",
+     "viscous: part 'wing', section 'hungry_beaver_daggerboard drawn' (9e3b281b81995a5b): the confidence of the free setting is 0.00819 at flap -15.0 deg, Re 3.71e+05, below 0.5; the section drag there is not reliable",
+     "viscous: part 'wing', section 'hungry_beaver_daggerboard drawn' (9e3b281b81995a5b): the incidence sweep is open low in 12 of 35 cells; it does not reach the stall on that side and the drag outside it is the end value",
+     "hinge: the solve has the free setting; the hinge value is that of the tripped setting (the hinge value has one setting)"
+    ],
+    "roll_deg": 0.0,
+    "speed_ms": 6.1112400000000004
+   },
+   {
+    "alpha_deg": 6.0,
+    "cd": 0.01080385783560167,
+    "cl": 0.09534728191149017,
+    "depth_m": 0.4572,
+    "flap_deg": -10.0,
+    "health": [
+     "viscous: the free setting, viscosity 1.076e-06 m2/s, 1 tables",
+     "viscous: part 'wing', section 'hungry_beaver_daggerboard drawn' (9e3b281b81995a5b): the confidence of the free setting is 0.00819 at flap -15.0 deg, Re 3.71e+05, below 0.5; the section drag there is not reliable",
+     "viscous: part 'wing', section 'hungry_beaver_daggerboard drawn' (9e3b281b81995a5b): the incidence sweep is open low in 12 of 35 cells; it does not reach the stall on that side and the drag outside it is the end value",
+     "hinge: the solve has the free setting; the hinge value is that of the tripped setting (the hinge value has one setting)"
+    ],
+    "roll_deg": 0.0,
+    "speed_ms": 6.1112400000000004
+   },
+   {
+    "alpha_deg": -6.0,
+    "cd": 0.031385852112204946,
+    "cl": -0.616733346491795,
+    "depth_m": 0.4572,
+    "flap_deg": -5.0,
+    "health": [
+     "viscous: the free setting, viscosity 1.076e-06 m2/s, 1 tables",
+     "viscous: part 'wing', section 'hungry_beaver_daggerboard drawn' (9e3b281b81995a5b): the confidence of the free setting is 0.00819 at flap -15.0 deg, Re 3.71e+05, below 0.5; the section drag there is not reliable",
+     "viscous: part 'wing', section 'hungry_beaver_daggerboard drawn' (9e3b281b81995a5b): the incidence sweep is open low in 12 of 35 cells; it does not reach the stall on that side and the drag outside it is the end value",
+     "hinge: the solve has the free setting; the hinge value is that of the tripped setting (the hinge value has one setting)"
+    ],
+    "roll_deg": 0.0,
+    "speed_ms": 6.1112400000000004
+   },
+   {
+    "alpha_deg": -4.0,
+    "cd": 0.020466662324414214,
+    "cl": -0.44838779041139804,
+    "depth_m": 0.4572,
+    "flap_deg": -5.0,
+    "health": [
+     "viscous: the free setting, viscosity 1.076e-06 m2/s, 1 tables",
+     "viscous: part 'wing', section 'hungry_beaver_daggerboard drawn' (9e3b281b81995a5b): the confidence of the free setting is 0.00819 at flap -15.0 deg, Re 3.71e+05, below 0.5; the section drag there is not reliable",
+     "viscous: part 'wing', section 'hungry_beaver_daggerboard drawn' (9e3b281b81995a5b): the incidence sweep is open low in 12 of 35 cells; it does not reach the stall on that side and the drag outside it is the end value",
+     "hinge: the solve has the free setting; the hinge value is that of the tripped setting (the hinge value has one setting)"
+    ],
+    "roll_deg": 0.0,
+    "speed_ms": 6.1112400000000004
+   },
+   {
+    "alpha_deg": -2.0,
+    "cd": 0.013289140523416532,
+    "cl": -0.2798999708025729,
+    "depth_m": 0.4572,
+    "flap_deg": -5.0,
+    "health": [
+     "viscous: the free setting, viscosity 1.076e-06 m2/s, 1 tables",
+     "viscous: part 'wing', section 'hungry_beaver_daggerboard drawn' (9e3b281b81995a5b): the confidence of the free setting is 0.00819 at flap -15.0 deg, Re 3.71e+05, below 0.5; the section drag there is not reliable",
+     "viscous: part 'wing', section 'hungry_beaver_daggerboard drawn' (9e3b281b81995a5b): the incidence sweep is open low in 12 of 35 cells; it does not reach the stall on that side and the drag outside it is the end value",
+     "hinge: the solve has the free setting; the hinge value is that of the tripped setting (the hinge value has one setting)"
+    ],
+    "roll_deg": 0.0,
+    "speed_ms": 6.1112400000000004
+   },
+   {
+    "alpha_deg": 0.0,
+    "cd": 0.008063919289205867,
+    "cl": -0.1114370466032307,
+    "depth_m": 0.4572,
+    "flap_deg": -5.0,
+    "health": [
+     "viscous: the free setting, viscosity 1.076e-06 m2/s, 1 tables",
+     "viscous: part 'wing', section 'hungry_beaver_daggerboard drawn' (9e3b281b81995a5b): the confidence of the free setting is 0.00819 at flap -15.0 deg, Re 3.71e+05, below 0.5; the section drag there is not reliable",
+     "viscous: part 'wing', section 'hungry_beaver_daggerboard drawn' (9e3b281b81995a5b): the incidence sweep is open low in 12 of 35 cells; it does not reach the stall on that side and the drag outside it is the end value",
+     "hinge: the solve has the free setting; the hinge value is that of the tripped setting (the hinge value has one setting)"
+    ],
+    "roll_deg": 0.0,
+    "speed_ms": 6.1112400000000004
+   },
+   {
+    "alpha_deg": 2.0,
+    "cd": 0.008450083899309022,
+    "cl": 0.05683410326438482,
+    "depth_m": 0.4572,
+    "flap_deg": -5.0,
+    "health": [
+     "viscous: the free setting, viscosity 1.076e-06 m2/s, 1 tables",
+     "viscous: part 'wing', section 'hungry_beaver_daggerboard drawn' (9e3b281b81995a5b): the confidence of the free setting is 0.00819 at flap -15.0 deg, Re 3.71e+05, below 0.5; the section drag there is not reliable",
+     "viscous: part 'wing', section 'hungry_beaver_daggerboard drawn' (9e3b281b81995a5b): the incidence sweep is open low in 12 of 35 cells; it does not reach the stall on that side and the drag outside it is the end value",
+     "hinge: the solve has the free setting; the hinge value is that of the tripped setting (the hinge value has one setting)"
+    ],
+    "roll_deg": 0.0,
+    "speed_ms": 6.1112400000000004
+   },
+   {
+    "alpha_deg": 4.0,
+    "cd": 0.010381328187754389,
+    "cl": 0.22474699336424,
+    "depth_m": 0.4572,
+    "flap_deg": -5.0,
+    "health": [
+     "viscous: the free setting, viscosity 1.076e-06 m2/s, 1 tables",
+     "viscous: part 'wing', section 'hungry_beaver_daggerboard drawn' (9e3b281b81995a5b): the confidence of the free setting is 0.00819 at flap -15.0 deg, Re 3.71e+05, below 0.5; the section drag there is not reliable",
+     "viscous: part 'wing', section 'hungry_beaver_daggerboard drawn' (9e3b281b81995a5b): the incidence sweep is open low in 12 of 35 cells; it does not reach the stall on that side and the drag outside it is the end value",
+     "hinge: the solve has the free setting; the hinge value is that of the tripped setting (the hinge value has one setting)"
+    ],
+    "roll_deg": 0.0,
+    "speed_ms": 6.1112400000000004
+   },
+   {
+    "alpha_deg": 6.0,
+    "cd": 0.01412906512310623,
+    "cl": 0.39213565194781674,
+    "depth_m": 0.4572,
+    "flap_deg": -5.0,
+    "health": [
+     "viscous: the free setting, viscosity 1.076e-06 m2/s, 1 tables",
+     "viscous: part 'wing', section 'hungry_beaver_daggerboard drawn' (9e3b281b81995a5b): the confidence of the free setting is 0.00819 at flap -15.0 deg, Re 3.71e+05, below 0.5; the section drag there is not reliable",
+     "viscous: part 'wing', section 'hungry_beaver_daggerboard drawn' (9e3b281b81995a5b): the incidence sweep is open low in 12 of 35 cells; it does not reach the stall on that side and the drag outside it is the end value",
+     "hinge: the solve has the free setting; the hinge value is that of the tripped setting (the hinge value has one setting)"
+    ],
+    "roll_deg": 0.0,
+    "speed_ms": 6.1112400000000004
+   },
+   {
+    "alpha_deg": -6.0,
+    "cd": 0.01612308407886138,
+    "cl": -0.3194436602111946,
+    "depth_m": 0.4572,
+    "flap_deg": 0.0,
+    "health": [
+     "viscous: the free setting, viscosity 1.076e-06 m2/s, 1 tables",
+     "viscous: part 'wing', section 'hungry_beaver_daggerboard drawn' (9e3b281b81995a5b): the confidence of the free setting is 0.00819 at flap -15.0 deg, Re 3.71e+05, below 0.5; the section drag there is not reliable",
+     "viscous: part 'wing', section 'hungry_beaver_daggerboard drawn' (9e3b281b81995a5b): the incidence sweep is open low in 12 of 35 cells; it does not reach the stall on that side and the drag outside it is the end value",
+     "hinge: the solve has the free setting; the hinge value is that of the tripped setting (the hinge value has one setting)"
+    ],
+    "roll_deg": 0.0,
+    "speed_ms": 6.1112400000000004
+   },
+   {
+    "alpha_deg": -4.0,
+    "cd": 0.010995767236864408,
+    "cl": -0.150676456602845,
+    "depth_m": 0.4572,
+    "flap_deg": 0.0,
+    "health": [
+     "viscous: the free setting, viscosity 1.076e-06 m2/s, 1 tables",
+     "viscous: part 'wing', section 'hungry_beaver_daggerboard drawn' (9e3b281b81995a5b): the confidence of the free setting is 0.00819 at flap -15.0 deg, Re 3.71e+05, below 0.5; the section drag there is not reliable",
+     "viscous: part 'wing', section 'hungry_beaver_daggerboard drawn' (9e3b281b81995a5b): the incidence sweep is open low in 12 of 35 cells; it does not reach the stall on that side and the drag outside it is the end value",
+     "hinge: the solve has the free setting; the hinge value is that of the tripped setting (the hinge value has one setting)"
+    ],
+    "roll_deg": 0.0,
+    "speed_ms": 6.1112400000000004
+   },
+   {
+    "alpha_deg": -2.0,
+    "cd": 0.008020658135054228,
+    "cl": 0.017865306420003967,
+    "depth_m": 0.4572,
+    "flap_deg": 0.0,
+    "health": [
+     "viscous: the free setting, viscosity 1.076e-06 m2/s, 1 tables",
+     "viscous: part 'wing', section 'hungry_beaver_daggerboard drawn' (9e3b281b81995a5b): the confidence of the free setting is 0.00819 at flap -15.0 deg, Re 3.71e+05, below 0.5; the section drag there is not reliable",
+     "viscous: part 'wing', section 'hungry_beaver_daggerboard drawn' (9e3b281b81995a5b): the incidence sweep is open low in 12 of 35 cells; it does not reach the stall on that side and the drag outside it is the end value",
+     "hinge: the solve has the free setting; the hinge value is that of the tripped setting (the hinge value has one setting)"
+    ],
+    "roll_deg": 0.0,
+    "speed_ms": 6.1112400000000004
+   },
+   {
+    "alpha_deg": 0.0,
+    "cd": 0.008291272351110133,
+    "cl": 0.18601561099881503,
+    "depth_m": 0.4572,
+    "flap_deg": 0.0,
+    "health": [
+     "viscous: the free setting, viscosity 1.076e-06 m2/s, 1 tables",
+     "viscous: part 'wing', section 'hungry_beaver_daggerboard drawn' (9e3b281b81995a5b): the confidence of the free setting is 0.00819 at flap -15.0 deg, Re 3.71e+05, below 0.5; the section drag there is not reliable",
+     "viscous: part 'wing', section 'hungry_beaver_daggerboard drawn' (9e3b281b81995a5b): the incidence sweep is open low in 12 of 35 cells; it does not reach the stall on that side and the drag outside it is the end value",
+     "hinge: the solve has the free setting; the hinge value is that of the tripped setting (the hinge value has one setting)"
+    ],
+    "roll_deg": 0.0,
+    "speed_ms": 6.1112400000000004
+   },
+   {
+    "alpha_deg": 2.0,
+    "cd": 0.01213436640470094,
+    "cl": 0.3536091828762903,
+    "depth_m": 0.4572,
+    "flap_deg": 0.0,
+    "health": [
+     "viscous: the free setting, viscosity 1.076e-06 m2/s, 1 tables",
+     "viscous: part 'wing', section 'hungry_beaver_daggerboard drawn' (9e3b281b81995a5b): the confidence of the free setting is 0.00819 at flap -15.0 deg, Re 3.71e+05, below 0.5; the section drag there is not reliable",
+     "viscous: part 'wing', section 'hungry_beaver_daggerboard drawn' (9e3b281b81995a5b): the incidence sweep is open low in 12 of 35 cells; it does not reach the stall on that side and the drag outside it is the end value",
+     "hinge: the solve has the free setting; the hinge value is that of the tripped setting (the hinge value has one setting)"
+    ],
+    "roll_deg": 0.0,
+    "speed_ms": 6.1112400000000004
+   },
+   {
+    "alpha_deg": 4.0,
+    "cd": 0.01797574455835731,
+    "cl": 0.5204816046608722,
+    "depth_m": 0.4572,
+    "flap_deg": 0.0,
+    "health": [
+     "viscous: the free setting, viscosity 1.076e-06 m2/s, 1 tables",
+     "viscous: part 'wing', section 'hungry_beaver_daggerboard drawn' (9e3b281b81995a5b): the confidence of the free setting is 0.00819 at flap -15.0 deg, Re 3.71e+05, below 0.5; the section drag there is not reliable",
+     "viscous: part 'wing', section 'hungry_beaver_daggerboard drawn' (9e3b281b81995a5b): the incidence sweep is open low in 12 of 35 cells; it does not reach the stall on that side and the drag outside it is the end value",
+     "hinge: the solve has the free setting; the hinge value is that of the tripped setting (the hinge value has one setting)"
+    ],
+    "roll_deg": 0.0,
+    "speed_ms": 6.1112400000000004
+   },
+   {
+    "alpha_deg": 6.0,
+    "cd": 0.025886937732709066,
+    "cl": 0.6864694352235354,
+    "depth_m": 0.4572,
+    "flap_deg": 0.0,
+    "health": [
+     "viscous: the free setting, viscosity 1.076e-06 m2/s, 1 tables",
+     "viscous: part 'wing', section 'hungry_beaver_daggerboard drawn' (9e3b281b81995a5b): the confidence of the free setting is 0.00819 at flap -15.0 deg, Re 3.71e+05, below 0.5; the section drag there is not reliable",
+     "viscous: part 'wing', section 'hungry_beaver_daggerboard drawn' (9e3b281b81995a5b): the incidence sweep is open low in 12 of 35 cells; it does not reach the stall on that side and the drag outside it is the end value",
+     "hinge: the solve has the free setting; the hinge value is that of the tripped setting (the hinge value has one setting)"
+    ],
+    "roll_deg": 0.0,
+    "speed_ms": 6.1112400000000004
+   },
+   {
+    "alpha_deg": -6.0,
+    "cd": 0.009606740893240802,
+    "cl": -0.02110334431064221,
+    "depth_m": 0.4572,
+    "flap_deg": 5.0,
+    "health": [
+     "viscous: the free setting, viscosity 1.076e-06 m2/s, 1 tables",
+     "viscous: part 'wing', section 'hungry_beaver_daggerboard drawn' (9e3b281b81995a5b): the confidence of the free setting is 0.00819 at flap -15.0 deg, Re 3.71e+05, below 0.5; the section drag there is not reliable",
+     "viscous: part 'wing', section 'hungry_beaver_daggerboard drawn' (9e3b281b81995a5b): the incidence sweep is open low in 12 of 35 cells; it does not reach the stall on that side and the drag outside it is the end value",
+     "hinge: the solve has the free setting; the hinge value is that of the tripped setting (the hinge value has one setting)"
+    ],
+    "roll_deg": 0.0,
+    "speed_ms": 6.1112400000000004
+   },
+   {
+    "alpha_deg": -4.0,
+    "cd": 0.009042727857745516,
+    "cl": 0.1470315822482329,
+    "depth_m": 0.4572,
+    "flap_deg": 5.0,
+    "health": [
+     "viscous: the free setting, viscosity 1.076e-06 m2/s, 1 tables",
+     "viscous: part 'wing', section 'hungry_beaver_daggerboard drawn' (9e3b281b81995a5b): the confidence of the free setting is 0.00819 at flap -15.0 deg, Re 3.71e+05, below 0.5; the section drag there is not reliable",
+     "viscous: part 'wing', section 'hungry_beaver_daggerboard drawn' (9e3b281b81995a5b): the incidence sweep is open low in 12 of 35 cells; it does not reach the stall on that side and the drag outside it is the end value",
+     "hinge: the solve has the free setting; the hinge value is that of the tripped setting (the hinge value has one setting)"
+    ],
+    "roll_deg": 0.0,
+    "speed_ms": 6.1112400000000004
+   },
+   {
+    "alpha_deg": -2.0,
+    "cd": 0.011064086125246283,
+    "cl": 0.3145775387892069,
+    "depth_m": 0.4572,
+    "flap_deg": 5.0,
+    "health": [
+     "viscous: the free setting, viscosity 1.076e-06 m2/s, 1 tables",
+     "viscous: part 'wing', section 'hungry_beaver_daggerboard drawn' (9e3b281b81995a5b): the confidence of the free setting is 0.00819 at flap -15.0 deg, Re 3.71e+05, below 0.5; the section drag there is not reliable",
+     "viscous: part 'wing', section 'hungry_beaver_daggerboard drawn' (9e3b281b81995a5b): the incidence sweep is open low in 12 of 35 cells; it does not reach the stall on that side and the drag outside it is the end value",
+     "hinge: the solve has the free setting; the hinge value is that of the tripped setting (the hinge value has one setting)"
+    ],
+    "roll_deg": 0.0,
+    "speed_ms": 6.1112400000000004
+   },
+   {
+    "alpha_deg": 0.0,
+    "cd": 0.01573026056228401,
+    "cl": 0.48137115491159943,
+    "depth_m": 0.4572,
+    "flap_deg": 5.0,
+    "health": [
+     "viscous: the free setting, viscosity 1.076e-06 m2/s, 1 tables",
+     "viscous: part 'wing', section 'hungry_beaver_daggerboard drawn' (9e3b281b81995a5b): the confidence of the free setting is 0.00819 at flap -15.0 deg, Re 3.71e+05, below 0.5; the section drag there is not reliable",
+     "viscous: part 'wing', section 'hungry_beaver_daggerboard drawn' (9e3b281b81995a5b): the incidence sweep is open low in 12 of 35 cells; it does not reach the stall on that side and the drag outside it is the end value",
+     "hinge: the solve has the free setting; the hinge value is that of the tripped setting (the hinge value has one setting)"
+    ],
+    "roll_deg": 0.0,
+    "speed_ms": 6.1112400000000004
+   },
+   {
+    "alpha_deg": 2.0,
+    "cd": 0.023299949670376578,
+    "cl": 0.6472502515797345,
+    "depth_m": 0.4572,
+    "flap_deg": 5.0,
+    "health": [
+     "viscous: the free setting, viscosity 1.076e-06 m2/s, 1 tables",
+     "viscous: part 'wing', section 'hungry_beaver_daggerboard drawn' (9e3b281b81995a5b): the confidence of the free setting is 0.00819 at flap -15.0 deg, Re 3.71e+05, below 0.5; the section drag there is not reliable",
+     "viscous: part 'wing', section 'hungry_beaver_daggerboard drawn' (9e3b281b81995a5b): the incidence sweep is open low in 12 of 35 cells; it does not reach the stall on that side and the drag outside it is the end value",
+     "hinge: the solve has the free setting; the hinge value is that of the tripped setting (the hinge value has one setting)"
+    ],
+    "roll_deg": 0.0,
+    "speed_ms": 6.1112400000000004
+   },
+   {
+    "alpha_deg": 4.0,
+    "cd": 0.033260754275720644,
+    "cl": 0.8120539513245351,
+    "depth_m": 0.4572,
+    "flap_deg": 5.0,
+    "health": [
+     "viscous: the free setting, viscosity 1.076e-06 m2/s, 1 tables",
+     "viscous: part 'wing', section 'hungry_beaver_daggerboard drawn' (9e3b281b81995a5b): the confidence of the free setting is 0.00819 at flap -15.0 deg, Re 3.71e+05, below 0.5; the section drag there is not reliable",
+     "viscous: part 'wing', section 'hungry_beaver_daggerboard drawn' (9e3b281b81995a5b): the incidence sweep is open low in 12 of 35 cells; it does not reach the stall on that side and the drag outside it is the end value",
+     "hinge: the solve has the free setting; the hinge value is that of the tripped setting (the hinge value has one setting)"
+    ],
+    "roll_deg": 0.0,
+    "speed_ms": 6.1112400000000004
+   },
+   {
+    "alpha_deg": 6.0,
+    "cd": 0.0453441652468469,
+    "cl": 0.9756227939275364,
+    "depth_m": 0.4572,
+    "flap_deg": 5.0,
+    "health": [
+     "viscous: the free setting, viscosity 1.076e-06 m2/s, 1 tables",
+     "viscous: part 'wing', section 'hungry_beaver_daggerboard drawn' (9e3b281b81995a5b): the confidence of the free setting is 0.00819 at flap -15.0 deg, Re 3.71e+05, below 0.5; the section drag there is not reliable",
+     "viscous: part 'wing', section 'hungry_beaver_daggerboard drawn' (9e3b281b81995a5b): the incidence sweep is open low in 12 of 35 cells; it does not reach the stall on that side and the drag outside it is the end value",
+     "hinge: the solve has the free setting; the hinge value is that of the tripped setting (the hinge value has one setting)"
+    ],
+    "roll_deg": 0.0,
+    "speed_ms": 6.1112400000000004
+   },
+   {
+    "alpha_deg": -6.0,
+    "cd": 0.012178122587404451,
+    "cl": 0.275495978876221,
+    "depth_m": 0.4572,
+    "flap_deg": 10.0,
+    "health": [
+     "viscous: the free setting, viscosity 1.076e-06 m2/s, 1 tables",
+     "viscous: part 'wing', section 'hungry_beaver_daggerboard drawn' (9e3b281b81995a5b): the confidence of the free setting is 0.00819 at flap -15.0 deg, Re 3.71e+05, below 0.5; the section drag there is not reliable",
+     "viscous: part 'wing', section 'hungry_beaver_daggerboard drawn' (9e3b281b81995a5b): the incidence sweep is open low in 12 of 35 cells; it does not reach the stall on that side and the drag outside it is the end value",
+     "hinge: the solve has the free setting; the hinge value is that of the tripped setting (the hinge value has one setting)"
+    ],
+    "roll_deg": 0.0,
+    "speed_ms": 6.1112400000000004
+   },
+   {
+    "alpha_deg": -4.0,
+    "cd": 0.015551680823062072,
+    "cl": 0.4419573337981186,
+    "depth_m": 0.4572,
+    "flap_deg": 10.0,
+    "health": [
+     "viscous: the free setting, viscosity 1.076e-06 m2/s, 1 tables",
+     "viscous: part 'wing', section 'hungry_beaver_daggerboard drawn' (9e3b281b81995a5b): the confidence of the free setting is 0.00819 at flap -15.0 deg, Re 3.71e+05, below 0.5; the section drag there is not reliable",
+     "viscous: part 'wing', section 'hungry_beaver_daggerboard drawn' (9e3b281b81995a5b): the incidence sweep is open low in 12 of 35 cells; it does not reach the stall on that side and the drag outside it is the end value",
+     "hinge: the solve has the free setting; the hinge value is that of the tripped setting (the hinge value has one setting)"
+    ],
+    "roll_deg": 0.0,
+    "speed_ms": 6.1112400000000004
+   },
+   {
+    "alpha_deg": -2.0,
+    "cd": 0.02170587160362961,
+    "cl": 0.6074746203363519,
+    "depth_m": 0.4572,
+    "flap_deg": 10.0,
+    "health": [
+     "viscous: the free setting, viscosity 1.076e-06 m2/s, 1 tables",
+     "viscous: part 'wing', section 'hungry_beaver_daggerboard drawn' (9e3b281b81995a5b): the confidence of the free setting is 0.00819 at flap -15.0 deg, Re 3.71e+05, below 0.5; the section drag there is not reliable",
+     "viscous: part 'wing', section 'hungry_beaver_daggerboard drawn' (9e3b281b81995a5b): the incidence sweep is open low in 12 of 35 cells; it does not reach the stall on that side and the drag outside it is the end value",
+     "hinge: the solve has the free setting; the hinge value is that of the tripped setting (the hinge value has one setting)"
+    ],
+    "roll_deg": 0.0,
+    "speed_ms": 6.1112400000000004
+   },
+   {
+    "alpha_deg": 0.0,
+    "cd": 0.030595869932096325,
+    "cl": 0.7718885596619539,
+    "depth_m": 0.4572,
+    "flap_deg": 10.0,
+    "health": [
+     "viscous: the free setting, viscosity 1.076e-06 m2/s, 1 tables",
+     "viscous: part 'wing', section 'hungry_beaver_daggerboard drawn' (9e3b281b81995a5b): the confidence of the free setting is 0.00819 at flap -15.0 deg, Re 3.71e+05, below 0.5; the section drag there is not reliable",
+     "viscous: part 'wing', section 'hungry_beaver_daggerboard drawn' (9e3b281b81995a5b): the incidence sweep is open low in 12 of 35 cells; it does not reach the stall on that side and the drag outside it is the end value",
+     "hinge: the solve has the free setting; the hinge value is that of the tripped setting (the hinge value has one setting)"
+    ],
+    "roll_deg": 0.0,
+    "speed_ms": 6.1112400000000004
+   },
+   {
+    "alpha_deg": 2.0,
+    "cd": 0.042014988239745525,
+    "cl": 0.9350414861654633,
+    "depth_m": 0.4572,
+    "flap_deg": 10.0,
+    "health": [
+     "viscous: the free setting, viscosity 1.076e-06 m2/s, 1 tables",
+     "viscous: part 'wing', section 'hungry_beaver_daggerboard drawn' (9e3b281b81995a5b): the confidence of the free setting is 0.00819 at flap -15.0 deg, Re 3.71e+05, below 0.5; the section drag there is not reliable",
+     "viscous: part 'wing', section 'hungry_beaver_daggerboard drawn' (9e3b281b81995a5b): the incidence sweep is open low in 12 of 35 cells; it does not reach the stall on that side and the drag outside it is the end value",
+     "hinge: the solve has the free setting; the hinge value is that of the tripped setting (the hinge value has one setting)"
+    ],
+    "roll_deg": 0.0,
+    "speed_ms": 6.1112400000000004
+   },
+   {
+    "alpha_deg": 4.0,
+    "cd": 0.055719704931672595,
+    "cl": 1.0967774518795368,
+    "depth_m": 0.4572,
+    "flap_deg": 10.0,
+    "health": [
+     "viscous: the free setting, viscosity 1.076e-06 m2/s, 1 tables",
+     "viscous: part 'wing', section 'hungry_beaver_daggerboard drawn' (9e3b281b81995a5b): the confidence of the free setting is 0.00819 at flap -15.0 deg, Re 3.71e+05, below 0.5; the section drag there is not reliable",
+     "viscous: part 'wing', section 'hungry_beaver_daggerboard drawn' (9e3b281b81995a5b): the incidence sweep is open low in 12 of 35 cells; it does not reach the stall on that side and the drag outside it is the end value",
+     "hinge: the solve has the free setting; the hinge value is that of the tripped setting (the hinge value has one setting)"
+    ],
+    "roll_deg": 0.0,
+    "speed_ms": 6.1112400000000004
+   },
+   {
+    "alpha_deg": 6.0,
+    "cd": 0.07199450145824521,
+    "cl": 1.2569423357011167,
+    "depth_m": 0.4572,
+    "flap_deg": 10.0,
+    "health": [
+     "viscous: the free setting, viscosity 1.076e-06 m2/s, 1 tables",
+     "viscous: part 'wing', section 'hungry_beaver_daggerboard drawn' (9e3b281b81995a5b): the confidence of the free setting is 0.00819 at flap -15.0 deg, Re 3.71e+05, below 0.5; the section drag there is not reliable",
+     "viscous: part 'wing', section 'hungry_beaver_daggerboard drawn' (9e3b281b81995a5b): the incidence sweep is open low in 12 of 35 cells; it does not reach the stall on that side and the drag outside it is the end value",
+     "hinge: the solve has the free setting; the hinge value is that of the tripped setting (the hinge value has one setting)"
+    ],
+    "roll_deg": 0.0,
+    "speed_ms": 6.1112400000000004
+   },
+   {
+    "alpha_deg": -6.0,
+    "cd": 0.023990310540087642,
+    "cl": 0.5675966731781353,
+    "depth_m": 0.4572,
+    "flap_deg": 15.0,
+    "health": [
+     "viscous: the free setting, viscosity 1.076e-06 m2/s, 1 tables",
+     "viscous: part 'wing', section 'hungry_beaver_daggerboard drawn' (9e3b281b81995a5b): the confidence of the free setting is 0.00819 at flap -15.0 deg, Re 3.71e+05, below 0.5; the section drag there is not reliable",
+     "viscous: part 'wing', section 'hungry_beaver_daggerboard drawn' (9e3b281b81995a5b): the incidence sweep is open low in 12 of 35 cells; it does not reach the stall on that side and the drag outside it is the end value",
+     "hinge: the solve has the free setting; the hinge value is that of the tripped setting (the hinge value has one setting)"
+    ],
+    "roll_deg": 0.0,
+    "speed_ms": 6.1112400000000004
+   },
+   {
+    "alpha_deg": -4.0,
+    "cd": 0.031428294841185124,
+    "cl": 0.7313665962858891,
+    "depth_m": 0.4572,
+    "flap_deg": 15.0,
+    "health": [
+     "viscous: the free setting, viscosity 1.076e-06 m2/s, 1 tables",
+     "viscous: part 'wing', section 'hungry_beaver_daggerboard drawn' (9e3b281b81995a5b): the confidence of the free setting is 0.00819 at flap -15.0 deg, Re 3.71e+05, below 0.5; the section drag there is not reliable",
+     "viscous: part 'wing', section 'hungry_beaver_daggerboard drawn' (9e3b281b81995a5b): the incidence sweep is open low in 12 of 35 cells; it does not reach the stall on that side and the drag outside it is the end value",
+     "hinge: the solve has the free setting; the hinge value is that of the tripped setting (the hinge value has one setting)"
+    ],
+    "roll_deg": 0.0,
+    "speed_ms": 6.1112400000000004
+   },
+   {
+    "alpha_deg": -2.0,
+    "cd": 0.04109590919382008,
+    "cl": 0.8938498478703512,
+    "depth_m": 0.4572,
+    "flap_deg": 15.0,
+    "health": [
+     "viscous: the free setting, viscosity 1.076e-06 m2/s, 1 tables",
+     "viscous: part 'wing', section 'hungry_beaver_daggerboard drawn' (9e3b281b81995a5b): the confidence of the free setting is 0.00819 at flap -15.0 deg, Re 3.71e+05, below 0.5; the section drag there is not reliable",
+     "viscous: part 'wing', section 'hungry_beaver_daggerboard drawn' (9e3b281b81995a5b): the incidence sweep is open low in 12 of 35 cells; it does not reach the stall on that side and the drag outside it is the end value",
+     "hinge: the solve has the free setting; the hinge value is that of the tripped setting (the hinge value has one setting)"
+    ],
+    "roll_deg": 0.0,
+    "speed_ms": 6.1112400000000004
+   },
+   {
+    "alpha_deg": 0.0,
+    "cd": 0.05250241777608485,
+    "cl": 1.0548925942274636,
+    "depth_m": 0.4572,
+    "flap_deg": 15.0,
+    "health": [
+     "viscous: the free setting, viscosity 1.076e-06 m2/s, 1 tables",
+     "viscous: part 'wing', section 'hungry_beaver_daggerboard drawn' (9e3b281b81995a5b): the confidence of the free setting is 0.00819 at flap -15.0 deg, Re 3.71e+05, below 0.5; the section drag there is not reliable",
+     "viscous: part 'wing', section 'hungry_beaver_daggerboard drawn' (9e3b281b81995a5b): the incidence sweep is open low in 12 of 35 cells; it does not reach the stall on that side and the drag outside it is the end value",
+     "hinge: the solve has the free setting; the hinge value is that of the tripped setting (the hinge value has one setting)"
+    ],
+    "roll_deg": 0.0,
+    "speed_ms": 6.1112400000000004
+   },
+   {
+    "alpha_deg": 2.0,
+    "cd": 0.06693858560920021,
+    "cl": 1.2143430015534986,
+    "depth_m": 0.4572,
+    "flap_deg": 15.0,
+    "health": [
+     "viscous: the free setting, viscosity 1.076e-06 m2/s, 1 tables",
+     "viscous: part 'wing', section 'hungry_beaver_daggerboard drawn' (9e3b281b81995a5b): the confidence of the free setting is 0.00819 at flap -15.0 deg, Re 3.71e+05, below 0.5; the section drag there is not reliable",
+     "viscous: part 'wing', section 'hungry_beaver_daggerboard drawn' (9e3b281b81995a5b): the incidence sweep is open low in 12 of 35 cells; it does not reach the stall on that side and the drag outside it is the end value",
+     "hinge: the solve has the free setting; the hinge value is that of the tripped setting (the hinge value has one setting)"
+    ],
+    "roll_deg": 0.0,
+    "speed_ms": 6.1112400000000004
+   },
+   {
+    "alpha_deg": 4.0,
+    "cd": 0.0871400543691864,
+    "cl": 1.372051332100377,
+    "depth_m": 0.4572,
+    "flap_deg": 15.0,
+    "health": [
+     "viscous: the free setting, viscosity 1.076e-06 m2/s, 1 tables",
+     "viscous: part 'wing', section 'hungry_beaver_daggerboard drawn' (9e3b281b81995a5b): the confidence of the free setting is 0.00819 at flap -15.0 deg, Re 3.71e+05, below 0.5; the section drag there is not reliable",
+     "viscous: part 'wing', section 'hungry_beaver_daggerboard drawn' (9e3b281b81995a5b): the incidence sweep is open low in 12 of 35 cells; it does not reach the stall on that side and the drag outside it is the end value",
+     "hinge: the solve has the free setting; the hinge value is that of the tripped setting (the hinge value has one setting)"
+    ],
+    "roll_deg": 0.0,
+    "speed_ms": 6.1112400000000004
+   },
+   {
+    "alpha_deg": 6.0,
+    "cd": 0.12849675335867045,
+    "cl": 1.5278700444333715,
+    "depth_m": 0.4572,
+    "flap_deg": 15.0,
+    "health": [
+     "viscous: the free setting, viscosity 1.076e-06 m2/s, 1 tables",
+     "viscous: part 'wing', section 'hungry_beaver_daggerboard drawn' (9e3b281b81995a5b): the confidence of the free setting is 0.00819 at flap -15.0 deg, Re 3.71e+05, below 0.5; the section drag there is not reliable",
+     "viscous: part 'wing', section 'hungry_beaver_daggerboard drawn' (9e3b281b81995a5b): the incidence sweep is open low in 12 of 35 cells; it does not reach the stall on that side and the drag outside it is the end value",
+     "hinge: the solve has the free setting; the hinge value is that of the tripped setting (the hinge value has one setting)"
+    ],
+    "roll_deg": 0.0,
+    "speed_ms": 6.1112400000000004
+   },
+   {
+    "alpha_deg": -2.0,
+    "cd": 0.013299788390325721,
+    "cl": -0.26242858283766396,
+    "depth_m": 0.15239999999999998,
+    "flap_deg": -5.0,
+    "health": [
+     "viscous: the free setting, viscosity 1.076e-06 m2/s, 1 tables",
+     "viscous: part 'wing', section 'hungry_beaver_daggerboard drawn' (9e3b281b81995a5b): the confidence of the free setting is 0.00819 at flap -15.0 deg, Re 3.71e+05, below 0.5; the section drag there is not reliable",
+     "viscous: part 'wing', section 'hungry_beaver_daggerboard drawn' (9e3b281b81995a5b): the incidence sweep is open low in 12 of 35 cells; it does not reach the stall on that side and the drag outside it is the end value",
+     "hinge: the solve has the free setting; the hinge value is that of the tripped setting (the hinge value has one setting)"
+    ],
+    "roll_deg": 0.0,
+    "speed_ms": 6.1112400000000004
+   },
+   {
+    "alpha_deg": 0.0,
+    "cd": 0.008125379997544719,
+    "cl": -0.10459482401713448,
+    "depth_m": 0.15239999999999998,
+    "flap_deg": -5.0,
+    "health": [
+     "viscous: the free setting, viscosity 1.076e-06 m2/s, 1 tables",
+     "viscous: part 'wing', section 'hungry_beaver_daggerboard drawn' (9e3b281b81995a5b): the confidence of the free setting is 0.00819 at flap -15.0 deg, Re 3.71e+05, below 0.5; the section drag there is not reliable",
+     "viscous: part 'wing', section 'hungry_beaver_daggerboard drawn' (9e3b281b81995a5b): the incidence sweep is open low in 12 of 35 cells; it does not reach the stall on that side and the drag outside it is the end value",
+     "hinge: the solve has the free setting; the hinge value is that of the tripped setting (the hinge value has one setting)"
+    ],
+    "roll_deg": 0.0,
+    "speed_ms": 6.1112400000000004
+   },
+   {
+    "alpha_deg": 2.0,
+    "cd": 0.008443741870994469,
+    "cl": 0.051528931050871724,
+    "depth_m": 0.15239999999999998,
+    "flap_deg": -5.0,
+    "health": [
+     "viscous: the free setting, viscosity 1.076e-06 m2/s, 1 tables",
+     "viscous: part 'wing', section 'hungry_beaver_daggerboard drawn' (9e3b281b81995a5b): the confidence of the free setting is 0.00819 at flap -15.0 deg, Re 3.71e+05, below 0.5; the section drag there is not reliable",
+     "viscous: part 'wing', section 'hungry_beaver_daggerboard drawn' (9e3b281b81995a5b): the incidence sweep is open low in 12 of 35 cells; it does not reach the stall on that side and the drag outside it is the end value",
+     "hinge: the solve has the free setting; the hinge value is that of the tripped setting (the hinge value has one setting)"
+    ],
+    "roll_deg": 0.0,
+    "speed_ms": 6.1112400000000004
+   },
+   {
+    "alpha_deg": 4.0,
+    "cd": 0.010542622477737074,
+    "cl": 0.20589451533836114,
+    "depth_m": 0.15239999999999998,
+    "flap_deg": -5.0,
+    "health": [
+     "viscous: the free setting, viscosity 1.076e-06 m2/s, 1 tables",
+     "viscous: part 'wing', section 'hungry_beaver_daggerboard drawn' (9e3b281b81995a5b): the confidence of the free setting is 0.00819 at flap -15.0 deg, Re 3.71e+05, below 0.5; the section drag there is not reliable",
+     "viscous: part 'wing', section 'hungry_beaver_daggerboard drawn' (9e3b281b81995a5b): the incidence sweep is open low in 12 of 35 cells; it does not reach the stall on that side and the drag outside it is the end value",
+     "hinge: the solve has the free setting; the hinge value is that of the tripped setting (the hinge value has one setting)"
+    ],
+    "roll_deg": 0.0,
+    "speed_ms": 6.1112400000000004
+   },
+   {
+    "alpha_deg": 6.0,
+    "cd": 0.014620674426581218,
+    "cl": 0.3584498588156993,
+    "depth_m": 0.15239999999999998,
+    "flap_deg": -5.0,
+    "health": [
+     "viscous: the free setting, viscosity 1.076e-06 m2/s, 1 tables",
+     "viscous: part 'wing', section 'hungry_beaver_daggerboard drawn' (9e3b281b81995a5b): the confidence of the free setting is 0.00819 at flap -15.0 deg, Re 3.71e+05, below 0.5; the section drag there is not reliable",
+     "viscous: part 'wing', section 'hungry_beaver_daggerboard drawn' (9e3b281b81995a5b): the incidence sweep is open low in 12 of 35 cells; it does not reach the stall on that side and the drag outside it is the end value",
+     "hinge: the solve has the free setting; the hinge value is that of the tripped setting (the hinge value has one setting)"
+    ],
+    "roll_deg": 0.0,
+    "speed_ms": 6.1112400000000004
+   },
+   {
+    "alpha_deg": -2.0,
+    "cd": 0.008018413868445297,
+    "cl": 0.018205735817155684,
+    "depth_m": 0.15239999999999998,
+    "flap_deg": 0.0,
+    "health": [
+     "viscous: the free setting, viscosity 1.076e-06 m2/s, 1 tables",
+     "viscous: part 'wing', section 'hungry_beaver_daggerboard drawn' (9e3b281b81995a5b): the confidence of the free setting is 0.00819 at flap -15.0 deg, Re 3.71e+05, below 0.5; the section drag there is not reliable",
+     "viscous: part 'wing', section 'hungry_beaver_daggerboard drawn' (9e3b281b81995a5b): the incidence sweep is open low in 12 of 35 cells; it does not reach the stall on that side and the drag outside it is the end value",
+     "hinge: the solve has the free setting; the hinge value is that of the tripped setting (the hinge value has one setting)"
+    ],
+    "roll_deg": 0.0,
+    "speed_ms": 6.1112400000000004
+   },
+   {
+    "alpha_deg": 0.0,
+    "cd": 0.008430343682244098,
+    "cl": 0.17346339091623683,
+    "depth_m": 0.15239999999999998,
+    "flap_deg": 0.0,
+    "health": [
+     "viscous: the free setting, viscosity 1.076e-06 m2/s, 1 tables",
+     "viscous: part 'wing', section 'hungry_beaver_daggerboard drawn' (9e3b281b81995a5b): the confidence of the free setting is 0.00819 at flap -15.0 deg, Re 3.71e+05, below 0.5; the section drag there is not reliable",
+     "viscous: part 'wing', section 'hungry_beaver_daggerboard drawn' (9e3b281b81995a5b): the incidence sweep is open low in 12 of 35 cells; it does not reach the stall on that side and the drag outside it is the end value",
+     "hinge: the solve has the free setting; the hinge value is that of the tripped setting (the hinge value has one setting)"
+    ],
+    "roll_deg": 0.0,
+    "speed_ms": 6.1112400000000004
+   },
+   {
+    "alpha_deg": 2.0,
+    "cd": 0.01258759530354865,
+    "cl": 0.3267690193464675,
+    "depth_m": 0.15239999999999998,
+    "flap_deg": 0.0,
+    "health": [
+     "viscous: the free setting, viscosity 1.076e-06 m2/s, 1 tables",
+     "viscous: part 'wing', section 'hungry_beaver_daggerboard drawn' (9e3b281b81995a5b): the confidence of the free setting is 0.00819 at flap -15.0 deg, Re 3.71e+05, below 0.5; the section drag there is not reliable",
+     "viscous: part 'wing', section 'hungry_beaver_daggerboard drawn' (9e3b281b81995a5b): the incidence sweep is open low in 12 of 35 cells; it does not reach the stall on that side and the drag outside it is the end value",
+     "hinge: the solve has the free setting; the hinge value is that of the tripped setting (the hinge value has one setting)"
+    ],
+    "roll_deg": 0.0,
+    "speed_ms": 6.1112400000000004
+   },
+   {
+    "alpha_deg": 4.0,
+    "cd": 0.018903855872201454,
+    "cl": 0.47807890730796815,
+    "depth_m": 0.15239999999999998,
+    "flap_deg": 0.0,
+    "health": [
+     "viscous: the free setting, viscosity 1.076e-06 m2/s, 1 tables",
+     "viscous: part 'wing', section 'hungry_beaver_daggerboard drawn' (9e3b281b81995a5b): the confidence of the free setting is 0.00819 at flap -15.0 deg, Re 3.71e+05, below 0.5; the section drag there is not reliable",
+     "viscous: part 'wing', section 'hungry_beaver_daggerboard drawn' (9e3b281b81995a5b): the incidence sweep is open low in 12 of 35 cells; it does not reach the stall on that side and the drag outside it is the end value",
+     "hinge: the solve has the free setting; the hinge value is that of the tripped setting (the hinge value has one setting)"
+    ],
+    "roll_deg": 0.0,
+    "speed_ms": 6.1112400000000004
+   },
+   {
+    "alpha_deg": 6.0,
+    "cd": 0.02738423463410973,
+    "cl": 0.6273454507451396,
+    "depth_m": 0.15239999999999998,
+    "flap_deg": 0.0,
+    "health": [
+     "viscous: the free setting, viscosity 1.076e-06 m2/s, 1 tables",
+     "viscous: part 'wing', section 'hungry_beaver_daggerboard drawn' (9e3b281b81995a5b): the confidence of the free setting is 0.00819 at flap -15.0 deg, Re 3.71e+05, below 0.5; the section drag there is not reliable",
+     "viscous: part 'wing', section 'hungry_beaver_daggerboard drawn' (9e3b281b81995a5b): the incidence sweep is open low in 12 of 35 cells; it does not reach the stall on that side and the drag outside it is the end value",
+     "hinge: the solve has the free setting; the hinge value is that of the tripped setting (the hinge value has one setting)"
+    ],
+    "roll_deg": 0.0,
+    "speed_ms": 6.1112400000000004
+   },
+   {
+    "alpha_deg": -2.0,
+    "cd": 0.013335829537246777,
+    "cl": -0.2750205524641001,
+    "depth_m": 0.30479999999999996,
+    "flap_deg": -5.0,
+    "health": [
+     "viscous: the free setting, viscosity 1.076e-06 m2/s, 1 tables",
+     "viscous: part 'wing', section 'hungry_beaver_daggerboard drawn' (9e3b281b81995a5b): the confidence of the free setting is 0.00819 at flap -15.0 deg, Re 3.71e+05, below 0.5; the section drag there is not reliable",
+     "viscous: part 'wing', section 'hungry_beaver_daggerboard drawn' (9e3b281b81995a5b): the incidence sweep is open low in 12 of 35 cells; it does not reach the stall on that side and the drag outside it is the end value",
+     "hinge: the solve has the free setting; the hinge value is that of the tripped setting (the hinge value has one setting)"
+    ],
+    "roll_deg": 0.0,
+    "speed_ms": 6.1112400000000004
+   },
+   {
+    "alpha_deg": 0.0,
+    "cd": 0.008087134710757612,
+    "cl": -0.10946438262761021,
+    "depth_m": 0.30479999999999996,
+    "flap_deg": -5.0,
+    "health": [
+     "viscous: the free setting, viscosity 1.076e-06 m2/s, 1 tables",
+     "viscous: part 'wing', section 'hungry_beaver_daggerboard drawn' (9e3b281b81995a5b): the confidence of the free setting is 0.00819 at flap -15.0 deg, Re 3.71e+05, below 0.5; the section drag there is not reliable",
+     "viscous: part 'wing', section 'hungry_beaver_daggerboard drawn' (9e3b281b81995a5b): the incidence sweep is open low in 12 of 35 cells; it does not reach the stall on that side and the drag outside it is the end value",
+     "hinge: the solve has the free setting; the hinge value is that of the tripped setting (the hinge value has one setting)"
+    ],
+    "roll_deg": 0.0,
+    "speed_ms": 6.1112400000000004
+   },
+   {
+    "alpha_deg": 2.0,
+    "cd": 0.008451320848741471,
+    "cl": 0.05551003682657933,
+    "depth_m": 0.30479999999999996,
+    "flap_deg": -5.0,
+    "health": [
+     "viscous: the free setting, viscosity 1.076e-06 m2/s, 1 tables",
+     "viscous: part 'wing', section 'hungry_beaver_daggerboard drawn' (9e3b281b81995a5b): the confidence of the free setting is 0.00819 at flap -15.0 deg, Re 3.71e+05, below 0.5; the section drag there is not reliable",
+     "viscous: part 'wing', section 'hungry_beaver_daggerboard drawn' (9e3b281b81995a5b): the incidence sweep is open low in 12 of 35 cells; it does not reach the stall on that side and the drag outside it is the end value",
+     "hinge: the solve has the free setting; the hinge value is that of the tripped setting (the hinge value has one setting)"
+    ],
+    "roll_deg": 0.0,
+    "speed_ms": 6.1112400000000004
+   },
+   {
+    "alpha_deg": 4.0,
+    "cd": 0.01045826986380476,
+    "cl": 0.21976357806877758,
+    "depth_m": 0.30479999999999996,
+    "flap_deg": -5.0,
+    "health": [
+     "viscous: the free setting, viscosity 1.076e-06 m2/s, 1 tables",
+     "viscous: part 'wing', section 'hungry_beaver_daggerboard drawn' (9e3b281b81995a5b): the confidence of the free setting is 0.00819 at flap -15.0 deg, Re 3.71e+05, below 0.5; the section drag there is not reliable",
+     "viscous: part 'wing', section 'hungry_beaver_daggerboard drawn' (9e3b281b81995a5b): the incidence sweep is open low in 12 of 35 cells; it does not reach the stall on that side and the drag outside it is the end value",
+     "hinge: the solve has the free setting; the hinge value is that of the tripped setting (the hinge value has one setting)"
+    ],
+    "roll_deg": 0.0,
+    "speed_ms": 6.1112400000000004
+   },
+   {
+    "alpha_deg": 6.0,
+    "cd": 0.014359676766595922,
+    "cl": 0.38315756217837177,
+    "depth_m": 0.30479999999999996,
+    "flap_deg": -5.0,
+    "health": [
+     "viscous: the free setting, viscosity 1.076e-06 m2/s, 1 tables",
+     "viscous: part 'wing', section 'hungry_beaver_daggerboard drawn' (9e3b281b81995a5b): the confidence of the free setting is 0.00819 at flap -15.0 deg, Re 3.71e+05, below 0.5; the section drag there is not reliable",
+     "viscous: part 'wing', section 'hungry_beaver_daggerboard drawn' (9e3b281b81995a5b): the incidence sweep is open low in 12 of 35 cells; it does not reach the stall on that side and the drag outside it is the end value",
+     "hinge: the solve has the free setting; the hinge value is that of the tripped setting (the hinge value has one setting)"
+    ],
+    "roll_deg": 0.0,
+    "speed_ms": 6.1112400000000004
+   },
+   {
+    "alpha_deg": -2.0,
+    "cd": 0.008022858375420952,
+    "cl": 0.017799243169802165,
+    "depth_m": 0.30479999999999996,
+    "flap_deg": 0.0,
+    "health": [
+     "viscous: the free setting, viscosity 1.076e-06 m2/s, 1 tables",
+     "viscous: part 'wing', section 'hungry_beaver_daggerboard drawn' (9e3b281b81995a5b): the confidence of the free setting is 0.00819 at flap -15.0 deg, Re 3.71e+05, below 0.5; the section drag there is not reliable",
+     "viscous: part 'wing', section 'hungry_beaver_daggerboard drawn' (9e3b281b81995a5b): the incidence sweep is open low in 12 of 35 cells; it does not reach the stall on that side and the drag outside it is the end value",
+     "hinge: the solve has the free setting; the hinge value is that of the tripped setting (the hinge value has one setting)"
+    ],
+    "roll_deg": 0.0,
+    "speed_ms": 6.1112400000000004
+   },
+   {
+    "alpha_deg": 0.0,
+    "cd": 0.008346501005326894,
+    "cl": 0.1824763401257907,
+    "depth_m": 0.30479999999999996,
+    "flap_deg": 0.0,
+    "health": [
+     "viscous: the free setting, viscosity 1.076e-06 m2/s, 1 tables",
+     "viscous: part 'wing', section 'hungry_beaver_daggerboard drawn' (9e3b281b81995a5b): the confidence of the free setting is 0.00819 at flap -15.0 deg, Re 3.71e+05, below 0.5; the section drag there is not reliable",
+     "viscous: part 'wing', section 'hungry_beaver_daggerboard drawn' (9e3b281b81995a5b): the incidence sweep is open low in 12 of 35 cells; it does not reach the stall on that side and the drag outside it is the end value",
+     "hinge: the solve has the free setting; the hinge value is that of the tripped setting (the hinge value has one setting)"
+    ],
+    "roll_deg": 0.0,
+    "speed_ms": 6.1112400000000004
+   },
+   {
+    "alpha_deg": 2.0,
+    "cd": 0.012327660136725812,
+    "cl": 0.34623371990860236,
+    "depth_m": 0.30479999999999996,
+    "flap_deg": 0.0,
+    "health": [
+     "viscous: the free setting, viscosity 1.076e-06 m2/s, 1 tables",
+     "viscous: part 'wing', section 'hungry_beaver_daggerboard drawn' (9e3b281b81995a5b): the confidence of the free setting is 0.00819 at flap -15.0 deg, Re 3.71e+05, below 0.5; the section drag there is not reliable",
+     "viscous: part 'wing', section 'hungry_beaver_daggerboard drawn' (9e3b281b81995a5b): the incidence sweep is open low in 12 of 35 cells; it does not reach the stall on that side and the drag outside it is the end value",
+     "hinge: the solve has the free setting; the hinge value is that of the tripped setting (the hinge value has one setting)"
+    ],
+    "roll_deg": 0.0,
+    "speed_ms": 6.1112400000000004
+   },
+   {
+    "alpha_deg": 4.0,
+    "cd": 0.018384655768227037,
+    "cl": 0.508935780287407,
+    "depth_m": 0.30479999999999996,
+    "flap_deg": 0.0,
+    "health": [
+     "viscous: the free setting, viscosity 1.076e-06 m2/s, 1 tables",
+     "viscous: part 'wing', section 'hungry_beaver_daggerboard drawn' (9e3b281b81995a5b): the confidence of the free setting is 0.00819 at flap -15.0 deg, Re 3.71e+05, below 0.5; the section drag there is not reliable",
+     "viscous: part 'wing', section 'hungry_beaver_daggerboard drawn' (9e3b281b81995a5b): the incidence sweep is open low in 12 of 35 cells; it does not reach the stall on that side and the drag outside it is the end value",
+     "hinge: the solve has the free setting; the hinge value is that of the tripped setting (the hinge value has one setting)"
+    ],
+    "roll_deg": 0.0,
+    "speed_ms": 6.1112400000000004
+   },
+   {
+    "alpha_deg": 6.0,
+    "cd": 0.026569311674630062,
+    "cl": 0.6704476590206647,
+    "depth_m": 0.30479999999999996,
+    "flap_deg": 0.0,
+    "health": [
+     "viscous: the free setting, viscosity 1.076e-06 m2/s, 1 tables",
+     "viscous: part 'wing', section 'hungry_beaver_daggerboard drawn' (9e3b281b81995a5b): the confidence of the free setting is 0.00819 at flap -15.0 deg, Re 3.71e+05, below 0.5; the section drag there is not reliable",
+     "viscous: part 'wing', section 'hungry_beaver_daggerboard drawn' (9e3b281b81995a5b): the incidence sweep is open low in 12 of 35 cells; it does not reach the stall on that side and the drag outside it is the end value",
+     "hinge: the solve has the free setting; the hinge value is that of the tripped setting (the hinge value has one setting)"
+    ],
+    "roll_deg": 0.0,
+    "speed_ms": 6.1112400000000004
+   },
+   {
+    "alpha_deg": -2.0,
+    "cd": 0.01325213928421925,
+    "cl": -0.28231229765824906,
+    "depth_m": 0.6095999999999999,
+    "flap_deg": -5.0,
+    "health": [
+     "viscous: the free setting, viscosity 1.076e-06 m2/s, 1 tables",
+     "viscous: part 'wing', section 'hungry_beaver_daggerboard drawn' (9e3b281b81995a5b): the confidence of the free setting is 0.00819 at flap -15.0 deg, Re 3.71e+05, below 0.5; the section drag there is not reliable",
+     "viscous: part 'wing', section 'hungry_beaver_daggerboard drawn' (9e3b281b81995a5b): the incidence sweep is open low in 12 of 35 cells; it does not reach the stall on that side and the drag outside it is the end value",
+     "hinge: the solve has the free setting; the hinge value is that of the tripped setting (the hinge value has one setting)"
+    ],
+    "roll_deg": 0.0,
+    "speed_ms": 6.1112400000000004
+   },
+   {
+    "alpha_deg": 0.0,
+    "cd": 0.008050681675994601,
+    "cl": -0.11242241372884146,
+    "depth_m": 0.6095999999999999,
+    "flap_deg": -5.0,
+    "health": [
+     "viscous: the free setting, viscosity 1.076e-06 m2/s, 1 tables",
+     "viscous: part 'wing', section 'hungry_beaver_daggerboard drawn' (9e3b281b81995a5b): the confidence of the free setting is 0.00819 at flap -15.0 deg, Re 3.71e+05, below 0.5; the section drag there is not reliable",
+     "viscous: part 'wing', section 'hungry_beaver_daggerboard drawn' (9e3b281b81995a5b): the incidence sweep is open low in 12 of 35 cells; it does not reach the stall on that side and the drag outside it is the end value",
+     "hinge: the solve has the free setting; the hinge value is that of the tripped setting (the hinge value has one setting)"
+    ],
+    "roll_deg": 0.0,
+    "speed_ms": 6.1112400000000004
+   },
+   {
+    "alpha_deg": 2.0,
+    "cd": 0.008448712872424238,
+    "cl": 0.05744602009087463,
+    "depth_m": 0.6095999999999999,
+    "flap_deg": -5.0,
+    "health": [
+     "viscous: the free setting, viscosity 1.076e-06 m2/s, 1 tables",
+     "viscous: part 'wing', section 'hungry_beaver_daggerboard drawn' (9e3b281b81995a5b): the confidence of the free setting is 0.00819 at flap -15.0 deg, Re 3.71e+05, below 0.5; the section drag there is not reliable",
+     "viscous: part 'wing', section 'hungry_beaver_daggerboard drawn' (9e3b281b81995a5b): the incidence sweep is open low in 12 of 35 cells; it does not reach the stall on that side and the drag outside it is the end value",
+     "hinge: the solve has the free setting; the hinge value is that of the tripped setting (the hinge value has one setting)"
+    ],
+    "roll_deg": 0.0,
+    "speed_ms": 6.1112400000000004
+   },
+   {
+    "alpha_deg": 4.0,
+    "cd": 0.010334621039177583,
+    "cl": 0.22711508034231326,
+    "depth_m": 0.6095999999999999,
+    "flap_deg": -5.0,
+    "health": [
+     "viscous: the free setting, viscosity 1.076e-06 m2/s, 1 tables",
+     "viscous: part 'wing', section 'hungry_beaver_daggerboard drawn' (9e3b281b81995a5b): the confidence of the free setting is 0.00819 at flap -15.0 deg, Re 3.71e+05, below 0.5; the section drag there is not reliable",
+     "viscous: part 'wing', section 'hungry_beaver_daggerboard drawn' (9e3b281b81995a5b): the incidence sweep is open low in 12 of 35 cells; it does not reach the stall on that side and the drag outside it is the end value",
+     "hinge: the solve has the free setting; the hinge value is that of the tripped setting (the hinge value has one setting)"
+    ],
+    "roll_deg": 0.0,
+    "speed_ms": 6.1112400000000004
+   },
+   {
+    "alpha_deg": 6.0,
+    "cd": 0.013988858196376833,
+    "cl": 0.39640718151494697,
+    "depth_m": 0.6095999999999999,
+    "flap_deg": -5.0,
+    "health": [
+     "viscous: the free setting, viscosity 1.076e-06 m2/s, 1 tables",
+     "viscous: part 'wing', section 'hungry_beaver_daggerboard drawn' (9e3b281b81995a5b): the confidence of the free setting is 0.00819 at flap -15.0 deg, Re 3.71e+05, below 0.5; the section drag there is not reliable",
+     "viscous: part 'wing', section 'hungry_beaver_daggerboard drawn' (9e3b281b81995a5b): the incidence sweep is open low in 12 of 35 cells; it does not reach the stall on that side and the drag outside it is the end value",
+     "hinge: the solve has the free setting; the hinge value is that of the tripped setting (the hinge value has one setting)"
+    ],
+    "roll_deg": 0.0,
+    "speed_ms": 6.1112400000000004
+   },
+   {
+    "alpha_deg": -2.0,
+    "cd": 0.00801879301620129,
+    "cl": 0.01794224388716442,
+    "depth_m": 0.6095999999999999,
+    "flap_deg": 0.0,
+    "health": [
+     "viscous: the free setting, viscosity 1.076e-06 m2/s, 1 tables",
+     "viscous: part 'wing', section 'hungry_beaver_daggerboard drawn' (9e3b281b81995a5b): the confidence of the free setting is 0.00819 at flap -15.0 deg, Re 3.71e+05, below 0.5; the section drag there is not reliable",
+     "viscous: part 'wing', section 'hungry_beaver_daggerboard drawn' (9e3b281b81995a5b): the incidence sweep is open low in 12 of 35 cells; it does not reach the stall on that side and the drag outside it is the end value",
+     "hinge: the solve has the free setting; the hinge value is that of the tripped setting (the hinge value has one setting)"
+    ],
+    "roll_deg": 0.0,
+    "speed_ms": 6.1112400000000004
+   },
+   {
+    "alpha_deg": 0.0,
+    "cd": 0.008259636390570493,
+    "cl": 0.18776478826976145,
+    "depth_m": 0.6095999999999999,
+    "flap_deg": 0.0,
+    "health": [
+     "viscous: the free setting, viscosity 1.076e-06 m2/s, 1 tables",
+     "viscous: part 'wing', section 'hungry_beaver_daggerboard drawn' (9e3b281b81995a5b): the confidence of the free setting is 0.00819 at flap -15.0 deg, Re 3.71e+05, below 0.5; the section drag there is not reliable",
+     "viscous: part 'wing', section 'hungry_beaver_daggerboard drawn' (9e3b281b81995a5b): the incidence sweep is open low in 12 of 35 cells; it does not reach the stall on that side and the drag outside it is the end value",
+     "hinge: the solve has the free setting; the hinge value is that of the tripped setting (the hinge value has one setting)"
+    ],
+    "roll_deg": 0.0,
+    "speed_ms": 6.1112400000000004
+   },
+   {
+    "alpha_deg": 2.0,
+    "cd": 0.012020669362462074,
+    "cl": 0.3571897550594081,
+    "depth_m": 0.6095999999999999,
+    "flap_deg": 0.0,
+    "health": [
+     "viscous: the free setting, viscosity 1.076e-06 m2/s, 1 tables",
+     "viscous: part 'wing', section 'hungry_beaver_daggerboard drawn' (9e3b281b81995a5b): the confidence of the free setting is 0.00819 at flap -15.0 deg, Re 3.71e+05, below 0.5; the section drag there is not reliable",
+     "viscous: part 'wing', section 'hungry_beaver_daggerboard drawn' (9e3b281b81995a5b): the incidence sweep is open low in 12 of 35 cells; it does not reach the stall on that side and the drag outside it is the end value",
+     "hinge: the solve has the free setting; the hinge value is that of the tripped setting (the hinge value has one setting)"
+    ],
+    "roll_deg": 0.0,
+    "speed_ms": 6.1112400000000004
+   },
+   {
+    "alpha_deg": 4.0,
+    "cd": 0.017731928817882405,
+    "cl": 0.5260405081130639,
+    "depth_m": 0.6095999999999999,
+    "flap_deg": 0.0,
+    "health": [
+     "viscous: the free setting, viscosity 1.076e-06 m2/s, 1 tables",
+     "viscous: part 'wing', section 'hungry_beaver_daggerboard drawn' (9e3b281b81995a5b): the confidence of the free setting is 0.00819 at flap -15.0 deg, Re 3.71e+05, below 0.5; the section drag there is not reliable",
+     "viscous: part 'wing', section 'hungry_beaver_daggerboard drawn' (9e3b281b81995a5b): the incidence sweep is open low in 12 of 35 cells; it does not reach the stall on that side and the drag outside it is the end value",
+     "hinge: the solve has the free setting; the hinge value is that of the tripped setting (the hinge value has one setting)"
+    ],
+    "roll_deg": 0.0,
+    "speed_ms": 6.1112400000000004
+   },
+   {
+    "alpha_deg": 6.0,
+    "cd": 0.025476559917047982,
+    "cl": 0.6941412889691485,
+    "depth_m": 0.6095999999999999,
+    "flap_deg": 0.0,
+    "health": [
+     "viscous: the free setting, viscosity 1.076e-06 m2/s, 1 tables",
+     "viscous: part 'wing', section 'hungry_beaver_daggerboard drawn' (9e3b281b81995a5b): the confidence of the free setting is 0.00819 at flap -15.0 deg, Re 3.71e+05, below 0.5; the section drag there is not reliable",
+     "viscous: part 'wing', section 'hungry_beaver_daggerboard drawn' (9e3b281b81995a5b): the incidence sweep is open low in 12 of 35 cells; it does not reach the stall on that side and the drag outside it is the end value",
+     "hinge: the solve has the free setting; the hinge value is that of the tripped setting (the hinge value has one setting)"
+    ],
+    "roll_deg": 0.0,
+    "speed_ms": 6.1112400000000004
+   }
+  ],
+  "lattice": [
+   {
+    "alpha_deg": -6.0,
+    "cd": 0.027834817921668708,
+    "cl": -0.8526595951763027,
+    "depth_m": 0.4572,
+    "flap_deg": -10.0,
+    "health": [],
+    "roll_deg": 0.0,
+    "speed_ms": 6.1112400000000004
+   },
+   {
+    "alpha_deg": -4.0,
+    "cd": 0.018028171070544233,
+    "cl": -0.6860443926557243,
+    "depth_m": 0.4572,
+    "flap_deg": -10.0,
+    "health": [],
+    "roll_deg": 0.0,
+    "speed_ms": 6.1112400000000004
+   },
+   {
+    "alpha_deg": -2.0,
+    "cd": 0.01032888227557639,
+    "cl": -0.5189924491623944,
+    "depth_m": 0.4572,
+    "flap_deg": -10.0,
+    "health": [],
+    "roll_deg": 0.0,
+    "speed_ms": 6.1112400000000004
+   },
+   {
+    "alpha_deg": 0.0,
+    "cd": 0.004752219585795716,
+    "cl": -0.35166982382533857,
+    "depth_m": 0.4572,
+    "flap_deg": -10.0,
+    "health": [],
+    "roll_deg": 0.0,
+    "speed_ms": 6.1112400000000004
+   },
+   {
+    "alpha_deg": 2.0,
+    "cd": 0.001308108882992409,
+    "cl": -0.18424267513063833,
+    "depth_m": 0.4572,
+    "flap_deg": -10.0,
+    "health": [],
+    "roll_deg": 0.0,
+    "speed_ms": 6.1112400000000004
+   },
+   {
+    "alpha_deg": 4.0,
+    "cd": 1.138100038247019e-06,
+    "cl": -0.016877150688378563,
+    "depth_m": 0.4572,
+    "flap_deg": -10.0,
+    "health": [],
+    "roll_deg": 0.0,
+    "speed_ms": 6.1112400000000004
+   },
+   {
+    "alpha_deg": 6.0,
+    "cd": 0.000830561409473162,
+    "cl": 0.15026073015631886,
+    "depth_m": 0.4572,
+    "flap_deg": -10.0,
+    "health": [],
+    "roll_deg": 0.0,
+    "speed_ms": 6.1112400000000004
+   },
+   {
+    "alpha_deg": -6.0,
+    "cd": 0.013229273125810107,
+    "cl": -0.58825723826074,
+    "depth_m": 0.4572,
+    "flap_deg": -5.0,
+    "health": [],
+    "roll_deg": 0.0,
+    "speed_ms": 6.1112400000000004
+   },
+   {
+    "alpha_deg": -4.0,
+    "cd": 0.006756083227814319,
+    "cl": -0.42045227865456575,
+    "depth_m": 0.4572,
+    "flap_deg": -5.0,
+    "health": [],
+    "roll_deg": 0.0,
+    "speed_ms": 6.1112400000000004
+   },
+   {
+    "alpha_deg": -2.0,
+    "cd": 0.0024353701847932797,
+    "cl": -0.252540920684351,
+    "depth_m": 0.4572,
+    "flap_deg": -5.0,
+    "health": [],
+    "roll_deg": 0.0,
+    "speed_ms": 6.1112400000000004
+   },
+   {
+    "alpha_deg": 0.0,
+    "cd": 0.00026970408214545727,
+    "cl": -0.0846893798947952,
+    "depth_m": 0.4572,
+    "flap_deg": -5.0,
+    "health": [],
+    "roll_deg": 0.0,
+    "speed_ms": 6.1112400000000004
+   },
+   {
+    "alpha_deg": 2.0,
+    "cd": 0.0002562774882467073,
+    "cl": 0.08293644851925268,
+    "depth_m": 0.4572,
+    "flap_deg": -5.0,
+    "health": [],
+    "roll_deg": 0.0,
+    "speed_ms": 6.1112400000000004
+   },
+   {
+    "alpha_deg": 4.0,
+    "cd": 0.002386932015278674,
+    "cl": 0.2501711019949537,
+    "depth_m": 0.4572,
+    "flap_deg": -5.0,
+    "health": [],
+    "roll_deg": 0.0,
+    "speed_ms": 6.1112400000000004
+   },
+   {
+    "alpha_deg": 6.0,
+    "cd": 0.006648185010591792,
+    "cl": 0.4168496695567746,
+    "depth_m": 0.4572,
+    "flap_deg": -5.0,
+    "health": [],
+    "roll_deg": 0.0,
+    "speed_ms": 6.1112400000000004
+   },
+   {
+    "alpha_deg": -6.0,
+    "cd": 0.003899379095251799,
+    "cl": -0.32095339334442424,
+    "depth_m": 0.4572,
+    "flap_deg": 0.0,
+    "health": [],
+    "roll_deg": 0.0,
+    "speed_ms": 6.1112400000000004
+   },
+   {
+    "alpha_deg": -4.0,
+    "cd": 0.0008655711193882981,
+    "cl": -0.1528145836942511,
+    "depth_m": 0.4572,
+    "flap_deg": 0.0,
+    "health": [],
+    "roll_deg": 0.0,
+    "speed_ms": 6.1112400000000004
+   },
+   {
+    "alpha_deg": -2.0,
+    "cd": -2.7634295743964343e-06,
+    "cl": 0.015100457470349797,
+    "depth_m": 0.4572,
+    "flap_deg": 0.0,
+    "health": [],
+    "roll_deg": 0.0,
+    "speed_ms": 6.1112400000000004
+   },
+   {
+    "alpha_deg": 0.0,
+    "cd": 0.0012841267400448828,
+    "cl": 0.18262660188186144,
+    "depth_m": 0.4572,
+    "flap_deg": 0.0,
+    "health": [],
+    "roll_deg": 0.0,
+    "speed_ms": 6.1112400000000004
+   },
+   {
+    "alpha_deg": 2.0,
+    "cd": 0.0047106694043852135,
+    "cl": 0.349599456273201,
+    "depth_m": 0.4572,
+    "flap_deg": 0.0,
+    "health": [],
+    "roll_deg": 0.0,
+    "speed_ms": 6.1112400000000004
+   },
+   {
+    "alpha_deg": 4.0,
+    "cd": 0.010256017491935639,
+    "cl": 0.5158554743631468,
+    "depth_m": 0.4572,
+    "flap_deg": 0.0,
+    "health": [],
+    "roll_deg": 0.0,
+    "speed_ms": 6.1112400000000004
+   },
+   {
+    "alpha_deg": 6.0,
+    "cd": 0.0178940980221854,
+    "cl": 0.6812320749776309,
+    "depth_m": 0.4572,
+    "flap_deg": 0.0,
+    "health": [],
+    "roll_deg": 0.0,
+    "speed_ms": 6.1112400000000004
+   },
+   {
+    "alpha_deg": -6.0,
+    "cd": 6.281267101236845e-05,
+    "cl": -0.052795969609312876,
+    "depth_m": 0.4572,
+    "flap_deg": 5.0,
+    "health": [],
+    "roll_deg": 0.0,
+    "speed_ms": 6.1112400000000004
+   },
+   {
+    "alpha_deg": -4.0,
+    "cd": 0.0004980505215821572,
+    "cl": 0.11482222816373813,
+    "depth_m": 0.4572,
+    "flap_deg": 5.0,
+    "health": [],
+    "roll_deg": 0.0,
+    "speed_ms": 6.1112400000000004
+   },
+   {
+    "alpha_deg": -2.0,
+    "cd": 0.0030793255963818176,
+    "cl": 0.28188986292608803,
+    "depth_m": 0.4572,
+    "flap_deg": 5.0,
+    "health": [],
+    "roll_deg": 0.0,
+    "speed_ms": 6.1112400000000004
+   },
+   {
+    "alpha_deg": 0.0,
+    "cd": 0.007783734090945929,
+    "cl": 0.4482441129798467,
+    "depth_m": 0.4572,
+    "flap_deg": 5.0,
+    "health": [],
+    "roll_deg": 0.0,
+    "speed_ms": 6.1112400000000004
+   },
+   {
+    "alpha_deg": 2.0,
+    "cd": 0.01458319090227116,
+    "cl": 0.6137232934990258,
+    "depth_m": 0.4572,
+    "flap_deg": 5.0,
+    "health": [],
+    "roll_deg": 0.0,
+    "speed_ms": 6.1112400000000004
+   },
+   {
+    "alpha_deg": 4.0,
+    "cd": 0.023444499674822754,
+    "cl": 0.7781669659108543,
+    "depth_m": 0.4572,
+    "flap_deg": 5.0,
+    "health": [],
+    "roll_deg": 0.0,
+    "speed_ms": 6.1112400000000004
+   },
+   {
+    "alpha_deg": 6.0,
+    "cd": 0.034329423234630424,
+    "cl": 0.9414160528340021,
+    "depth_m": 0.4572,
+    "flap_deg": 5.0,
+    "health": [],
+    "roll_deg": 0.0,
+    "speed_ms": 6.1112400000000004
+   },
+   {
+    "alpha_deg": -6.0,
+    "cd": 0.0017700025050612748,
+    "cl": 0.21417222897273777,
+    "depth_m": 0.4572,
+    "flap_deg": 10.0,
+    "health": [],
+    "roll_deg": 0.0,
+    "speed_ms": 6.1112400000000004
+   },
+   {
+    "alpha_deg": -4.0,
+    "cd": 0.005627047103178892,
+    "cl": 0.38042417079334717,
+    "depth_m": 0.4572,
+    "flap_deg": 10.0,
+    "health": [],
+    "roll_deg": 0.0,
+    "speed_ms": 6.1112400000000004
+   },
+   {
+    "alpha_deg": -2.0,
+    "cd": 0.011578761539035608,
+    "cl": 0.545805244715931,
+    "depth_m": 0.4572,
+    "flap_deg": 10.0,
+    "health": [],
+    "roll_deg": 0.0,
+    "speed_ms": 6.1112400000000004
+   },
+   {
+    "alpha_deg": 0.0,
+    "cd": 0.019590030890824287,
+    "cl": 0.7101561105332049,
+    "depth_m": 0.4572,
+    "flap_deg": 10.0,
+    "health": [],
+    "roll_deg": 0.0,
+    "speed_ms": 6.1112400000000004
+   },
+   {
+    "alpha_deg": 2.0,
+    "cd": 0.029620785985011236,
+    "cl": 0.873318946614169,
+    "depth_m": 0.4572,
+    "flap_deg": 10.0,
+    "health": [],
+    "roll_deg": 0.0,
+    "speed_ms": 6.1112400000000004
+   },
+   {
+    "alpha_deg": 4.0,
+    "cd": 0.04162609361675746,
+    "cl": 1.0351375544733217,
+    "depth_m": 0.4572,
+    "flap_deg": 10.0,
+    "health": [],
+    "roll_deg": 0.0,
+    "speed_ms": 6.1112400000000004
+   },
+   {
+    "alpha_deg": 6.0,
+    "cd": 0.055556247250641115,
+    "cl": 1.1954574682895363,
+    "depth_m": 0.4572,
+    "flap_deg": 10.0,
+    "health": [],
+    "roll_deg": 0.0,
+    "speed_ms": 6.1112400000000004
+   },
+   {
+    "alpha_deg": -6.0,
+    "cd": 0.008903100203048655,
+    "cl": 0.4779291102886268,
+    "depth_m": 0.4572,
+    "flap_deg": 15.0,
+    "health": [],
+    "roll_deg": 0.0,
+    "speed_ms": 6.1112400000000004
+   },
+   {
+    "alpha_deg": -4.0,
+    "cd": 0.016059287307292367,
+    "cl": 0.6419851280062407,
+    "depth_m": 0.4572,
+    "flap_deg": 15.0,
+    "health": [],
+    "roll_deg": 0.0,
+    "speed_ms": 6.1112400000000004
+   },
+   {
+    "alpha_deg": -2.0,
+    "cd": 0.025228144844744914,
+    "cl": 0.8048594577643292,
+    "depth_m": 0.4572,
+    "flap_deg": 15.0,
+    "health": [],
+    "roll_deg": 0.0,
+    "speed_ms": 6.1112400000000004
+   },
+   {
+    "alpha_deg": 0.0,
+    "cd": 0.0363630590669817,
+    "cl": 0.9663973525771845,
+    "depth_m": 0.4572,
+    "flap_deg": 15.0,
+    "health": [],
+    "roll_deg": 0.0,
+    "speed_ms": 6.1112400000000004
+   },
+   {
+    "alpha_deg": 2.0,
+    "cd": 0.04941276831052925,
+    "cl": 1.1264459387073218,
+    "depth_m": 0.4572,
+    "flap_deg": 15.0,
+    "health": [],
+    "roll_deg": 0.0,
+    "speed_ms": 6.1112400000000004
+   },
+   {
+    "alpha_deg": 4.0,
+    "cd": 0.06432147174510258,
+    "cl": 1.2848543133717296,
+    "depth_m": 0.4572,
+    "flap_deg": 15.0,
+    "health": [],
+    "roll_deg": 0.0,
+    "speed_ms": 6.1112400000000004
+   },
+   {
+    "alpha_deg": 6.0,
+    "cd": 0.08102893866768554,
+    "cl": 1.4414736467758962,
+    "depth_m": 0.4572,
+    "flap_deg": 15.0,
+    "health": [],
+    "roll_deg": 0.0,
+    "speed_ms": 6.1112400000000004
+   },
+   {
+    "alpha_deg": -2.0,
+    "cd": 0.0027114729534358085,
+    "cl": -0.23648771931861381,
+    "depth_m": 0.15239999999999998,
+    "flap_deg": -5.0,
+    "health": [],
+    "roll_deg": 0.0,
+    "speed_ms": 6.1112400000000004
+   },
+   {
+    "alpha_deg": 0.0,
+    "cd": 0.0003023913052119269,
+    "cl": -0.0794386541340984,
+    "depth_m": 0.15239999999999998,
+    "flap_deg": -5.0,
+    "health": [],
+    "roll_deg": 0.0,
+    "speed_ms": 6.1112400000000004
+   },
+   {
+    "alpha_deg": 2.0,
+    "cd": 0.00027586419792381483,
+    "cl": 0.0758858717921908,
+    "depth_m": 0.15239999999999998,
+    "flap_deg": -5.0,
+    "health": [],
+    "roll_deg": 0.0,
+    "speed_ms": 6.1112400000000004
+   },
+   {
+    "alpha_deg": 4.0,
+    "cd": 0.002581323293442351,
+    "cl": 0.229438494596404,
+    "depth_m": 0.15239999999999998,
+    "flap_deg": -5.0,
+    "health": [],
+    "roll_deg": 0.0,
+    "speed_ms": 6.1112400000000004
+   },
+   {
+    "alpha_deg": 6.0,
+    "cd": 0.007167827191138276,
+    "cl": 0.3811679503751218,
+    "depth_m": 0.15239999999999998,
+    "flap_deg": -5.0,
+    "health": [],
+    "roll_deg": 0.0,
+    "speed_ms": 6.1112400000000004
+   },
+   {
+    "alpha_deg": -2.0,
+    "cd": 7.985412350028501e-07,
+    "cl": 0.015636926518529444,
+    "depth_m": 0.15239999999999998,
+    "flap_deg": 0.0,
+    "health": [],
+    "roll_deg": 0.0,
+    "speed_ms": 6.1112400000000004
+   },
+   {
+    "alpha_deg": 0.0,
+    "cd": 0.0014365811017620304,
+    "cl": 0.1703362052257284,
+    "depth_m": 0.15239999999999998,
+    "flap_deg": 0.0,
+    "health": [],
+    "roll_deg": 0.0,
+    "speed_ms": 6.1112400000000004
+   },
+   {
+    "alpha_deg": 2.0,
+    "cd": 0.005193047516015248,
+    "cl": 0.32309451998831623,
+    "depth_m": 0.15239999999999998,
+    "flap_deg": 0.0,
+    "health": [],
+    "roll_deg": 0.0,
+    "speed_ms": 6.1112400000000004
+   },
+   {
+    "alpha_deg": 4.0,
+    "cd": 0.011210391895976113,
+    "cl": 0.4738684954046748,
+    "depth_m": 0.15239999999999998,
+    "flap_deg": 0.0,
+    "health": [],
+    "roll_deg": 0.0,
+    "speed_ms": 6.1112400000000004
+   },
+   {
+    "alpha_deg": 6.0,
+    "cd": 0.019428504805894815,
+    "cl": 0.6226108679107085,
+    "depth_m": 0.15239999999999998,
+    "flap_deg": 0.0,
+    "health": [],
+    "roll_deg": 0.0,
+    "speed_ms": 6.1112400000000004
+   },
+   {
+    "alpha_deg": -2.0,
+    "cd": 0.0025463059862065145,
+    "cl": -0.24807911327572962,
+    "depth_m": 0.30479999999999996,
+    "flap_deg": -5.0,
+    "health": [],
+    "roll_deg": 0.0,
+    "speed_ms": 6.1112400000000004
+   },
+   {
+    "alpha_deg": 0.0,
+    "cd": 0.00028212958565152147,
+    "cl": -0.08317643453038567,
+    "depth_m": 0.30479999999999996,
+    "flap_deg": -5.0,
+    "health": [],
+    "roll_deg": 0.0,
+    "speed_ms": 6.1112400000000004
+   },
+   {
+    "alpha_deg": 2.0,
+    "cd": 0.00026649207966566925,
+    "cl": 0.081115108022759,
+    "depth_m": 0.30479999999999996,
+    "flap_deg": -5.0,
+    "health": [],
+    "roll_deg": 0.0,
+    "speed_ms": 6.1112400000000004
+   },
+   {
+    "alpha_deg": 4.0,
+    "cd": 0.0024798001162309215,
+    "cl": 0.24465744419773858,
+    "depth_m": 0.30479999999999996,
+    "flap_deg": -5.0,
+    "health": [],
+    "roll_deg": 0.0,
+    "speed_ms": 6.1112400000000004
+   },
+   {
+    "alpha_deg": 6.0,
+    "cd": 0.006898106636579091,
+    "cl": 0.40731297184722454,
+    "depth_m": 0.30479999999999996,
+    "flap_deg": -5.0,
+    "health": [],
+    "roll_deg": 0.0,
+    "speed_ms": 6.1112400000000004
+   },
+   {
+    "alpha_deg": -2.0,
+    "cd": -1.9644783224999666e-06,
+    "cl": 0.01508784164307858,
+    "depth_m": 0.30479999999999996,
+    "flap_deg": 0.0,
+    "health": [],
+    "roll_deg": 0.0,
+    "speed_ms": 6.1112400000000004
+   },
+   {
+    "alpha_deg": 0.0,
+    "cd": 0.0013426302996687085,
+    "cl": 0.17915844515705492,
+    "depth_m": 0.30479999999999996,
+    "flap_deg": 0.0,
+    "health": [],
+    "roll_deg": 0.0,
+    "speed_ms": 6.1112400000000004
+   },
+   {
+    "alpha_deg": 2.0,
+    "cd": 0.0049101965220852,
+    "cl": 0.342314786107322,
+    "depth_m": 0.30479999999999996,
+    "flap_deg": 0.0,
+    "health": [],
+    "roll_deg": 0.0,
+    "speed_ms": 6.1112400000000004
+   },
+   {
+    "alpha_deg": 4.0,
+    "cd": 0.01066891851572221,
+    "cl": 0.5044220024778514,
+    "depth_m": 0.30479999999999996,
+    "flap_deg": 0.0,
+    "health": [],
+    "roll_deg": 0.0,
+    "speed_ms": 6.1112400000000004
+   },
+   {
+    "alpha_deg": 6.0,
+    "cd": 0.018582772866551335,
+    "cl": 0.6653459598260875,
+    "depth_m": 0.30479999999999996,
+    "flap_deg": 0.0,
+    "health": [],
+    "roll_deg": 0.0,
+    "speed_ms": 6.1112400000000004
+   },
+   {
+    "alpha_deg": -2.0,
+    "cd": 0.002371718176002406,
+    "cl": -0.2547398841270153,
+    "depth_m": 0.6095999999999999,
+    "flap_deg": -5.0,
+    "health": [],
+    "roll_deg": 0.0,
+    "speed_ms": 6.1112400000000004
+   },
+   {
+    "alpha_deg": 0.0,
+    "cd": 0.0002626397496836363,
+    "cl": -0.08544385911377061,
+    "depth_m": 0.6095999999999999,
+    "flap_deg": -5.0,
+    "health": [],
+    "roll_deg": 0.0,
+    "speed_ms": 6.1112400000000004
+   },
+   {
+    "alpha_deg": 2.0,
+    "cd": 0.0002500001273763765,
+    "cl": 0.08379483882073169,
+    "depth_m": 0.6095999999999999,
+    "flap_deg": -5.0,
+    "health": [],
+    "roll_deg": 0.0,
+    "speed_ms": 6.1112400000000004
+   },
+   {
+    "alpha_deg": 4.0,
+    "cd": 0.0023305119842332894,
+    "cl": 0.2527992788573131,
+    "depth_m": 0.6095999999999999,
+    "flap_deg": -5.0,
+    "health": [],
+    "roll_deg": 0.0,
+    "speed_ms": 6.1112400000000004
+   },
+   {
+    "alpha_deg": 6.0,
+    "cd": 0.00649524158069651,
+    "cl": 0.4213929152985788,
+    "depth_m": 0.6095999999999999,
+    "flap_deg": -5.0,
+    "health": [],
+    "roll_deg": 0.0,
+    "speed_ms": 6.1112400000000004
+   },
+   {
+    "alpha_deg": -2.0,
+    "cd": -3.115029963876506e-06,
+    "cl": 0.015151474135907382,
+    "depth_m": 0.6095999999999999,
+    "flap_deg": 0.0,
+    "health": [],
+    "roll_deg": 0.0,
+    "speed_ms": 6.1112400000000004
+   },
+   {
+    "alpha_deg": 0.0,
+    "cd": 0.0012509484106355336,
+    "cl": 0.18434147358012615,
+    "depth_m": 0.6095999999999999,
+    "flap_deg": 0.0,
+    "health": [],
+    "roll_deg": 0.0,
+    "speed_ms": 6.1112400000000004
+   },
+   {
+    "alpha_deg": 2.0,
+    "cd": 0.004594388480730897,
+    "cl": 0.3531364425329406,
+    "depth_m": 0.6095999999999999,
+    "flap_deg": 0.0,
+    "health": [],
+    "roll_deg": 0.0,
+    "speed_ms": 6.1112400000000004
+   },
+   {
+    "alpha_deg": 4.0,
+    "cd": 0.010011163543805462,
+    "cl": 0.5213606724722359,
+    "depth_m": 0.6095999999999999,
+    "flap_deg": 0.0,
+    "health": [],
+    "roll_deg": 0.0,
+    "speed_ms": 6.1112400000000004
+   },
+   {
+    "alpha_deg": 6.0,
+    "cd": 0.017479654101748274,
+    "cl": 0.6888393229163836,
+    "depth_m": 0.6095999999999999,
+    "flap_deg": 0.0,
+    "health": [],
+    "roll_deg": 0.0,
+    "speed_ms": 6.1112400000000004
+   }
+  ],
+  "lattice fine": [
+   {
+    "alpha_deg": -6.0,
+    "cd": 0.028417065105596717,
+    "cl": -0.8592136012066909,
+    "depth_m": 0.4572,
+    "flap_deg": -10.0,
+    "health": [],
+    "roll_deg": 0.0,
+    "speed_ms": 6.1112400000000004
+   },
+   {
+    "alpha_deg": 6.0,
+    "cd": 0.0007606804431972503,
+    "cl": 0.14305822160759704,
+    "depth_m": 0.4572,
+    "flap_deg": -10.0,
+    "health": [],
+    "roll_deg": 0.0,
+    "speed_ms": 6.1112400000000004
+   },
+   {
+    "alpha_deg": 4.0,
+    "cd": 0.0023745556043587024,
+    "cl": 0.24862103954947556,
+    "depth_m": 0.4572,
+    "flap_deg": -5.0,
+    "health": [],
+    "roll_deg": 0.0,
+    "speed_ms": 6.1112400000000004
+   },
+   {
+    "alpha_deg": 2.0,
+    "cd": 0.004852588092701761,
+    "cl": 0.35367779651237424,
+    "depth_m": 0.4572,
+    "flap_deg": 0.0,
+    "health": [],
+    "roll_deg": 0.0,
+    "speed_ms": 6.1112400000000004
+   },
+   {
+    "alpha_deg": 0.0,
+    "cd": 0.008175488421767978,
+    "cl": 0.4579212379242581,
+    "depth_m": 0.4572,
+    "flap_deg": 5.0,
+    "health": [],
+    "roll_deg": 0.0,
+    "speed_ms": 6.1112400000000004
+   },
+   {
+    "alpha_deg": -2.0,
+    "cd": 0.012313723973235382,
+    "cl": 0.561046083783639,
+    "depth_m": 0.4572,
+    "flap_deg": 10.0,
+    "health": [],
+    "roll_deg": 0.0,
+    "speed_ms": 6.1112400000000004
+   },
+   {
+    "alpha_deg": -4.0,
+    "cd": 0.017227760155245627,
+    "cl": 0.6627492357768777,
+    "depth_m": 0.4572,
+    "flap_deg": 15.0,
+    "health": [],
+    "roll_deg": 0.0,
+    "speed_ms": 6.1112400000000004
+   },
+   {
+    "alpha_deg": -2.0,
+    "cd": 0.002743398884780117,
+    "cl": -0.237484969296888,
+    "depth_m": 0.15239999999999998,
+    "flap_deg": -5.0,
+    "health": [],
+    "roll_deg": 0.0,
+    "speed_ms": 6.1112400000000004
+   },
+   {
+    "alpha_deg": 0.0,
+    "cd": 0.0015126187038649842,
+    "cl": 0.1743218387415337,
+    "depth_m": 0.15239999999999998,
+    "flap_deg": 0.0,
+    "health": [],
+    "roll_deg": 0.0,
+    "speed_ms": 6.1112400000000004
+   },
+   {
+    "alpha_deg": 2.0,
+    "cd": 0.00025918498556511235,
+    "cl": 0.07971736305910736,
+    "depth_m": 0.30479999999999996,
+    "flap_deg": -5.0,
+    "health": [],
+    "roll_deg": 0.0,
+    "speed_ms": 6.1112400000000004
+   },
+   {
+    "alpha_deg": 4.0,
+    "cd": 0.01089820087860934,
+    "cl": 0.5082779204851422,
+    "depth_m": 0.30479999999999996,
+    "flap_deg": 0.0,
+    "health": [],
+    "roll_deg": 0.0,
+    "speed_ms": 6.1112400000000004
+   },
+   {
+    "alpha_deg": 6.0,
+    "cd": 0.006489967155378736,
+    "cl": 0.41972591726151065,
+    "depth_m": 0.6095999999999999,
+    "flap_deg": -5.0,
+    "health": [],
+    "roll_deg": 0.0,
+    "speed_ms": 6.1112400000000004
+   }
+  ],
+  "tripped": [
+   {
+    "alpha_deg": -6.0,
+    "cd": 0.05459798859570745,
+    "cl": -0.885421581167538,
+    "depth_m": 0.4572,
+    "flap_deg": -10.0,
+    "health": [
+     "viscous: the tripped setting, viscosity 1.076e-06 m2/s, 1 tables",
+     "viscous: part 'wing', section 'hungry_beaver_daggerboard drawn' (9e3b281b81995a5b): the confidence of the tripped setting is 0.00314 at flap -15.0 deg, Re 2.62e+05, below 0.5; the section drag there is not reliable",
+     "viscous: part 'wing', section 'hungry_beaver_daggerboard drawn' (9e3b281b81995a5b): the incidence sweep is open low in 12 of 35 cells; it does not reach the stall on that side and the drag outside it is the end value"
+    ],
+    "roll_deg": 0.0,
+    "speed_ms": 6.1112400000000004
+   },
+   {
+    "alpha_deg": -4.0,
+    "cd": 0.03671150866965247,
+    "cl": -0.7169137645680739,
+    "depth_m": 0.4572,
+    "flap_deg": -10.0,
+    "health": [
+     "viscous: the tripped setting, viscosity 1.076e-06 m2/s, 1 tables",
+     "viscous: part 'wing', section 'hungry_beaver_daggerboard drawn' (9e3b281b81995a5b): the confidence of the tripped setting is 0.00314 at flap -15.0 deg, Re 2.62e+05, below 0.5; the section drag there is not reliable",
+     "viscous: part 'wing', section 'hungry_beaver_daggerboard drawn' (9e3b281b81995a5b): the incidence sweep is open low in 12 of 35 cells; it does not reach the stall on that side and the drag outside it is the end value"
+    ],
+    "roll_deg": 0.0,
+    "speed_ms": 6.1112400000000004
+   },
+   {
+    "alpha_deg": -2.0,
+    "cd": 0.025512144028761664,
+    "cl": -0.5479402884181566,
+    "depth_m": 0.4572,
+    "flap_deg": -10.0,
+    "health": [
+     "viscous: the tripped setting, viscosity 1.076e-06 m2/s, 1 tables",
+     "viscous: part 'wing', section 'hungry_beaver_daggerboard drawn' (9e3b281b81995a5b): the confidence of the tripped setting is 0.00314 at flap -15.0 deg, Re 2.62e+05, below 0.5; the section drag there is not reliable",
+     "viscous: part 'wing', section 'hungry_beaver_daggerboard drawn' (9e3b281b81995a5b): the incidence sweep is open low in 12 of 35 cells; it does not reach the stall on that side and the drag outside it is the end value"
+    ],
+    "roll_deg": 0.0,
+    "speed_ms": 6.1112400000000004
+   },
+   {
+    "alpha_deg": 0.0,
+    "cd": 0.018470950060530903,
+    "cl": -0.37866968433107606,
+    "depth_m": 0.4572,
+    "flap_deg": -10.0,
+    "health": [
+     "viscous: the tripped setting, viscosity 1.076e-06 m2/s, 1 tables",
+     "viscous: part 'wing', section 'hungry_beaver_daggerboard drawn' (9e3b281b81995a5b): the confidence of the tripped setting is 0.00314 at flap -15.0 deg, Re 2.62e+05, below 0.5; the section drag there is not reliable",
+     "viscous: part 'wing', section 'hungry_beaver_daggerboard drawn' (9e3b281b81995a5b): the incidence sweep is open low in 12 of 35 cells; it does not reach the stall on that side and the drag outside it is the end value"
+    ],
+    "roll_deg": 0.0,
+    "speed_ms": 6.1112400000000004
+   },
+   {
+    "alpha_deg": 2.0,
+    "cd": 0.014407255592117361,
+    "cl": -0.20927061251595586,
+    "depth_m": 0.4572,
+    "flap_deg": -10.0,
+    "health": [
+     "viscous: the tripped setting, viscosity 1.076e-06 m2/s, 1 tables",
+     "viscous: part 'wing', section 'hungry_beaver_daggerboard drawn' (9e3b281b81995a5b): the confidence of the tripped setting is 0.00314 at flap -15.0 deg, Re 2.62e+05, below 0.5; the section drag there is not reliable",
+     "viscous: part 'wing', section 'hungry_beaver_daggerboard drawn' (9e3b281b81995a5b): the incidence sweep is open low in 12 of 35 cells; it does not reach the stall on that side and the drag outside it is the end value"
+    ],
+    "roll_deg": 0.0,
+    "speed_ms": 6.1112400000000004
+   },
+   {
+    "alpha_deg": 4.0,
+    "cd": 0.012739279492251671,
+    "cl": -0.03991174838057219,
+    "depth_m": 0.4572,
+    "flap_deg": -10.0,
+    "health": [
+     "viscous: the tripped setting, viscosity 1.076e-06 m2/s, 1 tables",
+     "viscous: part 'wing', section 'hungry_beaver_daggerboard drawn' (9e3b281b81995a5b): the confidence of the tripped setting is 0.00314 at flap -15.0 deg, Re 2.62e+05, below 0.5; the section drag there is not reliable",
+     "viscous: part 'wing', section 'hungry_beaver_daggerboard drawn' (9e3b281b81995a5b): the incidence sweep is open low in 12 of 35 cells; it does not reach the stall on that side and the drag outside it is the end value"
+    ],
+    "roll_deg": 0.0,
+    "speed_ms": 6.1112400000000004
+   },
+   {
+    "alpha_deg": 6.0,
+    "cd": 0.01344745079064009,
+    "cl": 0.12923833816409297,
+    "depth_m": 0.4572,
+    "flap_deg": -10.0,
+    "health": [
+     "viscous: the tripped setting, viscosity 1.076e-06 m2/s, 1 tables",
+     "viscous: part 'wing', section 'hungry_beaver_daggerboard drawn' (9e3b281b81995a5b): the confidence of the tripped setting is 0.00314 at flap -15.0 deg, Re 2.62e+05, below 0.5; the section drag there is not reliable",
+     "viscous: part 'wing', section 'hungry_beaver_daggerboard drawn' (9e3b281b81995a5b): the incidence sweep is open low in 12 of 35 cells; it does not reach the stall on that side and the drag outside it is the end value"
+    ],
+    "roll_deg": 0.0,
+    "speed_ms": 6.1112400000000004
+   },
+   {
+    "alpha_deg": -6.0,
+    "cd": 0.03105686637943737,
+    "cl": -0.6080596073780666,
+    "depth_m": 0.4572,
+    "flap_deg": -5.0,
+    "health": [
+     "viscous: the tripped setting, viscosity 1.076e-06 m2/s, 1 tables",
+     "viscous: part 'wing', section 'hungry_beaver_daggerboard drawn' (9e3b281b81995a5b): the confidence of the tripped setting is 0.00314 at flap -15.0 deg, Re 2.62e+05, below 0.5; the section drag there is not reliable",
+     "viscous: part 'wing', section 'hungry_beaver_daggerboard drawn' (9e3b281b81995a5b): the incidence sweep is open low in 12 of 35 cells; it does not reach the stall on that side and the drag outside it is the end value"
+    ],
+    "roll_deg": 0.0,
+    "speed_ms": 6.1112400000000004
+   },
+   {
+    "alpha_deg": -4.0,
+    "cd": 0.021037235466946278,
+    "cl": -0.43825540369323196,
+    "depth_m": 0.4572,
+    "flap_deg": -5.0,
+    "health": [
+     "viscous: the tripped setting, viscosity 1.076e-06 m2/s, 1 tables",
+     "viscous: part 'wing', section 'hungry_beaver_daggerboard drawn' (9e3b281b81995a5b): the confidence of the tripped setting is 0.00314 at flap -15.0 deg, Re 2.62e+05, below 0.5; the section drag there is not reliable",
+     "viscous: part 'wing', section 'hungry_beaver_daggerboard drawn' (9e3b281b81995a5b): the incidence sweep is open low in 12 of 35 cells; it does not reach the stall on that side and the drag outside it is the end value"
+    ],
+    "roll_deg": 0.0,
+    "speed_ms": 6.1112400000000004
+   },
+   {
+    "alpha_deg": -2.0,
+    "cd": 0.015124487272510888,
+    "cl": -0.2683327884636013,
+    "depth_m": 0.4572,
+    "flap_deg": -5.0,
+    "health": [
+     "viscous: the tripped setting, viscosity 1.076e-06 m2/s, 1 tables",
+     "viscous: part 'wing', section 'hungry_beaver_daggerboard drawn' (9e3b281b81995a5b): the confidence of the tripped setting is 0.00314 at flap -15.0 deg, Re 2.62e+05, below 0.5; the section drag there is not reliable",
+     "viscous: part 'wing', section 'hungry_beaver_daggerboard drawn' (9e3b281b81995a5b): the incidence sweep is open low in 12 of 35 cells; it does not reach the stall on that side and the drag outside it is the end value"
+    ],
+    "roll_deg": 0.0,
+    "speed_ms": 6.1112400000000004
+   },
+   {
+    "alpha_deg": 0.0,
+    "cd": 0.012593032112198695,
+    "cl": -0.09846052274720254,
+    "depth_m": 0.4572,
+    "flap_deg": -5.0,
+    "health": [
+     "viscous: the tripped setting, viscosity 1.076e-06 m2/s, 1 tables",
+     "viscous: part 'wing', section 'hungry_beaver_daggerboard drawn' (9e3b281b81995a5b): the confidence of the tripped setting is 0.00314 at flap -15.0 deg, Re 2.62e+05, below 0.5; the section drag there is not reliable",
+     "viscous: part 'wing', section 'hungry_beaver_daggerboard drawn' (9e3b281b81995a5b): the incidence sweep is open low in 12 of 35 cells; it does not reach the stall on that side and the drag outside it is the end value"
+    ],
+    "roll_deg": 0.0,
+    "speed_ms": 6.1112400000000004
+   },
+   {
+    "alpha_deg": 2.0,
+    "cd": 0.012467927790866109,
+    "cl": 0.07119294812102918,
+    "depth_m": 0.4572,
+    "flap_deg": -5.0,
+    "health": [
+     "viscous: the tripped setting, viscosity 1.076e-06 m2/s, 1 tables",
+     "viscous: part 'wing', section 'hungry_beaver_daggerboard drawn' (9e3b281b81995a5b): the confidence of the tripped setting is 0.00314 at flap -15.0 deg, Re 2.62e+05, below 0.5; the section drag there is not reliable",
+     "viscous: part 'wing', section 'hungry_beaver_daggerboard drawn' (9e3b281b81995a5b): the incidence sweep is open low in 12 of 35 cells; it does not reach the stall on that side and the drag outside it is the end value"
+    ],
+    "roll_deg": 0.0,
+    "speed_ms": 6.1112400000000004
+   },
+   {
+    "alpha_deg": 4.0,
+    "cd": 0.014720549507551696,
+    "cl": 0.24045961020599826,
+    "depth_m": 0.4572,
+    "flap_deg": -5.0,
+    "health": [
+     "viscous: the tripped setting, viscosity 1.076e-06 m2/s, 1 tables",
+     "viscous: part 'wing', section 'hungry_beaver_daggerboard drawn' (9e3b281b81995a5b): the confidence of the tripped setting is 0.00314 at flap -15.0 deg, Re 2.62e+05, below 0.5; the section drag there is not reliable",
+     "viscous: part 'wing', section 'hungry_beaver_daggerboard drawn' (9e3b281b81995a5b): the incidence sweep is open low in 12 of 35 cells; it does not reach the stall on that side and the drag outside it is the end value"
+    ],
+    "roll_deg": 0.0,
+    "speed_ms": 6.1112400000000004
+   },
+   {
+    "alpha_deg": 6.0,
+    "cd": 0.019333196710738132,
+    "cl": 0.40917200343675064,
+    "depth_m": 0.4572,
+    "flap_deg": -5.0,
+    "health": [
+     "viscous: the tripped setting, viscosity 1.076e-06 m2/s, 1 tables",
+     "viscous: part 'wing', section 'hungry_beaver_daggerboard drawn' (9e3b281b81995a5b): the confidence of the tripped setting is 0.00314 at flap -15.0 deg, Re 2.62e+05, below 0.5; the section drag there is not reliable",
+     "viscous: part 'wing', section 'hungry_beaver_daggerboard drawn' (9e3b281b81995a5b): the incidence sweep is open low in 12 of 35 cells; it does not reach the stall on that side and the drag outside it is the end value"
+    ],
+    "roll_deg": 0.0,
+    "speed_ms": 6.1112400000000004
+   },
+   {
+    "alpha_deg": -6.0,
+    "cd": 0.018000336814383917,
+    "cl": -0.32746115987396684,
+    "depth_m": 0.4572,
+    "flap_deg": 0.0,
+    "health": [
+     "viscous: the tripped setting, viscosity 1.076e-06 m2/s, 1 tables",
+     "viscous: part 'wing', section 'hungry_beaver_daggerboard drawn' (9e3b281b81995a5b): the confidence of the tripped setting is 0.00314 at flap -15.0 deg, Re 2.62e+05, below 0.5; the section drag there is not reliable",
+     "viscous: part 'wing', section 'hungry_beaver_daggerboard drawn' (9e3b281b81995a5b): the incidence sweep is open low in 12 of 35 cells; it does not reach the stall on that side and the drag outside it is the end value"
+    ],
+    "roll_deg": 0.0,
+    "speed_ms": 6.1112400000000004
+   },
+   {
+    "alpha_deg": -4.0,
+    "cd": 0.013241819950210103,
+    "cl": -0.1572930751664441,
+    "depth_m": 0.4572,
+    "flap_deg": 0.0,
+    "health": [
+     "viscous: the tripped setting, viscosity 1.076e-06 m2/s, 1 tables",
+     "viscous: part 'wing', section 'hungry_beaver_daggerboard drawn' (9e3b281b81995a5b): the confidence of the tripped setting is 0.00314 at flap -15.0 deg, Re 2.62e+05, below 0.5; the section drag there is not reliable",
+     "viscous: part 'wing', section 'hungry_beaver_daggerboard drawn' (9e3b281b81995a5b): the incidence sweep is open low in 12 of 35 cells; it does not reach the stall on that side and the drag outside it is the end value"
+    ],
+    "roll_deg": 0.0,
+    "speed_ms": 6.1112400000000004
+   },
+   {
+    "alpha_deg": -2.0,
+    "cd": 0.012058345073137359,
+    "cl": 0.012646263052521272,
+    "depth_m": 0.4572,
+    "flap_deg": 0.0,
+    "health": [
+     "viscous: the tripped setting, viscosity 1.076e-06 m2/s, 1 tables",
+     "viscous: part 'wing', section 'hungry_beaver_daggerboard drawn' (9e3b281b81995a5b): the confidence of the tripped setting is 0.00314 at flap -15.0 deg, Re 2.62e+05, below 0.5; the section drag there is not reliable",
+     "viscous: part 'wing', section 'hungry_beaver_daggerboard drawn' (9e3b281b81995a5b): the incidence sweep is open low in 12 of 35 cells; it does not reach the stall on that side and the drag outside it is the end value"
+    ],
+    "roll_deg": 0.0,
+    "speed_ms": 6.1112400000000004
+   },
+   {
+    "alpha_deg": 0.0,
+    "cd": 0.013447927722804363,
+    "cl": 0.18218922579682986,
+    "depth_m": 0.4572,
+    "flap_deg": 0.0,
+    "health": [
+     "viscous: the tripped setting, viscosity 1.076e-06 m2/s, 1 tables",
+     "viscous: part 'wing', section 'hungry_beaver_daggerboard drawn' (9e3b281b81995a5b): the confidence of the tripped setting is 0.00314 at flap -15.0 deg, Re 2.62e+05, below 0.5; the section drag there is not reliable",
+     "viscous: part 'wing', section 'hungry_beaver_daggerboard drawn' (9e3b281b81995a5b): the incidence sweep is open low in 12 of 35 cells; it does not reach the stall on that side and the drag outside it is the end value"
+    ],
+    "roll_deg": 0.0,
+    "speed_ms": 6.1112400000000004
+   },
+   {
+    "alpha_deg": 2.0,
+    "cd": 0.01723326525984074,
+    "cl": 0.351168938829604,
+    "depth_m": 0.4572,
+    "flap_deg": 0.0,
+    "health": [
+     "viscous: the tripped setting, viscosity 1.076e-06 m2/s, 1 tables",
+     "viscous: part 'wing', section 'hungry_beaver_daggerboard drawn' (9e3b281b81995a5b): the confidence of the tripped setting is 0.00314 at flap -15.0 deg, Re 2.62e+05, below 0.5; the section drag there is not reliable",
+     "viscous: part 'wing', section 'hungry_beaver_daggerboard drawn' (9e3b281b81995a5b): the incidence sweep is open low in 12 of 35 cells; it does not reach the stall on that side and the drag outside it is the end value"
+    ],
+    "roll_deg": 0.0,
+    "speed_ms": 6.1112400000000004
+   },
+   {
+    "alpha_deg": 4.0,
+    "cd": 0.023370638788404105,
+    "cl": 0.5194193980360113,
+    "depth_m": 0.4572,
+    "flap_deg": 0.0,
+    "health": [
+     "viscous: the tripped setting, viscosity 1.076e-06 m2/s, 1 tables",
+     "viscous: part 'wing', section 'hungry_beaver_daggerboard drawn' (9e3b281b81995a5b): the confidence of the tripped setting is 0.00314 at flap -15.0 deg, Re 2.62e+05, below 0.5; the section drag there is not reliable",
+     "viscous: part 'wing', section 'hungry_beaver_daggerboard drawn' (9e3b281b81995a5b): the incidence sweep is open low in 12 of 35 cells; it does not reach the stall on that side and the drag outside it is the end value"
+    ],
+    "roll_deg": 0.0,
+    "speed_ms": 6.1112400000000004
+   },
+   {
+    "alpha_deg": 6.0,
+    "cd": 0.031832252958748454,
+    "cl": 0.6867755910126188,
+    "depth_m": 0.4572,
+    "flap_deg": 0.0,
+    "health": [
+     "viscous: the tripped setting, viscosity 1.076e-06 m2/s, 1 tables",
+     "viscous: part 'wing', section 'hungry_beaver_daggerboard drawn' (9e3b281b81995a5b): the confidence of the tripped setting is 0.00314 at flap -15.0 deg, Re 2.62e+05, below 0.5; the section drag there is not reliable",
+     "viscous: part 'wing', section 'hungry_beaver_daggerboard drawn' (9e3b281b81995a5b): the incidence sweep is open low in 12 of 35 cells; it does not reach the stall on that side and the drag outside it is the end value"
+    ],
+    "roll_deg": 0.0,
+    "speed_ms": 6.1112400000000004
+   },
+   {
+    "alpha_deg": -6.0,
+    "cd": 0.012760939974425073,
+    "cl": -0.0459402194206376,
+    "depth_m": 0.4572,
+    "flap_deg": 5.0,
+    "health": [
+     "viscous: the tripped setting, viscosity 1.076e-06 m2/s, 1 tables",
+     "viscous: part 'wing', section 'hungry_beaver_daggerboard drawn' (9e3b281b81995a5b): the confidence of the tripped setting is 0.00314 at flap -15.0 deg, Re 2.62e+05, below 0.5; the section drag there is not reliable",
+     "viscous: part 'wing', section 'hungry_beaver_daggerboard drawn' (9e3b281b81995a5b): the incidence sweep is open low in 12 of 35 cells; it does not reach the stall on that side and the drag outside it is the end value"
+    ],
+    "roll_deg": 0.0,
+    "speed_ms": 6.1112400000000004
+   },
+   {
+    "alpha_deg": -4.0,
+    "cd": 0.012809685150248962,
+    "cl": 0.12366080718920976,
+    "depth_m": 0.4572,
+    "flap_deg": 5.0,
+    "health": [
+     "viscous: the tripped setting, viscosity 1.076e-06 m2/s, 1 tables",
+     "viscous: part 'wing', section 'hungry_beaver_daggerboard drawn' (9e3b281b81995a5b): the confidence of the tripped setting is 0.00314 at flap -15.0 deg, Re 2.62e+05, below 0.5; the section drag there is not reliable",
+     "viscous: part 'wing', section 'hungry_beaver_daggerboard drawn' (9e3b281b81995a5b): the incidence sweep is open low in 12 of 35 cells; it does not reach the stall on that side and the drag outside it is the end value"
+    ],
+    "roll_deg": 0.0,
+    "speed_ms": 6.1112400000000004
+   },
+   {
+    "alpha_deg": -2.0,
+    "cd": 0.015706655329027396,
+    "cl": 0.2926896414482519,
+    "depth_m": 0.4572,
+    "flap_deg": 5.0,
+    "health": [
+     "viscous: the tripped setting, viscosity 1.076e-06 m2/s, 1 tables",
+     "viscous: part 'wing', section 'hungry_beaver_daggerboard drawn' (9e3b281b81995a5b): the confidence of the tripped setting is 0.00314 at flap -15.0 deg, Re 2.62e+05, below 0.5; the section drag there is not reliable",
+     "viscous: part 'wing', section 'hungry_beaver_daggerboard drawn' (9e3b281b81995a5b): the incidence sweep is open low in 12 of 35 cells; it does not reach the stall on that side and the drag outside it is the end value"
+    ],
+    "roll_deg": 0.0,
+    "speed_ms": 6.1112400000000004
+   },
+   {
+    "alpha_deg": 0.0,
+    "cd": 0.02097572130457856,
+    "cl": 0.4609811204438243,
+    "depth_m": 0.4572,
+    "flap_deg": 5.0,
+    "health": [
+     "viscous: the tripped setting, viscosity 1.076e-06 m2/s, 1 tables",
+     "viscous: part 'wing', section 'hungry_beaver_daggerboard drawn' (9e3b281b81995a5b): the confidence of the tripped setting is 0.00314 at flap -15.0 deg, Re 2.62e+05, below 0.5; the section drag there is not reliable",
+     "viscous: part 'wing', section 'hungry_beaver_daggerboard drawn' (9e3b281b81995a5b): the incidence sweep is open low in 12 of 35 cells; it does not reach the stall on that side and the drag outside it is the end value"
+    ],
+    "roll_deg": 0.0,
+    "speed_ms": 6.1112400000000004
+   },
+   {
+    "alpha_deg": 2.0,
+    "cd": 0.02860472764932252,
+    "cl": 0.6283712609482704,
+    "depth_m": 0.4572,
+    "flap_deg": 5.0,
+    "health": [
+     "viscous: the tripped setting, viscosity 1.076e-06 m2/s, 1 tables",
+     "viscous: part 'wing', section 'hungry_beaver_daggerboard drawn' (9e3b281b81995a5b): the confidence of the tripped setting is 0.00314 at flap -15.0 deg, Re 2.62e+05, below 0.5; the section drag there is not reliable",
+     "viscous: part 'wing', section 'hungry_beaver_daggerboard drawn' (9e3b281b81995a5b): the incidence sweep is open low in 12 of 35 cells; it does not reach the stall on that side and the drag outside it is the end value"
+    ],
+    "roll_deg": 0.0,
+    "speed_ms": 6.1112400000000004
+   },
+   {
+    "alpha_deg": 4.0,
+    "cd": 0.03854102346988651,
+    "cl": 0.7946973719472245,
+    "depth_m": 0.4572,
+    "flap_deg": 5.0,
+    "health": [
+     "viscous: the tripped setting, viscosity 1.076e-06 m2/s, 1 tables",
+     "viscous: part 'wing', section 'hungry_beaver_daggerboard drawn' (9e3b281b81995a5b): the confidence of the tripped setting is 0.00314 at flap -15.0 deg, Re 2.62e+05, below 0.5; the section drag there is not reliable",
+     "viscous: part 'wing', section 'hungry_beaver_daggerboard drawn' (9e3b281b81995a5b): the incidence sweep is open low in 12 of 35 cells; it does not reach the stall on that side and the drag outside it is the end value"
+    ],
+    "roll_deg": 0.0,
+    "speed_ms": 6.1112400000000004
+   },
+   {
+    "alpha_deg": 6.0,
+    "cd": 0.050754149109014594,
+    "cl": 0.9597981727676911,
+    "depth_m": 0.4572,
+    "flap_deg": 5.0,
+    "health": [
+     "viscous: the tripped setting, viscosity 1.076e-06 m2/s, 1 tables",
+     "viscous: part 'wing', section 'hungry_beaver_daggerboard drawn' (9e3b281b81995a5b): the confidence of the tripped setting is 0.00314 at flap -15.0 deg, Re 2.62e+05, below 0.5; the section drag there is not reliable",
+     "viscous: part 'wing', section 'hungry_beaver_daggerboard drawn' (9e3b281b81995a5b): the incidence sweep is open low in 12 of 35 cells; it does not reach the stall on that side and the drag outside it is the end value"
+    ],
+    "roll_deg": 0.0,
+    "speed_ms": 6.1112400000000004
+   },
+   {
+    "alpha_deg": -6.0,
+    "cd": 0.014879392381474888,
+    "cl": 0.23419545423370802,
+    "depth_m": 0.4572,
+    "flap_deg": 10.0,
+    "health": [
+     "viscous: the tripped setting, viscosity 1.076e-06 m2/s, 1 tables",
+     "viscous: part 'wing', section 'hungry_beaver_daggerboard drawn' (9e3b281b81995a5b): the confidence of the tripped setting is 0.00314 at flap -15.0 deg, Re 2.62e+05, below 0.5; the section drag there is not reliable",
+     "viscous: part 'wing', section 'hungry_beaver_daggerboard drawn' (9e3b281b81995a5b): the incidence sweep is open low in 12 of 35 cells; it does not reach the stall on that side and the drag outside it is the end value"
+    ],
+    "roll_deg": 0.0,
+    "speed_ms": 6.1112400000000004
+   },
+   {
+    "alpha_deg": -4.0,
+    "cd": 0.019316094203999164,
+    "cl": 0.4023087015218211,
+    "depth_m": 0.4572,
+    "flap_deg": 10.0,
+    "health": [
+     "viscous: the tripped setting, viscosity 1.076e-06 m2/s, 1 tables",
+     "viscous: part 'wing', section 'hungry_beaver_daggerboard drawn' (9e3b281b81995a5b): the confidence of the tripped setting is 0.00314 at flap -15.0 deg, Re 2.62e+05, below 0.5; the section drag there is not reliable",
+     "viscous: part 'wing', section 'hungry_beaver_daggerboard drawn' (9e3b281b81995a5b): the incidence sweep is open low in 12 of 35 cells; it does not reach the stall on that side and the drag outside it is the end value"
+    ],
+    "roll_deg": 0.0,
+    "speed_ms": 6.1112400000000004
+   },
+   {
+    "alpha_deg": -2.0,
+    "cd": 0.026054142847384668,
+    "cl": 0.5695135509290463,
+    "depth_m": 0.4572,
+    "flap_deg": 10.0,
+    "health": [
+     "viscous: the tripped setting, viscosity 1.076e-06 m2/s, 1 tables",
+     "viscous: part 'wing', section 'hungry_beaver_daggerboard drawn' (9e3b281b81995a5b): the confidence of the tripped setting is 0.00314 at flap -15.0 deg, Re 2.62e+05, below 0.5; the section drag there is not reliable",
+     "viscous: part 'wing', section 'hungry_beaver_daggerboard drawn' (9e3b281b81995a5b): the incidence sweep is open low in 12 of 35 cells; it does not reach the stall on that side and the drag outside it is the end value"
+    ],
+    "roll_deg": 0.0,
+    "speed_ms": 6.1112400000000004
+   },
+   {
+    "alpha_deg": 0.0,
+    "cd": 0.03515993502956448,
+    "cl": 0.7356485885673592,
+    "depth_m": 0.4572,
+    "flap_deg": 10.0,
+    "health": [
+     "viscous: the tripped setting, viscosity 1.076e-06 m2/s, 1 tables",
+     "viscous: part 'wing', section 'hungry_beaver_daggerboard drawn' (9e3b281b81995a5b): the confidence of the tripped setting is 0.00314 at flap -15.0 deg, Re 2.62e+05, below 0.5; the section drag there is not reliable",
+     "viscous: part 'wing', section 'hungry_beaver_daggerboard drawn' (9e3b281b81995a5b): the incidence sweep is open low in 12 of 35 cells; it does not reach the stall on that side and the drag outside it is the end value"
+    ],
+    "roll_deg": 0.0,
+    "speed_ms": 6.1112400000000004
+   },
+   {
+    "alpha_deg": 2.0,
+    "cd": 0.046589798887765564,
+    "cl": 0.9005539826786274,
+    "depth_m": 0.4572,
+    "flap_deg": 10.0,
+    "health": [
+     "viscous: the tripped setting, viscosity 1.076e-06 m2/s, 1 tables",
+     "viscous: part 'wing', section 'hungry_beaver_daggerboard drawn' (9e3b281b81995a5b): the confidence of the tripped setting is 0.00314 at flap -15.0 deg, Re 2.62e+05, below 0.5; the section drag there is not reliable",
+     "viscous: part 'wing', section 'hungry_beaver_daggerboard drawn' (9e3b281b81995a5b): the incidence sweep is open low in 12 of 35 cells; it does not reach the stall on that side and the drag outside it is the end value"
+    ],
+    "roll_deg": 0.0,
+    "speed_ms": 6.1112400000000004
+   },
+   {
+    "alpha_deg": 4.0,
+    "cd": 0.060379366029642306,
+    "cl": 1.0640715908926495,
+    "depth_m": 0.4572,
+    "flap_deg": 10.0,
+    "health": [
+     "viscous: the tripped setting, viscosity 1.076e-06 m2/s, 1 tables",
+     "viscous: part 'wing', section 'hungry_beaver_daggerboard drawn' (9e3b281b81995a5b): the confidence of the tripped setting is 0.00314 at flap -15.0 deg, Re 2.62e+05, below 0.5; the section drag there is not reliable",
+     "viscous: part 'wing', section 'hungry_beaver_daggerboard drawn' (9e3b281b81995a5b): the incidence sweep is open low in 12 of 35 cells; it does not reach the stall on that side and the drag outside it is the end value"
+    ],
+    "roll_deg": 0.0,
+    "speed_ms": 6.1112400000000004
+   },
+   {
+    "alpha_deg": 6.0,
+    "cd": 0.07675321984619275,
+    "cl": 1.2260450724378704,
+    "depth_m": 0.4572,
+    "flap_deg": 10.0,
+    "health": [
+     "viscous: the tripped setting, viscosity 1.076e-06 m2/s, 1 tables",
+     "viscous: part 'wing', section 'hungry_beaver_daggerboard drawn' (9e3b281b81995a5b): the confidence of the tripped setting is 0.00314 at flap -15.0 deg, Re 2.62e+05, below 0.5; the section drag there is not reliable",
+     "viscous: part 'wing', section 'hungry_beaver_daggerboard drawn' (9e3b281b81995a5b): the incidence sweep is open low in 12 of 35 cells; it does not reach the stall on that side and the drag outside it is the end value"
+    ],
+    "roll_deg": 0.0,
+    "speed_ms": 6.1112400000000004
+   },
+   {
+    "alpha_deg": -6.0,
+    "cd": 0.02437951848815166,
+    "cl": 0.5106632893222869,
+    "depth_m": 0.4572,
+    "flap_deg": 15.0,
+    "health": [
+     "viscous: the tripped setting, viscosity 1.076e-06 m2/s, 1 tables",
+     "viscous: part 'wing', section 'hungry_beaver_daggerboard drawn' (9e3b281b81995a5b): the confidence of the tripped setting is 0.00314 at flap -15.0 deg, Re 2.62e+05, below 0.5; the section drag there is not reliable",
+     "viscous: part 'wing', section 'hungry_beaver_daggerboard drawn' (9e3b281b81995a5b): the incidence sweep is open low in 12 of 35 cells; it does not reach the stall on that side and the drag outside it is the end value"
+    ],
+    "roll_deg": 0.0,
+    "speed_ms": 6.1112400000000004
+   },
+   {
+    "alpha_deg": -4.0,
+    "cd": 0.03283786346646407,
+    "cl": 0.6763866389609683,
+    "depth_m": 0.4572,
+    "flap_deg": 15.0,
+    "health": [
+     "viscous: the tripped setting, viscosity 1.076e-06 m2/s, 1 tables",
+     "viscous: part 'wing', section 'hungry_beaver_daggerboard drawn' (9e3b281b81995a5b): the confidence of the tripped setting is 0.00314 at flap -15.0 deg, Re 2.62e+05, below 0.5; the section drag there is not reliable",
+     "viscous: part 'wing', section 'hungry_beaver_daggerboard drawn' (9e3b281b81995a5b): the incidence sweep is open low in 12 of 35 cells; it does not reach the stall on that side and the drag outside it is the end value"
+    ],
+    "roll_deg": 0.0,
+    "speed_ms": 6.1112400000000004
+   },
+   {
+    "alpha_deg": -2.0,
+    "cd": 0.043824064113686355,
+    "cl": 0.8408760073873925,
+    "depth_m": 0.4572,
+    "flap_deg": 15.0,
+    "health": [
+     "viscous: the tripped setting, viscosity 1.076e-06 m2/s, 1 tables",
+     "viscous: part 'wing', section 'hungry_beaver_daggerboard drawn' (9e3b281b81995a5b): the confidence of the tripped setting is 0.00314 at flap -15.0 deg, Re 2.62e+05, below 0.5; the section drag there is not reliable",
+     "viscous: part 'wing', section 'hungry_beaver_daggerboard drawn' (9e3b281b81995a5b): the incidence sweep is open low in 12 of 35 cells; it does not reach the stall on that side and the drag outside it is the end value"
+    ],
+    "roll_deg": 0.0,
+    "speed_ms": 6.1112400000000004
+   },
+   {
+    "alpha_deg": 0.0,
+    "cd": 0.0573837554662079,
+    "cl": 1.0039749395306972,
+    "depth_m": 0.4572,
+    "flap_deg": 15.0,
+    "health": [
+     "viscous: the tripped setting, viscosity 1.076e-06 m2/s, 1 tables",
+     "viscous: part 'wing', section 'hungry_beaver_daggerboard drawn' (9e3b281b81995a5b): the confidence of the tripped setting is 0.00314 at flap -15.0 deg, Re 2.62e+05, below 0.5; the section drag there is not reliable",
+     "viscous: part 'wing', section 'hungry_beaver_daggerboard drawn' (9e3b281b81995a5b): the incidence sweep is open low in 12 of 35 cells; it does not reach the stall on that side and the drag outside it is the end value"
+    ],
+    "roll_deg": 0.0,
+    "speed_ms": 6.1112400000000004
+   },
+   {
+    "alpha_deg": 2.0,
+    "cd": 0.07358257416072422,
+    "cl": 1.1655289346298485,
+    "depth_m": 0.4572,
+    "flap_deg": 15.0,
+    "health": [
+     "viscous: the tripped setting, viscosity 1.076e-06 m2/s, 1 tables",
+     "viscous: part 'wing', section 'hungry_beaver_daggerboard drawn' (9e3b281b81995a5b): the confidence of the tripped setting is 0.00314 at flap -15.0 deg, Re 2.62e+05, below 0.5; the section drag there is not reliable",
+     "viscous: part 'wing', section 'hungry_beaver_daggerboard drawn' (9e3b281b81995a5b): the incidence sweep is open low in 12 of 35 cells; it does not reach the stall on that side and the drag outside it is the end value"
+    ],
+    "roll_deg": 0.0,
+    "speed_ms": 6.1112400000000004
+   },
+   {
+    "alpha_deg": 4.0,
+    "cd": 0.09267216182977313,
+    "cl": 1.3253855459787638,
+    "depth_m": 0.4572,
+    "flap_deg": 15.0,
+    "health": [
+     "viscous: the tripped setting, viscosity 1.076e-06 m2/s, 1 tables",
+     "viscous: part 'wing', section 'hungry_beaver_daggerboard drawn' (9e3b281b81995a5b): the confidence of the tripped setting is 0.00314 at flap -15.0 deg, Re 2.62e+05, below 0.5; the section drag there is not reliable",
+     "viscous: part 'wing', section 'hungry_beaver_daggerboard drawn' (9e3b281b81995a5b): the incidence sweep is open low in 12 of 35 cells; it does not reach the stall on that side and the drag outside it is the end value"
+    ],
+    "roll_deg": 0.0,
+    "speed_ms": 6.1112400000000004
+   },
+   {
+    "alpha_deg": 6.0,
+    "cd": 0.12002448177248642,
+    "cl": 1.48339448496216,
+    "depth_m": 0.4572,
+    "flap_deg": 15.0,
+    "health": [
+     "viscous: the tripped setting, viscosity 1.076e-06 m2/s, 1 tables",
+     "viscous: part 'wing', section 'hungry_beaver_daggerboard drawn' (9e3b281b81995a5b): the confidence of the tripped setting is 0.00314 at flap -15.0 deg, Re 2.62e+05, below 0.5; the section drag there is not reliable",
+     "viscous: part 'wing', section 'hungry_beaver_daggerboard drawn' (9e3b281b81995a5b): the incidence sweep is open low in 12 of 35 cells; it does not reach the stall on that side and the drag outside it is the end value"
+    ],
+    "roll_deg": 0.0,
+    "speed_ms": 6.1112400000000004
+   },
+   {
+    "alpha_deg": -2.0,
+    "cd": 0.015408221603799207,
+    "cl": -0.25138506103672187,
+    "depth_m": 0.15239999999999998,
+    "flap_deg": -5.0,
+    "health": [
+     "viscous: the tripped setting, viscosity 1.076e-06 m2/s, 1 tables",
+     "viscous: part 'wing', section 'hungry_beaver_daggerboard drawn' (9e3b281b81995a5b): the confidence of the tripped setting is 0.00314 at flap -15.0 deg, Re 2.62e+05, below 0.5; the section drag there is not reliable",
+     "viscous: part 'wing', section 'hungry_beaver_daggerboard drawn' (9e3b281b81995a5b): the incidence sweep is open low in 12 of 35 cells; it does not reach the stall on that side and the drag outside it is the end value"
+    ],
+    "roll_deg": 0.0,
+    "speed_ms": 6.1112400000000004
+   },
+   {
+    "alpha_deg": 0.0,
+    "cd": 0.012635545458512165,
+    "cl": -0.09234227903475356,
+    "depth_m": 0.15239999999999998,
+    "flap_deg": -5.0,
+    "health": [
+     "viscous: the tripped setting, viscosity 1.076e-06 m2/s, 1 tables",
+     "viscous: part 'wing', section 'hungry_beaver_daggerboard drawn' (9e3b281b81995a5b): the confidence of the tripped setting is 0.00314 at flap -15.0 deg, Re 2.62e+05, below 0.5; the section drag there is not reliable",
+     "viscous: part 'wing', section 'hungry_beaver_daggerboard drawn' (9e3b281b81995a5b): the incidence sweep is open low in 12 of 35 cells; it does not reach the stall on that side and the drag outside it is the end value"
+    ],
+    "roll_deg": 0.0,
+    "speed_ms": 6.1112400000000004
+   },
+   {
+    "alpha_deg": 2.0,
+    "cd": 0.012476040579845206,
+    "cl": 0.06494679769311089,
+    "depth_m": 0.15239999999999998,
+    "flap_deg": -5.0,
+    "health": [
+     "viscous: the tripped setting, viscosity 1.076e-06 m2/s, 1 tables",
+     "viscous: part 'wing', section 'hungry_beaver_daggerboard drawn' (9e3b281b81995a5b): the confidence of the tripped setting is 0.00314 at flap -15.0 deg, Re 2.62e+05, below 0.5; the section drag there is not reliable",
+     "viscous: part 'wing', section 'hungry_beaver_daggerboard drawn' (9e3b281b81995a5b): the incidence sweep is open low in 12 of 35 cells; it does not reach the stall on that side and the drag outside it is the end value"
+    ],
+    "roll_deg": 0.0,
+    "speed_ms": 6.1112400000000004
+   },
+   {
+    "alpha_deg": 4.0,
+    "cd": 0.01486307502691927,
+    "cl": 0.2204341633092694,
+    "depth_m": 0.15239999999999998,
+    "flap_deg": -5.0,
+    "health": [
+     "viscous: the tripped setting, viscosity 1.076e-06 m2/s, 1 tables",
+     "viscous: part 'wing', section 'hungry_beaver_daggerboard drawn' (9e3b281b81995a5b): the confidence of the tripped setting is 0.00314 at flap -15.0 deg, Re 2.62e+05, below 0.5; the section drag there is not reliable",
+     "viscous: part 'wing', section 'hungry_beaver_daggerboard drawn' (9e3b281b81995a5b): the incidence sweep is open low in 12 of 35 cells; it does not reach the stall on that side and the drag outside it is the end value"
+    ],
+    "roll_deg": 0.0,
+    "speed_ms": 6.1112400000000004
+   },
+   {
+    "alpha_deg": 6.0,
+    "cd": 0.019737211599966394,
+    "cl": 0.37406787731409885,
+    "depth_m": 0.15239999999999998,
+    "flap_deg": -5.0,
+    "health": [
+     "viscous: the tripped setting, viscosity 1.076e-06 m2/s, 1 tables",
+     "viscous: part 'wing', section 'hungry_beaver_daggerboard drawn' (9e3b281b81995a5b): the confidence of the tripped setting is 0.00314 at flap -15.0 deg, Re 2.62e+05, below 0.5; the section drag there is not reliable",
+     "viscous: part 'wing', section 'hungry_beaver_daggerboard drawn' (9e3b281b81995a5b): the incidence sweep is open low in 12 of 35 cells; it does not reach the stall on that side and the drag outside it is the end value"
+    ],
+    "roll_deg": 0.0,
+    "speed_ms": 6.1112400000000004
+   },
+   {
+    "alpha_deg": -2.0,
+    "cd": 0.012061482775965261,
+    "cl": 0.013374772479898716,
+    "depth_m": 0.15239999999999998,
+    "flap_deg": 0.0,
+    "health": [
+     "viscous: the tripped setting, viscosity 1.076e-06 m2/s, 1 tables",
+     "viscous: part 'wing', section 'hungry_beaver_daggerboard drawn' (9e3b281b81995a5b): the confidence of the tripped setting is 0.00314 at flap -15.0 deg, Re 2.62e+05, below 0.5; the section drag there is not reliable",
+     "viscous: part 'wing', section 'hungry_beaver_daggerboard drawn' (9e3b281b81995a5b): the incidence sweep is open low in 12 of 35 cells; it does not reach the stall on that side and the drag outside it is the end value"
+    ],
+    "roll_deg": 0.0,
+    "speed_ms": 6.1112400000000004
+   },
+   {
+    "alpha_deg": 0.0,
+    "cd": 0.013586191478822547,
+    "cl": 0.1699388099063698,
+    "depth_m": 0.15239999999999998,
+    "flap_deg": 0.0,
+    "health": [
+     "viscous: the tripped setting, viscosity 1.076e-06 m2/s, 1 tables",
+     "viscous: part 'wing', section 'hungry_beaver_daggerboard drawn' (9e3b281b81995a5b): the confidence of the tripped setting is 0.00314 at flap -15.0 deg, Re 2.62e+05, below 0.5; the section drag there is not reliable",
+     "viscous: part 'wing', section 'hungry_beaver_daggerboard drawn' (9e3b281b81995a5b): the incidence sweep is open low in 12 of 35 cells; it does not reach the stall on that side and the drag outside it is the end value"
+    ],
+    "roll_deg": 0.0,
+    "speed_ms": 6.1112400000000004
+   },
+   {
+    "alpha_deg": 2.0,
+    "cd": 0.01766366953940667,
+    "cl": 0.3245218494521208,
+    "depth_m": 0.15239999999999998,
+    "flap_deg": 0.0,
+    "health": [
+     "viscous: the tripped setting, viscosity 1.076e-06 m2/s, 1 tables",
+     "viscous: part 'wing', section 'hungry_beaver_daggerboard drawn' (9e3b281b81995a5b): the confidence of the tripped setting is 0.00314 at flap -15.0 deg, Re 2.62e+05, below 0.5; the section drag there is not reliable",
+     "viscous: part 'wing', section 'hungry_beaver_daggerboard drawn' (9e3b281b81995a5b): the incidence sweep is open low in 12 of 35 cells; it does not reach the stall on that side and the drag outside it is the end value"
+    ],
+    "roll_deg": 0.0,
+    "speed_ms": 6.1112400000000004
+   },
+   {
+    "alpha_deg": 4.0,
+    "cd": 0.024214203730159225,
+    "cl": 0.4770801356596611,
+    "depth_m": 0.15239999999999998,
+    "flap_deg": 0.0,
+    "health": [
+     "viscous: the tripped setting, viscosity 1.076e-06 m2/s, 1 tables",
+     "viscous: part 'wing', section 'hungry_beaver_daggerboard drawn' (9e3b281b81995a5b): the confidence of the tripped setting is 0.00314 at flap -15.0 deg, Re 2.62e+05, below 0.5; the section drag there is not reliable",
+     "viscous: part 'wing', section 'hungry_beaver_daggerboard drawn' (9e3b281b81995a5b): the incidence sweep is open low in 12 of 35 cells; it does not reach the stall on that side and the drag outside it is the end value"
+    ],
+    "roll_deg": 0.0,
+    "speed_ms": 6.1112400000000004
+   },
+   {
+    "alpha_deg": 6.0,
+    "cd": 0.033168150779854404,
+    "cl": 0.6275659898833001,
+    "depth_m": 0.15239999999999998,
+    "flap_deg": 0.0,
+    "health": [
+     "viscous: the tripped setting, viscosity 1.076e-06 m2/s, 1 tables",
+     "viscous: part 'wing', section 'hungry_beaver_daggerboard drawn' (9e3b281b81995a5b): the confidence of the tripped setting is 0.00314 at flap -15.0 deg, Re 2.62e+05, below 0.5; the section drag there is not reliable",
+     "viscous: part 'wing', section 'hungry_beaver_daggerboard drawn' (9e3b281b81995a5b): the incidence sweep is open low in 12 of 35 cells; it does not reach the stall on that side and the drag outside it is the end value"
+    ],
+    "roll_deg": 0.0,
+    "speed_ms": 6.1112400000000004
+   },
+   {
+    "alpha_deg": -2.0,
+    "cd": 0.015241867368175784,
+    "cl": -0.26361561637516023,
+    "depth_m": 0.30479999999999996,
+    "flap_deg": -5.0,
+    "health": [
+     "viscous: the tripped setting, viscosity 1.076e-06 m2/s, 1 tables",
+     "viscous: part 'wing', section 'hungry_beaver_daggerboard drawn' (9e3b281b81995a5b): the confidence of the tripped setting is 0.00314 at flap -15.0 deg, Re 2.62e+05, below 0.5; the section drag there is not reliable",
+     "viscous: part 'wing', section 'hungry_beaver_daggerboard drawn' (9e3b281b81995a5b): the incidence sweep is open low in 12 of 35 cells; it does not reach the stall on that side and the drag outside it is the end value"
+    ],
+    "roll_deg": 0.0,
+    "speed_ms": 6.1112400000000004
+   },
+   {
+    "alpha_deg": 0.0,
+    "cd": 0.01260939564080973,
+    "cl": -0.09670171437000626,
+    "depth_m": 0.30479999999999996,
+    "flap_deg": -5.0,
+    "health": [
+     "viscous: the tripped setting, viscosity 1.076e-06 m2/s, 1 tables",
+     "viscous: part 'wing', section 'hungry_beaver_daggerboard drawn' (9e3b281b81995a5b): the confidence of the tripped setting is 0.00314 at flap -15.0 deg, Re 2.62e+05, below 0.5; the section drag there is not reliable",
+     "viscous: part 'wing', section 'hungry_beaver_daggerboard drawn' (9e3b281b81995a5b): the incidence sweep is open low in 12 of 35 cells; it does not reach the stall on that side and the drag outside it is the end value"
+    ],
+    "roll_deg": 0.0,
+    "speed_ms": 6.1112400000000004
+   },
+   {
+    "alpha_deg": 2.0,
+    "cd": 0.012473984431136323,
+    "cl": 0.06959905803800055,
+    "depth_m": 0.30479999999999996,
+    "flap_deg": -5.0,
+    "health": [
+     "viscous: the tripped setting, viscosity 1.076e-06 m2/s, 1 tables",
+     "viscous: part 'wing', section 'hungry_beaver_daggerboard drawn' (9e3b281b81995a5b): the confidence of the tripped setting is 0.00314 at flap -15.0 deg, Re 2.62e+05, below 0.5; the section drag there is not reliable",
+     "viscous: part 'wing', section 'hungry_beaver_daggerboard drawn' (9e3b281b81995a5b): the incidence sweep is open low in 12 of 35 cells; it does not reach the stall on that side and the drag outside it is the end value"
+    ],
+    "roll_deg": 0.0,
+    "speed_ms": 6.1112400000000004
+   },
+   {
+    "alpha_deg": 4.0,
+    "cd": 0.014796132344818422,
+    "cl": 0.2351464721072871,
+    "depth_m": 0.30479999999999996,
+    "flap_deg": -5.0,
+    "health": [
+     "viscous: the tripped setting, viscosity 1.076e-06 m2/s, 1 tables",
+     "viscous: part 'wing', section 'hungry_beaver_daggerboard drawn' (9e3b281b81995a5b): the confidence of the tripped setting is 0.00314 at flap -15.0 deg, Re 2.62e+05, below 0.5; the section drag there is not reliable",
+     "viscous: part 'wing', section 'hungry_beaver_daggerboard drawn' (9e3b281b81995a5b): the incidence sweep is open low in 12 of 35 cells; it does not reach the stall on that side and the drag outside it is the end value"
+    ],
+    "roll_deg": 0.0,
+    "speed_ms": 6.1112400000000004
+   },
+   {
+    "alpha_deg": 6.0,
+    "cd": 0.019548260537033096,
+    "cl": 0.3998007815979886,
+    "depth_m": 0.30479999999999996,
+    "flap_deg": -5.0,
+    "health": [
+     "viscous: the tripped setting, viscosity 1.076e-06 m2/s, 1 tables",
+     "viscous: part 'wing', section 'hungry_beaver_daggerboard drawn' (9e3b281b81995a5b): the confidence of the tripped setting is 0.00314 at flap -15.0 deg, Re 2.62e+05, below 0.5; the section drag there is not reliable",
+     "viscous: part 'wing', section 'hungry_beaver_daggerboard drawn' (9e3b281b81995a5b): the incidence sweep is open low in 12 of 35 cells; it does not reach the stall on that side and the drag outside it is the end value"
+    ],
+    "roll_deg": 0.0,
+    "speed_ms": 6.1112400000000004
+   },
+   {
+    "alpha_deg": -2.0,
+    "cd": 0.012058992691919143,
+    "cl": 0.012683776656746703,
+    "depth_m": 0.30479999999999996,
+    "flap_deg": 0.0,
+    "health": [
+     "viscous: the tripped setting, viscosity 1.076e-06 m2/s, 1 tables",
+     "viscous: part 'wing', section 'hungry_beaver_daggerboard drawn' (9e3b281b81995a5b): the confidence of the tripped setting is 0.00314 at flap -15.0 deg, Re 2.62e+05, below 0.5; the section drag there is not reliable",
+     "viscous: part 'wing', section 'hungry_beaver_daggerboard drawn' (9e3b281b81995a5b): the incidence sweep is open low in 12 of 35 cells; it does not reach the stall on that side and the drag outside it is the end value"
+    ],
+    "roll_deg": 0.0,
+    "speed_ms": 6.1112400000000004
+   },
+   {
+    "alpha_deg": 0.0,
+    "cd": 0.013502263582271322,
+    "cl": 0.1787306067210504,
+    "depth_m": 0.30479999999999996,
+    "flap_deg": 0.0,
+    "health": [
+     "viscous: the tripped setting, viscosity 1.076e-06 m2/s, 1 tables",
+     "viscous: part 'wing', section 'hungry_beaver_daggerboard drawn' (9e3b281b81995a5b): the confidence of the tripped setting is 0.00314 at flap -15.0 deg, Re 2.62e+05, below 0.5; the section drag there is not reliable",
+     "viscous: part 'wing', section 'hungry_beaver_daggerboard drawn' (9e3b281b81995a5b): the incidence sweep is open low in 12 of 35 cells; it does not reach the stall on that side and the drag outside it is the end value"
+    ],
+    "roll_deg": 0.0,
+    "speed_ms": 6.1112400000000004
+   },
+   {
+    "alpha_deg": 2.0,
+    "cd": 0.017418558181599205,
+    "cl": 0.3438455873301547,
+    "depth_m": 0.30479999999999996,
+    "flap_deg": 0.0,
+    "health": [
+     "viscous: the tripped setting, viscosity 1.076e-06 m2/s, 1 tables",
+     "viscous: part 'wing', section 'hungry_beaver_daggerboard drawn' (9e3b281b81995a5b): the confidence of the tripped setting is 0.00314 at flap -15.0 deg, Re 2.62e+05, below 0.5; the section drag there is not reliable",
+     "viscous: part 'wing', section 'hungry_beaver_daggerboard drawn' (9e3b281b81995a5b): the incidence sweep is open low in 12 of 35 cells; it does not reach the stall on that side and the drag outside it is the end value"
+    ],
+    "roll_deg": 0.0,
+    "speed_ms": 6.1112400000000004
+   },
+   {
+    "alpha_deg": 4.0,
+    "cd": 0.023753887780059123,
+    "cl": 0.5078918783535272,
+    "depth_m": 0.30479999999999996,
+    "flap_deg": 0.0,
+    "health": [
+     "viscous: the tripped setting, viscosity 1.076e-06 m2/s, 1 tables",
+     "viscous: part 'wing', section 'hungry_beaver_daggerboard drawn' (9e3b281b81995a5b): the confidence of the tripped setting is 0.00314 at flap -15.0 deg, Re 2.62e+05, below 0.5; the section drag there is not reliable",
+     "viscous: part 'wing', section 'hungry_beaver_daggerboard drawn' (9e3b281b81995a5b): the incidence sweep is open low in 12 of 35 cells; it does not reach the stall on that side and the drag outside it is the end value"
+    ],
+    "roll_deg": 0.0,
+    "speed_ms": 6.1112400000000004
+   },
+   {
+    "alpha_deg": 6.0,
+    "cd": 0.032470447512913975,
+    "cl": 0.6707333969638642,
+    "depth_m": 0.30479999999999996,
+    "flap_deg": 0.0,
+    "health": [
+     "viscous: the tripped setting, viscosity 1.076e-06 m2/s, 1 tables",
+     "viscous: part 'wing', section 'hungry_beaver_daggerboard drawn' (9e3b281b81995a5b): the confidence of the tripped setting is 0.00314 at flap -15.0 deg, Re 2.62e+05, below 0.5; the section drag there is not reliable",
+     "viscous: part 'wing', section 'hungry_beaver_daggerboard drawn' (9e3b281b81995a5b): the incidence sweep is open low in 12 of 35 cells; it does not reach the stall on that side and the drag outside it is the end value"
+    ],
+    "roll_deg": 0.0,
+    "speed_ms": 6.1112400000000004
+   },
+   {
+    "alpha_deg": -2.0,
+    "cd": 0.01505652715566361,
+    "cl": -0.27065963807698895,
+    "depth_m": 0.6095999999999999,
+    "flap_deg": -5.0,
+    "health": [
+     "viscous: the tripped setting, viscosity 1.076e-06 m2/s, 1 tables",
+     "viscous: part 'wing', section 'hungry_beaver_daggerboard drawn' (9e3b281b81995a5b): the confidence of the tripped setting is 0.00314 at flap -15.0 deg, Re 2.62e+05, below 0.5; the section drag there is not reliable",
+     "viscous: part 'wing', section 'hungry_beaver_daggerboard drawn' (9e3b281b81995a5b): the incidence sweep is open low in 12 of 35 cells; it does not reach the stall on that side and the drag outside it is the end value"
+    ],
+    "roll_deg": 0.0,
+    "speed_ms": 6.1112400000000004
+   },
+   {
+    "alpha_deg": 0.0,
+    "cd": 0.012583693044632069,
+    "cl": -0.09933694471529066,
+    "depth_m": 0.6095999999999999,
+    "flap_deg": -5.0,
+    "health": [
+     "viscous: the tripped setting, viscosity 1.076e-06 m2/s, 1 tables",
+     "viscous: part 'wing', section 'hungry_beaver_daggerboard drawn' (9e3b281b81995a5b): the confidence of the tripped setting is 0.00314 at flap -15.0 deg, Re 2.62e+05, below 0.5; the section drag there is not reliable",
+     "viscous: part 'wing', section 'hungry_beaver_daggerboard drawn' (9e3b281b81995a5b): the incidence sweep is open low in 12 of 35 cells; it does not reach the stall on that side and the drag outside it is the end value"
+    ],
+    "roll_deg": 0.0,
+    "speed_ms": 6.1112400000000004
+   },
+   {
+    "alpha_deg": 2.0,
+    "cd": 0.012463957410398132,
+    "cl": 0.07193914631637754,
+    "depth_m": 0.6095999999999999,
+    "flap_deg": -5.0,
+    "health": [
+     "viscous: the tripped setting, viscosity 1.076e-06 m2/s, 1 tables",
+     "viscous: part 'wing', section 'hungry_beaver_daggerboard drawn' (9e3b281b81995a5b): the confidence of the tripped setting is 0.00314 at flap -15.0 deg, Re 2.62e+05, below 0.5; the section drag there is not reliable",
+     "viscous: part 'wing', section 'hungry_beaver_daggerboard drawn' (9e3b281b81995a5b): the incidence sweep is open low in 12 of 35 cells; it does not reach the stall on that side and the drag outside it is the end value"
+    ],
+    "roll_deg": 0.0,
+    "speed_ms": 6.1112400000000004
+   },
+   {
+    "alpha_deg": 4.0,
+    "cd": 0.014673256891219401,
+    "cl": 0.24298900233193932,
+    "depth_m": 0.6095999999999999,
+    "flap_deg": -5.0,
+    "health": [
+     "viscous: the tripped setting, viscosity 1.076e-06 m2/s, 1 tables",
+     "viscous: part 'wing', section 'hungry_beaver_daggerboard drawn' (9e3b281b81995a5b): the confidence of the tripped setting is 0.00314 at flap -15.0 deg, Re 2.62e+05, below 0.5; the section drag there is not reliable",
+     "viscous: part 'wing', section 'hungry_beaver_daggerboard drawn' (9e3b281b81995a5b): the incidence sweep is open low in 12 of 35 cells; it does not reach the stall on that side and the drag outside it is the end value"
+    ],
+    "roll_deg": 0.0,
+    "speed_ms": 6.1112400000000004
+   },
+   {
+    "alpha_deg": 6.0,
+    "cd": 0.019198109362410277,
+    "cl": 0.4136333690447639,
+    "depth_m": 0.6095999999999999,
+    "flap_deg": -5.0,
+    "health": [
+     "viscous: the tripped setting, viscosity 1.076e-06 m2/s, 1 tables",
+     "viscous: part 'wing', section 'hungry_beaver_daggerboard drawn' (9e3b281b81995a5b): the confidence of the tripped setting is 0.00314 at flap -15.0 deg, Re 2.62e+05, below 0.5; the section drag there is not reliable",
+     "viscous: part 'wing', section 'hungry_beaver_daggerboard drawn' (9e3b281b81995a5b): the incidence sweep is open low in 12 of 35 cells; it does not reach the stall on that side and the drag outside it is the end value"
+    ],
+    "roll_deg": 0.0,
+    "speed_ms": 6.1112400000000004
+   },
+   {
+    "alpha_deg": -2.0,
+    "cd": 0.012058077843017444,
+    "cl": 0.012673418549010105,
+    "depth_m": 0.6095999999999999,
+    "flap_deg": 0.0,
+    "health": [
+     "viscous: the tripped setting, viscosity 1.076e-06 m2/s, 1 tables",
+     "viscous: part 'wing', section 'hungry_beaver_daggerboard drawn' (9e3b281b81995a5b): the confidence of the tripped setting is 0.00314 at flap -15.0 deg, Re 2.62e+05, below 0.5; the section drag there is not reliable",
+     "viscous: part 'wing', section 'hungry_beaver_daggerboard drawn' (9e3b281b81995a5b): the incidence sweep is open low in 12 of 35 cells; it does not reach the stall on that side and the drag outside it is the end value"
+    ],
+    "roll_deg": 0.0,
+    "speed_ms": 6.1112400000000004
+   },
+   {
+    "alpha_deg": 0.0,
+    "cd": 0.01341686953361755,
+    "cl": 0.18389956166778373,
+    "depth_m": 0.6095999999999999,
+    "flap_deg": 0.0,
+    "health": [
+     "viscous: the tripped setting, viscosity 1.076e-06 m2/s, 1 tables",
+     "viscous: part 'wing', section 'hungry_beaver_daggerboard drawn' (9e3b281b81995a5b): the confidence of the tripped setting is 0.00314 at flap -15.0 deg, Re 2.62e+05, below 0.5; the section drag there is not reliable",
+     "viscous: part 'wing', section 'hungry_beaver_daggerboard drawn' (9e3b281b81995a5b): the incidence sweep is open low in 12 of 35 cells; it does not reach the stall on that side and the drag outside it is the end value"
+    ],
+    "roll_deg": 0.0,
+    "speed_ms": 6.1112400000000004
+   },
+   {
+    "alpha_deg": 2.0,
+    "cd": 0.01712389818836718,
+    "cl": 0.3547240036625773,
+    "depth_m": 0.6095999999999999,
+    "flap_deg": 0.0,
+    "health": [
+     "viscous: the tripped setting, viscosity 1.076e-06 m2/s, 1 tables",
+     "viscous: part 'wing', section 'hungry_beaver_daggerboard drawn' (9e3b281b81995a5b): the confidence of the tripped setting is 0.00314 at flap -15.0 deg, Re 2.62e+05, below 0.5; the section drag there is not reliable",
+     "viscous: part 'wing', section 'hungry_beaver_daggerboard drawn' (9e3b281b81995a5b): the incidence sweep is open low in 12 of 35 cells; it does not reach the stall on that side and the drag outside it is the end value"
+    ],
+    "roll_deg": 0.0,
+    "speed_ms": 6.1112400000000004
+   },
+   {
+    "alpha_deg": 4.0,
+    "cd": 0.02313995969618265,
+    "cl": 0.5249683824970441,
+    "depth_m": 0.6095999999999999,
+    "flap_deg": 0.0,
+    "health": [
+     "viscous: the tripped setting, viscosity 1.076e-06 m2/s, 1 tables",
+     "viscous: part 'wing', section 'hungry_beaver_daggerboard drawn' (9e3b281b81995a5b): the confidence of the tripped setting is 0.00314 at flap -15.0 deg, Re 2.62e+05, below 0.5; the section drag there is not reliable",
+     "viscous: part 'wing', section 'hungry_beaver_daggerboard drawn' (9e3b281b81995a5b): the incidence sweep is open low in 12 of 35 cells; it does not reach the stall on that side and the drag outside it is the end value"
+    ],
+    "roll_deg": 0.0,
+    "speed_ms": 6.1112400000000004
+   },
+   {
+    "alpha_deg": 6.0,
+    "cd": 0.031442026772034705,
+    "cl": 0.6944552257649419,
+    "depth_m": 0.6095999999999999,
+    "flap_deg": 0.0,
+    "health": [
+     "viscous: the tripped setting, viscosity 1.076e-06 m2/s, 1 tables",
+     "viscous: part 'wing', section 'hungry_beaver_daggerboard drawn' (9e3b281b81995a5b): the confidence of the tripped setting is 0.00314 at flap -15.0 deg, Re 2.62e+05, below 0.5; the section drag there is not reliable",
+     "viscous: part 'wing', section 'hungry_beaver_daggerboard drawn' (9e3b281b81995a5b): the incidence sweep is open low in 12 of 35 cells; it does not reach the stall on that side and the drag outside it is the end value"
+    ],
+    "roll_deg": 0.0,
+    "speed_ms": 6.1112400000000004
+   }
+  ]
+ }
+}

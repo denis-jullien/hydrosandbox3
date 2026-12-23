@@ -24,6 +24,8 @@ website:
             text: "Morch 1992"
           - href: day2019.qmd
             text: "Day 2019"
+          - href: beaver2009.qmd
+            text: "Beaver 2009"
           - href: kramer2018.qmd
             text: "Kramer 2018"
           - href: perali2024.qmd
