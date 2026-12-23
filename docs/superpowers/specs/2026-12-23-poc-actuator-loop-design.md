@@ -1,6 +1,7 @@
 # The actuator loop of the POC hydraulics
 
-Date: 2026-12-23. State: waits for the approval of Denis.
+Date: 2026-12-23. State: approved by Denis on 2026-12-23, with the MPC as the target of
+the tuning (section 5). Two plans: the loop first (sections 4 and 6), then the MPC (section 5).
 
 Names: HS is this repository. FS2 is fcs-sandbox2, branch `hs3-contract`. "The sheets" are the
 Hopsan files of `vessels/poc/hydraulics/models/`. "The FMU" is the model exported from them. The M7
@@ -19,7 +20,7 @@ Goals:
 
 1. The POC flies at 25 kt and 1.0 m with `lqi` and the hydraulics, and the commands are calm.
 2. The rod follows its shaped reference in the two directions, with the loads of the flight.
-3. `lqi` is tuned to use the faster actuators (Denis, 2026-12-23): section 5.
+3. The MPC of FS2 flies the POC and uses the faster actuators (Denis, 2026-12-23): section 5.
 4. The loop uses only signals that the M7 has: the rod position and the pressures pA and pB at the
    valve ports. There is no supply or return pressure sensor (Denis, 2026-12-23).
 
@@ -113,36 +114,37 @@ Values:
 rake shows the need: a step of 2 deg with `T` = 0.1 s asks for 20 deg/s, and the calculated maximum is
 11 to 15 deg/s. `lqi` does not know this limit; that is the later step of a rate limit in the controller.
 
-## 5. Tuning of `lqi` for faster actuators
+## 5. The MPC uses the faster actuators (second plan)
 
-What is there today (FS2 `poc/control.py`):
+Why the MPC and not `lqi`:
 
-- The gains are computed from the model with `SERVO_TAU` = 0.1 s and a period of 0.05 s. The model has the
-  servo angle as a state, so another `T` gives other gains with no other change.
-- The weights are "first values". No flight changed them.
-- The fastest modes of the boat, heave and pitch, have time constants of 0.12 to 0.23 s. So an actuator of
-  0.1 s is about as slow as the boat, and a faster one can help.
-- The period of 0.05 s limits the gain: with `T` much below it, the wait for the next command is the
-  longest delay. So the period is in the search too.
+- The servo of pycontrol has a `rate_limit`, and the MPC takes it as a soft constraint of its plan
+  (`components/servo.py`, `MpcSpec`). `lqi` has no such limit. The rakes need it: 11 to 15 deg/s calculated.
+- The MPC plans 1 s ahead. It is the default strategy of the FS2 POC.
 
-The search, in this order:
+What stays true: the MPC model has the same assumed lag of 0.1 s, so it needs the loop of section 4 too. Its
+limit is one fixed speed for each surface; it does not see a fall of the supply pressure.
 
-1. **Base:** `T` = 0.1 s, `lqi` not changed. It must be calm before the search starts.
-2. **On the linear model** (no flight): `T` of 0.1, 0.07, 0.05 and 0.03 s; period of 0.05 and 0.02 s (multiples
-   of the plant step of 10 ms); and one factor on the weights of the commands, from today's value to
-   less costly commands. For each: the height step, the response to a vertical force, the largest actuator speed,
-   and the stability when the real lag is 0.5 to 2 times the lag of the design.
-3. **Drop** each setting that asks for more than `v_max`, or that loses the stability in that range.
-4. **In flight:** the best two or three, with the hydraulics, and the runs of section 6. The oil flow counts:
-   a setting that keeps the pump near its maximum is not better.
+What is there today: the weights of the MPC and of `lqi` are "first values" that no flight changed. The
+fastest modes of the boat, heave and pitch, have time constants of 0.12 to 0.23 s, so an actuator
+of 0.1 s is about as slow as the boat. The MPC has not flown the POC on the HS plant, and the node refuses it there:
+`MpcStrategy` does not pass `interval`, and the node does not call `strategy.close()` (POC loop design,
+section 3). Its solve time beside the plant is not measured.
 
-The result is one setting and a table that shows what each step gave. FS2 changes on
-`hs3-contract` only, and it is not pushed without the word of Denis. pycontrol does not change.
-`SERVO_TAU` is also in the flap-rate part of the FS2 boat model (`rom.py:259`); the plan checks what that use
-means before the number changes.
+The order:
 
-The calm-water runs show the step and the effort. The larger profit is probably in waves, and this
-project does not measure it.
+1. The MPC flies the POC on the lag boat, then with the hydraulics, `T` = 0.1 s.
+2. The MPC gets the speed limit of each surface: `v_max` of section 6.
+3. The search on the MPC: `T` of 0.1, 0.07, 0.05 and 0.03 s, the period of 0.05 and 0.02 s (multiples of the plant
+   step of 10 ms), and the weights of the commands and of the servo rates. First on the model of the MPC, with a real
+   lag of 0.5 to 2 times the lag of the design; then the best two or three in flight. A setting that keeps the
+   pump near its maximum is not better.
+4. `lqi` gets new gains for the chosen `T`, no other tuning, and stays as the backup.
+
+FS2 changes on `hs3-contract` only, and it is not pushed without the word of Denis. pycontrol does not
+change. `SERVO_TAU` is also in the flap-rate part of the FS2 boat model (`rom.py:259`); the plan checks what
+that use means before the number changes. The larger profit is probably in waves, and this project does
+not measure it.
 
 ## 6. Tests
 
@@ -181,10 +183,10 @@ time, at the end.
 - If the supply pressure falls much, the rod does not follow its shaped reference. Without a supply
   sensor the M7 sees this only as a position error.
 
-## 8. Decisions for Denis
+## 8. Decisions (approved 2026-12-23)
 
 1. The load correction with the set pressure (section 3, B), and not only two fixed gains.
-2. The first-order reference with `T` = 0.1 s first, then the search of section 5 (`T`, period, weight of the commands).
+2. The first-order reference with `T` = 0.1 s first, then the search of section 5 on the MPC.
 3. "Calm" is below 0.05 deg rms for each command.
 
 ## 9. Sources
