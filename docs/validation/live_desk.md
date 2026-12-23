@@ -1214,3 +1214,80 @@ The guards:
 Not shown: a new stand-in process and a controller that starts at a later step in the loop with
 the stand-in (from the code only, `ros/README.md`); two nodes at one time; a command lost at a
 step above 0 in real time (the next command of the node replaces it 50 ms later); a count of record copies in real time (the result file has none; from the code a real time plant sends no repeat while it steps).
+
+## 8. The sea and the foil waves of the page (plan 2026-12-23, desk water)
+
+**Before.** The page showed calm water when the run file had a sea, because it had no topic with
+the sea of the plant. **Now** the plant gives its component table on `/fcs/plant/sea` and the page
+adds the same components at the same sim time. The lift forces of the strips
+(`/fcs/view/loads`, each 0.050 s) make the foil waves.
+
+Machine: laptop i9-12900H, RTX A2000 8 GB (40 W). **These times are not the record.** The record
+machine (RTX 5060 Ti) must fly them again. Page: quality medium, viewer 1002 x 712.
+
+Method of the measures with a boat: the plant node flies 60 steps, then holds the state and moves
+the boat straight ahead at 6 m/s. For the step times it also makes one full solver step from the
+held state for each published step. The plant alone sinks in some seconds, and the loop with the
+FS2 node did not end in 5 minutes on this laptop, thus neither gave a steady view. The scripts
+were not kept in the repository.
+
+### 8.1 Height of the sea (M1): passed
+
+450 components, live page, 1600 points up to 20 m from the boat, 5 times: the largest difference
+from `Sea.height_m` is 0.001 mm on the GPU and below 1e-8 mm on the CPU. The limit was 5 mm.
+
+### 8.2 Foil waves against the HS free surface (M2): reported, no band
+
+One foil, uniform circulation in HS, same lift, depth and span. HS: the elevation on z = 0 from
+the wave part (`segment_wave_velocity`; `walree1999` eq. 2.31, U phi_x + g zeta = 0; the image
+cancels the vortex on z = 0). Page: its CPU reference (`wake/reference.ts`, one band, cell 0.2 m),
+not the live GPU field. Range: 1 to 10 m behind the foil, at 0, 1 and 2 m from the centre line.
+
+| Speed, m/s | Depth, m | Span, m | Lift, N | Page / HS amplitude | RMS difference | Trough at y = 0, HS / page |
+|---|---|---|---|---|---|---|
+| 3.5 | 0.4 | 1.2 | 650 | 0.92 to 0.99 | 11 to 14 % | 1.4 / 1.4 m |
+| 6 | 0.4 | 1.2 | 650 | 0.96 to 0.99 | 8 to 9 % | 2.4 / 2.4 m |
+| 6 | 0.2 | 1.2 | 650 | 0.96 to 0.97 | 9 to 12 % | 2.4 / 2.6 m |
+| 12 | 0.8 | 3.0 | 5000 | 0.92 to 0.97 | 4 to 10 % | 7.4 / 7.6 m |
+
+The first trough of the MiniPOC case (6 m/s, 0.4 m) is 19 mm deep in HS and 18 mm in the page.
+The page has a Gaussian width for each strip and damping. The waves of struts and spray are visual
+and have no comparison.
+
+### 8.3 Cost (M3, M4)
+
+Step time of the plant and frame rate of the page, both on the same GPU, page limit 60 frames/s:
+
+| Sea | Page | Mean step, ms | Frames/s |
+|---|---|---|---|
+| calm | none | 9.3 | |
+| 450 components | none | 10.5 | |
+| calm | `main` ff99aa3d | 15.8 to 16.3 | 60 |
+| calm | this work | 16.3 to 16.9 | 58 to 60 |
+| 225 components | this work | 22.0 | 48 |
+| 450 components | `main` (draws calm water) | 19.1 | 60 |
+| 450 components | this work | 25.7 | 41 |
+
+The step is above its 5 ms in all cases on this laptop, also with no page. In calm water the new
+page costs nothing that this method can show. A sea of 450 components adds approximately 7 ms to
+a step and takes the page to 41 frames/s.
+
+Page alone (no solver, no frame limit): calm 7.5 to 8.0 ms for a frame, 450 components 16.0 and
+16.2 ms. The first version took 20 to 39 ms. Three changes with the same picture made it less: the
+components are in a uniform array (was a texture), the phase of each component is made one time a
+frame on the CPU, and the pressure and wash passes add the sea only below the hull.
+
+Publication of one step (plant alone in the gate): 0.29 ms with no reader, 0.33 ms with the page.
+
+### 8.4 Two GPUs in one laptop
+
+With the default flags of the gate, Chrome composites on the Intel GPU and WebGPU uses the NVIDIA
+GPU. The viewer is then blank ("WebGPU Device Lost"), also with the page of `main`. It draws with:
+
+```sh
+export __NV_PRIME_RENDER_OFFLOAD=1 __GLX_VENDOR_LIBRARY_NAME=nvidia __VK_LAYER_NV_optimus=NVIDIA_only
+google-chrome --ozone-platform=x11 --use-angle=vulkan --enable-features=Vulkan --enable-unsafe-webgpu --ignore-gpu-blocklist
+```
+
+For `desk_gate.py`, put the flags in `HS_CHROME_FLAGS`. These flags give no WebGL2 context, thus
+the attitude visualizer is empty and the gate writes "void: software or no renderer".
