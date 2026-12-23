@@ -163,7 +163,7 @@ These rows replace what the text above says.
 
 The method for the delay is in the corpus: predict the state at the time when the solution is ready, with the
 commands that are already given, and solve from there (`diehl2024` section 15.4, "Delay compensation by
-prediction"; `gruene2017` section 7.5).
+prediction"; `gruene2017` section 7.6).
 
 ## 6. Tests
 
