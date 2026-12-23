@@ -11,7 +11,7 @@ import pytest
 
 from hydrosandbox.plant import DriveStep
 from hydrosandbox.plant.fmu_drive import FmuDrive, RodLink
-from scripts.poc_actuator_bench import rate_10_90, rms, time_to
+from scripts.poc_actuator_bench import hold_loads, hold_point, rate_10_90, rms, time_to
 
 ROOT = Path(__file__).resolve().parents[2]
 FMU = ROOT / "vessels/poc/hydraulics/poc_fmu.fmu"
@@ -141,19 +141,34 @@ def test_the_rod_comes_back_from_a_reference_outside_the_travel(thing, outside_d
     assert abs(angles[-1]) < 0.1
 
 
-@pytest.mark.parametrize("load_nm", [30e3, -30e3])
-def test_a_load_above_the_stall_load_gives_finite_values(load_nm):
+@pytest.mark.parametrize(("thing", "load_nm"), [
+    ("flap_port", 30e3), ("flap_port", -30e3), ("rake_port", 60e3), ("rake_port", -60e3),
+    ("yaw_port", 20e3), ("yaw_port", -20e3)])
+def test_a_load_above_the_stall_load_gives_finite_values(thing, load_nm):
     # The net force in the valve gain is then below zero without its limit `n_min`.
-    trim = LOADS_NM["flap"]
-    angles = moved_deg("flap_port", [(1.0, 0.0, load_nm), (2.0, 0.0, trim)], _six(LOADS_NM))
+    trim = LOADS_NM[thing.partition("_")[0]]
+    angles = moved_deg(thing, [(1.0, 0.0, load_nm), (2.0, 0.0, trim)], _six(LOADS_NM))
     assert all(math.isfinite(a) for a in angles)
-    assert max(map(abs, angles[:1000])) > 0.5   # the load moves the flap: it is above the stall
+    # The load moves the surface: it is above the stall. The smallest move is 0.28 deg (rake, -60
+    # kN m); the limit is a choice.
+    assert max(map(abs, angles[:1000])) > 0.2
     assert abs(angles[-1]) < 0.02
 
 
-def test_a_reference_that_changes_side_each_period_is_not_amplified():
-    # The old oscillation of `lqi`: a new command each 0.05 s, with the other sign.
-    for thing in ("flap_port", "rake_port", "yaw_port"):
-        load = _six(LOADS_NM)[thing]
-        legs = [(0.05, 0.5 * (-1) ** k, load) for k in range(60)]
-        assert rms(moved_deg(thing, legs, _six(LOADS_NM))) < 0.5, thing
+def test_a_rake_at_rest_has_no_cycle():
+    # The loop before 2026-12-23 has a cycle of 19 kN at 76 Hz here. The limit of 20 N is a choice.
+    rows = hold_point(FMU, "rake", math.radians(3.0), "trim", hold_loads("rake")["trim"],
+                      "unloaded")
+    assert {row["surface"] for row in rows} == {"rake_port", "rake_stbd"}
+    for row in rows:
+        assert row["force_ripple_n"] < 20.0, row
+
+
+@pytest.mark.parametrize("thing", ["flap_port", "rake_port", "yaw_port"])
+def test_a_reference_that_changes_side_each_period_moves_the_surface_little(thing):
+    # The old oscillation of `lqi`: a new command each 0.05 s, with the other sign. The limit of
+    # 0.3 of the reference is a choice: this loop gives 0.15 to 0.18, the loop before 2026-12-23
+    # 0.34 to 0.71.
+    load = _six(LOADS_NM)[thing]
+    legs = [(0.05, 0.5 * (-1) ** k, load) for k in range(60)]
+    assert rms(moved_deg(thing, legs, _six(LOADS_NM))) < 0.3 * 0.5

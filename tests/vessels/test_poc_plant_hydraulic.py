@@ -22,6 +22,7 @@ import pytest
 import hydrosandbox as hs
 from hydrosandbox.plant import CommandMessage, Plant, Run, StepRecord, findings_of, load_run
 from hydrosandbox.plant.fmu_drive import FmuDrive, RodLink
+from scripts.poc_actuator_bench import Bench
 
 FOLDER = Path(__file__).parents[2] / "vessels" / "poc"
 
@@ -171,6 +172,8 @@ def test_the_six_links(run: Run, monkeypatch: pytest.MonkeyPatch):
         "yaw_port": ("yaw_P", 0.25, 35.0, False),
         "yaw_stbd": ("yaw_S", 0.25, 35.0, False),
     }
+    # The bench has a copy of the links, because this run file makes a trim when it loads.
+    assert Bench(Path(fmu)).links == links
 
 
 def test_the_first_step_does_not_move_the_surfaces(run: Run, plant: Plant):

@@ -234,10 +234,9 @@ def test_the_flap_holds_the_load_on_the_rod_side(started):
 
 def test_the_rakes_and_the_yaws_hold_their_loads():
     # A load toward - rake retracts the rod, and one toward + yaw extends it (README).
-    # These actuators are not at rest: the rake has a limit cycle of 82 Hz and 0.38 mm (0.02 deg)
-    # peak to peak, in which the mass at the rod (`m_eq` 100 kg) takes up to 5400 N. The mean of
-    # `m_eq a` over many periods is zero, so the balance is that of the mean over 0.5 s in steps
-    # of 1 ms.
+    # The balance is that of the mean over 0.5 s in steps of 1 ms, so it does not need rods at
+    # rest: the mean of `m_eq a` over many periods of an oscillation is zero. With the loop before
+    # 2026-12-23 the rake had one, of 82 Hz, in which the mass at the rod took up to 5400 N.
     loads = {**LOADS, "yaw_port": 1000.0, "yaw_stbd": -1000.0}
     rake = 4310.0 / (0.98 * math.cos(math.radians(0.434)))
     expected = {"rake_P": rake, "rake_S": rake, "yaw_P": -1000.0 / 0.25, "yaw_S": 1000.0 / 0.25}
