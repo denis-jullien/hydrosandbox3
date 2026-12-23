@@ -5,10 +5,10 @@ design 6.3; controller desk design 4.2 item 3 and 5; MiniPOC loop design 5.5, pl
     FCS_SANDBOX2=<FS2 checkout> HS_STORE=<store of the vessel> \
         systemd-run --user --scope -q -p MemoryMax=16G -p MemorySwapMax=0 \
         pixi run -e ros python ros/scripts/vessel_loop_gate.py first-loop \
-        --vessel sifly|minipoc|poc|poc_hydraulic --folder <folder> [--strategy tracking|lqi] \
+        --vessel sifly|minipoc|poc|poc_hydraulic --folder <folder> [--strategy tracking|lqi|mpc] \
         [--raise-at-step N] [--set NAME=VALUE@T] [--label L] [--settle 5] [--seconds 60]
     (the same prefix) ... vessel_loop_gate.py realtime --vessel sifly|minipoc|poc|poc_hydraulic \
-        --folder <folder> [--strategy tracking|lqi] [--set NAME=VALUE@T] [--label L] \
+        --folder <folder> [--strategy tracking|lqi|mpc] [--set NAME=VALUE@T] [--label L] \
         [--seconds 60] [--sea gate450] [--change-at 20]
     pixi run -e ros python ros/scripts/vessel_loop_gate.py compare <a.json> <b.json> \
         --vessel <vessel> --folder <folder>
