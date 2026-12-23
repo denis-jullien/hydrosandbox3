@@ -1,6 +1,6 @@
 # The hull, step 1: contact and floating
 
-Date: 2026-12-23. State: APPROVED by Denis 2026-12-23 ("yes", D1 to D4 as proposed). Build steps 1 to 3 are done (section 11).
+Date: 2026-12-23. State: APPROVED by Denis 2026-12-23 ("yes", D1 to D4 as proposed). Build steps 1 to 4 are done (section 11).
 
 Denis, 2026-12-23: "could you look into adding hull support ? in fcs-sandbox we had an
 implemetation, whith care on handling dynamics effect". Then "ok" to: contact during flight
@@ -266,3 +266,31 @@ Changes to sections 4 and 5:
 The pile-up does not make C6 better or worse (lift 4.5 against 4.2 %, 7.4 against 8.4 %): these
 cases are steady. The FS2 value for the 22 cases is 9 %, with constants that were fitted on CFD.
 At 12.5 ms the 20 ms mean is up to 27 % low: the POC needs smaller steps in contact.
+
+**Step 4, 2026-12-23.** `hydrosandbox.sim.hulls`: `flight_hulls(craft, solve, store)` gives the
+hulls of a flight when the store has the tables of each hull and the solve has a free surface,
+else a note (`hull_not_in_flight`) that each step carries. `advance` makes the load in the host
+work between `start` and `finish` and puts it in the body update only when a hull is wet.
+`Outputs.hulls` gives the contact of each hull. The state and the command of a flight with hulls
+have the id `hull` too; the ids of a trim do not change, so a kept trim stays good.
+
+The closed loop of C7 is an LQR on the 5 ms step, made from `Simulator.linear_model` at the trim
+of `vessels/minipoc/plant.py` (6 m/s, hulls 0.067 m above the water), all states known. It is not
+the FS2 controller.
+
+| Check | Result |
+|---|---|
+| C1 | pass: 60 steps of the MiniPOC with dry hulls and with no hulls are bit-equal |
+| C7, 1000 N down at the CG for 150 ms | the body origin goes from 0.065 to 0.032 m; no contact |
+| C7, 2000 N, same | 25 wet steps, 0.026 m deep, up to 0.32 of the weight up and 0.59 down (20 ms mean); back at the trim height after 1.2 s |
+| C7, head sea 0.10 m, 2.0 s, 1.5 s of flight | no contact |
+| C7, head sea 0.25 m, 2.5 s, same | 37 wet steps of 300, 0.066 m deep, at most 0.09 of the weight and 45 N of drag; the flight changes by some mm |
+| C8 | laptop (RTX A2000): a wet step has 9.6 ms and a dry one 9.6 ms in calm water, 11.6 and 11.2 ms in the sea of 225 components. **Not measured on the record machine (4 ms limit)** |
+
+- The downward load of the 2000 N case is the added mass of the water (about 15 kg) at the
+  moment when the push ends and the foils lift the boat with 2.5 g.
+- The station forces are not in `Outputs` yet: the live desk needs them for the hull wake.
+- The two sources differ on the slope of the keel. `faltinsen2005` eq. 9.2 has it in the whole
+  momentum (HS); `garme2005` eq. 6 has it only in the draught rate (tested without his bow camber terms, for which HS has no table). On the 22 CFD cases with `C_v`
+  of 2 and more the mean error of the lift is -43 N against -16 N, and the RMS 66 against 56 N. HS
+  keeps the form that conserves the momentum. The CFD is not used to choose.

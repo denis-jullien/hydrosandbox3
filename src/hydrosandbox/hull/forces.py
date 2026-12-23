@@ -184,6 +184,16 @@ class HullStrips:
         high = (1 - share) * table[s, h + 1, k] + share * table[s, h + 1, k + 1]
         return (1 - f) * low + f * high
 
+    def points_ned(self, pose: Pose) -> Array:
+        """The places (S, 3) of the axis of each station, NED."""
+        return pose.position_m + self._axis @ pose.rotation.T
+
+    def immersion_m(self, pose: Pose, height_m: Array) -> Array:
+        """The immersion (S) of each station with the surface `height_m` (S) above calm water.
+        Negative: how far the station is above the water."""
+        h, f, _ = self._heel(float(np.arctan2(pose.rotation[2, 1], pose.rotation[2, 2])))
+        return self._immersion(h, f, pose, height_m)[1]
+
     def _immersion(self, h: int, f: float, pose: Pose, height_m: Array) -> tuple[Array, Array]:
         """The level of the lowest point of each station and its immersion in the plane of the
         station (S each)."""

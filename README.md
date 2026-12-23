@@ -1812,6 +1812,7 @@ print(out.joint_load_of(rake).total_nm)  # N m about the rake axis
   [`docs/make-a-sea.md`](docs/make-a-sea.md), "A flight in a sea"). `outside` is a mapping by
   `hs.rows` (N and N m, body axes, about the body
   origin). It gives `hs.Outputs`: `out[handle]`, `out.time_s`, `out.acceleration_of(velocity)`,
+  `out.hulls` (the contact of each hull with the water),
   `out.loads.of(part)` (a lifting part, a pod, or a propeller with an open-water record: its thrust,
   torque, power and advance ratio), `out.joint_load_of(joint)` (a `hs.JointLoad` with `flow_nm`,
   `buoyancy_nm`, `weight_nm`, `inertia_nm` and `total_nm`), `out.flap_load_of(flap)` (a
@@ -3042,7 +3043,20 @@ reference has no `"references"` key in its document. `hs.reference.read(referenc
 can touch, fixed to the body. `hs.Craft(..., hulls=[...])` holds them, by the rules of the
 references; they are in the `hull` layer of `craft.ids`. Two hulls can have one file. `hs hull
 <path>` makes the station tables of each hull (the MiniPOC: about 30 s with 8 workers) and keeps
-them. No solve reads a hull yet: a hull that touches the water gives no force.
+them. A free flight then has the contact of the hulls with the water: see "The hulls in the
+water" below. A captive case, a prescribed march, a trim and `linearize` do not read a hull.
+
+**The hulls in the water.** `hs.build(..., store=...)` with a store that has the tables of each
+hull, and a solve with a free surface, gives flights whose hulls touch the water. Each step of
+`advance` then gives `out.hulls`: for each hull an `hs.HullContact` with `wrench_body` (N and N m
+about the body origin, body axes), `immersion_m` (each station) and `clearance_m` (how far the
+lowest station is above the water; negative in it). A step with a hull in the water has the
+health line `hull_in_water`. With no tables, or with `free_surface="none"`, each step has the note
+`hull_not_in_flight` and the hulls give no force. A flight with dry hulls is bit-equal to a flight
+with no hulls. The load is a strip method (`hydrosandbox.hull.forces`): the weight of the
+displaced water, the momentum of the water (slamming, lift from forward speed), friction and side
+drag. It has no wave drag: do not use it for the drag of a boat that sits on its hulls. The first
+touch depends on the length of the step: use the mean over 20 ms, not one step.
 
 `hs.reference.distances(craft, mesh, tolerance_m=...)` measures each foil, strut and pod of the
 mesh against the references of the craft. With a craft, a foil or a strut that `match` does not

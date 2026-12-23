@@ -124,6 +124,7 @@ and `hs.write_params`).
 - `class Hull(name: str, path: str | os.PathLike[str], placement: Placement = Placement(at_m=(0.0, 0.0, 0.0), axes=Axes(forward='+x', starboard='+y', down='+z'), unit='m'), *, sha256: str = '', located: str = '', declared_at: str | None = None)`
   - `property file: Path`
   - `def turned(self, axes: Axes, site: str) -> Hull`
+- `class HullContact(wrench_body: Array, immersion_m: Array, clearance_m: float)`
 - `class IllPosedTrim(message: str, *, data: dict[str, object] | None = None)`
   - `property kind: str`
   - `def document(self) -> dict[str, object]`
@@ -184,7 +185,7 @@ and `hs.write_params`).
 - `class OpenWater(kt: tuple[float, float, float, float], kq: tuple[float, float, float, float], j_range: tuple[float, float], wake_fraction: float = 0.0, declared_at: str = <factory>)`
   - `classmethod fit(j: ArrayLike, kt: ArrayLike, kq: ArrayLike, *, wake_fraction: float = 0.0) -> tuple[OpenWater, tuple[float, float]]`
   - `classmethod read(path: str | os.PathLike[str], *, wake_fraction: float = 0.0) -> OpenWater`
-- `class Outputs(time_s: float, step: int, held_wrench: Mapping[Quantity, float], mass_rigid: WrenchMatrix, mass_added: WrenchMatrix, health_lines: tuple[HealthLine, ...], flow_step_s: float, stepped: bool, made_by: Mapping[str, str], sea: SeaStepRecord | None, _values: Mapping[Handle, float], _accel: NDArray[np.float64], _step: _StepLoads | None, samples: tuple[Sample, ...] = ())`
+- `class Outputs(time_s: float, step: int, held_wrench: Mapping[Quantity, float], mass_rigid: WrenchMatrix, mass_added: WrenchMatrix, health_lines: tuple[HealthLine, ...], flow_step_s: float, stepped: bool, made_by: Mapping[str, str], sea: SeaStepRecord | None, _values: Mapping[Handle, float], _accel: NDArray[np.float64], _step: _StepLoads | None, samples: tuple[Sample, ...] = (), hulls: Mapping[str, HullContact] = mappingproxy({}))`
   - `property health: tuple[str, ...]`
   - `def acceleration_of(self, quantity: Quantity) -> float`
   - `property loads: LoadsView`

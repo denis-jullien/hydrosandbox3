@@ -996,7 +996,8 @@ Part of `vessels/minipoc/minipoc.py`:
 
 - `hs.Hull(name, path, placement)`. The file is an STL with one closed surface and its triangles
   outward. The placement is as for a reference.
-- `hs hull <craft file>` makes the station tables of each hull and keeps them.
+- `hs hull <craft file>` makes the station tables of each hull and keeps them. A free flight with
+  that store then has the contact of the hulls with the water (`out.hulls`).
 
 A display mesh is a `.glb` file that the web desk shows (a hull). The core never reads it, and it
 is in no id of the craft.

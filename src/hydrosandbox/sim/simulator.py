@@ -129,6 +129,7 @@ from hydrosandbox.sim.appendages import (
     waterline_items,
 )
 from hydrosandbox.sim.body import cg_of, mass_matrix, pose_step, quaternion, rotation
+from hydrosandbox.sim.hulls import HULL_NOT_IN_FLIGHT_KIND, flight_hulls
 from hydrosandbox.sim.propulsion import PropellerItem, carried_notes, propeller_items
 from hydrosandbox.sim.sea_report import foil_fit_points, points_above_sea, sea_record
 from hydrosandbox.sim.validity import ChordCheck, DragCheck, HingeCheck, captive_line
@@ -445,7 +446,8 @@ edit of a time constant keeps a trim (design 6.7)."""
 
 STATE_IDS = (*TRIM_IDS, "actuation")
 """The names of the ids in the `made_by` of a `State` and of a `Command`: those of the trim and
-the actuation id of the craft. The time march reads the laws of the actuators."""
+the actuation id of the craft. The time march reads the laws of the actuators. A flight that can
+put its hulls in the water (`sim.hulls.flight_hulls`) has the id `hull` of the hull layer too."""
 
 RESULT_IDS = (*RESULT_LAYERS, "mesh", "flow", "viscous", "case", "engine", "platform", "code")
 """The names of the ids in the `made_by` of the `Result` of a captive or a prescribed case."""
@@ -1040,6 +1042,12 @@ class Simulator:
         self._march_notes: tuple[HealthLine, ...] = build_notes(
             (WAVE_PART_UNSTEADY_KIND.line(WAVE_UNSTEADY),) if solve.free_surface == "wave"
             else ())
+        # The hulls that a flight can put in the water, and the note when it cannot: only
+        # `state` and `advance` read them.
+        self._hulls, no_hulls = flight_hulls(craft, solve, store)
+        self._hull_notes: tuple[HealthLine, ...] = build_notes(
+            (HULL_NOT_IN_FLIGHT_KIND.line(
+                no_hulls, subject=tuple(hull.name for hull in craft.hulls)),) if no_hulls else ())
         self._id = _identity(self.document())
         # The ids of a trim and of a state or a command of this simulator (`TRIM_IDS`,
         # `STATE_IDS`): made one time, so that the check of `advance` is one comparison.
@@ -1054,6 +1062,8 @@ class Simulator:
         }
         assert tuple(self._trim_ids) == TRIM_IDS, "the ids of a trim follow TRIM_IDS"
         self._state_ids: dict[str, str] = {**self._trim_ids, "actuation": craft.ids.actuation}
+        if self._hulls is not None:
+            self._state_ids["hull"] = craft.ids.hull
 
     @property
     def id(self) -> str:
@@ -1290,7 +1300,7 @@ class Simulator:
         from hydrosandbox.sim.advance import make_state
 
         sensors = None if self._sensors is None else self._sensors.make_state(self._craft)
-        return make_state(self._own_trim("state", trim), held, sensors)
+        return make_state(self._own_trim("state", trim), held, sensors, self._hulls)
 
     def measure_inertia(self, state: State) -> None:
         """`K` and `Ma` again, from the present `nu`, joint and flap angles and flow state of
@@ -1378,7 +1388,8 @@ class Simulator:
             self._check_sea_rows("advance", sea, site)
         # The build notes that each `Outputs` gets: those of the build, the march note and the
         # fp32 note of the engine (ruling H13), as they are (records, no text).
-        notes = (*self._build_notes, *self._march_notes, *self._engine.health_lines)
+        notes = (*self._build_notes, *self._march_notes, *self._hull_notes,
+                 *self._engine.health_lines)
         before = sensor_start(state)
         out = advance(state, command, outside, notes, sea, self._sea_fit)
         return out if before is None else with_samples(state, before, out, sea)

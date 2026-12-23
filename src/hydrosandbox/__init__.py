@@ -102,6 +102,7 @@ from hydrosandbox.sensors.suite import SensorSuite
 from hydrosandbox.sensors.vn300 import Vn300Model
 from hydrosandbox.sim.actuators import Command
 from hydrosandbox.sim.advance import FlapLoad, JointLoad, Outputs, State, WrenchMatrix
+from hydrosandbox.sim.hulls import HullContact
 from hydrosandbox.sim.linear import LinearModel
 from hydrosandbox.sim.linearize import Jacobian
 from hydrosandbox.sim.simulator import Simulator, build
@@ -146,6 +147,7 @@ __all__ = [
     "Hold",
     "HsError",
     "Hull",
+    "HullContact",
     "IllPosedTrim",
     "InvalidDefinition",
     "InvalidGeometry",
