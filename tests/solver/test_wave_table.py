@@ -158,6 +158,7 @@ def test_the_shared_table_is_read_one_time_while_it_is_used(tmp_path):
     again = wt.shared(path)
     assert again is not first and again.key == first.key
     assert np.array_equal(again.values, first.values)
+    gc.collect()      # a table of an earlier test, held only by a reference cycle, is not counted
     count = len(wt._SHARED.tables)  # pyright: ignore[reportPrivateUsage]
     del first, again
     gc.collect()
