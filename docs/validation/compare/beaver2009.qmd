@@ -74,8 +74,7 @@ def percent(value, reference):
 ## Results
 
 - **Flap: the two codes give too much effect.** On the Hungry Beaver daggerboard, the better flap case,
-  HS is 33 to 35 % high and LL is 37 to 40 % high (defaults). The lattice alone is 27 to 28 % high, so
-  the section data are not the only cause. On the Vendor2 daggerboard the models are 63 to 143 % high,
+  HS is 33 to 35 % high and LL is 37 to 40 % high (defaults). The lattice alone is 27 to 28 % high. On the Vendor2 daggerboard the models are 63 to 143 % high,
   but that foil has an open gap at the hinge and it slipped in the tests.
 - **Slope:** HS is within -4 and +8 % (default), LL within +1 and +13 %. For the Vendor2 rudder, the
   cleanest case, HS is +3.6 % and LL is +9.5 %.
@@ -83,7 +82,8 @@ def percent(value, reference):
   difference (Hungry Beaver, 6 in) is not larger than the scatter: the two runs there give 139 and 151 lb.
 - **Drag:** the measured drag is between the tripped and the natural setting of each code. HS and LL agree
   within 3 counts.
-- Day 2019 shows the same excess of the flap effect (27 to 61 % at 457 mm). The cause is not known.
+- Day 2019 shows the same excess of the flap effect (27 to 61 % at 457 mm). The section
+  [Cause of the flap excess](#cause-of-the-flap-excess) gives what is known about it.
 
 ## Input and limits
 
@@ -206,6 +206,33 @@ for foil in FLAPPED:
         rows.append(row)
 table(["", "Measured", *MODELS], rows)
 ```
+
+## Cause of the flap excess
+
+The flap efficiency is the lift slope with the flap angle divided by the lift slope with the incidence.
+It does not need the zero of the pitch angle.
+
+| Flap efficiency | Hungry Beaver (flap 0.30) | Vendor2 daggerboard (flap 0.27) |
+|---|---|---|
+| Thin-airfoil theory | 0.661 | 0.630 |
+| Section table of HS, NeuralFoil tripped, Re 5.2e5 | 0.652 | 0.620 |
+| XFOIL tripped, the same sections | 0.640 | 0.608 |
+| Toll, sealed gap (`grumman1965` Table 3.3.1.5-I, accuracy 10 %) | 0.590 | 0.557 |
+| Toll, open gap (the same table) | 0.525 | 0.492 |
+| This test, flap up / down | 0.47 / 0.47 | 0.31 / 0.38 |
+
+- **HS uses its input correctly:** the foil has 0.66 in HS, and its section table has 0.65.
+- **The mesh is not the cause.** From 4 to 16 rings along the chord, the lattice alone goes from 0.61
+  to 0.65. The one mean hinge position changes the efficiency by less than 1 % (strip theory).
+- **NeuralFoil and XFOIL are about 11 % above the sealed flaps of Toll.** This is at the limit of the
+  accuracy of that table. The two codes calculate a smooth, sealed flap.
+- **An open gap costs 11 to 12 % more** in the table of Toll. The Vendor2 flap has an open gap on the
+  lower side. The paper says that the hinge joint of the Hungry Beaver was permeable at first, and
+  that the gap was then made as small as was practicable.
+- **The rest is not explained:** 10 % (Hungry Beaver) and 23 to 37 % (Vendor2) below the open gap of
+  Toll. The slip of the Vendor2 foil can be a part of it.
+- The RANS runs of the sections of the POC and the MiniPOC (`docs/validation/lift.md`, C5) agree with
+  the tables within 1 to 5 % on the flap slope. They are also for a smooth, sealed flap.
 
 ## Effect of the depth
 
