@@ -214,10 +214,12 @@ Values found (first plan):
 | Corner of the low-pass, Hz | 20 | 20 | 20 |
 | Limit of the net force, in place of `V_min` (`n_min`) | 0.1 | 0.1 | 0.1 |
 
-- **Goal 1 is met:** `lqi`, not changed, flies the POC with the hydraulics, and the commands are calm. The rms change in one period is 0.000033 deg or less (today up to 1.37 deg, limit 0.05), and it does not grow. The junction pressure is 249.6 bar (today 108, mean),
+- **Goal 1 is met:** `lqi`, not changed, flies the POC with the hydraulics, and the commands are calm in each flight flown: straight flight, a height step, a speed step, and turns of 2 and 6 deg/s (calm water, 25 kt). The oscillation of today is lateral (roll and yaw), and only the turns excite that mode by more than 0.001 deg of command. In straight flight the rms change in one period is 0.000033 deg or less (today up to 1.37 deg, limit 0.05), and it does not grow. The junction pressure is 249.6 bar (today 108, mean),
   the pump flow 2.98 l/min (today 25.6, mean).
 - The oscillation came from the actuator loop of the FMU with `lqi`: only that loop changed. That its speed is the cause is supported, but not proved, because more than the speed changed.
-- A 10 Hz oscillation of some thousandths of a degree decays with a time constant of 2.8 s. The margin for very small moves is small. This is important for the search of a smaller `T` (section 5).
+- After the turns the 10 Hz part of the lateral mode decays with a time constant of 0.3 to 0.5 s, about as with the lags, and none stays. With today's loop it stays, and at 6 deg/s the boat falls to the water.
+- After the start, from 0.0004 deg, the same mode decays with 2.8 s only. The cause is not known, and the margin of the mode was not measured. The search of a smaller `T` (section 5) must test the lateral mode, from rest and in a turn.
+- Turn of 6 deg/s, start: turn rate to 90 % in 0.50 s and 1.09 deg overshoot in roll (lags 0.12 s and 0.71 deg). The rakes are on `v_max` for up to 27 % of the first 5 s.
 - Height step of 0.2 m: 0.71 s to 90 % and 0.062 m overshoot (today 1.32 s and 0.099 m, lags 0.65 s and 0.044 m). The flap and the rake are at `v_max` in it; `lqi` does not know this limit.
-- Real time: 0 late steps in 60 s, slowest step 8.97 of 10 ms.
-- Open: cycles near the ends of the travel of the rake and the yaw (record, section 3). The flights did not go there: lowest rake angle -0.73 deg.
+- Real time, boat at trim only: 0 late steps in 60 s, slowest step 8.97 of 10 ms.
+- Open: cycles near the ends of the travel of the rake and the yaw (record, section 3). The flights did not go there: lowest rake angle -2.69 deg, in the turn of 6 deg/s; but `lqi` commands the ends for a short time in that turn.
