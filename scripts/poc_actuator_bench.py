@@ -93,7 +93,10 @@ BORE_ROD_M = {"flap": (74e-3, 25.4e-3), "rake": (44e-3, 19e-3), "yaw": (44e-3, 1
 CASES = ("steps", "ramp", "all_six", "alone", "load", "hold", "flip")
 
 
-def time_to(part: Sequence[float], level: float, dt_s: float) -> float:
+Samples = Sequence[float] | np.ndarray
+
+
+def time_to(part: Samples, level: float, dt_s: float) -> float:
     """The time in s to the first sample at or above `level`, linear between samples. The sample
     0 is at the time 0. NaN if no sample reaches the level."""
     for k, value in enumerate(part):
@@ -105,7 +108,7 @@ def time_to(part: Sequence[float], level: float, dt_s: float) -> float:
     return math.nan
 
 
-def rate_between(part: Sequence[float], size: float, dt_s: float, low: float, high: float
+def rate_between(part: Samples, size: float, dt_s: float, low: float, high: float
                  ) -> float:
     """The rate of a move of `size` between the parts `low` and `high` of it, in the unit of
     `size` per s. `part` is the move from 0 to 1. NaN if the move starts above `low`."""
@@ -114,29 +117,29 @@ def rate_between(part: Sequence[float], size: float, dt_s: float, low: float, hi
     return (high - low) * size / (time_to(part, high, dt_s) - time_to(part, low, dt_s))
 
 
-def rate_10_90(part: Sequence[float], size: float, dt_s: float) -> float:
+def rate_10_90(part: Samples, size: float, dt_s: float) -> float:
     """The rate between 10 % and 90 % of a move of `size`, in the unit of `size` per s."""
     return rate_between(part, size, dt_s, 0.1, 0.9)
 
 
-def following_error(reference: Sequence[float], angle: Sequence[float], dt_s: float,
+def following_error(reference: Samples, angle: Samples, dt_s: float,
                     skip_s: float) -> float:
     """The mean of reference minus angle over the samples from `skip_s` on."""
     first = round(skip_s / dt_s)
     return float(np.mean(np.asarray(reference[first:]) - np.asarray(angle[first:])))
 
 
-def peak_to_peak(angle: Sequence[float]) -> float:
+def peak_to_peak(angle: Samples) -> float:
     """The largest value minus the smallest."""
     return float(np.ptp(np.asarray(angle)))
 
 
-def rms(values: Sequence[float]) -> float:
+def rms(values: Samples) -> float:
     """The root mean square."""
     return float(np.sqrt(np.mean(np.square(np.asarray(values)))))
 
 
-def main_frequency_hz(values: Sequence[float], dt_s: float) -> float:
+def main_frequency_hz(values: Samples, dt_s: float) -> float:
     """The frequency of the largest peak of the spectrum without the mean (Hann window). NaN for a
     constant. A frequency above `0.5 / dt_s` shows at a lower, wrong value."""
     signal = np.asarray(values) - np.mean(values)
@@ -399,7 +402,7 @@ RUNNERS: dict[str, Callable[[Bench], list[dict]]] = {
 
 
 def main(argv: Sequence[str] | None = None) -> int:
-    parser = argparse.ArgumentParser(description=__doc__.split("\n")[0])
+    parser = argparse.ArgumentParser(description=(__doc__ or "").split("\n")[0])
     parser.add_argument("--fmu", required=True, type=Path)
     parser.add_argument("--out", required=True, type=Path)
     parser.add_argument("--case", action="append", choices=CASES,
