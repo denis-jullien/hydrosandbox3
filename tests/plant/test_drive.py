@@ -121,7 +121,8 @@ def test_a_drive_with_the_lag_law_flies_the_bits_of_the_lag(lagged, driven):
         assert a.step == b.step == step
         assert _truth_bits(a) == _truth_bits(b), step
         assert _hex(a.actuators) == _hex(b.actuators), step
-        assert a.strip_force_n is not None and np.array_equal(a.strip_force_n, b.strip_force_n)
+        assert a.strip_force_n is not None and b.strip_force_n is not None
+        assert np.array_equal(a.strip_force_n, b.strip_force_n)
     assert drive.record.actuators["flap_port.angle"] == pytest.approx(math.radians(2.0), rel=0.01)
 
 
