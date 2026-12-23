@@ -148,8 +148,9 @@ a typed value, a bar only for a declared range; each write shows the node's conf
 label (✓, ! when it holds another value, ? without a reply — tap it to send again); a filter at the
 top, groups collapse. Arm manual input from the Flight card's chip (green while armed), with M or a gamepad's Start,
 then ↑/↓ (W/S, left stick, RT/LT) step or ramp the speed, which holds on release, ←/→ (Q/E, right
-stick) turn while held, Space / B set speed 0. The water and the Sea card follow `/fcs/waves`
-(fcs_waves), and a sea change shows its front coming before the boat meets it. The viewer needs WebGPU (Chrome/Edge ≥ 121; on Linux, if chrome://gpu shows it disabled, enable
+stick) turn while held, Space / B set speed 0. The water and the Sea card follow
+`/fcs/plant/sea`: all components of the sea in which the plant flies, with its fade; the waves of the
+foils come from the strip forces of the solver (`/fcs/view/loads`). The viewer needs WebGPU (Chrome/Edge ≥ 121; on Linux, if chrome://gpu shows it disabled, enable
 `chrome://flags/#ignore-gpu-blocklist` or `#enable-unsafe-webgpu`). The Graphics panel (V)
 sets the sky — Atmosphere (takram's physically based sky, sky lighting and aerial perspective,
 `@takram/three-atmosphere`, patched for three r185+ by `patch-package` on install, with volumetric

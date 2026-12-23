@@ -715,7 +715,7 @@ def _gpu_summary(samples: list[dict[str, Any]], start: float, end: float,
 def _fly_minipoc(a: argparse.Namespace) -> tuple[dict[str, Any], dict[str, float]]:
     """The flight of the plant alone (module docstring, step 4): its result, and the wall time of
     the reset (`reset_t`) and of the end of the epoch (`end_t`)."""
-    flight = gate_parts.fly_trim(a.folder, a.label, a.seconds, WINDOWS)
+    flight = gate_parts.fly_trim(a.folder, a.label, a.seconds, WINDOWS, a.sea)
     return flight.result, {"reset_t": flight.reset_t, "end_t": flight.end_t}
 
 
@@ -817,6 +817,7 @@ def main() -> int:
                     help="the SiFly loop with the FS2 controller node "
                          "(`vessel_loop_gate.gate_realtime`; needs FCS_SANDBOX2 and the SiFly "
                          "HS_STORE)")
+    ap.add_argument("--sea", help="a sea of `scripts/plant_gate.py` for the MiniPOC (default calm)")
     ap.add_argument("--quality", choices=("low", "medium", "high"), default="medium")
     ap.add_argument("--fps-cap", type=int, choices=(30, 60), default=60)
     a = ap.parse_args()

@@ -1,22 +1,27 @@
-// The /fcs/waves sea surface shared by the water, the spray and the wake field: sea.ts's Airy sum
-// with the water's vessel-centred fade (Godot's
-// vertex_distance_clamped), as a TSL function over a float data texture, plus its CPU twin
-// waterHeight(). NED {n}: X_n north, Y_n east; three.js → NED: X_n = −z, Y_n = +x.
+// The sea of the plant shared by the water, the spray and the wake field: sea.ts's sum of all
+// components, at full height near the vessel and faded out far from it, as a TSL function over a
+// float data texture, plus its CPU twin waterHeight(). NED {n}: X_n north, Y_n east; three.js → NED: X_n = −z, Y_n = +x.
 /* eslint-disable @typescript-eslint/no-explicit-any */
 import { DataTexture, FloatType, NearestFilter, RGBAFormat, Vector2 } from 'three';
-import { Fn, If, Loop, cos, distance, float, int, ivec2, max, min, normalize, sin, texture, textureLoad, uniform, vec3 } from 'three/tsl';
-import { elevation, type SeaData, type WaveSetData } from './sea';
+import { Fn, If, Loop, clamp, cos, distance, float, int, ivec2, normalize, sin, texture, textureLoad, uniform, vec3 } from 'three/tsl';
+import { SEA_ROWS, elevation, fadeWeight, heightBound, type SeaData } from './sea';
 
+/** The sea has its full height to WAVE_FULL_RADIUS (m) from the vessel, then goes linearly to zero at
+ *  WAVE_FADE_RADIUS (Godot's vertex_distance_clamped has 85 m). No source for the 45 m. */
+export const WAVE_FULL_RADIUS = 45;
 export const WAVE_FADE_RADIUS = 85;
 
-// One float data texture, 64 slots × 2 rows, RGBA32F, texel-fetched (NearestFilter, no mipmaps),
-// fcs-sim CAPACITY = 64. Row 0 = (amplitude, omega, k, direction); row 1 = (phase, 0, 0, 0). Unused
-// slots are zero (amplitude 0 → contributes 0).
-const SLOTS = 64;
+// One float data texture, SEA_ROWS slots × 2 rows, RGBA32F, texel-fetched (NearestFilter, no mipmaps).
+// Row 0 = (amplitude × its weight in the fade, omega, k, direction); row 1 = (phase, 0, 0, 0). The
+// live slots are [0, n): in a fade the sea before, then the sea after; else the sea in use.
+const SLOTS = SEA_ROWS;
+
+const distanceFade = (d: number): number =>
+    Math.min(1, Math.max(0, (WAVE_FADE_RADIUS - d) / (WAVE_FADE_RADIUS - WAVE_FULL_RADIUS)));
 
 /** η at three.js world (x, z), time t, with the water's fade around the vessel at (cx, cz). */
 export function waterHeight(sea: SeaData, x: number, z: number, t: number, cx: number, cz: number): number {
-    const fade = Math.max(1 - Math.min(Math.hypot(x - cx, z - cz) / WAVE_FADE_RADIUS, 1), 0);
+    const fade = distanceFade(Math.hypot(x - cx, z - cz));
     return fade === 0 ? 0 : elevation(sea, -z, x, t) * fade;
 }
 
@@ -33,30 +38,41 @@ export const waveUniforms = {
     /** The vessel's world x/z (the fade centre). */
     center: uniform(new Vector2()),
     fadeRadius: uniform(WAVE_FADE_RADIUS),
-    // Live slots (≤ 64): the sum loops over [0, n) only, so a calm sea costs zero iterations.
+    // Live slots (≤ SLOTS): the sum loops over [0, n) only, so a calm sea costs zero iterations.
     n: uniform(0, 'int'),
 };
 
-function writeSet(s: WaveSetData): number {
-    const n = Math.min(s.amplitude.length, SLOTS);
-    if (s.amplitude.length > SLOTS) {
-        console.warn(`[waves] ${s.amplitude.length} wave components > ${SLOTS} slots; truncated`);
-    }
-    for (let i = 0; i < n; i++) {
-        const r0 = i * 4;               // row 0
-        const r1 = (SLOTS + i) * 4;     // row 1
-        seaTexel[r0]     = s.amplitude[i];
-        seaTexel[r0 + 1] = s.omega[i];
-        seaTexel[r0 + 2] = s.k[i];
-        seaTexel[r0 + 3] = s.direction[i];
-        seaTexel[r1]     = s.phase[i];
-    }
-    return n;
-}
+/** The height bound of the sea in the texture (`heightBound`, m), for the spray. */
+export const seaBound = { value: 0 };
 
-export function writeSea(data: SeaData): void {
-    seaTexel.fill(0);
-    (waveUniforms as any).n.value = writeSet(data.current);
+let written: SeaData | null = null;
+let writtenWeight = -1;
+
+/** The sea at sim time t in the texture. Call it each frame: it writes only a new sea, and each
+ *  frame of a fade. */
+export function writeSea(sea: SeaData, t: number): void {
+    const weight = fadeWeight(sea, t);
+    if (sea === written && weight === writtenWeight) return;
+    written = sea;
+    writtenWeight = weight;
+    let n = 0;
+    for (const [set, w] of [[sea.before, 1 - weight], [sea.after, weight]] as const) {
+        if (w === 0) continue;
+        const count = Math.min(set.amplitude.length, SLOTS - n);
+        if (count < set.amplitude.length) {
+            console.warn(`[waves] more than ${SLOTS} components: ${set.amplitude.length - count} left out`);
+        }
+        for (let i = 0; i < count; i++, n++) {
+            const r0 = n * 4;
+            seaTexel[r0]     = w * set.amplitude[i];
+            seaTexel[r0 + 1] = set.omega[i];
+            seaTexel[r0 + 2] = set.k[i];
+            seaTexel[r0 + 3] = set.direction[i];
+            seaTexel[(SLOTS + n) * 4] = set.phase[i];
+        }
+    }
+    (waveUniforms as any).n.value = n;
+    seaBound.value = heightBound(sea);
     seaTexture.needsUpdate = true;
 }
 
@@ -80,17 +96,16 @@ export const waveSurface = Fn(([xz]: [any]) => {
         const phi = row1.x;
         const cmu = cos(mu).toVar();
         const smu = sin(mu).toVar();
-        // sea.ts elevation(): θ = ω t − k (xN cos μ + yE sin μ) + φ.
-        const theta = omega.mul(t).sub(k.mul(xN.mul(cmu).add(yE.mul(smu)))).add(phi).toVar();
-        // η += a·cos θ (sea.ts elevation()); ∂θ/∂X_n = −k cos μ, ∂θ/∂Y_n = −k sin μ, so
-        // ∂η/∂X_n += a·k·cos μ·sin θ and ∂η/∂Y_n += a·k·sin μ·sin θ.
-        const aks = a.mul(k).mul(sin(theta));
-        acc.addAssign(vec3(a.mul(cos(theta)), aks.mul(cmu), aks.mul(smu)));
+        // sea.ts elevation(): ψ = k (xN cos μ + yE sin μ) − ω t + φ.
+        const psi = k.mul(xN.mul(cmu).add(yE.mul(smu))).sub(omega.mul(t)).add(phi).toVar();
+        // η += a·cos ψ; ∂ψ/∂X_n = k cos μ, ∂ψ/∂Y_n = k sin μ, so ∂η/∂X_n −= a·k·cos μ·sin ψ and
+        // ∂η/∂Y_n −= a·k·sin μ·sin ψ.
+        const aks = a.mul(k).mul(sin(psi)).negate();
+        acc.addAssign(vec3(a.mul(cos(psi)), aks.mul(cmu), aks.mul(smu)));
     };
-    // Vessel-centred fade — Godot's `vertex_distance_clamped` (clamp(dist, 0, 85)/85 then
-    // (1.0 - that) in the multiplier).
+    // The vessel-centred fade: distanceFade().
     const dist = distance(xz, u.center);
-    const fade = max(float(1.0).sub(min(dist.div(u.fadeRadius), float(1.0))), float(0.0)).toVar();
+    const fade = clamp(u.fadeRadius.sub(dist).div(u.fadeRadius.sub(WAVE_FULL_RADIUS)), 0, 1).toVar();
     // Slots [0, n), summed only where the fade leaves something: beyond it (most of the visible water
     // from a low camera) the sum was computed, then × 0.
     If(fade.greaterThan(0), () => {

@@ -1,72 +1,47 @@
+import { readFileSync } from 'fs';
 import { describe, expect, it } from 'vitest';
-import { CALM, elevation, seaFromMessage, type SeaData, type WaveSetData } from './sea';
+import { CALM, elevation, fadeWeight, heightBound, seaFromMessage } from './sea';
 
-// Golden values from fcs-sim (WaveField.from_arrays(...).elevation_at): three steady components.
-const SET = {
-    amplitude: [0.1, 0.06, 0.03], omega: [2.0, 3.1, 4.5],
-    k: [0.4077471967380224, 0.9796126401630989, 2.0642201834862384],
-    direction: [0.3, 3.141592653589793, 2.8], phase: [0.7, 1.9, 4.0],
-};
-const ETA: [number, number, number, number][] = [
-    [0.0, 0.0, 3.0, 0.11020180554900084],
-    [4.0, -2.0, 6.5, 0.13859872562973777],
-    [-8.0, 3.0, 11.0, 0.02744708801232312],
-    [20.0, 5.0, 9.0, -0.03006316749126068],
-    [1.5, 1.5, 30.0, -0.15487477803814287],
-];
+// Heights of the core (desk/scripts/sea_fixture.py): Sea.height_m of Fade.at(t).
+const fixture = JSON.parse(readFileSync('src/lib/waves/fixtures/plant_sea.json', 'utf8'));
+const cases: any[] = fixture.cases;
+const named = (name: string) => seaFromMessage(cases.find((c) => c.name === name));
 
-function message(s: typeof SET) {
-    return {
-        current: {
-            amplitude_m: s.amplitude, omega_radps: s.omega, wavenumber_radpm: s.k,
-            direction_rad: s.direction, phase_rad: s.phase,
-        },
-        model: 'jonswap', height_m: 0.1, period_s: 1.5, direction_deg: 180, gamma: 3.3,
-        components: 3, seed: 0,
-    };
-}
-
-describe('sea', () => {
-    it('matches fcs-sim elevations', () => {
-        const sea = seaFromMessage(message(SET));
-        for (const [x, y, t, eta] of ETA) expect(elevation(sea, x, y, t)).toBeCloseTo(eta, 9);
+describe('the sea of the page is the sea of the core', () => {
+    it.each(cases.map((c) => [c.name, c] as const))('%s: the heights to 1e-9 m, all components, in and out of a fade', (_name, c) => {
+        const sea = seaFromMessage(c);
+        c.times_s.forEach((t: number, i: number) => fixture.points_ne_m.forEach(([n, e]: number[], j: number) =>
+            expect(Math.abs(elevation(sea, n, e, t) - c.height_m[i][j])).toBeLessThan(1e-9)));
     });
-
+    it('has the significant height of the core', () => {
+        expect(named('jonswap225').heightM).toBeCloseTo(cases[1].significant_height_m, 12);
+        expect(named('jonswap225')).toMatchObject({ kind: 'irregular' });
+        expect(named('jonswap225').directionDeg).toBeCloseTo(180, 0);          // from north: toward south
+        expect(named('regular')).toMatchObject({ kind: 'regular', heightM: expect.closeTo(0.4, 12), periodS: expect.closeTo(3, 12), directionDeg: expect.closeTo(210, 9) });
+        expect(named('to_calm').kind).toBe('calm');
+    });
     it('is calm without a message', () => {
         expect(elevation(CALM, 3, 4, 5)).toBe(0);
+        expect(heightBound(CALM)).toBe(0);
     });
-
-    it('reads the parameterisation as published', () => {
-        const sea = seaFromMessage(message(SET));
-        expect(sea).toMatchObject({ model: 'jonswap', heightM: 0.1, periodS: 1.5, directionDeg: 180, gamma: 3.3, components: 3, seed: 0 });
-        expect(sea.current.amplitude).toEqual(SET.amplitude);
+    it('a fade of length 0 is the new sea at once', () => {
+        expect(fadeWeight({ ...CALM, fadeStartS: 3, fadeLengthS: 0 }, 0)).toBe(1);
+    });
+    it('refuses a table with arrays of different lengths', () => {
+        const bad = { amplitude_m: [1], omega_rads: [], toward_rad: [0], phase_rad: [0] };
+        expect(() => seaFromMessage({ before: bad, after: bad, fade_start_s: 0, fade_length_s: 0 })).toThrow('different lengths');
     });
 });
 
-// elevation() is called thousands of times a frame on the CPU (the hull's contact test, the emitters'
-// waterline): its fast form must equal the plain sum term by term.
-describe('elevation (the CPU sum)', () => {
-    function reference(sea: SeaData, xN: number, yE: number, t: number): number {
-        const s = sea.current;
-        let eta = 0;
-        for (let i = 0; i < s.amplitude.length; i++) {
-            const mu = s.direction[i];
-            eta += s.amplitude[i] * Math.cos(s.omega[i] * t - s.k[i] * (xN * Math.cos(mu) + yE * Math.sin(mu)) + s.phase[i]);
-        }
-        return eta;
-    }
-    const set = (n: number, seed: number): WaveSetData => {
-        let r = seed;
-        const rnd = () => ((r = (r * 16807) % 2147483647) / 2147483647);
-        const arr = (f: () => number) => Array.from({ length: n }, f);
-        return { amplitude: arr(() => 0.02 * rnd()), omega: arr(() => 1 + 5 * rnd()), k: arr(() => 0.1 + 3 * rnd()),
-            direction: arr(() => 6.28 * rnd()), phase: arr(() => 6.28 * rnd()) };
-    };
-    it('equals the plain sum', () => {
-        const sea: SeaData = { ...CALM, current: set(64, 11) };
-        for (let k = 0; k < 50; k++) {
-            const xN = 40 * Math.sin(k * 1.7), yE = 40 * Math.cos(k * 2.3), t = 3 + 0.37 * k;
-            expect(elevation(sea, xN, yE, t)).toBeCloseTo(reference(sea, xN, yE, t), 12);
-        }
+describe('heightBound', () => {
+    it('one component: its amplitude; hundreds: 2 Hs, not the sum of the amplitudes', () => {
+        expect(heightBound(named('regular'))).toBeCloseTo(0.2, 12);
+        const sea = named('jonswap225');
+        expect(heightBound(sea)).toBeCloseTo(2 * sea.heightM, 12);
+        expect(sea.after.amplitude.reduce((a, v) => a + v, 0)).toBeGreaterThan(3 * sea.heightM);
+    });
+    it('in a fade it holds the two seas', () => {
+        expect(heightBound(named('fade'))).toBeCloseTo(2 * named('fade').heightM, 12);
+        expect(heightBound(named('to_calm'))).toBeCloseTo(0.2, 12);
     });
 });

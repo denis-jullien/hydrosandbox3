@@ -41,8 +41,11 @@ from __future__ import annotations
 
 import math
 from collections.abc import Mapping
-from dataclasses import dataclass, replace
+from dataclasses import dataclass, field, replace
 from types import MappingProxyType
+
+import numpy as np
+from numpy.typing import NDArray
 
 from hydrosandbox._checks import refused
 from hydrosandbox._site import caller_site
@@ -93,6 +96,9 @@ class StepRecord:
       the plant accepts after the step has not flown, so the record keeps the command before it.
       A record of a fault has the command of the call of `advance` that did not step.
     - `samples`: the samples that the sensor suite gives in the step.
+    - `strip_force_n`: the lattice force of every strip in the step
+      (`Outputs.strip_force_n`: (S, 3), N, body axes); None at step 0 and in the record of a
+      fault. `==` of two records leaves it out.
     - `health_lines`: the health lines of the call of `advance` (also those of a fault).
     - `command_active`: False while the plant waits, after a fault, or when the command is stale.
     - `notes`: "waits for the first command", "waits for the answer of step N", "command stale",
@@ -109,6 +115,7 @@ class StepRecord:
     health_lines: tuple[HealthLine, ...]
     command_active: bool
     notes: tuple[str, ...]
+    strip_force_n: NDArray[np.float64] | None = field(default=None, compare=False, repr=False)
 
 
 class Plant:
@@ -193,6 +200,12 @@ class Plant:
             return error.message
         return None
 
+    @property
+    def sea_fade(self) -> Fade:
+        """The sea in use: the fade from the sea before to the sea after (read only; `Fade.at`
+        gives the sea at a time). A fade that is done has the sea in use as its `new`."""
+        return self._fade
+
     def ready(self) -> bool:
         """True when `step()` makes a step."""
         return self._command is not None and not self._faulted and self.waits_for() is None
@@ -208,7 +221,8 @@ class Plant:
             return self._record
         out = self._sim.advance(self._state, command, sea=self._sea_now())
         self._faulted = not out.stepped
-        self._record = self._made(out.samples, out.health_lines, command)
+        self._record = self._made(out.samples, out.health_lines, command,
+                                  out.strip_force_n if out.stepped else None)
         self._events = ()
         return self._record
 
@@ -257,7 +271,8 @@ class Plant:
         return True, self._events
 
     def _made(self, samples: tuple[Sample, ...], health_lines: tuple[HealthLine, ...],
-              command: Command) -> StepRecord:
+              command: Command,
+              strip_force_n: NDArray[np.float64] | None = None) -> StepRecord:
         """The record of the present state; `command` is the command of the step that made it
         (the command of the trim at step 0)."""
         state = self._state
@@ -273,6 +288,7 @@ class Plant:
             health_lines=health_lines,
             command_active=active,
             notes=notes,
+            strip_force_n=strip_force_n,
         )
 
     def _remade(self) -> StepRecord:

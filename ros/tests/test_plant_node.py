@@ -17,18 +17,21 @@ from collections.abc import Callable, Iterator
 from pathlib import Path
 from typing import Any
 
+import numpy as np
 import pytest
 from diagnostic_msgs.msg import DiagnosticArray, DiagnosticStatus
 from hs_interfaces.msg import (
     ActuatorCommand,
     PlantRun,
+    PlantSea,
     PlantTruth,
     RadarSample,
     SeaTable,
+    ViewLoads,
     Vn300Sample,
 )
 from hs_interfaces.srv import Step
-from hs_plant.convert import seconds, stamp
+from hs_plant.convert import sea_of, seconds, stamp
 from hs_plant.diagnostics import DIAGNOSTICS_MIN_INTERVAL_NS, DIAGNOSTICS_PERIOD_NS, DiagnosticsPace
 from hs_plant.plant_node import MAX_STEPS_PER_CALL, POSE_REPEAT_S, PlantNode, StartFailure
 from rclpy.executors import SingleThreadedExecutor
@@ -419,6 +422,66 @@ def test_a_sea_message_is_applied_and_a_too_large_one_is_on_diagnostics(loop, mo
     lp.seas.publish(bad)
     lp.spin_until(lambda: any("one same length" in note for note in lp.notes()))
     assert len(given) == 2  # the core does not see a table that is not a sea
+
+
+def test_the_sea_in_use_is_latched_at_the_start_after_a_change_and_after_a_reset(loop):
+    # Live desk design 7.4: the page draws the sea of the plant from this topic only.
+    lp = loop(realtime_factor=2.0, sea_fade_s=1.0)
+    got: list[PlantSea] = []
+    lp.node.create_subscription(PlantSea, "/fcs/plant/sea", got.append, LATCHED)
+    lp.spin_until(lambda: len(got) == 1)  # with no /fcs/sea: the sea of the run
+    core = lp.plant.plant
+    assert sea_of(got[0].before) is None and sea_of(got[0].after) == core.sea_fade.new
+    assert (got[0].fade_start_s, got[0].fade_length_s) == (-1.0, 1.0)
+    lp.command()
+    lp.spin_until(lambda: any(t.step >= 20 for t in lp.truths))
+    assert len(got) == 1  # no message for a step
+
+    def table(amplitude_m: float, n: int = 1) -> SeaTable:
+        return SeaTable(amplitude_m=[amplitude_m] * n, omega_rads=[3.0] * n,
+                        toward_rad=[0.5] * n, phase_rad=[0.2] * n, depth_m=math.nan)
+
+    lp.seas.publish(table(0.05))
+    lp.spin_until(lambda: len(got) == 2)
+    assert sea_of(got[1].after) == sea_of(table(0.05))
+    assert got[1].fade_start_s == pytest.approx(seconds(got[1].stamp), abs=1e-9)
+    assert got[1].fade_start_s > 0.0
+    lp.spin_until(lambda: lp.truths[-1].step >= 80)  # in the fade
+    lp.seas.publish(table(0.02))
+    lp.spin_until(lambda: len(got) == 3)
+    assert sea_of(got[2].before) == core.sea_fade.old  # the sea of that instant, not 0.05 m
+    assert sea_of(got[2].before).amplitude_m[0] < 0.05
+    lp.seas.publish(table(0.001, SEA_ROWS + 1))
+    lp.spin_until(lambda: any("sea refused: " in note for note in lp.notes()))
+    assert len(got) == 3  # a refused sea is not in use
+    assert lp.call(Trigger, "/fcs/plant/reset", Trigger.Request()).success
+    lp.spin_until(lambda: len(got) == 4)
+    assert (got[3].epoch, got[3].fade_start_s, sea_of(got[3].before)) == (1, -1.0, None)
+    assert sea_of(got[3].after) == sea_of(table(0.02))
+
+
+def test_the_strip_forces_go_out_each_50_ms_and_only_with_a_reader(loop, monkeypatch):
+    lp = loop(realtime_factor=2.0)
+    core, forces, sent = lp.plant.plant, {}, []
+    real_step, real_send = core.step, lp.plant._view_loads.publish
+
+    def step() -> Any:
+        record = real_step()
+        forces[record.step] = record.strip_force_n
+        return record
+
+    monkeypatch.setattr(core, "step", step)
+    monkeypatch.setattr(lp.plant._view_loads, "publish", lambda m: (sent.append(m), real_send(m)))
+    lp.command()
+    lp.spin_until(lambda: any(t.step >= 40 for t in lp.truths))
+    assert sent == []  # no reader, no message
+    got: list[ViewLoads] = []
+    lp.node.create_subscription(ViewLoads, "/fcs/view/loads", got.append, RELIABLE)
+    lp.spin_until(lambda: len(got) >= 4)
+    times = [seconds(m.stamp) for m in got]
+    assert np.diff(times) == pytest.approx(0.05, abs=1e-6)
+    want = forces[round(times[0] / core.dt_s)]
+    assert np.asarray(got[0].strip_force_n).reshape(-1, 3) == pytest.approx(want, rel=1e-6)
 
 
 def test_each_sensor_of_the_suite_has_its_topic_and_the_stamp_is_the_sample_time(loop,

@@ -1,12 +1,12 @@
 // The spectral wake's owner: the bands for the render quality and the device (FFT self-test first:
 // until it passes the wake stays off; a failed workgroup FFT rebuilds once on the radix-2 FFT at the
-// sizes it was costed at), the forcing floor at the strut band's cell, the telemetry (Γ per panel via auxOutputsTracker, the latched
-// `/fcs/panels`), each frame the forcing elements (lift, struts, hull), the band steps, and the water's
+// sizes it was costed at), the forcing floor at the strut band's cell, the strip forces of the plant
+// (`/fcs/view/loads`), each frame the forcing elements (lift, struts, hull), the band steps, and the water's
 // uniforms (waterHooks.wakeBands); a readback of η at the struts for the spray's contact.
 import { Matrix4, Vector3, type Object3D } from 'three';
 import type { WebGPURenderer } from 'three/webgpu';
 import type { QualityLevel } from '$lib/sim/stores/renderQuality';
-import { auxOutputsTracker, type AuxOutputSample } from '$lib/sim/stores/auxOutputsTracker';
+import type { CraftSceneMsg } from '$lib/vessel/scene';
 import { watchTopics } from '$lib/ros/topics';
 import { BLANK_BAND, wakeBands, type BandSlot } from '$lib/sim/effects/waterHooks';
 import { get } from 'svelte/store';
@@ -14,7 +14,7 @@ import { deviceWorkgroupStorage } from '$lib/sim/webgpu';
 import { activeStrut } from '$lib/sim/stores/wakeStatus';
 import { FFT, GlobalFFT, type FftLike } from './fft';
 import { GpuBand, bandOrigin, bandsFor, sigmaFloor, smoothForward, substepsFor, type BandSpec } from './band';
-import { liftElements, offsetF32, packElements, panelSetFromMessage, staleFade, strutElements, type HullMapLike, type PanelSet, type StrutContact, type WakeElement } from './forcing';
+import { liftElements, offsetF32, packElements, staleFade, stripsOfScene, strutElements, type HullMapLike, type StripSet, type StrutContact, type WakeElement } from './forcing';
 import { MAX_ELEMENTS, SPONGE_RING } from './params';
 
 /** The body frame on `/tf` (FSD), the parent of the frames of the craft (tfTracker.ts). */
@@ -26,6 +26,8 @@ export const shouldClear = (jumped: boolean, epoch: number, lastEpoch: number): 
  *  at each reset with the new epoch (hs_plant/plant_node.py `_on_reset` → `_publish_run`), so the
  *  page does not decode PlantTruth at the plant rate for it (ruling R-T11c). */
 export const EPOCH_TOPIC = '/fcs/plant/run';
+/** The strip forces of the solver (hs_interfaces/ViewLoads). */
+export const LOADS_TOPIC = '/fcs/view/loads';
 /** Each epoch of the plant to `onEpoch`; the returned stop ends the watch. */
 export const watchEpoch = (onEpoch: (epoch: number) => void): (() => void) =>
     watchTopics((t) => t === EPOCH_TOPIC, (_t, m: { epoch: number }) => onEpoch(Number(m.epoch)));
@@ -38,10 +40,7 @@ export const wakeForSpray = <T extends { ready: boolean }>(level: number, w: T |
 /** Stopped below 0.2 m/s for 5 / γ0 = 250 s: the field has decayed (e^{−5}); until then its waves still move. */
 export const wakeIdle = (speed: number, stoppedFor: number): boolean => speed < 0.2 && stoppedFor > 250;
 
-export function latestGamma(samples: Map<string, Pick<AuxOutputSample, 't' | 'outputName' | 'values'>>): { t: number; values: Float32Array } | null {
-    for (const s of samples.values()) if (s.outputName === 'gamma') return { t: s.t, values: s.values };
-    return null;
-}
+interface ViewLoadsMsg { stamp: { sec: number; nanosec: number }; epoch: number; strip_force_n: Float32Array }
 
 export interface WakeInput {
     dt: number; boat: Vector3; velocity: Vector3; angular: Vector3; vessel: Object3D;
@@ -50,6 +49,8 @@ export interface WakeInput {
     emitters: readonly (StrutContact & { id: number })[]; hull: { map: HullMapLike; pose: Matrix4; wet: boolean } | null;
     seaHeight(x: number, z: number): number;
     depth: number; simT: number;
+    /** The scene of the vessel (its lattice), and the water density of the run (kg/m³). */
+    scene: CraftSceneMsg | null; densityKgm3: number;
     jumped: boolean; heightOn: boolean;
     /** The spray runs: its landing momentum forces the strut band. */
     splashOn: boolean;
@@ -59,9 +60,10 @@ export class SpectralWake {
     ready = false;
     readonly bands: GpuBand[] = [];
     private readonly slots: BandSlot[] = [];
-    private panels: PanelSet | null = null;
-    private readonly stopPanels: () => void;
-    private readonly releaseAux: () => void;
+    private loads: { t: number; epoch: number; force: ArrayLike<number> } | null = null;
+    private readonly stopLoads: () => void;
+    private strips: StripSet | null = null;
+    private stripsOf: CraftSceneMsg | null = null;
     private forward: [number, number] = [0, 0];
     private origins: [number, number][] = [];
     private lastEpoch = Number.NaN;
@@ -75,7 +77,7 @@ export class SpectralWake {
     private readonly stopEpoch: () => void;
     private stoppedFor = 0;
     private checkFrames = 3;
-    private warnedNoGamma = false;
+    private warnedNoLoads = false;
     /** The forcing floor (m): the strut band's cell. */
     private sigmaMin = 0.06;
     /** Bumped by each build and by dispose: a stale self-test result is ignored. */
@@ -88,9 +90,10 @@ export class SpectralWake {
         this.quality = quality;
         this.renderer = renderer;
         this.build(bandsFor(quality, { workgroupStorage: get(deviceWorkgroupStorage), workgroupFFT: true }, strut), (n) => new FFT(n), false);
-        this.stopPanels = watchTopics((t) => t === '/fcs/panels', (_t, m) => { this.panels = panelSetFromMessage(m); });
+        this.stopLoads = watchTopics((t) => t === LOADS_TOPIC, (_t, m: ViewLoadsMsg) => {
+            this.loads = { t: m.stamp.sec + m.stamp.nanosec * 1e-9, epoch: m.epoch, force: m.strip_force_n };
+        });
         this.stopEpoch = watchEpoch((epoch) => { this.epoch = epoch; });
-        this.releaseAux = auxOutputsTracker.acquire();
     }
 
     /** Builds the bands (one FFT per size), puts their textures in the slots, self-tests the FFTs; a
@@ -187,16 +190,17 @@ export class SpectralWake {
         this.indexLinks(f.vessel);
         // Forcing elements (world).
         this.els.length = 0;
-        const gamma = latestGamma(auxOutputsTracker.getByKind('per_panel'));
-        if ((!this.panels || !gamma) && !this.warnedNoGamma && f.simT > 5) {
-            this.warnedNoGamma = true;
-            console.info('[wake] no per-panel Γ or panel geometry from the simulator: foil lift omitted (struts and hull still force the wake)');
+        if (f.scene !== this.stripsOf) {
+            this.stripsOf = f.scene;
+            this.strips = f.scene ? stripsOfScene(f.scene) : null;
         }
-        if (this.panels && gamma) {
-            const fade = staleFade(f.simT - gamma.t);
-            const r = new Vector3();
-            liftElements(this.panels, gamma.values, fade, this.linkWorld,
-                (p, out) => out.copy(f.angular).cross(r.subVectors(p, f.boat)).add(f.velocity).negate(),
+        const body = this.linkWorld(BODY_TF_FRAME);
+        if (!this.loads && !this.warnedNoLoads && f.simT > 5) {
+            this.warnedNoLoads = true;
+            console.info(`[wake] no ${LOADS_TOPIC} from the plant: foil lift omitted (struts and hull still force the wake)`);
+        }
+        if (this.strips && this.loads && this.loads.epoch === this.epoch && body) {
+            liftElements(this.strips, this.loads.force, staleFade(f.simT - this.loads.t), f.densityKgm3, body, this.linkWorld,
                 f.seaHeight, this.els, this.sigmaMin);
         }
         strutElements(f.emitters, this.els, this.sigmaMin);
@@ -287,9 +291,8 @@ export class SpectralWake {
         for (const s of this.slots) s.on.value = 0;
         this.restoreBlanks();
         wakeBands.fineBox.value.z = -1;
-        this.stopPanels();
+        this.stopLoads();
         this.stopEpoch();
-        this.releaseAux();
         for (const b of this.bands) b.dispose();
     }
 }

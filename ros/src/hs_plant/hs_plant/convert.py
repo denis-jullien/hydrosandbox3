@@ -12,10 +12,12 @@ with no value; an empty array for a raw IMU vector of the VN-300.
 """
 
 import math
+from array import array
 from collections.abc import Iterable
 from dataclasses import dataclass
 from pathlib import Path
 
+import numpy as np
 from builtin_interfaces.msg import Time
 from diagnostic_msgs.msg import DiagnosticArray, DiagnosticStatus, KeyValue
 from geometry_msgs.msg import TransformStamped
@@ -23,15 +25,18 @@ from hs_interfaces.msg import (
     ActuatorCommand,
     ActuatorState,
     PlantRun,
+    PlantSea,
     PlantTruth,
     RadarSample,
     SeaTable,
+    ViewLoads,
     Vn300Sample,
 )
 from sensor_msgs.msg import JointState
 
 from hydrosandbox.health import HealthLine
 from hydrosandbox.plant import CommandMessage, Run, StepRecord
+from hydrosandbox.plant.fade import Fade
 from hydrosandbox.sea import Sea
 from hydrosandbox.sensors.a121 import A121Model, A121Value
 from hydrosandbox.sensors.element import Sample
@@ -101,6 +106,14 @@ def truth_msg(record: StepRecord) -> PlantTruth:
         quaternion_wxyz=truth.quaternion_wxyz, velocity_body_ms=truth.velocity_body_ms,
         rate_body_rads=truth.rate_body_rads, command_names=list(record.command),
         command_values=[float(v) for v in record.command.values()])
+
+
+def view_loads_msg(record: StepRecord) -> ViewLoads:
+    """The strip forces of the record (live desk design 6.3); a record with none gives an empty
+    array."""
+    force = record.strip_force_n
+    values = array("f") if force is None else array("f", force.astype(np.float32).tobytes())
+    return ViewLoads(stamp=stamp(record.time_s), epoch=record.epoch, strip_force_n=values)
 
 
 def actuator_state_msg(record: StepRecord) -> ActuatorState:
@@ -197,8 +210,8 @@ def plant_run_msg(run: Run, run_file: Path, mode: str, realtime_factor: float, e
     name and the shape and mechanism ids of the craft, the pacing, the epoch, the pause, each
     sensor of the suite with its period (`sensor_publication`), and the names of the commands
     of the plant in the order of the craft (the names that the gate of the core takes), the
-    mesh id of the solve, and the name and the half angle of the beam cone of each A121 model. A
-    sensor model with no message: `TypeError`."""
+    mesh id and the water density of the solve, and the name and the half angle of the beam
+    cone of each A121 model. A sensor model with no message: `TypeError`."""
     simulator = run.simulator
     craft = simulator.craft
     models = simulator.sensors.models if simulator.sensors is not None else ()
@@ -210,7 +223,7 @@ def plant_run_msg(run: Run, run_file: Path, mode: str, realtime_factor: float, e
         epoch=int(epoch), paused=bool(paused), sensor_names=[model.name for model in models],
         sensor_periods_s=[float(sensor_publication(model)[1]) for model in models],
         control_names=[control.name for control in craft.controls()],
-        mesh_id=simulator.solve.mesh_id,
+        mesh_id=simulator.solve.mesh_id, density_kgm3=float(simulator.solve.density_kgm3),
         radar_names=[model.name for model in radars],
         radar_half_angle_rad=[math.radians(model.footprint.half_angle_deg) for model in radars])
 
@@ -232,6 +245,24 @@ def sea_of(message: SeaTable) -> Sea | None:
         return None
     depth = None if math.isnan(message.depth_m) else float(message.depth_m)
     return Sea.from_table(*(list(array) for array in arrays), depth_m=depth)
+
+
+def sea_table_msg(sea: Sea | None) -> SeaTable:
+    """The `SeaTable` of a sea (the inverse of `sea_of`); None gives empty arrays."""
+    if sea is None:
+        return SeaTable(depth_m=math.nan)
+    return SeaTable(
+        amplitude_m=sea.amplitude_m.tolist(), omega_rads=sea.omega_rads.tolist(),
+        toward_rad=sea.toward_rad.tolist(), phase_rad=sea.phase_rad.tolist(),
+        depth_m=math.nan if sea.depth_m is None else float(sea.depth_m))
+
+
+def plant_sea_msg(fade: Fade, time_s: float, epoch: int) -> PlantSea:
+    """The sea of the plant and its fade (live desk design 7.4) at the sim time `time_s`."""
+    return PlantSea(
+        stamp=stamp(time_s), epoch=int(epoch), before=sea_table_msg(fade.old),
+        after=sea_table_msg(fade.new), fade_start_s=float(fade.start_s),
+        fade_length_s=float(fade.length_s))
 
 
 def diagnostics_of(record: StepRecord, late: bool, timing: Timing) -> DiagnosticArray:

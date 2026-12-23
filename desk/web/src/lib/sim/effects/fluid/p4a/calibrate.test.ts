@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { DEFAULTS, SPAWN_K_WGSL, WAKE_BOUND, activeCells, calibrate, substepsFor, waveBound } from './sim';
+import { DEFAULTS, SPAWN_K_WGSL, activeCells, calibrate, substepsFor } from './sim';
 import { SPAWN_K } from '../../sheet';
 
 describe('Particles4All lattice calibration', () => {
@@ -22,21 +22,6 @@ describe('Particles4All lattice calibration', () => {
         expect(Number.isFinite(a)).toBe(true);
         expect(b).toBeGreaterThan(0);
         expect(a / b).toBeCloseTo(4, 1);             // |∇C|² ∝ 1/h² at fixed ρ0
-    });
-});
-
-describe('wave height bound (landing test skipped above it)', () => {
-    it('is the sum of the live components’ amplitudes (the fade is ≤ 1)', () => {
-        const sea = new Float32Array(64 * 2 * 4);
-        sea[0] = 0.3; sea[4] = -0.2; sea[8] = 5;          // slots 0, 1 live (n = 2); slot 2 unused
-        expect(waveBound(sea, 2)).toBeCloseTo(0.5, 6);                // float32 data
-        expect(waveBound(sea, 0)).toBe(0);
-    });
-    it('adds the wake margin when the wake displaces the surface', () => {
-        const sea = new Float32Array(64 * 2 * 4);
-        sea[0] = 0.3;                                            // one live component, amplitude 0.3
-        expect(waveBound(sea, 1)).toBeCloseTo(0.3, 6);
-        expect(waveBound(sea, 1, true)).toBeCloseTo(0.3 + WAKE_BOUND, 6);
     });
 });
 

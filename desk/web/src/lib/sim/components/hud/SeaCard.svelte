@@ -1,15 +1,16 @@
 <!--
-  SeaCard — top-left HUD next to FlightCard: the /fcs/waves sea (fcs_waves) as
-  model, height, period and direction toward.
+  SeaCard — top-left HUD next to FlightCard: the sea of the plant
+  (/fcs/plant/sea): height, period and direction toward, computed from its components.
 -->
 <script lang="ts">
     import { Card, CardContent } from '$lib/components/ui/card';
     import { sea } from '$lib/waves/store';
 
-    const calm = $derived($sea.model === 'none' || !$sea.current.amplitude.some((a) => a > 0));
+    const calm = $derived($sea.kind === 'calm');
     const summary = $derived.by(() => {
-        const j = $sea.model === 'jonswap';
-        return `${$sea.model} H${j ? 's' : ''} ${$sea.heightM.toFixed(2)} m · T${j ? 'p' : ''} ${$sea.periodS.toFixed(1)} s · toward ${$sea.directionDeg.toFixed(0)}°`;
+        // Hs: the significant height; Te: the energy period (sea.ts).
+        const i = $sea.kind === 'irregular';
+        return `${$sea.kind} H${i ? 's' : ''} ${$sea.heightM.toFixed(2)} m · T${i ? 'e' : ''} ${$sea.periodS.toFixed(1)} s · toward ${$sea.directionDeg.toFixed(0)}°`;
     });
 </script>
 

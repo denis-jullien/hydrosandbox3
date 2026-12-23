@@ -43,7 +43,11 @@ Pacing:
 Topics: `/clock`; `/fcs/sensors/<sensor name>` (a sample in the step that gives it, stamped with
 its `t_sample_s`); `/fcs/plant/truth`; `/fcs/actuators/state`; `/fcs/plant/run` (transient
 local: the identity of the run and the pause state, at the end of the start, after each reset
-and after each change of the pause; not for each step); `/fcs/actuators/command` (in);
+and after each change of the pause; not for each step); `/fcs/plant/sea` (transient local: the sea
+in use with its fade, at the end of the start, after each accepted `/fcs/sea` and after each
+reset); `/fcs/view/loads`
+(the strip forces, at most each `VIEW_PERIOD_S` of sim time and only while it has a reader);
+`/fcs/actuators/command` (in);
 `/fcs/sea` (in, transient local); `/diagnostics`; `/tf` (`map` ENU to `base_link` FLU);
 `/joint_states`. Services: `/fcs/plant/reset`, `/fcs/plant/pause`, `/fcs/plant/step` (only while
 paused).
@@ -55,7 +59,15 @@ from pathlib import Path
 from typing import Any
 
 from diagnostic_msgs.msg import DiagnosticArray
-from hs_interfaces.msg import ActuatorCommand, ActuatorState, PlantRun, PlantTruth, SeaTable
+from hs_interfaces.msg import (
+    ActuatorCommand,
+    ActuatorState,
+    PlantRun,
+    PlantSea,
+    PlantTruth,
+    SeaTable,
+    ViewLoads,
+)
 from hs_interfaces.srv import Step
 from rclpy.clock import Clock as SteadyClock
 from rclpy.clock_type import ClockType
@@ -75,12 +87,14 @@ from hs_plant.convert import (
     diagnostics_of,
     joint_state_msg,
     plant_run_msg,
+    plant_sea_msg,
     sample_msg,
     sea_of,
     sensor_publication,
     stamp,
     tf_of,
     truth_msg,
+    view_loads_msg,
 )
 from hs_plant.diagnostics import DiagnosticsPace
 from hs_plant.entry import run_node
@@ -100,6 +114,9 @@ FAST_PERIOD_S = 0.010
 """A sensor with a period below this value is published best effort with depth 1 (the brief of
 task 8 of the plan: a 400 Hz sensor; no source for the limit)."""
 
+VIEW_PERIOD_S = 0.050
+"""The least sim time between two messages of `/fcs/view/loads` (live desk design 6.3)."""
+
 MAX_STEPS_PER_CALL = 2000
 """The largest count of steps of one call of `/fcs/plant/step` (ruling P16): 10 s of sim time at
 5 ms (no source). The steps of one call run in one callback, so the node reads no pause, reset or
@@ -114,8 +131,10 @@ COMMAND_QOS = QoSProfile(depth=1, reliability=ReliabilityPolicy.RELIABLE)
 command counts."""
 _LATCHED = QoSProfile(depth=1, reliability=ReliabilityPolicy.RELIABLE,
                       durability=DurabilityPolicy.TRANSIENT_LOCAL)
-"""The QoS of `/fcs/sea` (in) and `/fcs/plant/run` (out): a reader that starts later gets the
-last message."""
+"""The QoS of `/fcs/sea` (in), `/fcs/plant/run` and `/fcs/plant/sea` (out): a reader that starts
+later gets the last message."""
+_VIEW = QoSProfile(depth=1, reliability=ReliabilityPolicy.RELIABLE)
+"""The QoS of `/fcs/view/loads`: a slow page gets the newest message only."""
 _MODES = ("realtime", "lockstep")
 POSE_REPEAT_S = 1.0
 """The wall time between two repeats of the pose on `/tf` while the plant is paused (no source;
@@ -176,6 +195,9 @@ class PlantNode(Node):
         self._actuators = self.create_publisher(ActuatorState, "/fcs/actuators/state",
                                                 RELIABLE_QOS)
         self._identity = self.create_publisher(PlantRun, "/fcs/plant/run", _LATCHED)
+        self._sea = self.create_publisher(PlantSea, "/fcs/plant/sea", _LATCHED)
+        self._view_loads = self.create_publisher(ViewLoads, "/fcs/view/loads", _VIEW)
+        self._viewed: tuple[int, float] | None = None  # (epoch, time) of its last message
         self._diagnostics = self.create_publisher(DiagnosticArray, "/diagnostics", RELIABLE_QOS)
         self._tf = self.create_publisher(TFMessage, "/tf", RELIABLE_QOS)
         self._joints = self.create_publisher(JointState, "/joint_states", RELIABLE_QOS)
@@ -209,6 +231,7 @@ class PlantNode(Node):
         self.create_timer(POSE_REPEAT_S, self._on_pose_repeat, clock=self._steady)
         self._publish_diagnostics(self._plant.record)
         self._publish_run()
+        self._publish_sea()
 
     @property
     def plant(self) -> Plant:
@@ -273,12 +296,29 @@ class PlantNode(Node):
                 self._sensors[sample.sensor].publish(sample_msg(sample))
         self._tf.publish(TFMessage(transforms=[tf_of(record)]))
         self._joints.publish(joint_state_msg(record))
+        if self._view_is_due(record):
+            self._view_loads.publish(view_loads_msg(record))
+            self._viewed = (record.epoch, record.time_s)
+
+    def _view_is_due(self, record: StepRecord) -> bool:
+        """True when `/fcs/view/loads` has a reader and its last message is of another epoch or
+        `VIEW_PERIOD_S` old (less half a step: the times are sums of steps)."""
+        if record.strip_force_n is None or self._view_loads.get_subscription_count() == 0:
+            return False
+        if self._viewed is None or self._viewed[0] != record.epoch:
+            return True
+        return record.time_s - self._viewed[1] >= VIEW_PERIOD_S - 0.5 * self._plant.dt_s
 
     def _publish_run(self) -> None:
         """The identity of the run and the pause state on `/fcs/plant/run` (studio live design
         7.1)."""
         self._identity.publish(plant_run_msg(self._run, self._run_file, self._mode, self._factor,
                                              self._plant.record.epoch, self._paused))
+
+    def _publish_sea(self) -> None:
+        """The sea in use and its fade on `/fcs/plant/sea` (live desk design 7.4)."""
+        record = self._plant.record
+        self._sea.publish(plant_sea_msg(self._plant.sea_fade, record.time_s, record.epoch))
 
     def _diagnostics_on_change(self, record: StepRecord) -> None:
         if (_diagnostics_key(record) != self._diagnostics_key
@@ -320,7 +360,8 @@ class PlantNode(Node):
             if self._pace.change(self._now_ns(), fault=False):
                 self._publish_diagnostics(self._plant.record)
             return
-        self._plant.set_sea(sea)
+        if self._plant.set_sea(sea) is None:
+            self._publish_sea()
         self._diagnostics_on_change(self._plant.record)
 
     def _on_reset(self, request: Trigger.Request, response: Trigger.Response
@@ -329,6 +370,7 @@ class PlantNode(Node):
         self._publish(record, samples=False)
         self._diagnostics_on_change(record)
         self._publish_run()
+        self._publish_sea()
         response.success = True
         response.message = f"epoch {record.epoch}: the plant waits at step 0 for a command"
         return response

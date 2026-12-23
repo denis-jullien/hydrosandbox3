@@ -117,6 +117,8 @@ The topics and their QoS, for a node that subscribes (`hs_plant/plant_node.py`):
 | `/fcs/sensors/<sensor name>` | out | reliable, depth 10, for a period of 10 ms or more |
 | `/fcs/plant/truth`, `/fcs/actuators/state` | out | reliable, depth 10 |
 | `/fcs/plant/run` | out | reliable, depth 1, transient local (3) |
+| `/fcs/plant/sea` | out | reliable, depth 1, transient local (4) |
+| `/fcs/view/loads` | out | reliable, depth 1, only with a reader (5) |
 | `/diagnostics`, `/tf`, `/joint_states` | out | reliable, depth 10 |
 | `/fcs/actuators/command` | in | reliable, depth 1 (only the newest command counts) |
 | `/fcs/sea` | in | reliable, depth 1, transient local (2) |
@@ -131,6 +133,11 @@ it), `radar_names` (each A121 of the sensor suite, in the order of the suite) an
 `Footprint.half_angle_deg` in rad; the desk draws the range cones with it). The plant
 publishes it at the end of its start, after each reset and after each change of the pause; not
 for each step. A reader that starts later gets the last message (subscribe transient local).
+`density_kgm3` (2026-12-23) is the water density of the run. (4) `hs_interfaces/PlantSea`: the sea in
+which the plant flies: the table before, the table after, the start and the length of the fade. It
+goes out at the end of the start, after each accepted `/fcs/sea` and after each reset. The desk
+draws its water from this topic. (5) `hs_interfaces/ViewLoads`: the lattice force of each strip, in
+body axes, each 50 ms of sim time. The desk makes the waves of the foils with it.
 
 A step gives up to two VN-300 samples, and in lockstep the plant sends the steps of one
 controller period at once (8 VN-300 samples at 20 ms, 20 at 50 ms). So a subscriber of a fast

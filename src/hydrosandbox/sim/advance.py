@@ -919,6 +919,13 @@ class Outputs:
         }
         return LoadsView(parts, pods, propellers, craft=table.craft)
 
+    @property
+    def strip_force_n(self) -> NDArray[np.float64]:
+        """The lattice force of every strip of the step, (S, 3) in N, body axes, in the strip
+        order of the layout (`strip_point` of `hs.export.scene`): the rows that `loads` gives by
+        part. Read only. `UnknownKeys` when no step was made."""
+        return _read_only(self._made("loads").strip_force_n)
+
     def joint_load_of(self, joint: Joint) -> JointLoad:
         """The `JointLoad` of the joint `joint` (design 19.34, "The joint load"; design 6.9:
         asked by its joint), at the joint angles of the step, about the pivot of the definition
