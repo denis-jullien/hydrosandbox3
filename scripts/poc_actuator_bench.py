@@ -2,15 +2,15 @@
 
     python scripts/poc_actuator_bench.py --fmu <file.fmu> --out <file.json> [--case NAME]...
 
-Run it in the environment `ros` with `HS_STORE` set (the run file of the POC makes a trim). Any
+Run it in the environment `ros`. It uses no GPU, and at most 6 processes (in `hold`). Any
 FMU with the inputs and outputs of `vessels/poc/hydraulics/poc_fmu.fmu` works, so the same bench
 measures the loop before and after a change of the loop.
 
 Cases (the exchange step is 1 ms, the internal step is 50 us, the settling is 2 s):
 
 - `steps`: one port surface steps by 0.1, 0.5 and 2 deg, up and down, with the load at 0, at the
-  trim load, and at the margin load (each sign). Gives t63, t90, the overshoot and the offset
-  from the reference at the end of the settling.
+  trim load, and at the margin load (each sign, with the two starts below). Gives t63, t90, the
+  overshoot and the offset from the reference at the end of the settling.
 - `ramp`: one port surface follows a ramp for 1 s. Gives the following error after 0.5 s.
 - `all_six`: the six surfaces go to a large angle and come back. Gives the 10 to 90 % rate and
   the 20 to 60 % rate for each surface and direction, the part of the commanded move that was
@@ -18,11 +18,19 @@ Cases (the exchange step is 1 ms, the internal step is 50 us, the settling is 2 
 - `alone`: each port surface makes the move of `all_six` with its loads, the others hold.
 - `load`: the references are constant and the load steps from 0 to the trim load. Gives the
   largest error and the error after 1 s.
-- `hold`: constant loads and references for 10 s, with the load at 0, at the trim load and at the
-  margin load of each sign, on the six surfaces at the same time. Gives the peak to peak of the
-  angle and of the rod force `pA A1 - pB A2` in the last 5 s, and the main frequency of the force.
+- `hold`: constant loads and references for 10 s. One kind at a time, both sides together, is at
+  each angle of `HOLD_ANGLES_DEG` with each load of `hold_loads`; the other surfaces are at the
+  trim. At 1 s the two references move by 0.1 deg for 50 ms. The last 5 s are judged. Gives the
+  peak to peak of the angle, and of the rod force `pA A1 - pB A2` above 20 Hz (the ripple: a
+  cycle) and below it (the drift), and if the ripple grows. Each point has the two starts below.
 - `flip`: all six references change by plus and minus 0.5 deg each 50 ms for 3 s. Gives the rms
   of the angle over the rms of the reference, and the lowest junction pressure.
+
+Two starts: `loaded` has the load from the time 0, when the two chambers have the same pressure. A
+large load then moves the rod so fast that one chamber becomes empty, and the FMU keeps it empty
+for tens of seconds (the cavitation check of the Hopsan blocks). `unloaded` starts with no load and
+puts it on in 0.5 s. `off_balance_n` shows the difference: it is the force at the valve ports less
+the load, about 0 at rest with two full chambers.
 
 The JSON has the units in the names of the keys: deg, deg/s, ms, bar, N, N m, Hz. Each row names
 its case, surface, sign and load. A value that was never reached is null.
@@ -34,16 +42,15 @@ import argparse
 import hashlib
 import json
 import math
-import runpy
+import os
 import sys
 from collections.abc import Callable, Mapping, Sequence
+from concurrent.futures import ProcessPoolExecutor
 from dataclasses import dataclass
 from pathlib import Path
 from typing import Any
 
 import numpy as np
-
-ROOT = Path(__file__).resolve().parent.parent
 
 EXCHANGE_S = 1e-3
 INTERNAL_STEP_S = 5e-5   # the value of vessels/poc/plant_hydraulic.py
@@ -83,6 +90,21 @@ LOAD_S = 2.0
 LOAD_LATE_S = 1.0
 HOLD_S = 10.0
 HOLD_JUDGED_S = 5.0   # the last part; a slow decay of the start is not in it
+# The angles of `hold`, with the trim angle of each kind: choices over the travel.
+HOLD_ANGLES_DEG = {"flap": (-7.0, -5.0, -2.0, 3.0, 6.0, 10.0), "rake": (-3.0, 3.0, 6.0, 9.0),
+                   "yaw": (-30.0, -15.0, 15.0, 30.0)}
+# The largest loads of the flights, `ALL_SIX_LOAD_NM`, rounded up. The flap has 8 kN m too: a cycle
+# can be larger there than at the margin load.
+HOLD_LOADS_NM = {"flap": (7000.0, 8000.0, 9000.0), "rake": (7000.0, 25000.0),
+                 "yaw": (650.0, 6000.0)}
+# A small disturbance (a choice): it shows a cycle that grows too slowly from nothing.
+STARTS = ("loaded", "unloaded")
+LOAD_ON_S = 0.5   # of the start `unloaded`: a choice
+HOLD_KICK_DEG, HOLD_KICK_AT_S, HOLD_KICK_S = 0.1, 1.0, 0.05
+RIPPLE_FROM_HZ = 20.0
+FORCE_PAD_S = 0.2   # half of the length of the filter that parts ripple and drift
+GROWTH, GROWTH_FROM_N = 1.5, 20.0   # a ripple that grows more than this in 2.5 s is a cycle
+PROCESSES = 6
 FLIP_AMPLITUDE_DEG = 0.5
 FLIP_PERIOD_S = 0.05
 FLIP_S = 3.0
@@ -156,6 +178,28 @@ def rod_force_n(kind: str, p_a: Any, p_b: Any) -> Any:
     return math.pi / 4 * (p_a * bore**2 - p_b * (bore**2 - rod**2))
 
 
+def force_ripple(force_n: Samples, dt_s: float) -> dict[str, float | bool | int]:
+    """The ripple above 20 Hz and the drift below it of a force, without the first and the last
+    `FORCE_PAD_S` of the samples. The ripple grows if its peak to peak in the second half is more
+    than 1.5 times that in the first half and more than 20 N. `force_drift_turns` is the number of
+    times that the drift crosses the line from its first to its last value."""
+    force, pad = np.asarray(force_n, dtype=float), round(FORCE_PAD_S / dt_s)
+    # A low-pass of 20 Hz: a sinc with a Hamming window, with no phase shift.
+    k = np.arange(-pad, pad + 1)
+    weights = np.sinc(2.0 * RIPPLE_FROM_HZ * dt_s * k) * np.hamming(2 * pad + 1)
+    drift = np.convolve(force, weights / weights.sum(), mode="valid")
+    ripple = force[pad:-pad] - drift
+    first, second = (peak_to_peak(half) for half in np.array_split(ripple, 2))
+    side = np.sign(drift - np.linspace(drift[0], drift[-1], len(drift)))[1:-1]
+    return {
+        "force_ripple_n": peak_to_peak(ripple),
+        "force_ripple_hz": main_frequency_hz(ripple, dt_s),
+        "force_ripple_grows": second > max(GROWTH * first, GROWTH_FROM_N),
+        "force_drift_n": peak_to_peak(drift),
+        "force_drift_turns": int(np.count_nonzero(np.diff(side))),
+    }
+
+
 def json_text(result: Any) -> str:
     """`result` as JSON, with null for each value that is not finite."""
     def clean(value: Any) -> Any:
@@ -188,17 +232,34 @@ class Bench:
     """The runs of the FMU `fmu`."""
 
     def __init__(self, fmu: Path) -> None:
-        self.fmu = fmu
-        # The run file makes a trim, so it needs HS_STORE. It is used for its links only.
-        self.links = runpy.run_path(str(ROOT / "vessels/poc/plant_hydraulic.py"))["LINKS"]
+        from hydrosandbox.plant.fmu_drive import RodLink
 
-    def run(self, start_loads: Mapping[str, float], plan: Plan, steps: int) -> Trace:
+        self.fmu = fmu
+        # The rods of `vessels/poc/plant_hydraulic.py`. That file makes a trim, which needs a GPU.
+        self.links = tuple(
+            RodLink(f"{kind}_{side}", f"{kind}_{letter}", lever_m, math.radians(end_deg), retract)
+            for kind, lever_m, end_deg, retract in (
+                ("flap", 0.14, 15.0, True), ("rake", 0.98, 4.0, False), ("yaw", 0.25, 35.0, False))
+            for side, letter in (("port", "P"), ("stbd", "S")))
+
+    def run(self, start_loads: Mapping[str, float], plan: Plan, steps: int,
+            start_rad: Mapping[str, float] = TRIM_RAD, start: str = "loaded") -> Trace:
+        """`steps` samples of `plan`. With the start `unloaded` the start loads come on in
+        `LOAD_ON_S` after the settling, then the rod rests as long as the settling; the samples
+        come after that."""
         from hydrosandbox.plant.fmu_drive import FmuDrive
 
         drive = FmuDrive(self.fmu, self.links, internal_step_s=INTERNAL_STEP_S,
                          settle_s=SETTLE_S)
         try:
-            first = drive.start(TRIM_RAD, start_loads)
+            if start == "loaded":
+                first = drive.start(start_rad, start_loads)
+            else:
+                first = drive.start(start_rad, dict.fromkeys(THINGS, 0.0))
+                for k in range(round((LOAD_ON_S + SETTLE_S) / EXCHANGE_S)):
+                    on = min(1.0, (k + 1) * EXCHANGE_S / LOAD_ON_S)
+                    first = drive.step(start_rad, {n: on * v for n, v in start_loads.items()},
+                                       EXCHANGE_S)
             before = {n: math.degrees(first.angles[n]) for n in THINGS}
             angles: dict[str, list[float]] = {n: [] for n in THINGS}
             forces: dict[str, list[float]] = {n: [] for n in THINGS}
@@ -252,18 +313,20 @@ def case_steps(bench: Bench) -> list[dict]:
             "margin_plus": {**TRIM_LOAD_NM, thing: MARGIN_LOAD_NM[kind]},
             "margin_minus": {**TRIM_LOAD_NM, thing: -MARGIN_LOAD_NM[kind]},
         }
-        for load_name, load in loads.items():
+        points = [(name, load, start) for name, load in loads.items()
+                  for start in (STARTS if name.startswith("margin") else STARTS[:1])]
+        for load_name, load, start in points:
             for size in STEP_SIZES_DEG:
                 for sign in (1, -1):
                     target = TRIM_RAD[thing] + sign * _rad(size)
                     refs = {**TRIM_RAD, thing: target}
                     trace = bench.run(load, lambda k, refs=refs, load=load: (refs, load),
-                                      round(STEP_S / EXCHANGE_S))
+                                      round(STEP_S / EXCHANGE_S), start=start)
                     a0 = trace.before_deg[thing]
                     part = _part(trace, thing, a0, math.degrees(target))
                     rows.append({
                         "case": "steps", "surface": thing, "sign": sign, "step_deg": size,
-                        "load_case": load_name, "load_nm": load[thing],
+                        "load_case": load_name, "load_nm": load[thing], "start": start,
                         "start_offset_deg": a0 - _trim_deg(thing),
                         "t63_ms": 1e3 * time_to(part, 1 - math.exp(-1), EXCHANGE_S),
                         "t90_ms": 1e3 * time_to(part, 0.9, EXCHANGE_S),
@@ -347,29 +410,48 @@ def case_load(bench: Bench) -> list[dict]:
     return rows
 
 
+def hold_loads(kind: str) -> dict[str, dict[str, float]]:
+    """The loads of the two surfaces of `kind` in `hold`, by the name of the load."""
+    names = [n for n in THINGS if _kind(n) == kind]
+    loads: dict[str, dict[str, float]] = {
+        "zero": {n: 0.0 for n in names}, "trim": {n: TRIM_LOAD_NM[n] for n in names}}
+    for size in HOLD_LOADS_NM[kind]:
+        for sign in (1.0, -1.0):
+            loads[f"{sign * size / 1000.0:+g} kN m"] = {n: sign * size for n in names}
+    return loads
+
+
+def hold_point(fmu: Path, kind: str, angle_rad: float, load_name: str,
+               load: Mapping[str, float], start: str) -> list[dict]:
+    """One run of `hold`: the two surfaces of `kind` at `angle_rad` with `load`."""
+    references = {**TRIM_RAD, **dict.fromkeys(load, angle_rad)}
+    kicked = {**references, **dict.fromkeys(load, angle_rad + _rad(HOLD_KICK_DEG))}
+    loads = {**TRIM_LOAD_NM, **load}
+    pad, judged = round(FORCE_PAD_S / EXCHANGE_S), round(HOLD_JUDGED_S / EXCHANGE_S)
+    kick = range(round(HOLD_KICK_AT_S / EXCHANGE_S),
+                 round((HOLD_KICK_AT_S + HOLD_KICK_S) / EXCHANGE_S))
+    bench = Bench(fmu)
+    trace = bench.run(loads, lambda k: (kicked if k in kick else references, loads),
+                      round(HOLD_S / EXCHANGE_S) + pad, references, start)
+    link = {link.thing: link for link in bench.links}
+    return [{
+        "case": "hold", "surface": n, "angle_deg": math.degrees(angle_rad), "sign": 1,
+        "load_case": load_name, "load_nm": loads[n], "start": start,
+        "peak_to_peak_deg": peak_to_peak(trace.angle_deg[n][-judged - pad:-pad]),
+        "off_balance_n": float(np.mean(trace.force_n[n][-judged:]))
+        - link[n].force_n(_rad(float(trace.angle_deg[n][-1])), loads[n]),
+        **force_ripple(trace.force_n[n][-judged - 2 * pad:], EXCHANGE_S),
+        "lowest_junction_bar": trace.lowest_junction_bar,
+    } for n in load]
+
+
 def case_hold(bench: Bench) -> list[dict]:
-    cases = {
-        "zero": {n: 0.0 for n in THINGS},
-        "trim": dict(TRIM_LOAD_NM),
-        "margin_plus": {n: MARGIN_LOAD_NM[_kind(n)] for n in THINGS},
-        "margin_minus": {n: -MARGIN_LOAD_NM[_kind(n)] for n in THINGS},
-    }
-    judged = round(HOLD_JUDGED_S / EXCHANGE_S)
-    rows = []
-    for load_name, loads in cases.items():
-        trace = bench.run(loads, lambda k, loads=loads: (TRIM_RAD, loads),
-                          round(HOLD_S / EXCHANGE_S))
-        for n in THINGS:
-            force = trace.force_n[n][-judged:]
-            rows.append({
-                "case": "hold", "surface": n, "sign": 1, "load_case": load_name,
-                "load_nm": loads[n],
-                "peak_to_peak_deg": peak_to_peak(trace.angle_deg[n][-judged:]),
-                "force_peak_to_peak_n": peak_to_peak(force),
-                "force_frequency_hz": main_frequency_hz(force, EXCHANGE_S),
-                "lowest_junction_bar": trace.lowest_junction_bar,
-            })
-    return rows
+    points = [(bench.fmu, kind, angle, name, load, start)
+              for kind, angles in HOLD_ANGLES_DEG.items()
+              for angle in sorted([TRIM_RAD[f"{kind}_port"], *map(_rad, angles)])
+              for name, load in hold_loads(kind).items() for start in STARTS]
+    with ProcessPoolExecutor(PROCESSES) as pool:
+        return [row for rows in pool.map(hold_point, *zip(*points, strict=True)) for row in rows]
 
 
 def case_flip(bench: Bench) -> list[dict]:
@@ -408,6 +490,7 @@ def main(argv: Sequence[str] | None = None) -> int:
     parser.add_argument("--case", action="append", choices=CASES,
                         help="a case to run; give more than one time; default is all")
     args = parser.parse_args(argv)
+    os.environ["CUDA_VISIBLE_DEVICES"] = ""   # before the import of hydrosandbox
     fmu = args.fmu.resolve()
     bench = Bench(fmu)
     result: dict = {

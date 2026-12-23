@@ -6,7 +6,9 @@ import math
 import pytest
 
 from scripts.poc_actuator_bench import (
+    FORCE_PAD_S,
     following_error,
+    force_ripple,
     json_text,
     main_frequency_hz,
     peak_to_peak,
@@ -68,3 +70,32 @@ def test_a_value_that_was_never_reached_is_null_in_the_json():
     text = json_text({"rows": [{"t90_ms": math.nan, "t63_ms": 1.0}]})
     assert json.loads(text) == {"rows": [{"t90_ms": None, "t63_ms": 1.0}]}
     assert "NaN" not in text
+
+
+def _force(size, frequency_hz=345.0, growth_per_s=0.0, drift_n_per_s=0.0):
+    """A force of 5 s with the pad of the filter at each end."""
+    count = round((5.0 + 2 * FORCE_PAD_S) * 1000)
+    return [4.0e4 + drift_n_per_s * t + size * math.exp(growth_per_s * t)
+            * math.sin(2 * math.pi * frequency_hz * t) for t in (k * 0.001 for k in range(count))]
+
+
+@pytest.mark.parametrize("frequency_hz", [45.0, 70.0, 246.0, 345.0])
+def test_the_ripple_of_a_cycle_on_a_drift(frequency_hz):
+    ripple = force_ripple(_force(100.0, frequency_hz, drift_n_per_s=1000.0), 0.001)
+    assert ripple["force_ripple_n"] == pytest.approx(200.0, rel=0.03)
+    assert ripple["force_ripple_hz"] == pytest.approx(frequency_hz, abs=0.3)
+    assert ripple["force_drift_n"] == pytest.approx(5000.0, rel=0.03)
+    assert not ripple["force_ripple_grows"]
+
+
+def test_a_slow_drift_is_no_ripple():
+    ripple = force_ripple(_force(400.0, 0.5), 0.001)
+    assert ripple["force_ripple_n"] < 1.0
+    assert ripple["force_drift_n"] == pytest.approx(800.0, rel=0.01)
+    assert ripple["force_drift_turns"] >= 4   # it oscillates
+
+
+def test_a_ripple_that_grows_is_found_when_it_is_still_small():
+    # 17 N at first; the limit of the flap is 446 N.
+    assert force_ripple(_force(8.0, growth_per_s=0.3), 0.001)["force_ripple_grows"]
+    assert not force_ripple(_force(0.5, growth_per_s=0.3), 0.001)["force_ripple_grows"]
