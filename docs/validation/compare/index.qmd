@@ -1,0 +1,59 @@
+---
+title: "Comparisons: measurement, HS and LL"
+---
+
+Each page compares three columns for the same geometry, water and motion:
+
+- **Measurement**: points read from the figures of the paper, with their reading uncertainty.
+- **HS**: the vortex lattice of hydrosandbox3.
+- **LL**: the lifting line of fcs-sandbox2 (`fcs_sim`, `LLCore`).
+
+The measurement is the judge. That HS and LL agree does not show that they are correct.
+
+A page runs no solver. It reads JSON files and draws them:
+
+| File | Made by |
+|---|---|
+| `tests/validation/data/<case>*.json` | read from the paper (each file gives the calibration) |
+| `docs/validation/*.json` | the HS validation scripts (`scripts/validate_*.py`) |
+| `docs/validation/compare/results/<case>_hs.json` | `scripts/compare_hs.py` |
+| `docs/validation/compare/results/<case>_ll.json` | `scripts/compare_ll.py`, with the Python of fcs-sandbox2 |
+
+`scripts/compare_cases.py` gives the same geometry and conditions to the two codes.
+`pixi run -e docs compare-pages` writes the pages to `docs/validation/compare/build` (not in git).
+
+## Summary
+
+The mean errors with the default settings of each code, and with natural transition (n_crit 9).
+
+| Case | Value | HS default / natural | LL default / natural |
+|---|---|---|---|
+| [Wadlin 1955](wadlin1955.qmd) | lift slope, aspect ratio 10, deep | -2.1 % / -0.3 % | +2.7 % / +4.2 % |
+| | loss of lift at 0.59 chords, aspect ratio 4 | +1.5 % (lattice) | +3.6 % / +3.2 % |
+| [Jacobs and Clay 1936](jacobs1936.qmd) | lift slope, aspect ratio 6, no free surface | +2.2 % / +1.4 % | +8.9 % / +8.0 % |
+| | drag below 5 deg (counts) | -8 / -27 | -1 / -21 |
+| [Wilson 1983](wilson1983.qmd) | lift slope, one chord deep | +4.3 % / +0.9 % | +12.5 % / +9.4 % |
+| | lift in head waves, Fn 1.22 / Fn 3.66 | -15 % / -6 % (lattice) | -7 % / +13 % (steady, n_crit 9) |
+| [Weber and Brebner 1951](weber1951.qmd) | lift, sweep 45 deg, 2 to 10 deg | -2.9 to +4.2 % / -4.6 to +2.4 % | +4.3 to +6.6 % / +1.8 to +9.3 % |
+| [Martinez-Barbera 2025](martinezbarbera2025.qmd) | lift slope of a kitefoil, deep | -2.4 % / +4.3 % | +1.3 % / +5.8 % |
+| | loss of lift, 1 chord | -0.6 % | +2.1 % / +3.1 % |
+| [Morch 1992](morch1992.qmd) | lift ratio of the aft foil, mean size of the error, front 0 / 4 deg | 0.13 / 0.10 (lattice) | 0.12 / 0.14 (default) |
+| [Day 2019](day2019.qmd) | slope with incidence of a Moth T-foil, 3.5 / 4.5 m/s | +3 / +2 % (default) | +6 / +6 % (default) |
+| | same foil, lift change from flap -6 to 6 deg / measured | 2.1 to 3.2 times | 2.3 to 3.0 times |
+| [Beaver 2009](beaver2009.qmd) | lift slope, Vendor2 rudder / Hungry Beaver / Vendor2 daggerboard | +3.6 / -4.0 / +7.8 % (default) | +9.5 / +1.0 / +13.0 % (default) |
+| | effect of the flap, Hungry Beaver, flap down | +33 % / +41 % | +37 % / +52 % |
+| | lift at 6 in / 24 in, Vendor2 rudder (test 0.931) | 0.937 / 0.937 | 0.919 / 0.919 |
+| [Kramer 2018](kramer2018.qmd) (CFD) | loss of lift, 1 chord, Fr_h 4 | +0.5 % / +0.6 % | -2.7 % / -3.5 % |
+| [Perali 2024](perali2024.qmd) (RANS) | loss of lift, 0.5 chords, heel 20 deg | +5.7 % / +4.8 % | -0.3 % / -0.7 % |
+
+## Cases that are not here
+
+| Case | Reason |
+|---|---|
+| Kim and Yamato 2004 | the flap chord and the places of the struts are not given |
+| Godo 2024 (HFF1) | the twist and the ordinates are not in the corpus |
+| Two-dimensional sections | the two codes take their section data from NeuralFoil: this is a test of NeuralFoil |
+| Beaver 2009, the other three foils | Vendor1: the sections are not named; Hungry Beaver rudder: a second plain foil, the Vendor2 rudder is the cleaner case |
+| Theodorsen, Halfman | theory or two-dimensional; the Wilson waves test the unsteady lift |
+| Ventilation cases | HS has no ventilation model |
+| POC RANS (66 cases) | StarCCM runs on a geometry that is not known exactly |

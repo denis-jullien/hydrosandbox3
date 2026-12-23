@@ -448,3 +448,10 @@ def test_a_run_file_of_another_checkout_is_the_same_run_file(script):
     here = script.ROOT / "vessels" / "poc" / "plant.py"
     assert script._named(Path("/other/hs/vessels/poc/plant.py")) == script._named(here)
     assert script._named(here.with_name("plant_hydraulic.py")) != script._named(here)
+
+
+def test_the_exchange_is_a_whole_part_of_the_plant_step(script):
+    assert script.exchange_of(0.01, "--cylinders") == (1e-3, 10)
+    assert script.exchange_of(0.0125, "--cylinders") == (5e-4, 25)   # 12 parts of 1 ms lose time
+    with pytest.raises(script.Stop, match="whole count"):
+        script.exchange_of(0.0123, "--cylinders")

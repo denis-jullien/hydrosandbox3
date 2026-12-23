@@ -1,0 +1,70 @@
+{
+ "about": "The NACA 23012 wing of aspect ratio 6 of Jacobs and Clay (NACA Report 530, 1936) in the variable-density wind tunnel: lift and drag coefficients against incidence. MEASURED, as plotted by godo2023.",
+ "source": {
+  "cite_key": "godo2023",
+  "figure": "Fig. 8 (PDF page 10): the markers 'J&C'. The report of Jacobs and Clay is not in the corpus.",
+  "geometry": "godo2023 Table 1: span 30 in, chord 5 in, rectangular, no twist, NACA 23012, Re 3.09e6, effective Re 8.16e6 (corrected for the turbulence of the tunnel).",
+  "method": "The image of the PDF (945 x 660 px, 300 dpi). Calibration: the grid lines (44.3 px per deg, 246 px per 1.0). Each marker: the best fit of a disc (lift) or a square (drag) of its size, which other markers partly hide.",
+  "uncertainty": "About 1 px: 0.02 deg, 0.004 in the lift coefficient, 0.0004 in the drag coefficient (the axis is 10 times the drag). The lift marker near 0 deg is hidden and is not read."
+ },
+ "span_m": 0.762,
+ "chord_m": 0.127,
+ "reynolds_effective": 8160000.0,
+ "reynolds_test": 3090000.0,
+ "lift": [
+  {
+   "alpha_deg": -8.2,
+   "cl": -0.5285
+  },
+  {
+   "alpha_deg": -4.046,
+   "cl": -0.2165
+  },
+  {
+   "alpha_deg": -2.015,
+   "cl": -0.0661
+  },
+  {
+   "alpha_deg": 2.111,
+   "cl": 0.2429
+  },
+  {
+   "alpha_deg": 4.244,
+   "cl": 0.3984
+  },
+  {
+   "alpha_deg": 8.375,
+   "cl": 0.7083
+  }
+ ],
+ "drag": [
+  {
+   "alpha_deg": -8.205,
+   "cd": 0.02571
+  },
+  {
+   "alpha_deg": -4.091,
+   "cd": 0.01159
+  },
+  {
+   "alpha_deg": -1.992,
+   "cd": 0.00864
+  },
+  {
+   "alpha_deg": 0.017,
+   "cd": 0.00864
+  },
+  {
+   "alpha_deg": 2.111,
+   "cd": 0.01148
+  },
+  {
+   "alpha_deg": 4.233,
+   "cd": 0.01768
+  },
+  {
+   "alpha_deg": 8.301,
+   "cd": 0.03872
+  }
+ ]
+}

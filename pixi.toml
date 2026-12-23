@@ -180,6 +180,21 @@ test-desk = "npm --prefix desk/web test -- --run"
 check-desk = "npm --prefix desk/web run check"
 lint-desk = "npm --prefix desk/web run lint"
 
+# The comparison pages (docs/validation/compare): Quarto draws the plots and the tables from the
+# JSON files. A page runs no solver, so the environment has no hydrosandbox.
+[feature.docs.dependencies]
+python = "3.14.*"
+quarto = "*"
+ipykernel = "*"
+nbclient = "*"
+nbformat = "*"
+pyyaml = "*"
+matplotlib-base = "*"
+
+[feature.docs.tasks]
+# pixi run -e docs compare-pages: writes docs/validation/compare/build/*.html.
+compare-pages = "quarto render docs/validation/compare"
+
 [feature.studio.pypi-dependencies]
 httpx2 = ">=2.16.2, <3"   # the test client of Starlette (BSD-3-Clause; it brings httpcore2)
 
@@ -268,3 +283,4 @@ tables = ["tables"]
 cfd = ["tables", "cfd"]
 studio = ["studio", "studio-server"]
 desk = { features = ["desk"], no-default-feature = true }
+docs = { features = ["docs"], no-default-feature = true }

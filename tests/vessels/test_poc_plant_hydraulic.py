@@ -41,7 +41,7 @@ SETTLED_DEG = 0.02
 """The largest distance of a surface from its reference (design 6, check "Start")."""
 
 STEP_AT = 20
-"""The step of the flap step: 0.2 s at 0.01 s."""
+"""The step of the flap step: 0.25 s at 0.0125 s."""
 
 
 @pytest.fixture(scope="module")

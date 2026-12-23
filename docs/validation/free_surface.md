@@ -188,27 +188,27 @@ Run: commit 818b5bb, changed 0 tracked file(s), 2026-12-09 23:57, load 0.636, 27
 
 ## M3: day2019 Moth, immersion 100 / 457 mm (record)
 
-Run: commit 818b5bb, changed 0 tracked file(s), 2026-12-09 23:57, load 0.636, 5.017 s.
+Run: commit 58924adf, changed 0 tracked file(s), 2026-12-23 09:50, load 0.49, 5.107 s.
 
 Lift area L / (0.5 rho V^2) in m^2, model / measured (day2019 Fig. 9):
 
 | U m/s | flap 0, h 457 mm | flap 0, h 100 mm | flap 6, h 457 mm | flap 6, h 100 mm |
 |---|---|---|---|---|
-| 3 | 0.02593 / 0.04016 | 0.02186 / 0.03804 | 0.05718 / 0.06088 | 0.04758 / 0.04816 |
-| 3.5 | 0.02591 / 0.03847 | 0.02234 / 0.03793 | 0.05711 / 0.0602 | 0.04859 / 0.04842 |
-| 4 | 0.02593 / 0.03716 | 0.02267 / 0.03793 | 0.05714 / 0.05865 | 0.04932 / 0.0479 |
-| 4.5 | 0.02597 / 0.03575 | 0.02292 / 0.03651 | 0.05721 / 0.05736 | 0.04984 / 0.04695 |
+| 3 | 0.03895 / 0.04016 | 0.03276 / 0.03804 | 0.07 / 0.06088 | 0.058 / 0.04816 |
+| 3.5 | 0.0389 / 0.03847 | 0.03344 / 0.03793 | 0.06988 / 0.0602 | 0.05919 / 0.04842 |
+| 4 | 0.03893 / 0.03716 | 0.03393 / 0.03793 | 0.0699 / 0.05865 | 0.06005 / 0.0479 |
+| 4.5 | 0.03897 / 0.03575 | 0.03429 / 0.03651 | 0.06996 / 0.05736 | 0.06068 / 0.04695 |
 
 Ratios shallow / deep:
 
 | U m/s | ratio flap 0 | measured | ratio flap 6 | measured | flap increment ratio | measured |
 |---|---|---|---|---|---|---|
-| 3 | 0.8432 | 0.9472 | 0.832 | 0.7911 | 0.8228 | 0.4884 |
-| 3.5 | 0.8621 | 0.986 | 0.8508 | 0.8043 | 0.8415 | 0.4827 |
-| 4 | 0.8743 | 1.021 | 0.863 | 0.8167 | 0.8537 | 0.4639 |
-| 4.5 | 0.8824 | 1.021 | 0.8712 | 0.8185 | 0.8619 | 0.4831 |
+| 3 | 0.8411 | 0.9472 | 0.8286 | 0.7911 | 0.8129 | 0.4884 |
+| 3.5 | 0.8597 | 0.986 | 0.8471 | 0.8043 | 0.8313 | 0.4827 |
+| 4 | 0.8717 | 1.021 | 0.8592 | 0.8167 | 0.8435 | 0.4639 |
+| 4.5 | 0.8797 | 1.021 | 0.8674 | 0.8185 | 0.8518 | 0.4831 |
 
-Before any free-surface effect the model differs from the deep data: the flap-0 lift area at 457 mm is -35 to -27 % against the data, and the deep flap increment (flap 6 minus flap 0) is 1.44 to 1.51 times the data. So the shallow / deep ratios do not isolate the free surface. day2019 flags the zero positions of the incidence and of the flap as uncertain (md line 121), the flap pointer moving by more than 2 deg under load (md line 123), a vertical raked forward about 7 deg in the boat with the horizontal mounted to reflect it (md lines 54, 99; the craft file has no rake), and a possible depth Froude effect at the shallow immersion (md line 171). A linear lattice gives about one shallow / deep ratio at both flap angles (the model columns); the data do not. A record: no verdict on the free surface.
+Before any free-surface effect the model differs from the deep data: the flap-0 lift area at 457 mm is -3 to +9 % against the data, and the deep flap increment (flap 6 minus flap 0) is 1.43 to 1.50 times the data. So the shallow / deep ratios do not isolate the free surface. The foil has the section that the paper draws (Fig. 2, camber 3.2 % at 67 % of the chord). day2019 flags the zero positions of the incidence and of the flap as uncertain (md line 121), the flap pointer moving by more than 2 deg under load (md line 123), a vertical raked forward about 7 deg in the boat with the horizontal mounted to reflect it (md lines 54, 99; the craft file has no rake), and a possible depth Froude effect at the shallow immersion (md line 171). A linear lattice gives about one shallow / deep ratio at both flap angles (the model columns); the data do not. A record: no verdict on the free surface.
 
 ## M4: martinezbarbera2025 kitefoil, shallow / deep C_L (record)
 

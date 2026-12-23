@@ -1,0 +1,42 @@
+project:
+  type: website
+  output-dir: build
+
+website:
+  title: "hydrosandbox3: comparisons"
+  navbar:
+    left:
+      - href: index.qmd
+        text: "All cases"
+      - text: "Cases"
+        menu:
+          - href: wadlin1955.qmd
+            text: "Wadlin 1955"
+          - href: jacobs1936.qmd
+            text: "Jacobs 1936"
+          - href: wilson1983.qmd
+            text: "Wilson 1983"
+          - href: weber1951.qmd
+            text: "Weber 1951"
+          - href: martinezbarbera2025.qmd
+            text: "Martinez-Barbera 2025"
+          - href: morch1992.qmd
+            text: "Morch 1992"
+          - href: day2019.qmd
+            text: "Day 2019"
+          - href: beaver2009.qmd
+            text: "Beaver 2009"
+          - href: kramer2018.qmd
+            text: "Kramer 2018"
+          - href: perali2024.qmd
+            text: "Perali 2024"
+
+format:
+  html:
+    toc: true
+    code-fold: true
+    fig-width: 8
+    fig-height: 4.5
+
+execute:
+  echo: false

@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { decimalsFor, latestIndex, tickLabels } from './chartFormat';
+import { decimalsFor, drawableRange, latestIndex, tickLabels } from './chartFormat';
 
 describe('tick labels', () => {
     it('as many decimals as the tick spacing needs', () => {
@@ -36,5 +36,16 @@ describe("the legend's sample off the plot", () => {
         expect(latestIndex([[0, 1, 2], [5, 6, 7]])).toBe(2);
         expect(latestIndex([[], []])).toBe(-1);
         expect(latestIndex([])).toBe(-1);
+    });
+});
+
+describe('drawable range', () => {
+    it('a range with width stays; a range of no width gets a width about its middle', () => {
+        expect(drawableRange([0.9, 1.1])).toEqual([0.9, 1.1]);
+        const [min, max] = drawableRange([1, 1]);
+        expect(min).toBeCloseTo(1 - 1e-5, 10);
+        expect(max).toBeCloseTo(1 + 1e-5, 10);
+        const [low, high] = drawableRange([-2, -2]);
+        expect(high).toBeGreaterThan(low);
     });
 });

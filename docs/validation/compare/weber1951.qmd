@@ -1,0 +1,51 @@
+---
+title: "Weber and Brebner 1951: 45 degrees of sweep, no free surface"
+jupyter: python3
+---
+
+```{python}
+#| include: false
+from common import *
+
+D, RUNS = data("weber_brebner"), runs("weber1951")
+ALPHA = np.array(D["angles_deg"])
+CL = np.array(D["integrated"]["lift_coefficient"])
+```
+
+## Results
+
+- **HS** goes from -2.9 % at 2.1 deg to +4.2 % at 10.5 deg (default); the lattice alone is almost the same.
+- **LL** is 4 to 7 % high with its default, and 2 to 9 % high with n_crit 9.
+- The measured lift curve bends with incidence. No model has this bend in full, so the error of HS
+  goes from low to high.
+
+## Input and limits
+
+Constant chord, sweep 45 deg, aspect ratio 5, section RAE 101 with 12 % thickness, Re 1.7e6.
+
+- **Source.** The numbers are those of the FLOWUnsteady code. They were not compared with the report
+  (R&M 2882), which is not in the corpus. The paper gives an aspect ratio of 4.9.
+- **Drag is not compared:** the measured drag has no skin friction.
+- **Mesh.** Two times the panels change LL by 0.1 % or less; a finer mesh changes HS by less than 0.1 %.
+
+## Lift
+
+```{python}
+#| label: fig-lift
+#| fig-cap: "Lift coefficient over the measured lift coefficient."
+fig, ax = plt.subplots()
+ax.axhline(1.0, color="k", lw=0.8)
+for name, rows in RUNS.items():
+    ax.plot(ALPHA, column(rows, "cl") / CL, marker=".", label=name, **STYLE[name])
+ax.set(xlabel="incidence (deg)", ylabel="CL / CL measured")
+ax.legend()
+plt.show()
+```
+
+```{python}
+#| label: tbl-lift
+#| tbl-cap: "Lift coefficient and its error."
+table(["Incidence (deg)", "Measured", *RUNS], [
+    [f"{a:g}", f"{cl:.3f}", *(f"{rows[k]['cl']:.3f} ({100 * (rows[k]['cl'] / cl - 1):+.1f} %)" for rows in RUNS.values())]
+    for k, (a, cl) in enumerate(zip(ALPHA, CL))])
+```

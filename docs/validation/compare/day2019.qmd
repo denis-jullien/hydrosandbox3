@@ -1,0 +1,221 @@
+---
+title: "Day 2019: the T-foil of a Moth, incidence, flap and depth"
+jupyter: python3
+---
+
+```{python}
+#| include: false
+from common import *
+
+D, RUNS = data("day2019_moth"), runs("day2019")
+SPEEDS = [3.0, 3.5, 4.0, 4.5]
+STATES = [(0, 457), (0, 100), (6, 457), (6, 100)]
+FLAPS = [-6, -3, 0, 3, 6]
+
+
+def measured(flap, depth, speed):
+    return next(p["lift_area_m2"] for p in D[f"flap_{flap}"][str(depth)] if p["speed_ms"] == speed)
+
+
+def model(rows, flap, depth, speed, alpha=0, key="cl"):
+    return next(r[key] for r in rows if (r["speed_ms"], r["alpha_deg"], r["flap_deg"], round(1000 * r["depth_m"]))
+                == (speed, alpha, flap, depth))
+
+
+def sweep(speed, alpha, key="lift_area_m2"):
+    """The points of one incidence, in the order of the lift."""
+    return np.array([p[key] for p in D["flap_sweep"][str(speed)][str(alpha)]])
+
+
+def percent(value, reference):
+    return f"{100 * (value / reference - 1):+.0f} %"
+```
+
+## Results
+
+- **Slope with the incidence (flap 0): good.** HS is 2 to 3 % high and LL is 6 % high (defaults, 0 to 6 deg).
+  With natural transition both codes are 17 to 25 % high.
+- **Flap: both codes give much more than the test.** From flap -6 to 6 deg, the lift change of HS is 2.1 to
+  3.2 times the measured change, and that of LL is 2.3 to 3.0 times. The two simple models of the paper have
+  the same excess (its Fig. 13: its lifting line goes from about 0.005 to 0.083 m2 at 0 deg and 4 m/s; the
+  test goes from 0.032 to 0.059 m2).
+- **The runs at flap 0 do not agree with the flap sweeps.** At 0 and 4 deg of incidence and 4.5 m/s, the lift
+  at flap 0 is at 20 to 22 % of the way from the lowest to the highest point of the sweep. It is at 55 % for
+  6 deg, and at about 50 % in HS. So the zero of the flap is probably not the same in all the runs.
+- **Lift at incidence 0 and flap 0:** HS is 18 % low and LL is 11 % low (defaults, 457 mm). The zeros of the
+  incidence and of the flap are not known, so this is not a clear error of the codes.
+- **Depth:** with flap 6 deg the models lose 12 to 15 % of the lift and the test loses 19 %. With flap 0 the
+  test shows almost no loss (1 %), but the models lose 13 to 16 %.
+- **Drag at the same lift (4 m/s):** HS is within -2 and +7 % at 0 and 2 deg, and 14 to 19 % low at 4 and 6 deg.
+
+## What this case can show
+
+Use the slope with the incidence. Do not use this case to correct the flap effect of HS, because the paper
+does not separate these causes:
+
+- **The flap angle under load.** The control rod was bending. The paper saw more than 2 deg of movement of the
+  pointer in some cases, at the highest speeds and 6 deg of incidence.
+- **The shape of the flap.** The hinge is closed at the upper surface, with a large cut-out in the lower
+  surface. The models have a smooth surface with no cut-out.
+- **The stiffness of the foil.** The paper calls it less stiff than modern foils (carbon skins, foam core).
+
+The excess is also there at 0 deg of incidence, where the load is smallest. So the load alone is probably not
+the full cause. The flap effect of the [Beaver foils](beaver2009.qmd) is also less than that of the models, but
+the difference is smaller for the better foil (33 to 35 % for HS).
+
+## Input and limits
+
+Moth T-foil (Bladerider), span 0.988 m, mean chord 0.095 m, flap over 35 % of the chord.
+
+- **Section: the drawing of the paper (Fig. 2).** Its largest camber is 3.2 % at 67 % of the chord. An earlier
+  version of this page used NACA 3413 (3 % at 40 %), and the defaults were 44 % (HS) and 40 % (LL) low at flap 0 and 457 mm.
+- **Incidence:** from the chord line. The x axis of the drawing is 0.58 deg nose-down from it. If the test uses that axis,
+  the models get about 0.0044 m2 more lift.
+- **Points of the sweeps:** the figures do not label the flap angle, and some points are not visible. The lowest and the
+  highest points are taken as -6 and 6 deg. The true change cannot be larger than the change between them.
+- **Planform:** the chords between the root and 90 % of the half span are an estimate that agrees with the mean chord.
+- The bulb and the cut-outs are not in the models. The strut is in HS and not in LL. It gives no lift here.
+- **Section tables.** The confidence of the HS table is low (0.05) at flap 15 deg, outside the angles of this page.
+- **Mesh.** A finer mesh changes the HS lift by less than 1 % (2.8 % at 0 deg and flap -6 deg, where the lift is
+  small). Two times the panels change LL by less than 0.3 %.
+
+## Incidence, flap 0
+
+```{python}
+#| label: fig-alpha
+#| fig-cap: "Lift area L / (0.5 rho U^2) at 457 mm, flap 0. Points: Fig. 6 of the paper."
+fig, axes = plt.subplots(1, 2, figsize=(11, 4.2), sharey=True)
+for ax, speed in zip(axes, (3.5, 4.5)):
+    ax.plot(*np.array(D["alpha_sweep"][str(speed)]).T, "o", **MEASURED, label="measured")
+    for name, rows in RUNS.items():
+        ax.plot(range(7), [model(rows, 0, 457, speed, a) for a in range(7)], label=name, **STYLE[name])
+    ax.set(title=f"{speed} m/s", xlabel="incidence (deg)")
+axes[0].set_ylabel("lift area (m2)")
+axes[0].legend()
+plt.tight_layout()
+```
+
+```{python}
+#| label: tbl-slope
+#| tbl-cap: "Slope of the lift area with the incidence, 0 to 6 deg (1e-3 m2 per deg)."
+rows = []
+for speed in (3.5, 4.5):
+    alpha, area = np.array(D["alpha_sweep"][str(speed)]).T
+    ref = line(alpha, area)[0]
+    row = [f"{speed} m/s", f"{1e3 * ref:.2f}"]
+    for found in RUNS.values():
+        y = line(alpha, [model(found, 0, 457, speed, a) for a in alpha])[0]
+        row.append(f"{1e3 * y:.2f} ({percent(y, ref)})")
+    rows.append(row)
+table(["", "Measured", *RUNS], rows)
+```
+
+## Flap sweep
+
+```{python}
+#| label: fig-flap
+#| fig-cap: "Lift area against the flap angle at 457 mm and 4.5 m/s (defaults). Bars: from the lowest to the highest measured point of the sweep (Fig. 7), drawn at -6 and 6 deg. Cross: the measured run at flap 0 (Fig. 6)."
+fig, axes = plt.subplots(1, 4, figsize=(12, 4), sharey=True)
+zero = dict(D["alpha_sweep"]["4.5"])
+for ax, alpha in zip(axes, (0, 2, 4, 6)):
+    points = sweep(4.5, alpha)
+    ax.plot([-6, 6], points[[0, -1]], "ko-", mfc="w", ms=5, label="measured, ends")
+    if alpha in zero:
+        ax.plot(0, zero[alpha], "kx", ms=8, label="measured, flap 0 run")
+    for name in ("HS, tripped (default)", "LL, n_crit 0 (default)"):
+        ax.plot(FLAPS, [model(RUNS[name], f, 457, 4.5, alpha) for f in FLAPS], label=name, **STYLE[name])
+    ax.set(title=f"incidence {alpha} deg", xlabel="flap (deg)")
+axes[0].set_ylabel("lift area (m2)")
+axes[0].legend(fontsize=7)
+plt.tight_layout()
+```
+
+```{python}
+#| label: tbl-flap
+#| tbl-cap: "Change of the lift area from flap -6 to 6 deg (m2), and its ratio to the measured change."
+rows = []
+for speed in (4.0, 4.5):
+    for alpha in (0, 2, 4, 6):
+        ref = np.ptp(sweep(speed, alpha))
+        row = [f"{speed} m/s, {alpha} deg", f"{ref:.4f}"]
+        for found in RUNS.values():
+            y = model(found, 6, 457, speed, alpha) - model(found, -6, 457, speed, alpha)
+            row.append(f"{y:.4f} ({y / ref:.1f})")
+        rows.append(row)
+table(["", "Measured", *RUNS], rows)
+```
+
+## Drag against lift
+
+The paper uses this plot because it does not need the angles. HS has the foil and the strut, but no spray drag
+of the strut. LL has no strut, so it is not in the figure.
+
+```{python}
+#| label: fig-drag
+#| fig-cap: "Drag area against the square of the lift area, 4 m/s, 457 mm. Points: Fig. 8 of the paper. Lines: HS (default), flap -6 to 6 deg."
+fig, ax = plt.subplots(figsize=(7, 4.5))
+for k, alpha in enumerate((0, 2, 4, 6)):
+    ax.plot(1e3 * sweep(4.0, alpha) ** 2, 1e3 * sweep(4.0, alpha, "drag_area_m2"), "os^D"[k], color=f"C{k}", mfc="w", label=f"measured, {alpha} deg")
+    found = [[model(RUNS["HS, tripped (default)"], f, 457, 4.0, alpha, key) for f in FLAPS] for key in ("cl", "cd")]
+    ax.plot(1e3 * np.array(found[0]) ** 2, 1e3 * np.array(found[1]), color=f"C{k}")
+ax.set(xlabel="lift area squared (1e-3 m4)", ylabel="drag area (1e-3 m2)")
+ax.legend()
+plt.tight_layout()
+```
+
+```{python}
+#| label: tbl-drag
+#| tbl-cap: "Drag area at the measured lift, 4 m/s: mean of the points inside the lift range of HS (1e-3 m2)."
+rows = []
+for alpha in (0, 2, 4, 6):
+    lift, drag = sweep(4.0, alpha), sweep(4.0, alpha, "drag_area_m2")
+    x, y = (np.array([model(RUNS["HS, tripped (default)"], f, 457, 4.0, alpha, key) for f in FLAPS]) for key in ("cl", "cd"))
+    inside = (lift >= x[0]) & (lift <= x[-1])
+    found = np.interp(lift[inside], x, y)
+    rows.append([f"{alpha} deg", f"{1e3 * drag[inside].mean():.2f}", f"{1e3 * found.mean():.2f} ({percent(found.mean(), drag[inside].mean())})"])
+table(["Incidence", "Measured", "HS, tripped (default)"], rows)
+```
+
+## Depth
+
+```{python}
+#| label: fig-area
+#| fig-cap: "Lift area at incidence 0. Points: Fig. 9 of the paper."
+fig, axes = plt.subplots(1, 2, figsize=(11, 4.5), sharey=True)
+for ax, depth in zip(axes, (457, 100)):
+    for flap, marker in ((0, "o"), (6, "s")):
+        ax.plot(SPEEDS, [measured(flap, depth, s) for s in SPEEDS], marker, **MEASURED, label=f"measured, flap {flap} deg")
+        for name, rows in RUNS.items():
+            ax.plot(SPEEDS, [model(rows, flap, depth, s) for s in SPEEDS], label=name if flap == 0 else None, **STYLE[name])
+    ax.set(title=f"depth {depth} mm", xlabel="speed (m/s)")
+axes[0].set_ylabel("lift area (m2)")
+axes[0].legend(ncol=2, loc="lower center", fontsize=7)
+axes[0].set_ylim(-0.012, None)
+plt.tight_layout()
+```
+
+```{python}
+#| label: tbl-area
+#| tbl-cap: "Lift area at incidence 0: mean of the four speeds (m2), and the mean error."
+rows = []
+for flap, depth in STATES:
+    ref = np.array([measured(flap, depth, s) for s in SPEEDS])
+    row = [f"flap {flap} deg, {depth} mm", f"{ref.mean():.4f}"]
+    for found in RUNS.values():
+        y = np.array([model(found, flap, depth, s) for s in SPEEDS])
+        row.append(f"{y.mean():.4f} ({100 * (y / ref - 1).mean():+.0f} %)")
+    rows.append(row)
+table(["", "Measured", *RUNS], rows)
+```
+
+```{python}
+#| label: tbl-depth
+#| tbl-cap: "Lift at 100 mm / lift at 457 mm, mean of the four speeds."
+def ratio(f, flap):
+    return np.mean([f(flap, 100, s) / f(flap, 457, s) for s in SPEEDS])
+
+
+table(["", "Measured", *RUNS], [
+    [f"flap {flap} deg", f"{ratio(measured, flap):.3f}",
+     *(f"{ratio(lambda *x, r=r: model(r, *x), flap):.3f}" for r in RUNS.values())] for flap in (0, 6)])
+```

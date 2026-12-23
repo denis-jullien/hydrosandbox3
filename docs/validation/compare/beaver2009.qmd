@@ -1,0 +1,318 @@
+---
+title: "Beaver 2009: three T-foils of the Moth class, flap and depth"
+jupyter: python3
+---
+
+```{python}
+#| include: false
+from common import *
+
+D = data("beaver2009_tfoils")
+NAMES = {"vendor2_rudder": "Vendor2 rudder", "hungry_beaver_daggerboard": "Hungry Beaver daggerboard",
+         "vendor2_daggerboard": "Vendor2 daggerboard"}
+FLAPPED = list(NAMES)[1:]
+RUNS = {foil: runs(f"beaver2009_{foil}") for foil in NAMES}
+MODELS = list(RUNS["vendor2_rudder"])
+INCH, POUND, FPS = 0.0254, 4.4482216, 0.3048
+FIT_DEG = (-3.0, 5.0)
+STRUT_LB = {  # drag of the strut alone at 20 ft/s, 18 in
+    "vendor2_daggerboard": np.mean([r["drag_lb"] for r in D["foils"]["vendor2_daggerboard"]["strut_runs_18in"]]),
+    "hungry_beaver_daggerboard": np.mean([np.mean([
+        r["drag_lb"] for r in D["foils"]["hungry_beaver_daggerboard"]["strut_runs"]
+        if r["depth_in"] == depth and abs(r["speed_fps"] - 20) < 0.2]) for depth in (12, 24)])}
+
+
+def pressure(foil, run):
+    area = D["foils"][foil]["area_in2"] * INCH**2
+    return 0.5 * D["density_kgm3"] * (run["speed_fps"] * FPS) ** 2 * area / POUND
+
+
+def tests(foil, keep):
+    """Pitch, flap, depth, CL and CD of the runs that `keep` takes."""
+    rows = [(r["pitch_deg"], r["flap_deg"], r["depth_in"], r["lift_lb"] / pressure(foil, r),
+             r["drag_lb"] / pressure(foil, r)) for r in D["foils"][foil]["runs"] if keep(r)]
+    return np.array(rows).T
+
+
+def plain(r):
+    return r["flap_deg"] == 0 and r["depth_in"] == 18
+
+
+def in_fit(r):
+    return plain(r) and FIT_DEG[0] <= r["pitch_deg"] <= FIT_DEG[1]
+
+
+def curve(foil, name, flap, depth, key="cl"):
+    rows = sorted((r["alpha_deg"], r[key]) for r in RUNS[foil][name]
+                  if r["flap_deg"] == flap and round(r["depth_m"] / INCH) == depth)
+    return np.array(rows).T
+
+
+def model(foil, name, alpha, flap=0.0, depth=18, key="cl"):
+    """The value between the points of the grid (linear in incidence and flap)."""
+    angles = sorted({r["flap_deg"] for r in RUNS[foil][name] if round(r["depth_m"] / INCH) == depth})
+    values = [np.interp(alpha, *curve(foil, name, h, depth, key)) for h in angles]
+    return np.array([np.interp(h, angles, [v[k] for v in values]) for k, h in
+                     enumerate(np.broadcast_to(flap, np.shape(alpha)))])
+
+
+FITS = {foil: line(*tests(foil, in_fit)[[0, 3]]) for foil in NAMES}
+
+
+def shift(foil, name):
+    alpha, cl = curve(foil, name, 0.0, 18)
+    return float(np.interp(0.0, cl, alpha)) - FITS[foil][1]
+
+
+SHIFT = {foil: {name: shift(foil, name) for name in MODELS} for foil in NAMES}
+
+
+def percent(value, reference):
+    return f"{100 * (value / reference - 1):+.1f} %"
+```
+
+## Results
+
+- **Flap: the two codes give too much effect.** On the Hungry Beaver daggerboard, the better flap case,
+  HS is 33 to 35 % high and LL is 37 to 40 % high (defaults). The lattice alone is 27 to 28 % high. On the Vendor2 daggerboard the models are 63 to 143 % high,
+  but that foil has an open gap at the hinge and it slipped in the tests.
+- **Slope:** HS is within -4 and +8 % (default), LL within +1 and +13 %. For the Vendor2 rudder, the
+  cleanest case, HS is +3.6 % and LL is +9.5 %.
+- **Depth:** from 24 to 6 in the tests lose 7 to 12 % of the lift, HS 6 to 9 % and LL 8 %. The largest
+  difference (Hungry Beaver, 6 in) is not larger than the scatter: the two runs there give 139 and 151 lb.
+- **Drag:** the measured drag is between the tripped and the natural setting of each code. HS and LL agree
+  within 3 counts.
+- Day 2019 shows a larger excess (the flap effect of HS is 2.1 to 3.2 times the measured one). The section
+  [Cause of the flap excess](#cause-of-the-flap-excess) gives what is known about it.
+
+## Input and limits
+
+Tests in the towing tank of the US Naval Academy at 20 ft/s (6.1 m/s), Reynolds number about 6e5,
+depth 6 to 24 in (1.5 to 6 mean chords). The numbers are those of Appendix A of the paper.
+
+- **The zero of the pitch angle is not known.** Each model gets one shift of the pitch angle for each
+  foil, so that its lift is zero at the measured zero-lift angle (flap 0, depth 18 in). Thus this page
+  tests the slope, the flap, the depth and the drag. **It does not test the lift at a given pitch angle.**
+- **Geometry** from the drawings of the paper: planform, hinge line and one section for each foil, 4 in
+  from the centre. The areas agree with the printed values within 0.5 %. The twist is not given (zero here).
+- **Sections:** as drawn. The two daggerboards have less camber than the sections that the paper names
+  (2.7 % for "Eppler 393", which has 4.0 %; 1.7 % for "NACA 63-412", which has 2.2 %).
+- **Flap:** one hinge position, from the flap area (0.30 and 0.27 of the foil). The true hinge line is
+  straight, so the flap of the Hungry Beaver is 27 % of the chord at the centre and 40 % near the tip.
+  The Vendor2 flap has an open gap on the lower side. No model has this gap.
+- **The strut is in no model.** The measured drag here is that of the T-foil less that of the strut
+  alone at 18 in (for the Hungry Beaver: the mean of 12 and 24 in). It keeps the drag of the junction.
+  The strut of the Vendor2 rudder was not tested alone.
+- **Scatter.** The Vendor2 daggerboard slipped on its fixing in the tests: two runs at 4 deg give 141 and
+  121 lb. The repeat runs of the Hungry Beaver at 4 deg agree within 1 %.
+- **Mesh.** A finer mesh changes HS by less than 0.8 % for the rudder and by 3 % or less for the
+  foils with a flap. Two times the panels change LL by 1.4 % or less (CL above 0.2).
+- **Section data.** The NeuralFoil confidence is low for large flap angles up. The lattice alone reads no
+  section table.
+
+## Lift with incidence
+
+```{python}
+#| label: fig-lift
+#| fig-cap: "Lift coefficient on the printed area, flap 0, depth 18 in. The curves have the pitch shift of the table below."
+fig, axes = plt.subplots(1, 3, figsize=(12, 4.3), sharey=True)
+for ax, (foil, title) in zip(axes, NAMES.items()):
+    pitch, _, _, cl, _ = tests(foil, plain)
+    ax.plot(pitch, cl, "o", **MEASURED, label="measured")
+    for name in MODELS:
+        alpha, y = curve(foil, name, 0.0, 18)
+        ax.plot(alpha - SHIFT[foil][name], y, label=name, **STYLE[name])
+    ax.set(title=title, xlabel="pitch angle of the test (deg)")
+axes[0].set_ylabel("CL")
+axes[0].legend()
+plt.tight_layout()
+```
+
+```{python}
+#| label: tbl-slope
+#| tbl-cap: "Lift slope (1/rad): line fit at the pitch angles of the test from -3 to 5 deg."
+rows = []
+for foil, title in NAMES.items():
+    pitch = tests(foil, in_fit)[0]
+    ref = FITS[foil][0]
+    row = [title, f"{np.degrees(ref):.2f}"]
+    for name in MODELS:
+        slope = line(pitch, model(foil, name, pitch + SHIFT[foil][name]))[0]
+        row.append(f"{np.degrees(slope):.2f} ({percent(slope, ref)})")
+    rows.append(row)
+table(["", "Measured", *MODELS], rows)
+```
+
+```{python}
+#| label: tbl-shift
+#| tbl-cap: "Zero-lift angle (deg): measured (zero of the pitch not known), and of each model; in brackets the shift."
+table(["", "Measured", *MODELS], [
+    [title, f"{FITS[foil][1]:.2f}", *(f"{FITS[foil][1] + SHIFT[foil][n]:.2f} ({SHIFT[foil][n]:+.2f})" for n in MODELS)]
+    for foil, title in NAMES.items()])
+```
+
+## Effect of the flap
+
+For each run with a flap angle: the lift less the lift of the same foil with flap 0 at the same pitch
+angle. For the test, the lift with flap 0 is the line fit.
+
+```{python}
+#| label: fig-flap
+#| fig-cap: "Change of CL with the flap, depth 18 in. Each model is at the pitch angles of the test."
+def flap_runs(foil):
+    return tests(foil, lambda r: r["flap_deg"] != 0 and r["depth_in"] == 18 and r["pitch_deg"] <= 8)
+
+
+def flap_effect(foil, name):
+    pitch, flap, _, cl, _ = flap_runs(foil)
+    if name is None:
+        slope, zero = FITS[foil]
+        return flap, cl - slope * (pitch - zero)
+    alpha = pitch + SHIFT[foil][name]
+    return flap, model(foil, name, alpha, flap) - model(foil, name, alpha)
+
+
+fig, axes = plt.subplots(1, 2, figsize=(11, 4.3), sharey=True)
+for ax, foil in zip(axes, FLAPPED):
+    ax.plot(*flap_effect(foil, None), "o", **MEASURED, label="measured")
+    for name in MODELS:
+        flap, change = flap_effect(foil, name)
+        order = np.argsort(flap)
+        ax.plot(flap[order], change[order], label=name, **STYLE[name])
+    ax.set(title=NAMES[foil], xlabel="flap angle (deg, trailing edge down)")
+axes[0].set_ylabel("change of CL")
+axes[0].legend()
+plt.tight_layout()
+```
+
+```{python}
+#| label: tbl-flap
+#| tbl-cap: "Effect of the flap (change of CL for one degree of flap, line through zero), and its ratio to the lift slope."
+def through_zero(x, y):
+    return float(x @ y / (x @ x))
+
+
+rows = []
+for foil in FLAPPED:
+    for text, keep in (("up (negative)", lambda h: h < 0), ("down (positive)", lambda h: h > 0)):
+        flap, change = flap_effect(foil, None)
+        use = keep(flap)
+        ref = through_zero(flap[use], change[use])
+        row = [f"{NAMES[foil]}, {text}", f"{ref:.4f}"]
+        for name in MODELS:
+            _, y = flap_effect(foil, name)
+            value = through_zero(flap[use], y[use])
+            row.append(f"{value:.4f} ({percent(value, ref)})")
+        rows.append(row)
+table(["", "Measured", *MODELS], rows)
+```
+
+## Cause of the flap excess
+
+The flap efficiency is the lift slope with the flap angle divided by the lift slope with the incidence.
+It does not need the zero of the pitch angle.
+
+| Flap efficiency | Hungry Beaver (flap 0.30) | Vendor2 daggerboard (flap 0.27) |
+|---|---|---|
+| Thin-airfoil theory | 0.661 | 0.630 |
+| Section table of HS, NeuralFoil tripped, Re 5.2e5 | 0.652 | 0.620 |
+| XFOIL tripped, the same sections | 0.640 | 0.608 |
+| Toll, sealed gap (`grumman1965` Table 3.3.1.5-I, accuracy 10 %) | 0.590 | 0.557 |
+| Toll, open gap (the same table) | 0.525 | 0.492 |
+| This test, flap up / down | 0.47 / 0.47 | 0.31 / 0.38 |
+
+- **HS uses its input correctly:** the foil has 0.66 in HS, and its section table has 0.65.
+- **The mesh is not the cause.** From 4 to 16 rings along the chord, the lattice alone goes from 0.61
+  to 0.65. The one mean hinge position changes the efficiency by less than 1 % (strip theory).
+- **NeuralFoil and XFOIL are about 11 % above the sealed flaps of Toll.** This is at the limit of the
+  accuracy of that table. The two codes calculate a smooth, sealed flap.
+- **An open gap costs 11 to 12 % more** in the table of Toll. The Vendor2 flap has an open gap on the
+  lower side. The paper says that the hinge joint of the Hungry Beaver was permeable at first, and
+  that the gap was then made as small as was practicable.
+- **The rest is not explained:** 10 % (Hungry Beaver) and 23 to 37 % (Vendor2) below the open gap of
+  Toll. The slip of the Vendor2 foil can be a part of it.
+- The RANS runs of the sections of the POC and the MiniPOC (`docs/validation/lift.md`, C5) agree with
+  the tables within 1 to 5 % on the flap slope. They are also for a smooth, sealed flap.
+
+## Effect of the depth
+
+```{python}
+#| label: fig-depth
+#| fig-cap: "Lift at each depth as a fraction of the lift at 24 in, at one pitch angle and flap angle."
+STATES = {"vendor2_rudder": (0.6, 0.0), "hungry_beaver_daggerboard": (4.0, 0.0), "vendor2_daggerboard": (6.0, -1.8)}
+DEPTHS = (6, 12, 18, 24)
+
+
+def depth_ratio(foil, name):
+    pitch, flap = STATES[foil]
+    if name is None:
+        _, _, depth, cl, _ = tests(foil, lambda r: (r["pitch_deg"], r["flap_deg"]) == (pitch, flap))
+        mean = np.array([cl[depth == h].mean() for h in DEPTHS])
+    else:
+        alpha = np.array([pitch + SHIFT[foil][name]])
+        mean = np.array([model(foil, name, alpha, flap, h)[0] for h in DEPTHS])
+    return mean / mean[-1]
+
+
+fig, axes = plt.subplots(1, 3, figsize=(12, 4), sharey=True)
+for ax, (foil, title) in zip(axes, NAMES.items()):
+    ax.plot(DEPTHS, depth_ratio(foil, None), "o", **MEASURED, label="measured")
+    for name in MODELS:
+        ax.plot(DEPTHS, depth_ratio(foil, name), label=name, **STYLE[name])
+    ax.set(title=title, xlabel="depth (in)")
+axes[0].set_ylabel("lift / lift at 24 in")
+axes[0].legend()
+plt.tight_layout()
+```
+
+```{python}
+#| label: tbl-depth
+#| tbl-cap: "Lift at 6 in and at 12 in as a fraction of the lift at 24 in."
+rows = []
+for foil, title in NAMES.items():
+    for k, depth in enumerate((6, 12)):
+        rows.append([f"{title}, {depth} in", *(f"{depth_ratio(foil, n)[k]:.3f}" for n in (None, *MODELS))])
+table(["", "Measured", *MODELS], rows)
+```
+
+## Drag of the foil
+
+```{python}
+#| label: fig-drag
+#| fig-cap: "Drag of the foil against lift, flap 0, depth 18 in: T-foil less strut. The lattice alone has no viscous drag."
+fig, axes = plt.subplots(1, 2, figsize=(11, 4.3), sharey=True)
+VISCOUS = [n for n in MODELS if "lattice" not in n]
+
+
+def foil_drag(foil):
+    _, _, _, cl, cd = tests(foil, plain)
+    speed = {"speed_fps": 20.05}
+    return cl, cd - STRUT_LB[foil] / pressure(foil, speed)
+
+
+for ax, foil in zip(axes, FLAPPED):
+    cl, cd = foil_drag(foil)
+    ax.plot(cl, 1e4 * cd, "o", **MEASURED, label="measured, T-foil less strut")
+    for name in VISCOUS:
+        ax.plot(curve(foil, name, 0.0, 18)[1], 1e4 * curve(foil, name, 0.0, 18, "cd")[1], label=name, **STYLE[name])
+    ax.set(title=NAMES[foil], xlabel="CL", xlim=(-0.3, 0.7), ylim=(0, 400))
+axes[0].set_ylabel("CD (counts, 1e-4)")
+axes[0].legend()
+plt.tight_layout()
+```
+
+```{python}
+#| label: tbl-drag
+#| tbl-cap: "Drag of the foil (counts): mean of the runs with CL from 0.1 to 0.5, flap 0."
+rows = []
+for foil in FLAPPED:
+    cl, cd = foil_drag(foil)
+    use = (cl > 0.1) & (cl < 0.5)
+    ref = 1e4 * cd[use].mean()
+    row = [NAMES[foil], f"{ref:.0f}"]
+    for name in VISCOUS:
+        y = 1e4 * np.interp(cl[use], curve(foil, name, 0.0, 18)[1], curve(foil, name, 0.0, 18, "cd")[1]).mean()
+        row.append(f"{y:.0f} ({y - ref:+.0f})")
+    rows.append(row)
+table(["", "Measured", *VISCOUS], rows)
+```

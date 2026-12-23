@@ -9,6 +9,8 @@ The numbers and their source (`day2019` Table 1; the data file
 - Horizontal foil: span 0.988 m, root chord 0.125 m (extrapolated in the paper), chord 0.045 m at
   90 % of the half span, mean chord 0.095 m, flap 35 % of the chord (hinge at 0.65 chord) over
   the whole span.
+- Section of the horizontal foil: the drawing of the paper (Fig. 2), `section_xy` of the data file.
+  Its largest camber is 3.2 % at 67 % of the chord; its t/c is 12.8 %.
 - Vertical foil (the strut): span 1.0 m, chord 0.118 m at the foil and 0.1135 m at the top.
 - Estimates with no source (cost if wrong: an error of the lift area of the size of the
   planform error; check M3 is a record and compares the ratios shallow / deep):
@@ -16,8 +18,6 @@ The numbers and their source (`day2019` Table 1; the data file
     100 % of the half span, linear between them; the 0.1133 m at 50 % makes the mean chord 0.095 m
     with the tip chord 0.030 m (estimate);
   - no sweep: the quarter-chord line of the foil is straight along y; no dihedral; no twist;
-  - the section: NACA 3413 (camber 3 % at 40 %, thickness 13 %) for "t/c 12.8 %, camber 3.1 %"
-    (the place of the largest camber is not given);
   - the strut: NACA 0015 for "NACA 66012 scaled to 14.5 %"; its leading edge line over the
     leading edge of the root of the foil.
 - The body origin is the quarter-chord point of the root of the foil. The immersion of
@@ -25,8 +25,12 @@ The numbers and their source (`day2019` Table 1; the data file
 - The body is not of the model: a captive case does not read it. Its numbers are plain values.
 """
 
+import json
+from pathlib import Path
+
 import hydrosandbox as hs
 
+DATA = Path(__file__).resolve().parents[2] / "validation" / "data" / "day2019_moth.json"
 HALF_SPAN_M = 0.494
 STATIONS = ((0.0, 0.125), (0.5, 0.1133), (0.9, 0.045), (1.0, 0.030))
 """(fraction of the half span, chord m)."""
@@ -41,7 +45,8 @@ def craft(p: hs.Params) -> hs.Craft:
     """The foil (7 sections, quarter-chord line on x = 0), its flap, and the strut that ends on
     the foil."""
     del p
-    section = hs.Airfoil.naca4("3413")
+    points = json.loads(DATA.read_text())["section_xy"]
+    section = hs.Airfoil.from_points("Bladerider drawn", points)
     strut_section = hs.Airfoil.naca4("0015")
     sections = []
     for side in (-1.0, 1.0):

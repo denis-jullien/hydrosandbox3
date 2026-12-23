@@ -1,0 +1,478 @@
+{
+ "runs": {
+  "free": [
+   {
+    "alpha_deg": 0.0,
+    "cd": 0.010746035624244582,
+    "cl": 0.2449257246170264,
+    "depth_m": 0.06,
+    "flap_deg": 0.0,
+    "health": [
+     "wing is shallower than 0.25 chord: outside the linear free-surface model (walree1999)",
+     "viscous: the free setting, viscosity 1e-06 m2/s, 1 tables",
+     "viscous: part 'wing', section 'H105' (c045b9d93bc80292): the confidence of the free setting is 0.075 at flap 0.0 deg, Re 3.12e+05, below 0.5; the section drag there is not reliable"
+    ],
+    "roll_deg": 20.0,
+    "speed_ms": 9.764896312813567
+   },
+   {
+    "alpha_deg": 0.0,
+    "cd": 0.010905928214366973,
+    "cl": 0.25893413025343565,
+    "depth_m": 0.08004,
+    "flap_deg": 0.0,
+    "health": [
+     "viscous: the free setting, viscosity 1e-06 m2/s, 1 tables",
+     "viscous: part 'wing', section 'H105' (c045b9d93bc80292): the confidence of the free setting is 0.075 at flap 0.0 deg, Re 3.12e+05, below 0.5; the section drag there is not reliable"
+    ],
+    "roll_deg": 20.0,
+    "speed_ms": 9.764896312813567
+   },
+   {
+    "alpha_deg": 0.0,
+    "cd": 0.01094049128210748,
+    "cl": 0.267211888746509,
+    "depth_m": 0.09996,
+    "flap_deg": 0.0,
+    "health": [
+     "viscous: the free setting, viscosity 1e-06 m2/s, 1 tables",
+     "viscous: part 'wing', section 'H105' (c045b9d93bc80292): the confidence of the free setting is 0.075 at flap 0.0 deg, Re 3.12e+05, below 0.5; the section drag there is not reliable"
+    ],
+    "roll_deg": 20.0,
+    "speed_ms": 9.764896312813567
+   },
+   {
+    "alpha_deg": 0.0,
+    "cd": 0.010932153050013273,
+    "cl": 0.27290143407543316,
+    "depth_m": 0.12,
+    "flap_deg": 0.0,
+    "health": [
+     "viscous: the free setting, viscosity 1e-06 m2/s, 1 tables",
+     "viscous: part 'wing', section 'H105' (c045b9d93bc80292): the confidence of the free setting is 0.075 at flap 0.0 deg, Re 3.12e+05, below 0.5; the section drag there is not reliable"
+    ],
+    "roll_deg": 20.0,
+    "speed_ms": 9.764896312813567
+   },
+   {
+    "alpha_deg": 0.0,
+    "cd": 0.010894349294301588,
+    "cl": 0.27868915940259176,
+    "depth_m": 0.15,
+    "flap_deg": 0.0,
+    "health": [
+     "viscous: the free setting, viscosity 1e-06 m2/s, 1 tables",
+     "viscous: part 'wing', section 'H105' (c045b9d93bc80292): the confidence of the free setting is 0.075 at flap 0.0 deg, Re 3.12e+05, below 0.5; the section drag there is not reliable"
+    ],
+    "roll_deg": 20.0,
+    "speed_ms": 9.764896312813567
+   },
+   {
+    "alpha_deg": 0.0,
+    "cd": 0.010851690803390717,
+    "cl": 0.2825574733146398,
+    "depth_m": 0.18,
+    "flap_deg": 0.0,
+    "health": [
+     "viscous: the free setting, viscosity 1e-06 m2/s, 1 tables",
+     "viscous: part 'wing', section 'H105' (c045b9d93bc80292): the confidence of the free setting is 0.075 at flap 0.0 deg, Re 3.12e+05, below 0.5; the section drag there is not reliable"
+    ],
+    "roll_deg": 20.0,
+    "speed_ms": 9.764896312813567
+   },
+   {
+    "alpha_deg": 0.0,
+    "cd": 0.010780260646292983,
+    "cl": 0.287253578533868,
+    "depth_m": 0.24,
+    "flap_deg": 0.0,
+    "health": [
+     "viscous: the free setting, viscosity 1e-06 m2/s, 1 tables",
+     "viscous: part 'wing', section 'H105' (c045b9d93bc80292): the confidence of the free setting is 0.075 at flap 0.0 deg, Re 3.12e+05, below 0.5; the section drag there is not reliable"
+    ],
+    "roll_deg": 20.0,
+    "speed_ms": 9.764896312813567
+   },
+   {
+    "alpha_deg": 0.0,
+    "cd": 0.01069643493719365,
+    "cl": 0.29147345484811676,
+    "depth_m": 0.36,
+    "flap_deg": 0.0,
+    "health": [
+     "viscous: the free setting, viscosity 1e-06 m2/s, 1 tables",
+     "viscous: part 'wing', section 'H105' (c045b9d93bc80292): the confidence of the free setting is 0.075 at flap 0.0 deg, Re 3.12e+05, below 0.5; the section drag there is not reliable"
+    ],
+    "roll_deg": 20.0,
+    "speed_ms": 9.764896312813567
+   },
+   {
+    "alpha_deg": 0.0,
+    "cd": 0.01065526097809814,
+    "cl": 0.29323174730420604,
+    "depth_m": 0.48,
+    "flap_deg": 0.0,
+    "health": [
+     "viscous: the free setting, viscosity 1e-06 m2/s, 1 tables",
+     "viscous: part 'wing', section 'H105' (c045b9d93bc80292): the confidence of the free setting is 0.075 at flap 0.0 deg, Re 3.12e+05, below 0.5; the section drag there is not reliable"
+    ],
+    "roll_deg": 20.0,
+    "speed_ms": 9.764896312813567
+   },
+   {
+    "alpha_deg": 0.0,
+    "cd": 0.010619323138121362,
+    "cl": 0.29463009037298754,
+    "depth_m": 0.72,
+    "flap_deg": 0.0,
+    "health": [
+     "viscous: the free setting, viscosity 1e-06 m2/s, 1 tables",
+     "viscous: part 'wing', section 'H105' (c045b9d93bc80292): the confidence of the free setting is 0.075 at flap 0.0 deg, Re 3.12e+05, below 0.5; the section drag there is not reliable"
+    ],
+    "roll_deg": 20.0,
+    "speed_ms": 9.764896312813567
+   }
+  ],
+  "lattice": [
+   {
+    "alpha_deg": 0.0,
+    "cd": 0.005870085692762659,
+    "cl": 0.25752839970053293,
+    "depth_m": 0.06,
+    "flap_deg": 0.0,
+    "health": [
+     "wing is shallower than 0.25 chord: outside the linear free-surface model (walree1999)"
+    ],
+    "roll_deg": 20.0,
+    "speed_ms": 9.764896312813567
+   },
+   {
+    "alpha_deg": 0.0,
+    "cd": 0.006059708335195354,
+    "cl": 0.27243202636722336,
+    "depth_m": 0.08004,
+    "flap_deg": 0.0,
+    "health": [],
+    "roll_deg": 20.0,
+    "speed_ms": 9.764896312813567
+   },
+   {
+    "alpha_deg": 0.0,
+    "cd": 0.006104050328965589,
+    "cl": 0.28124012975721047,
+    "depth_m": 0.09996,
+    "flap_deg": 0.0,
+    "health": [],
+    "roll_deg": 20.0,
+    "speed_ms": 9.764896312813567
+   },
+   {
+    "alpha_deg": 0.0,
+    "cd": 0.006098323118140053,
+    "cl": 0.28728505773851964,
+    "depth_m": 0.12,
+    "flap_deg": 0.0,
+    "health": [],
+    "roll_deg": 20.0,
+    "speed_ms": 9.764896312813567
+   },
+   {
+    "alpha_deg": 0.0,
+    "cd": 0.0060594905629025924,
+    "cl": 0.2934260750423078,
+    "depth_m": 0.15,
+    "flap_deg": 0.0,
+    "health": [],
+    "roll_deg": 20.0,
+    "speed_ms": 9.764896312813567
+   },
+   {
+    "alpha_deg": 0.0,
+    "cd": 0.006014005572691422,
+    "cl": 0.2975263024114101,
+    "depth_m": 0.18,
+    "flap_deg": 0.0,
+    "health": [],
+    "roll_deg": 20.0,
+    "speed_ms": 9.764896312813567
+   },
+   {
+    "alpha_deg": 0.0,
+    "cd": 0.005936649699810962,
+    "cl": 0.3024999381486529,
+    "depth_m": 0.24,
+    "flap_deg": 0.0,
+    "health": [],
+    "roll_deg": 20.0,
+    "speed_ms": 9.764896312813567
+   },
+   {
+    "alpha_deg": 0.0,
+    "cd": 0.005844826739183763,
+    "cl": 0.30696572129212885,
+    "depth_m": 0.36,
+    "flap_deg": 0.0,
+    "health": [],
+    "roll_deg": 20.0,
+    "speed_ms": 9.764896312813567
+   },
+   {
+    "alpha_deg": 0.0,
+    "cd": 0.0057995275067883245,
+    "cl": 0.3088254442906225,
+    "depth_m": 0.48,
+    "flap_deg": 0.0,
+    "health": [],
+    "roll_deg": 20.0,
+    "speed_ms": 9.764896312813567
+   },
+   {
+    "alpha_deg": 0.0,
+    "cd": 0.005759917483982398,
+    "cl": 0.31030388413240395,
+    "depth_m": 0.72,
+    "flap_deg": 0.0,
+    "health": [],
+    "roll_deg": 20.0,
+    "speed_ms": 9.764896312813567
+   }
+  ],
+  "lattice fine": [
+   {
+    "alpha_deg": 0.0,
+    "cd": 0.006120985897497956,
+    "cl": 0.26285306612788023,
+    "depth_m": 0.06,
+    "flap_deg": 0.0,
+    "health": [
+     "wing is shallower than 0.25 chord: outside the linear free-surface model (walree1999)"
+    ],
+    "roll_deg": 20.0,
+    "speed_ms": 9.764896312813567
+   },
+   {
+    "alpha_deg": 0.0,
+    "cd": 0.006308465128587689,
+    "cl": 0.2777736331195145,
+    "depth_m": 0.08004,
+    "flap_deg": 0.0,
+    "health": [],
+    "roll_deg": 20.0,
+    "speed_ms": 9.764896312813567
+   },
+   {
+    "alpha_deg": 0.0,
+    "cd": 0.006350383936369148,
+    "cl": 0.2866463413510466,
+    "depth_m": 0.09996,
+    "flap_deg": 0.0,
+    "health": [],
+    "roll_deg": 20.0,
+    "speed_ms": 9.764896312813567
+   },
+   {
+    "alpha_deg": 0.0,
+    "cd": 0.006342337487775243,
+    "cl": 0.2927511774053182,
+    "depth_m": 0.12,
+    "flap_deg": 0.0,
+    "health": [],
+    "roll_deg": 20.0,
+    "speed_ms": 9.764896312813567
+   },
+   {
+    "alpha_deg": 0.0,
+    "cd": 0.006300530116446355,
+    "cl": 0.2989659980349664,
+    "depth_m": 0.15,
+    "flap_deg": 0.0,
+    "health": [],
+    "roll_deg": 20.0,
+    "speed_ms": 9.764896312813567
+   },
+   {
+    "alpha_deg": 0.0,
+    "cd": 0.0062526668325721445,
+    "cl": 0.30312274857981675,
+    "depth_m": 0.18,
+    "flap_deg": 0.0,
+    "health": [],
+    "roll_deg": 20.0,
+    "speed_ms": 9.764896312813567
+   },
+   {
+    "alpha_deg": 0.0,
+    "cd": 0.006171942028932831,
+    "cl": 0.30817276569505975,
+    "depth_m": 0.24,
+    "flap_deg": 0.0,
+    "health": [],
+    "roll_deg": 20.0,
+    "speed_ms": 9.764896312813567
+   },
+   {
+    "alpha_deg": 0.0,
+    "cd": 0.006076562826009973,
+    "cl": 0.3127147661002327,
+    "depth_m": 0.36,
+    "flap_deg": 0.0,
+    "health": [],
+    "roll_deg": 20.0,
+    "speed_ms": 9.764896312813567
+   },
+   {
+    "alpha_deg": 0.0,
+    "cd": 0.006029602770394348,
+    "cl": 0.3146085960861596,
+    "depth_m": 0.48,
+    "flap_deg": 0.0,
+    "health": [],
+    "roll_deg": 20.0,
+    "speed_ms": 9.764896312813567
+   },
+   {
+    "alpha_deg": 0.0,
+    "cd": 0.005988576367884161,
+    "cl": 0.3161153428488767,
+    "depth_m": 0.72,
+    "flap_deg": 0.0,
+    "health": [],
+    "roll_deg": 20.0,
+    "speed_ms": 9.764896312813567
+   }
+  ],
+  "tripped": [
+   {
+    "alpha_deg": 0.0,
+    "cd": 0.015623211754814653,
+    "cl": 0.21217056545769597,
+    "depth_m": 0.06,
+    "flap_deg": 0.0,
+    "health": [
+     "wing is shallower than 0.25 chord: outside the linear free-surface model (walree1999)",
+     "viscous: the tripped setting, viscosity 1e-06 m2/s, 1 tables",
+     "viscous: part 'wing', section 'H105' (c045b9d93bc80292): the confidence of the tripped setting is 0.404 at flap 0.0 deg, Re 6.23e+05, below 0.5; the section drag there is not reliable"
+    ],
+    "roll_deg": 20.0,
+    "speed_ms": 9.764896312813567
+   },
+   {
+    "alpha_deg": 0.0,
+    "cd": 0.015738510108118324,
+    "cl": 0.223632320516975,
+    "depth_m": 0.08004,
+    "flap_deg": 0.0,
+    "health": [
+     "viscous: the tripped setting, viscosity 1e-06 m2/s, 1 tables",
+     "viscous: part 'wing', section 'H105' (c045b9d93bc80292): the confidence of the tripped setting is 0.404 at flap 0.0 deg, Re 6.23e+05, below 0.5; the section drag there is not reliable"
+    ],
+    "roll_deg": 20.0,
+    "speed_ms": 9.764896312813567
+   },
+   {
+    "alpha_deg": 0.0,
+    "cd": 0.015761783880897027,
+    "cl": 0.23035706337082296,
+    "depth_m": 0.09996,
+    "flap_deg": 0.0,
+    "health": [
+     "viscous: the tripped setting, viscosity 1e-06 m2/s, 1 tables",
+     "viscous: part 'wing', section 'H105' (c045b9d93bc80292): the confidence of the tripped setting is 0.404 at flap 0.0 deg, Re 6.23e+05, below 0.5; the section drag there is not reliable"
+    ],
+    "roll_deg": 20.0,
+    "speed_ms": 9.764896312813567
+   },
+   {
+    "alpha_deg": 0.0,
+    "cd": 0.015755392058908097,
+    "cl": 0.23500893109970244,
+    "depth_m": 0.12,
+    "flap_deg": 0.0,
+    "health": [
+     "viscous: the tripped setting, viscosity 1e-06 m2/s, 1 tables",
+     "viscous: part 'wing', section 'H105' (c045b9d93bc80292): the confidence of the tripped setting is 0.404 at flap 0.0 deg, Re 6.23e+05, below 0.5; the section drag there is not reliable"
+    ],
+    "roll_deg": 20.0,
+    "speed_ms": 9.764896312813567
+   },
+   {
+    "alpha_deg": 0.0,
+    "cd": 0.015728683058060154,
+    "cl": 0.23977804372388684,
+    "depth_m": 0.15,
+    "flap_deg": 0.0,
+    "health": [
+     "viscous: the tripped setting, viscosity 1e-06 m2/s, 1 tables",
+     "viscous: part 'wing', section 'H105' (c045b9d93bc80292): the confidence of the tripped setting is 0.404 at flap 0.0 deg, Re 6.23e+05, below 0.5; the section drag there is not reliable"
+    ],
+    "roll_deg": 20.0,
+    "speed_ms": 9.764896312813567
+   },
+   {
+    "alpha_deg": 0.0,
+    "cd": 0.015698851570848115,
+    "cl": 0.24298769897824582,
+    "depth_m": 0.18,
+    "flap_deg": 0.0,
+    "health": [
+     "viscous: the tripped setting, viscosity 1e-06 m2/s, 1 tables",
+     "viscous: part 'wing', section 'H105' (c045b9d93bc80292): the confidence of the tripped setting is 0.404 at flap 0.0 deg, Re 6.23e+05, below 0.5; the section drag there is not reliable"
+    ],
+    "roll_deg": 20.0,
+    "speed_ms": 9.764896312813567
+   },
+   {
+    "alpha_deg": 0.0,
+    "cd": 0.015648971717415906,
+    "cl": 0.24690780938747955,
+    "depth_m": 0.24,
+    "flap_deg": 0.0,
+    "health": [
+     "viscous: the tripped setting, viscosity 1e-06 m2/s, 1 tables",
+     "viscous: part 'wing', section 'H105' (c045b9d93bc80292): the confidence of the tripped setting is 0.404 at flap 0.0 deg, Re 6.23e+05, below 0.5; the section drag there is not reliable"
+    ],
+    "roll_deg": 20.0,
+    "speed_ms": 9.764896312813567
+   },
+   {
+    "alpha_deg": 0.0,
+    "cd": 0.015590346878144368,
+    "cl": 0.25045246250413805,
+    "depth_m": 0.36,
+    "flap_deg": 0.0,
+    "health": [
+     "viscous: the tripped setting, viscosity 1e-06 m2/s, 1 tables",
+     "viscous: part 'wing', section 'H105' (c045b9d93bc80292): the confidence of the tripped setting is 0.404 at flap 0.0 deg, Re 6.23e+05, below 0.5; the section drag there is not reliable"
+    ],
+    "roll_deg": 20.0,
+    "speed_ms": 9.764896312813567
+   },
+   {
+    "alpha_deg": 0.0,
+    "cd": 0.01556155949573631,
+    "cl": 0.2519361010515915,
+    "depth_m": 0.48,
+    "flap_deg": 0.0,
+    "health": [
+     "viscous: the tripped setting, viscosity 1e-06 m2/s, 1 tables",
+     "viscous: part 'wing', section 'H105' (c045b9d93bc80292): the confidence of the tripped setting is 0.404 at flap 0.0 deg, Re 6.23e+05, below 0.5; the section drag there is not reliable"
+    ],
+    "roll_deg": 20.0,
+    "speed_ms": 9.764896312813567
+   },
+   {
+    "alpha_deg": 0.0,
+    "cd": 0.015536454356885323,
+    "cl": 0.2531195169310765,
+    "depth_m": 0.72,
+    "flap_deg": 0.0,
+    "health": [
+     "viscous: the tripped setting, viscosity 1e-06 m2/s, 1 tables",
+     "viscous: part 'wing', section 'H105' (c045b9d93bc80292): the confidence of the tripped setting is 0.404 at flap 0.0 deg, Re 6.23e+05, below 0.5; the section drag there is not reliable"
+    ],
+    "roll_deg": 20.0,
+    "speed_ms": 9.764896312813567
+   }
+  ]
+ }
+}

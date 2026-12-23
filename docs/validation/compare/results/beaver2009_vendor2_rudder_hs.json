@@ -1,0 +1,980 @@
+{
+ "runs": {
+  "free": [
+   {
+    "alpha_deg": -6.0,
+    "cd": 0.012024200204329608,
+    "cl": -0.21805394158318636,
+    "depth_m": 0.4572,
+    "flap_deg": 0.0,
+    "health": [
+     "viscous: the free setting, viscosity 1.034e-06 m2/s, 1 tables"
+    ],
+    "roll_deg": 0.0,
+    "speed_ms": 6.1112400000000004
+   },
+   {
+    "alpha_deg": -4.0,
+    "cd": 0.008226972164758076,
+    "cl": -0.0486602170295974,
+    "depth_m": 0.4572,
+    "flap_deg": 0.0,
+    "health": [
+     "viscous: the free setting, viscosity 1.034e-06 m2/s, 1 tables"
+    ],
+    "roll_deg": 0.0,
+    "speed_ms": 6.1112400000000004
+   },
+   {
+    "alpha_deg": -2.0,
+    "cd": 0.0075536329560954045,
+    "cl": 0.12048801280266616,
+    "depth_m": 0.4572,
+    "flap_deg": 0.0,
+    "health": [
+     "viscous: the free setting, viscosity 1.034e-06 m2/s, 1 tables"
+    ],
+    "roll_deg": 0.0,
+    "speed_ms": 6.1112400000000004
+   },
+   {
+    "alpha_deg": 0.0,
+    "cd": 0.010774004474273647,
+    "cl": 0.2892285867333736,
+    "depth_m": 0.4572,
+    "flap_deg": 0.0,
+    "health": [
+     "viscous: the free setting, viscosity 1.034e-06 m2/s, 1 tables"
+    ],
+    "roll_deg": 0.0,
+    "speed_ms": 6.1112400000000004
+   },
+   {
+    "alpha_deg": 2.0,
+    "cd": 0.016556357523311836,
+    "cl": 0.4573999567864921,
+    "depth_m": 0.4572,
+    "flap_deg": 0.0,
+    "health": [
+     "viscous: the free setting, viscosity 1.034e-06 m2/s, 1 tables"
+    ],
+    "roll_deg": 0.0,
+    "speed_ms": 6.1112400000000004
+   },
+   {
+    "alpha_deg": 4.0,
+    "cd": 0.025052062016287603,
+    "cl": 0.624841263557967,
+    "depth_m": 0.4572,
+    "flap_deg": 0.0,
+    "health": [
+     "viscous: the free setting, viscosity 1.034e-06 m2/s, 1 tables"
+    ],
+    "roll_deg": 0.0,
+    "speed_ms": 6.1112400000000004
+   },
+   {
+    "alpha_deg": 6.0,
+    "cd": 0.036344392913905565,
+    "cl": 0.791392416356509,
+    "depth_m": 0.4572,
+    "flap_deg": 0.0,
+    "health": [
+     "viscous: the free setting, viscosity 1.034e-06 m2/s, 1 tables"
+    ],
+    "roll_deg": 0.0,
+    "speed_ms": 6.1112400000000004
+   },
+   {
+    "alpha_deg": -2.0,
+    "cd": 0.007655640267523141,
+    "cl": 0.11542621385841823,
+    "depth_m": 0.15239999999999998,
+    "flap_deg": 0.0,
+    "health": [
+     "viscous: the free setting, viscosity 1.034e-06 m2/s, 1 tables"
+    ],
+    "roll_deg": 0.0,
+    "speed_ms": 6.1112400000000004
+   },
+   {
+    "alpha_deg": 0.0,
+    "cd": 0.011153348239411557,
+    "cl": 0.2708413319952388,
+    "depth_m": 0.15239999999999998,
+    "flap_deg": 0.0,
+    "health": [
+     "viscous: the free setting, viscosity 1.034e-06 m2/s, 1 tables"
+    ],
+    "roll_deg": 0.0,
+    "speed_ms": 6.1112400000000004
+   },
+   {
+    "alpha_deg": 2.0,
+    "cd": 0.01733427633762721,
+    "cl": 0.42450480630848214,
+    "depth_m": 0.15239999999999998,
+    "flap_deg": 0.0,
+    "health": [
+     "viscous: the free setting, viscosity 1.034e-06 m2/s, 1 tables"
+    ],
+    "roll_deg": 0.0,
+    "speed_ms": 6.1112400000000004
+   },
+   {
+    "alpha_deg": 4.0,
+    "cd": 0.026295108989126105,
+    "cl": 0.5763592290679308,
+    "depth_m": 0.15239999999999998,
+    "flap_deg": 0.0,
+    "health": [
+     "viscous: the free setting, viscosity 1.034e-06 m2/s, 1 tables"
+    ],
+    "roll_deg": 0.0,
+    "speed_ms": 6.1112400000000004
+   },
+   {
+    "alpha_deg": 6.0,
+    "cd": 0.03802155869141872,
+    "cl": 0.7263437179669241,
+    "depth_m": 0.15239999999999998,
+    "flap_deg": 0.0,
+    "health": [
+     "viscous: the free setting, viscosity 1.034e-06 m2/s, 1 tables"
+    ],
+    "roll_deg": 0.0,
+    "speed_ms": 6.1112400000000004
+   },
+   {
+    "alpha_deg": -2.0,
+    "cd": 0.007582092771904772,
+    "cl": 0.11887648463919971,
+    "depth_m": 0.30479999999999996,
+    "flap_deg": 0.0,
+    "health": [
+     "viscous: the free setting, viscosity 1.034e-06 m2/s, 1 tables"
+    ],
+    "roll_deg": 0.0,
+    "speed_ms": 6.1112400000000004
+   },
+   {
+    "alpha_deg": 0.0,
+    "cd": 0.010902837485377908,
+    "cl": 0.2842698284700466,
+    "depth_m": 0.30479999999999996,
+    "flap_deg": 0.0,
+    "health": [
+     "viscous: the free setting, viscosity 1.034e-06 m2/s, 1 tables"
+    ],
+    "roll_deg": 0.0,
+    "speed_ms": 6.1112400000000004
+   },
+   {
+    "alpha_deg": 2.0,
+    "cd": 0.016846617469565287,
+    "cl": 0.4487987732619939,
+    "depth_m": 0.30479999999999996,
+    "flap_deg": 0.0,
+    "health": [
+     "viscous: the free setting, viscosity 1.034e-06 m2/s, 1 tables"
+    ],
+    "roll_deg": 0.0,
+    "speed_ms": 6.1112400000000004
+   },
+   {
+    "alpha_deg": 4.0,
+    "cd": 0.02555153627995842,
+    "cl": 0.6123265374418531,
+    "depth_m": 0.30479999999999996,
+    "flap_deg": 0.0,
+    "health": [
+     "viscous: the free setting, viscosity 1.034e-06 m2/s, 1 tables"
+    ],
+    "roll_deg": 0.0,
+    "speed_ms": 6.1112400000000004
+   },
+   {
+    "alpha_deg": 6.0,
+    "cd": 0.037057303769432025,
+    "cl": 0.7747168255603776,
+    "depth_m": 0.30479999999999996,
+    "flap_deg": 0.0,
+    "health": [
+     "viscous: the free setting, viscosity 1.034e-06 m2/s, 1 tables"
+    ],
+    "roll_deg": 0.0,
+    "speed_ms": 6.1112400000000004
+   },
+   {
+    "alpha_deg": -2.0,
+    "cd": 0.0075399942399776865,
+    "cl": 0.12129791543037773,
+    "depth_m": 0.6095999999999999,
+    "flap_deg": 0.0,
+    "health": [
+     "viscous: the free setting, viscosity 1.034e-06 m2/s, 1 tables"
+    ],
+    "roll_deg": 0.0,
+    "speed_ms": 6.1112400000000004
+   },
+   {
+    "alpha_deg": 0.0,
+    "cd": 0.010707183207126209,
+    "cl": 0.29153776681856214,
+    "depth_m": 0.6095999999999999,
+    "flap_deg": 0.0,
+    "health": [
+     "viscous: the free setting, viscosity 1.034e-06 m2/s, 1 tables"
+    ],
+    "roll_deg": 0.0,
+    "speed_ms": 6.1112400000000004
+   },
+   {
+    "alpha_deg": 2.0,
+    "cd": 0.016400499709386947,
+    "cl": 0.46133350833397324,
+    "depth_m": 0.6095999999999999,
+    "flap_deg": 0.0,
+    "health": [
+     "viscous: the free setting, viscosity 1.034e-06 m2/s, 1 tables"
+    ],
+    "roll_deg": 0.0,
+    "speed_ms": 6.1112400000000004
+   },
+   {
+    "alpha_deg": 4.0,
+    "cd": 0.02477693864775913,
+    "cl": 0.6305144980781147,
+    "depth_m": 0.6095999999999999,
+    "flap_deg": 0.0,
+    "health": [
+     "viscous: the free setting, viscosity 1.034e-06 m2/s, 1 tables"
+    ],
+    "roll_deg": 0.0,
+    "speed_ms": 6.1112400000000004
+   },
+   {
+    "alpha_deg": 6.0,
+    "cd": 0.035949933022152304,
+    "cl": 0.7989108252390167,
+    "depth_m": 0.6095999999999999,
+    "flap_deg": 0.0,
+    "health": [
+     "viscous: the free setting, viscosity 1.034e-06 m2/s, 1 tables"
+    ],
+    "roll_deg": 0.0,
+    "speed_ms": 6.1112400000000004
+   }
+  ],
+  "lattice": [
+   {
+    "alpha_deg": -6.0,
+    "cd": 0.0017284166547829908,
+    "cl": -0.20071265559714493,
+    "depth_m": 0.4572,
+    "flap_deg": 0.0,
+    "health": [],
+    "roll_deg": 0.0,
+    "speed_ms": 6.1112400000000004
+   },
+   {
+    "alpha_deg": -4.0,
+    "cd": 3.4683911592164784e-05,
+    "cl": -0.03950591645045453,
+    "depth_m": 0.4572,
+    "flap_deg": 0.0,
+    "health": [],
+    "roll_deg": 0.0,
+    "speed_ms": 6.1112400000000004
+   },
+   {
+    "alpha_deg": -2.0,
+    "cd": 0.0006669567693617324,
+    "cl": 0.12147425228014078,
+    "depth_m": 0.4572,
+    "flap_deg": 0.0,
+    "health": [],
+    "roll_deg": 0.0,
+    "speed_ms": 6.1112400000000004
+   },
+   {
+    "alpha_deg": 0.0,
+    "cd": 0.0036134116873653213,
+    "cl": 0.282076443344385,
+    "depth_m": 0.4572,
+    "flap_deg": 0.0,
+    "health": [],
+    "roll_deg": 0.0,
+    "speed_ms": 6.1112400000000004
+   },
+   {
+    "alpha_deg": 2.0,
+    "cd": 0.008857488358642635,
+    "cl": 0.4421497911042354,
+    "depth_m": 0.4572,
+    "flap_deg": 0.0,
+    "health": [],
+    "roll_deg": 0.0,
+    "speed_ms": 6.1112400000000004
+   },
+   {
+    "alpha_deg": 4.0,
+    "cd": 0.016377920311168224,
+    "cl": 0.6015440328631837,
+    "depth_m": 0.4572,
+    "flap_deg": 0.0,
+    "health": [],
+    "roll_deg": 0.0,
+    "speed_ms": 6.1112400000000004
+   },
+   {
+    "alpha_deg": 6.0,
+    "cd": 0.026148760093007078,
+    "cl": 0.7601095747330876,
+    "depth_m": 0.4572,
+    "flap_deg": 0.0,
+    "health": [],
+    "roll_deg": 0.0,
+    "speed_ms": 6.1112400000000004
+   },
+   {
+    "alpha_deg": -2.0,
+    "cd": 0.0007643440327310571,
+    "cl": 0.1161670626091038,
+    "depth_m": 0.15239999999999998,
+    "flap_deg": 0.0,
+    "health": [],
+    "roll_deg": 0.0,
+    "speed_ms": 6.1112400000000004
+   },
+   {
+    "alpha_deg": 0.0,
+    "cd": 0.003976503822608291,
+    "cl": 0.2641071034580333,
+    "depth_m": 0.15239999999999998,
+    "flap_deg": 0.0,
+    "health": [],
+    "roll_deg": 0.0,
+    "speed_ms": 6.1112400000000004
+   },
+   {
+    "alpha_deg": 2.0,
+    "cd": 0.009612809256320805,
+    "cl": 0.4104361280007309,
+    "depth_m": 0.15239999999999998,
+    "flap_deg": 0.0,
+    "health": [],
+    "roll_deg": 0.0,
+    "speed_ms": 6.1112400000000004
+   },
+   {
+    "alpha_deg": 4.0,
+    "cd": 0.017619851403233425,
+    "cl": 0.5551003871350281,
+    "depth_m": 0.15239999999999998,
+    "flap_deg": 0.0,
+    "health": [],
+    "roll_deg": 0.0,
+    "speed_ms": 6.1112400000000004
+   },
+   {
+    "alpha_deg": 6.0,
+    "cd": 0.027943899699112974,
+    "cl": 0.6980427568567834,
+    "depth_m": 0.15239999999999998,
+    "flap_deg": 0.0,
+    "health": [],
+    "roll_deg": 0.0,
+    "speed_ms": 6.1112400000000004
+   },
+   {
+    "alpha_deg": -2.0,
+    "cd": 0.0006944789531377933,
+    "cl": 0.11981671663670382,
+    "depth_m": 0.30479999999999996,
+    "flap_deg": 0.0,
+    "health": [],
+    "roll_deg": 0.0,
+    "speed_ms": 6.1112400000000004
+   },
+   {
+    "alpha_deg": 0.0,
+    "cd": 0.003736939918595888,
+    "cl": 0.27723697999010677,
+    "depth_m": 0.30479999999999996,
+    "flap_deg": 0.0,
+    "health": [],
+    "roll_deg": 0.0,
+    "speed_ms": 6.1112400000000004
+   },
+   {
+    "alpha_deg": 2.0,
+    "cd": 0.00913688508537424,
+    "cl": 0.43385765805222476,
+    "depth_m": 0.30479999999999996,
+    "flap_deg": 0.0,
+    "health": [],
+    "roll_deg": 0.0,
+    "speed_ms": 6.1112400000000004
+   },
+   {
+    "alpha_deg": 4.0,
+    "cd": 0.016864390738127275,
+    "cl": 0.5895509901413027,
+    "depth_m": 0.30479999999999996,
+    "flap_deg": 0.0,
+    "health": [],
+    "roll_deg": 0.0,
+    "speed_ms": 6.1112400000000004
+   },
+   {
+    "alpha_deg": 6.0,
+    "cd": 0.026885753157295397,
+    "cl": 0.7441895962506438,
+    "depth_m": 0.30479999999999996,
+    "flap_deg": 0.0,
+    "health": [],
+    "roll_deg": 0.0,
+    "speed_ms": 6.1112400000000004
+   },
+   {
+    "alpha_deg": -2.0,
+    "cd": 0.0006536628145042246,
+    "cl": 0.12230087757777539,
+    "depth_m": 0.6095999999999999,
+    "flap_deg": 0.0,
+    "health": [],
+    "roll_deg": 0.0,
+    "speed_ms": 6.1112400000000004
+   },
+   {
+    "alpha_deg": 0.0,
+    "cd": 0.0035492839604482716,
+    "cl": 0.28432884259473085,
+    "depth_m": 0.6095999999999999,
+    "flap_deg": 0.0,
+    "health": [],
+    "roll_deg": 0.0,
+    "speed_ms": 6.1112400000000004
+   },
+   {
+    "alpha_deg": 2.0,
+    "cd": 0.008707968490531369,
+    "cl": 0.4459428659317321,
+    "depth_m": 0.6095999999999999,
+    "flap_deg": 0.0,
+    "health": [],
+    "roll_deg": 0.0,
+    "speed_ms": 6.1112400000000004
+   },
+   {
+    "alpha_deg": 4.0,
+    "cd": 0.016112043810194085,
+    "cl": 0.6069835261363835,
+    "depth_m": 0.6095999999999999,
+    "flap_deg": 0.0,
+    "health": [],
+    "roll_deg": 0.0,
+    "speed_ms": 6.1112400000000004
+   },
+   {
+    "alpha_deg": 6.0,
+    "cd": 0.025738842964268777,
+    "cl": 0.7672920457633262,
+    "depth_m": 0.6095999999999999,
+    "flap_deg": 0.0,
+    "health": [],
+    "roll_deg": 0.0,
+    "speed_ms": 6.1112400000000004
+   }
+  ],
+  "lattice fine": [
+   {
+    "alpha_deg": -6.0,
+    "cd": 0.0016866550466036242,
+    "cl": -0.1975803143600397,
+    "depth_m": 0.4572,
+    "flap_deg": 0.0,
+    "health": [],
+    "roll_deg": 0.0,
+    "speed_ms": 6.1112400000000004
+   },
+   {
+    "alpha_deg": -4.0,
+    "cd": 2.5775756563457e-05,
+    "cl": -0.03671401751930578,
+    "depth_m": 0.4572,
+    "flap_deg": 0.0,
+    "health": [],
+    "roll_deg": 0.0,
+    "speed_ms": 6.1112400000000004
+   },
+   {
+    "alpha_deg": -2.0,
+    "cd": 0.000700247761273752,
+    "cl": 0.1239320497538313,
+    "depth_m": 0.4572,
+    "flap_deg": 0.0,
+    "health": [],
+    "roll_deg": 0.0,
+    "speed_ms": 6.1112400000000004
+   },
+   {
+    "alpha_deg": 0.0,
+    "cd": 0.0036988175599435708,
+    "cl": 0.28420558986254313,
+    "depth_m": 0.4572,
+    "flap_deg": 0.0,
+    "health": [],
+    "roll_deg": 0.0,
+    "speed_ms": 6.1112400000000004
+   },
+   {
+    "alpha_deg": 2.0,
+    "cd": 0.009005245517969251,
+    "cl": 0.4439547795250126,
+    "depth_m": 0.4572,
+    "flap_deg": 0.0,
+    "health": [],
+    "roll_deg": 0.0,
+    "speed_ms": 6.1112400000000004
+   },
+   {
+    "alpha_deg": 4.0,
+    "cd": 0.01659833051131454,
+    "cl": 0.6030283445461074,
+    "depth_m": 0.4572,
+    "flap_deg": 0.0,
+    "health": [],
+    "roll_deg": 0.0,
+    "speed_ms": 6.1112400000000004
+   },
+   {
+    "alpha_deg": 6.0,
+    "cd": 0.026451929794166502,
+    "cl": 0.7612756398316431,
+    "depth_m": 0.4572,
+    "flap_deg": 0.0,
+    "health": [],
+    "roll_deg": 0.0,
+    "speed_ms": 6.1112400000000004
+   },
+   {
+    "alpha_deg": -2.0,
+    "cd": 0.0008015130866077425,
+    "cl": 0.1185224127552551,
+    "depth_m": 0.15239999999999998,
+    "flap_deg": 0.0,
+    "health": [],
+    "roll_deg": 0.0,
+    "speed_ms": 6.1112400000000004
+   },
+   {
+    "alpha_deg": 0.0,
+    "cd": 0.004067024354367771,
+    "cl": 0.2661375869513849,
+    "depth_m": 0.15239999999999998,
+    "flap_deg": 0.0,
+    "health": [],
+    "roll_deg": 0.0,
+    "speed_ms": 6.1112400000000004
+   },
+   {
+    "alpha_deg": 2.0,
+    "cd": 0.009764048600455863,
+    "cl": 0.41215004343910344,
+    "depth_m": 0.15239999999999998,
+    "flap_deg": 0.0,
+    "health": [],
+    "roll_deg": 0.0,
+    "speed_ms": 6.1112400000000004
+   },
+   {
+    "alpha_deg": 4.0,
+    "cd": 0.017839325062632333,
+    "cl": 0.5565046311192504,
+    "depth_m": 0.15239999999999998,
+    "flap_deg": 0.0,
+    "health": [],
+    "roll_deg": 0.0,
+    "speed_ms": 6.1112400000000004
+   },
+   {
+    "alpha_deg": 6.0,
+    "cd": 0.028239044937417097,
+    "cl": 0.6991427933759434,
+    "depth_m": 0.15239999999999998,
+    "flap_deg": 0.0,
+    "health": [],
+    "roll_deg": 0.0,
+    "speed_ms": 6.1112400000000004
+   },
+   {
+    "alpha_deg": -2.0,
+    "cd": 0.0007288282625547876,
+    "cl": 0.12224253939052689,
+    "depth_m": 0.30479999999999996,
+    "flap_deg": 0.0,
+    "health": [],
+    "roll_deg": 0.0,
+    "speed_ms": 6.1112400000000004
+   },
+   {
+    "alpha_deg": 0.0,
+    "cd": 0.0038238506608299114,
+    "cl": 0.2793370547009774,
+    "depth_m": 0.30479999999999996,
+    "flap_deg": 0.0,
+    "health": [],
+    "roll_deg": 0.0,
+    "speed_ms": 6.1112400000000004
+   },
+   {
+    "alpha_deg": 2.0,
+    "cd": 0.0092857502371747,
+    "cl": 0.4356373765919991,
+    "depth_m": 0.30479999999999996,
+    "flap_deg": 0.0,
+    "health": [],
+    "roll_deg": 0.0,
+    "speed_ms": 6.1112400000000004
+   },
+   {
+    "alpha_deg": 4.0,
+    "cd": 0.01708469274184966,
+    "cl": 0.5910146604704863,
+    "depth_m": 0.30479999999999996,
+    "flap_deg": 0.0,
+    "health": [],
+    "roll_deg": 0.0,
+    "speed_ms": 6.1112400000000004
+   },
+   {
+    "alpha_deg": 6.0,
+    "cd": 0.027186815418598152,
+    "cl": 0.745340404841116,
+    "depth_m": 0.30479999999999996,
+    "flap_deg": 0.0,
+    "health": [],
+    "roll_deg": 0.0,
+    "speed_ms": 6.1112400000000004
+   },
+   {
+    "alpha_deg": -2.0,
+    "cd": 0.0006864543587827464,
+    "cl": 0.12477448607427889,
+    "depth_m": 0.6095999999999999,
+    "flap_deg": 0.0,
+    "health": [],
+    "roll_deg": 0.0,
+    "speed_ms": 6.1112400000000004
+   },
+   {
+    "alpha_deg": 0.0,
+    "cd": 0.0036339684362772105,
+    "cl": 0.2864716558853781,
+    "depth_m": 0.6095999999999999,
+    "flap_deg": 0.0,
+    "health": [],
+    "roll_deg": 0.0,
+    "speed_ms": 6.1112400000000004
+   },
+   {
+    "alpha_deg": 2.0,
+    "cd": 0.008855206212213612,
+    "cl": 0.4477589923078771,
+    "depth_m": 0.6095999999999999,
+    "flap_deg": 0.0,
+    "health": [],
+    "roll_deg": 0.0,
+    "speed_ms": 6.1112400000000004
+   },
+   {
+    "alpha_deg": 4.0,
+    "cd": 0.016332549025827026,
+    "cl": 0.6084760886772043,
+    "depth_m": 0.6095999999999999,
+    "flap_deg": 0.0,
+    "health": [],
+    "roll_deg": 0.0,
+    "speed_ms": 6.1112400000000004
+   },
+   {
+    "alpha_deg": 6.0,
+    "cd": 0.02604311661289987,
+    "cl": 0.7684631424548863,
+    "depth_m": 0.6095999999999999,
+    "flap_deg": 0.0,
+    "health": [],
+    "roll_deg": 0.0,
+    "speed_ms": 6.1112400000000004
+   }
+  ],
+  "tripped": [
+   {
+    "alpha_deg": -6.0,
+    "cd": 0.015320548074421219,
+    "cl": -0.23559710269849699,
+    "depth_m": 0.4572,
+    "flap_deg": 0.0,
+    "health": [
+     "viscous: the tripped setting, viscosity 1.034e-06 m2/s, 1 tables"
+    ],
+    "roll_deg": 0.0,
+    "speed_ms": 6.1112400000000004
+   },
+   {
+    "alpha_deg": -4.0,
+    "cd": 0.01248979273553245,
+    "cl": -0.0693709260570961,
+    "depth_m": 0.4572,
+    "flap_deg": 0.0,
+    "health": [
+     "viscous: the tripped setting, viscosity 1.034e-06 m2/s, 1 tables"
+    ],
+    "roll_deg": 0.0,
+    "speed_ms": 6.1112400000000004
+   },
+   {
+    "alpha_deg": -2.0,
+    "cd": 0.012650077329495288,
+    "cl": 0.09661810130788326,
+    "depth_m": 0.4572,
+    "flap_deg": 0.0,
+    "health": [
+     "viscous: the tripped setting, viscosity 1.034e-06 m2/s, 1 tables"
+    ],
+    "roll_deg": 0.0,
+    "speed_ms": 6.1112400000000004
+   },
+   {
+    "alpha_deg": 0.0,
+    "cd": 0.015432850187559785,
+    "cl": 0.2622120279028975,
+    "depth_m": 0.4572,
+    "flap_deg": 0.0,
+    "health": [
+     "viscous: the tripped setting, viscosity 1.034e-06 m2/s, 1 tables"
+    ],
+    "roll_deg": 0.0,
+    "speed_ms": 6.1112400000000004
+   },
+   {
+    "alpha_deg": 2.0,
+    "cd": 0.02085626803933538,
+    "cl": 0.42725348995748735,
+    "depth_m": 0.4572,
+    "flap_deg": 0.0,
+    "health": [
+     "viscous: the tripped setting, viscosity 1.034e-06 m2/s, 1 tables"
+    ],
+    "roll_deg": 0.0,
+    "speed_ms": 6.1112400000000004
+   },
+   {
+    "alpha_deg": 4.0,
+    "cd": 0.028887213070901148,
+    "cl": 0.5915857807618423,
+    "depth_m": 0.4572,
+    "flap_deg": 0.0,
+    "health": [
+     "viscous: the tripped setting, viscosity 1.034e-06 m2/s, 1 tables"
+    ],
+    "roll_deg": 0.0,
+    "speed_ms": 6.1112400000000004
+   },
+   {
+    "alpha_deg": 6.0,
+    "cd": 0.039509420061377955,
+    "cl": 0.7550529246655805,
+    "depth_m": 0.4572,
+    "flap_deg": 0.0,
+    "health": [
+     "viscous: the tripped setting, viscosity 1.034e-06 m2/s, 1 tables"
+    ],
+    "roll_deg": 0.0,
+    "speed_ms": 6.1112400000000004
+   },
+   {
+    "alpha_deg": -2.0,
+    "cd": 0.012721293135070208,
+    "cl": 0.09322438618998574,
+    "depth_m": 0.15239999999999998,
+    "flap_deg": 0.0,
+    "health": [
+     "viscous: the tripped setting, viscosity 1.034e-06 m2/s, 1 tables"
+    ],
+    "roll_deg": 0.0,
+    "speed_ms": 6.1112400000000004
+   },
+   {
+    "alpha_deg": 0.0,
+    "cd": 0.015740899307399442,
+    "cl": 0.24591166939758227,
+    "depth_m": 0.15239999999999998,
+    "flap_deg": 0.0,
+    "health": [
+     "viscous: the tripped setting, viscosity 1.034e-06 m2/s, 1 tables"
+    ],
+    "roll_deg": 0.0,
+    "speed_ms": 6.1112400000000004
+   },
+   {
+    "alpha_deg": 2.0,
+    "cd": 0.021513061040840227,
+    "cl": 0.39689815174655474,
+    "depth_m": 0.15239999999999998,
+    "flap_deg": 0.0,
+    "health": [
+     "viscous: the tripped setting, viscosity 1.034e-06 m2/s, 1 tables"
+    ],
+    "roll_deg": 0.0,
+    "speed_ms": 6.1112400000000004
+   },
+   {
+    "alpha_deg": 4.0,
+    "cd": 0.029968624314597864,
+    "cl": 0.5461281165547974,
+    "depth_m": 0.15239999999999998,
+    "flap_deg": 0.0,
+    "health": [
+     "viscous: the tripped setting, viscosity 1.034e-06 m2/s, 1 tables"
+    ],
+    "roll_deg": 0.0,
+    "speed_ms": 6.1112400000000004
+   },
+   {
+    "alpha_deg": 6.0,
+    "cd": 0.04105364091678829,
+    "cl": 0.6935424000003393,
+    "depth_m": 0.15239999999999998,
+    "flap_deg": 0.0,
+    "health": [
+     "viscous: the tripped setting, viscosity 1.034e-06 m2/s, 1 tables"
+    ],
+    "roll_deg": 0.0,
+    "speed_ms": 6.1112400000000004
+   },
+   {
+    "alpha_deg": -2.0,
+    "cd": 0.012668979522376311,
+    "cl": 0.09543455388879642,
+    "depth_m": 0.30479999999999996,
+    "flap_deg": 0.0,
+    "health": [
+     "viscous: the tripped setting, viscosity 1.034e-06 m2/s, 1 tables"
+    ],
+    "roll_deg": 0.0,
+    "speed_ms": 6.1112400000000004
+   },
+   {
+    "alpha_deg": 0.0,
+    "cd": 0.015536639008505946,
+    "cl": 0.25778449538359693,
+    "depth_m": 0.30479999999999996,
+    "flap_deg": 0.0,
+    "health": [
+     "viscous: the tripped setting, viscosity 1.034e-06 m2/s, 1 tables"
+    ],
+    "roll_deg": 0.0,
+    "speed_ms": 6.1112400000000004
+   },
+   {
+    "alpha_deg": 2.0,
+    "cd": 0.021102830691441345,
+    "cl": 0.41929523406811253,
+    "depth_m": 0.30479999999999996,
+    "flap_deg": 0.0,
+    "health": [
+     "viscous: the tripped setting, viscosity 1.034e-06 m2/s, 1 tables"
+    ],
+    "roll_deg": 0.0,
+    "speed_ms": 6.1112400000000004
+   },
+   {
+    "alpha_deg": 4.0,
+    "cd": 0.02932345637165794,
+    "cl": 0.579833544861889,
+    "depth_m": 0.30479999999999996,
+    "flap_deg": 0.0,
+    "health": [
+     "viscous: the tripped setting, viscosity 1.034e-06 m2/s, 1 tables"
+    ],
+    "roll_deg": 0.0,
+    "speed_ms": 6.1112400000000004
+   },
+   {
+    "alpha_deg": 6.0,
+    "cd": 0.04017396206155029,
+    "cl": 0.739266649926869,
+    "depth_m": 0.30479999999999996,
+    "flap_deg": 0.0,
+    "health": [
+     "viscous: the tripped setting, viscosity 1.034e-06 m2/s, 1 tables"
+    ],
+    "roll_deg": 0.0,
+    "speed_ms": 6.1112400000000004
+   },
+   {
+    "alpha_deg": -2.0,
+    "cd": 0.012641195670093471,
+    "cl": 0.09723333140623819,
+    "depth_m": 0.6095999999999999,
+    "flap_deg": 0.0,
+    "health": [
+     "viscous: the tripped setting, viscosity 1.034e-06 m2/s, 1 tables"
+    ],
+    "roll_deg": 0.0,
+    "speed_ms": 6.1112400000000004
+   },
+   {
+    "alpha_deg": 0.0,
+    "cd": 0.015379092575586716,
+    "cl": 0.2642817530659318,
+    "depth_m": 0.6095999999999999,
+    "flap_deg": 0.0,
+    "health": [
+     "viscous: the tripped setting, viscosity 1.034e-06 m2/s, 1 tables"
+    ],
+    "roll_deg": 0.0,
+    "speed_ms": 6.1112400000000004
+   },
+   {
+    "alpha_deg": 2.0,
+    "cd": 0.020724078918936576,
+    "cl": 0.43089924487951725,
+    "depth_m": 0.6095999999999999,
+    "flap_deg": 0.0,
+    "health": [
+     "viscous: the tripped setting, viscosity 1.034e-06 m2/s, 1 tables"
+    ],
+    "roll_deg": 0.0,
+    "speed_ms": 6.1112400000000004
+   },
+   {
+    "alpha_deg": 4.0,
+    "cd": 0.028646348840624905,
+    "cl": 0.5969195598978889,
+    "depth_m": 0.6095999999999999,
+    "flap_deg": 0.0,
+    "health": [
+     "viscous: the tripped setting, viscosity 1.034e-06 m2/s, 1 tables"
+    ],
+    "roll_deg": 0.0,
+    "speed_ms": 6.1112400000000004
+   },
+   {
+    "alpha_deg": 6.0,
+    "cd": 0.03913402333331558,
+    "cl": 0.7621771489173649,
+    "depth_m": 0.6095999999999999,
+    "flap_deg": 0.0,
+    "health": [
+     "viscous: the tripped setting, viscosity 1.034e-06 m2/s, 1 tables"
+    ],
+    "roll_deg": 0.0,
+    "speed_ms": 6.1112400000000004
+   }
+  ]
+ }
+}

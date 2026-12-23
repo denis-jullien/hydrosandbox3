@@ -7,6 +7,23 @@ export function validRange(r: readonly [number, number] | null | undefined): r i
     return r != null && Number.isFinite(r[0]) && Number.isFinite(r[1]) && r[1] > r[0];
 }
 
+/** The least width of an automatic y range, as a part of its largest value (no source: far above the
+ *  steps of a double, far below what a plot must show). */
+const LEAST_WIDTH = 1e-9;
+/** Half the width of the range that replaces a narrower one, as a part of its largest value (no source). */
+const FLAT_HALF_WIDTH = 1e-5;
+
+/** The automatic y range `r` of uPlot (`uPlot.rangeNum`), made wider when it has almost no width. uPlot
+ *  1.6.32 rounds a number with six 9s or 0s in its decimals, so data from 0.9999997 to 1.0000003 give
+ *  the range [1, 1]; its axis splits then loop with no end and the tab runs out of memory. */
+export function drawableRange(r: readonly [number, number]): [number, number] {
+    const [min, max] = r;
+    const size = Math.max(Math.abs(min), Math.abs(max));
+    if (max - min > LEAST_WIDTH * size) return [min, max];
+    const middle = (min + max) / 2;
+    return [middle - FLAT_HALF_WIDTH * size, middle + FLAT_HALF_WIDTH * size];
+}
+
 /** Decimals that print a tick increment exactly (uPlot's are 1, 2, 2.5 or 5 × 10ⁿ: 0.25 → 2, 5 → 0). */
 export function decimalsFor(incr: number): number {
     if (!Number.isFinite(incr) || incr <= 0) return 0;

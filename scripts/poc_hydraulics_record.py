@@ -25,13 +25,14 @@ flight:
 
 1. with the loads as the plant gave them. The angles must be the bits of the flight
    (`replay_is_the_flight`);
-2. the same held loads, at an exchange of 1 ms (`held_loads`);
-3. at 1 ms with the load linear between two plant steps, and with no delay (`linear_loads`).
+2. the same held loads, at an exchange of 1 ms or 0.5 ms (`exchange_of`; `held_loads`);
+3. at that exchange with the load linear between two plant steps, and with no delay
+   (`linear_loads`).
 
 The result is the largest difference of 2 and of 3 to 1.
 
 `--cylinders` (a run with the drive of the POC only): the replay 2 again, with the pressures at the
-valve ports and the rod force of each cylinder at each 1 ms (`CYLINDERS_WHAT`). The steps of the
+valve ports and the rod force of each cylinder at each exchange (`CYLINDERS_WHAT`). The steps of the
 flight are too long to show a ripple above 50 Hz.
 
 Exit codes: 0 the table is written; 1 a true state is not bit equal (the step and the name are
@@ -72,7 +73,7 @@ FLOWS: Final = ("q_pump", "q_relief")
 """The supply flows of the POC FMU, m3/s."""
 BAR: Final = 1e-5  # one Pa in bar
 L_MIN: Final = 6e4  # one m3/s in l/min
-EXCHANGE_S: Final = 1e-3
+EXCHANGES_S: Final = (1e-3, 5e-4)
 """The exchange step of the replays 2 and 3 (design 6, "Load delay")."""
 NOT_EQUAL, REFUSED, NO_STEP = 1, 2, 3
 
@@ -106,7 +107,7 @@ DEFINITION: Final = {
         "controller period. Its peak to peak and its root mean square over the settled part. It "
         "has all the fast motion: the oscillation of the drive and the motion that the commands "
         "cause. Only with a small command_change is it the oscillation of the drive alone. The "
-        "samples are one step apart (10 ms on the POC), so an oscillation above half of the step "
+        "samples are one step apart (12.5 ms on the POC), so an oscillation above half of the step "
         "rate (50 Hz on the POC) is aliased; its size is seen only approximately."),
     "load_nm": (
         "The load that the plant gave to the drive, N m, positive toward a positive angle. It is "
@@ -135,20 +136,22 @@ DEFINITION: Final = {
 
 HOLD_WHAT: Final = (
     "The angles of the drive alone at the ends of the plant steps, against its angles with the "
-    "loads as the plant gave them (held for one step). linear_loads: exchange of 1 ms, each load "
-    "linear between two plant steps, its value at the middle of each 1 ms. held_loads: exchange "
-    "of 1 ms with the held loads: the effect of the exchange step alone. largest_difference_deg "
-    "compares sample with sample. If the drive has an oscillation of its own, it can take another "
-    "phase in two runs; then this difference has a part that is only the phase, up to the peak to "
+    "loads as the plant gave them (held for one step). linear_loads: exchange of exchange_s, each "
+    "load linear between two plant steps, its value at the middle of each exchange. held_loads: "
+    "exchange of exchange_s with the held loads: the effect of the exchange step alone. "
+    "largest_difference_deg compares sample with sample. If the drive has an oscillation of its "
+    "own, it can take another phase in two runs; then this difference has a part that is "
+    "only the phase, up to the peak to "
     "peak of the oscillation. So largest_difference_of_the_period_mean_deg compares the means over "
     "one controller period, in which that part is much smaller. The references are held over a "
     "plant step in each run. The loads are those of the flight: the boat does not react to the "
     "other angles.")
 
 CYLINDERS_WHAT: Final = (
-    "The drive alone with the references and the held loads of the flight, at an exchange of 1 ms, "
-    "from the time 0. Its values are not the bits of the flight: largest_difference_to_flight_deg "
-    "and largest_pressure_difference_to_flight_bar (pa, pb) compare the ends of the plant steps. "
+    "The drive alone with the references and the held loads of the flight, at an exchange of "
+    "exchange_s, from the time 0. Its values are not the bits of the flight: "
+    "largest_difference_to_flight_deg and largest_pressure_difference_to_flight_bar "
+    "(pa, pb) compare the ends of the plant steps. "
     "pa and pb are the pressures at the valve ports, not in the chambers: a chamber can be empty "
     "while its port has pressure. So largest_off_balance_n is given too: the mean over 1 s of "
     "pA A1 - pB A2, less that of the load, where its size is largest. It is about 0 at rest with "
@@ -423,13 +426,21 @@ def supply_of(flight: Flight, settled: Sequence[int] | None) -> dict[str, Any] |
 # The load hold.
 
 
+def exchange_of(dt_s: float, option: str) -> tuple[float, int]:
+    """The exchange step of a replay and its count in one plant step: 1 ms, or 0.5 ms for a plant
+    step that is not a whole count of 1 ms (12.5 ms)."""
+    for exchange_s in EXCHANGES_S:
+        parts = round(dt_s / exchange_s)
+        if parts >= 1 and abs(parts * exchange_s - dt_s) <= 1e-9:
+            return exchange_s, parts
+    raise Stop(REFUSED, f"{option}: dt_s={dt_s!r} is not a whole count of 0.5 ms")
+
+
 def load_hold(run: Run, flight: Flight) -> dict[str, Any]:
     """The replays of the drive alone (module docstring). The load at the end of the last step is
     in no record, so the replays leave out the last step."""
     records, dt_s = flight.records, flight.dt_s
-    parts = round(dt_s / EXCHANGE_S)
-    if parts < 1 or abs(parts * EXCHANGE_S - dt_s) > 1e-9:
-        raise Stop(REFUSED, f"--load-hold: dt_s={dt_s!r} is not a whole count of 1 ms")
+    exchange_s, parts = exchange_of(dt_s, "--load-hold")
     names = tuple(_driven(records[0]))
     things = {name: run.simulator.craft.thing(name) for name in names}
     references = [references_of(things, record.command) for record in records]
@@ -470,7 +481,7 @@ def load_hold(run: Run, flight: Flight) -> dict[str, Any]:
                 "period_of_the_mean_to_step": (mean_at + 1) * flight.period}
 
     return {
-        "what": HOLD_WHAT, "steps": count, "exchange_s": EXCHANGE_S,
+        "what": HOLD_WHAT, "steps": count, "exchange_s": exchange_s,
         "replay_is_the_flight": bool(np.array_equal(base, flown)),
         "things": {name: {key: difference(angles, column) for key, angles in runs.items()}
                    for column, name in enumerate(names)},
@@ -484,12 +495,13 @@ def longest_run(held: NDArray[np.bool_]) -> int:
 
 
 def cylinders(run: Run, flight: Flight) -> dict[str, Any]:
-    """The cylinders in a replay of the drive alone at 1 ms (`CYLINDERS_WHAT`)."""
+    """The cylinders in a replay of the drive alone at 1 ms or 0.5 ms (`CYLINDERS_WHAT`)."""
     if str(ROOT) not in sys.path:
         sys.path.insert(0, str(ROOT))
     from scripts.poc_actuator_bench import Bench, ripple_events, rod_force_n
 
-    records, parts = flight.records, round(flight.dt_s / EXCHANGE_S)
+    records = flight.records
+    exchange_s, parts = exchange_of(flight.dt_s, "--cylinders")
     names = _driven(records[0])
     links = {link.thing: link for link in Bench(Path()).links}
     ports = {n: tuple(f"{links[n].prefix}_{port}" for port in ("pA", "pB"))
@@ -510,7 +522,7 @@ def cylinders(run: Run, flight: Flight) -> dict[str, Any]:
                 drive.start(references, loads)
                 continue
             for _ in range(parts):
-                done = drive.step(references, loads, EXCHANGE_S)
+                done = drive.step(references, loads, exchange_s)
                 for n in names:
                     angles[n].append(done.angles[n])
                     pressures[n].append((done.signals[ports[n][0]], done.signals[ports[n][1]]))
@@ -518,7 +530,7 @@ def cylinders(run: Run, flight: Flight) -> dict[str, Any]:
         drive.close()
 
     rows: dict[str, Any] = {}
-    second = round(1.0 / EXCHANGE_S)
+    second = round(1.0 / exchange_s)
     for n in names:
         kind, angle = n.split("_")[0], np.array(angles[n])
         p_a, p_b = np.array(pressures[n]).T
@@ -532,24 +544,24 @@ def cylinders(run: Run, flight: Flight) -> dict[str, Any]:
         degrees = np.degrees(angle)
         rows[n] = {
             key: {"lowest_bar": float(p.min()) * BAR,
-                  "time_s": (int(np.argmin(p)) + 1) * EXCHANGE_S,
-                  "longest_below_s": longest_run(p * BAR < BELOW_BAR) * EXCHANGE_S}
+                  "time_s": (int(np.argmin(p)) + 1) * exchange_s,
+                  "longest_below_s": longest_run(p * BAR < BELOW_BAR) * exchange_s}
             for key, p in (("pa", p_a), ("pb", p_b))}
         rows[n] |= {
             "largest_off_balance_n": float(off[worst]),
-            "off_balance_from_s": worst * EXCHANGE_S,
+            "off_balance_from_s": worst * exchange_s,
             "last_off_balance_n": float(off[-1]),
             "angle_range_deg": [float(degrees.min()), float(degrees.max())],
-            "near_end_s": [float(np.count_nonzero(degrees < low)) * EXCHANGE_S,
-                           float(np.count_nonzero(degrees > high)) * EXCHANGE_S],
-            "ripple": ripple_events(force, EXCHANGE_S),
+            "near_end_s": [float(np.count_nonzero(degrees < low)) * exchange_s,
+                           float(np.count_nonzero(degrees > high)) * exchange_s],
+            "ripple": ripple_events(force, exchange_s),
             "largest_difference_to_flight_deg": float(
                 np.degrees(np.abs(angle[parts - 1::parts] - flown)).max()),
             "largest_pressure_difference_to_flight_bar": [
                 float(np.abs(p[parts - 1::parts] - [r.drive[port] for r in records[1:]]).max())
                 * BAR for p, port in ((p_a, ports[n][0]), (p_b, ports[n][1]))],
         }
-    return {"what": CYLINDERS_WHAT, "exchange_s": EXCHANGE_S, "below_bar": BELOW_BAR,
+    return {"what": CYLINDERS_WHAT, "exchange_s": exchange_s, "below_bar": BELOW_BAR,
             "near_end_deg": {kind: list(ends) for kind, ends in NEAR_END_DEG.items()},
             "things": rows}
 
@@ -641,8 +653,8 @@ def text_of(table: Mapping[str, Any]) -> str:
         hold = table["load_hold"]
         lines += ["", (f"load hold over {hold['steps']} steps; the replay with the loads of the "
                   f"plant has the bits of the flight: {hold['replay_is_the_flight']}"), "",
-                  ("| thing | linear loads, 1 ms: largest difference, deg | of the period mean, "
-                  "deg | held loads, 1 ms: largest difference, deg | of the period mean, deg |"),
+                  ("| thing | linear loads: largest difference, deg | of the period mean, "
+                  "deg | held loads: largest difference, deg | of the period mean, deg |"),
                   "|---|---|---|---|---|"]
         for name, row in hold["things"].items():
             cells = [f"{row[run][key]:.5f}" for run in ("linear_loads", "held_loads")
@@ -651,7 +663,9 @@ def text_of(table: Mapping[str, Any]) -> str:
             lines.append(f"| {name} | {' | '.join(cells)} |")
     if "cylinders" in table:
         part = table["cylinders"]
-        lines += ["", f"cylinders at 1 ms, longest time below {part['below_bar']:g} bar", "",
+        title = (f"cylinders at {1e3 * part['exchange_s']:g} ms, longest time below "
+                 f"{part['below_bar']:g} bar")
+        lines += ["", title, "",
                   ("| thing | pA lowest, bar (below, s) | pB lowest, bar (below, s) | "
                    "off balance, N: largest at s, last | angle, deg | beyond low, high end, s | "
                    "cycle, N, Hz, s | jolts, N | last ripple, N | "
@@ -717,9 +731,10 @@ def main(argv: Sequence[str] | None = None) -> int:
     parser.add_argument("--run", type=Path, required=True, help="the run file of that flight")
     parser.add_argument("--out", type=Path, required=True, help="the folder of table.json")
     parser.add_argument("--load-hold", action="store_true",
-                        help="replay the drive alone with linear loads at 1 ms")
+                        help="replay the drive alone with linear loads at 1 ms or 0.5 ms")
     parser.add_argument("--cylinders", action="store_true",
-                        help="replay the drive alone at 1 ms for the pressures and the rod forces")
+                        help="replay the drive alone at 1 ms or 0.5 ms for the pressures and "
+                             "the rod forces")
     args = parser.parse_args(argv)
     start = time.monotonic()
     try:

@@ -3077,7 +3077,7 @@ folder holds `assets/`, the source files (see `assets/SOURCES.md`); the craft fi
   that carries a rake joint), two propellers and two pods, from its two Gomboc `.foil` files
   (byte copies, clone head 4be11b2, beam C), its propeller CFD curve and the numbers of the
   Gomboc project (`vessels/poc/poc.py`). Foilborne only: the craft has no hull force. The solve
-  has a step of 10 ms, a band of 15 to 35 kt and the kept section tables. The run file
+  has a step of 12.5 ms, a band of 15 to 35 kt and the kept section tables. The run file
   `vessels/poc/plant.py` needs `HS_STORE`, a store with the kept section tables of the POC. It
   has 21 states (the true state, the angle of each flap and joint and the speed of each
   propeller) and 8 controls; controller period 50 ms. The record is

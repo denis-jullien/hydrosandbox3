@@ -1,12 +1,90 @@
 {
  "declared_at": "vessels/poc/poc.py",
  "density_kgm3": 1025.0,
- "dt_s": 0.01,
+ "dt_s": 0.0125,
  "engine": "warp",
  "format": 1,
  "free_surface": "wave",
  "free_wake_m": 0.0,
- "parts": null,
+ "parts": [
+  [
+   "elevator_port",
+   {
+    "chordwise": 3,
+    "declared_at": "vessels/poc/poc.py",
+    "least_strips": null,
+    "max_ring_aspect": null,
+    "tip_inset": null,
+    "type": "PartChange"
+   }
+  ],
+  [
+   "elevator_stbd",
+   {
+    "chordwise": 3,
+    "declared_at": "vessels/poc/poc.py",
+    "least_strips": null,
+    "max_ring_aspect": null,
+    "tip_inset": null,
+    "type": "PartChange"
+   }
+  ],
+  [
+   "front_foil",
+   {
+    "chordwise": 6,
+    "declared_at": "vessels/poc/poc.py",
+    "least_strips": null,
+    "max_ring_aspect": null,
+    "tip_inset": null,
+    "type": "PartChange"
+   }
+  ],
+  [
+   "front_strut_port",
+   {
+    "chordwise": 6,
+    "declared_at": "vessels/poc/poc.py",
+    "least_strips": null,
+    "max_ring_aspect": null,
+    "tip_inset": null,
+    "type": "PartChange"
+   }
+  ],
+  [
+   "front_strut_stbd",
+   {
+    "chordwise": 6,
+    "declared_at": "vessels/poc/poc.py",
+    "least_strips": null,
+    "max_ring_aspect": null,
+    "tip_inset": null,
+    "type": "PartChange"
+   }
+  ],
+  [
+   "rudder_port",
+   {
+    "chordwise": 4,
+    "declared_at": "vessels/poc/poc.py",
+    "least_strips": null,
+    "max_ring_aspect": null,
+    "tip_inset": null,
+    "type": "PartChange"
+   }
+  ],
+  [
+   "rudder_stbd",
+   {
+    "chordwise": 4,
+    "declared_at": "vessels/poc/poc.py",
+    "least_strips": null,
+    "max_ring_aspect": null,
+    "tip_inset": null,
+    "type": "PartChange"
+   }
+  ]
+ ],
  "reference_speed_ms": 12.861111111111112,
  "speed_range_ms": [
   7.716666666666667,

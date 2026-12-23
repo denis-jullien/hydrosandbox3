@@ -1,12 +1,16 @@
 {
- "about": "Check M3 of the free-surface design (section 8): day2019, the Moth T-foil (Bladerider) in the Kelvin tank, the lift area L / (0.5 rho V^2) in m2 against speed at the immersions 457 mm and 100 mm, incidence 0 deg, flap 0 and 6 deg (Fig. 9). Record, no band.",
+ "about": "Check M3 of the free-surface design (section 8): day2019, the Moth T-foil (Bladerider) in the Kelvin tank, the lift area L / (0.5 rho V^2) in m2 against speed at the immersions 457 mm and 100 mm, incidence 0 deg, flap 0 and 6 deg (Fig. 9). Record, no band. Also the section of Fig. 2, the lift area against the incidence (Fig. 6) and the flap sweeps (Figs. 7 and 8), for the comparison page.",
  "source": {
   "cite_key": "day2019",
   "figure": "Figure 9 'Sensitivity of Lift and Drag Areas to immersion: alpha = 0, phi = 0 & alpha = 0, phi = 6', PDF page 8 (corpus/hydrodynamics/hydrofoil/day2019/day2019.pdf). The figure is not in list_figures; it is read from the PDF page.",
   "text": "PDF page 8: immersion reduced from 457 mm (4.8 x mean chord) to 100 mm (1.05 x mean chord); 'both lift and drag drop substantially as submergence is reduced in the condition with greater flap angle'.",
   "geometry": "Table 1 of day2019: horizontal foil span 0.988 m, root chord 0.125 m (extrapolated), chord at 90 % span 0.045 m, mean chord 0.095 m, t/c 12.8 %, camber 3.1 %, flap 35 % of chord; vertical foil span 1.0 m, chord 0.118 to 0.1135 m, NACA 66012 scaled to 14.5 %. Tank water depth 2.1 m.",
   "legend": "Left panel (flap 0): open squares lift area h = 457 mm, filled squares h = 100 mm. Right panel (flap 6): filled squares 'Lift Area h = 100mm', open squares 'Lift Area h = 457mm'. The drag areas (triangles) are not digitised.",
-  "method": "PDF page 8 rendered at 300 dpi (pdftoppm -r 300). Calibration: the grid lines of each panel (rows and columns with more than 60 % pixels below 235 grey). Each marker centre: the bounding box of the marker ('blob'); where the open and the filled squares overlap ('overlap'), the centre from the visible edge of each square and the square height (14 px). Reading uncertainty: about +-0.05e-2 m2 for 'blob' (half a marker line at 91.9 px per 1e-2 left, 58.1 px per 1e-2 right), +-0.1e-2 m2 for 'overlap'."
+  "method": "PDF page 8 rendered at 300 dpi (pdftoppm -r 300). Calibration: the grid lines of each panel (rows and columns with more than 60 % pixels below 235 grey). Each marker centre: the bounding box of the marker ('blob'); where the open and the filled squares overlap ('overlap'), the centre from the visible edge of each square and the square height (14 px). Reading uncertainty: about +-0.05e-2 m2 for 'blob' (half a marker line at 91.9 px per 1e-2 left, 58.1 px per 1e-2 right), +-0.1e-2 m2 for 'overlap'.",
+  "section": "Figure 2 (PDF page 4), a vector drawing: rendered at 1200 dpi (4035 px per chord), a smooth fit of each surface (class-shape functions of order 8, rms 0.0002 chord). It gives t/c 12.8 % and camber 3.2 % at 67 % of the chord; Table 1 prints 12.8 % and 3.1 %. The trailing edge is 0.010 chord below the x axis of the drawing: that axis is 0.58 deg nose-down from the chord line.",
+  "alpha_sweep": "Figure 6 (PDF page 7), flap 0, 457 mm: the open markers of the image in the PDF (26.6 px per 1e-2 m2). Reading uncertainty about +-0.0004 m2; the red markers at 1, 4 and 6 deg are partly covered, +-0.0008 m2.",
+  "flap_sweep": "Lift area and drag area of the points of one incidence, sorted by lift, 457 mm. 4.0 m/s: Figure 8 (PDF page 8, 101.6 px per 1e-3 m4). 4.5 m/s: Figure 7 (PDF page 7, 22.6 px per 1e-3 m4), lift area only. The figures plot the square of the lift area and have no label of the flap angle: the paper gives the angles -6 to 6 deg in steps of 2 deg for each incidence. The first and the last point are taken as -6 and 6 deg. Six points are visible, not seven, at 0 deg (both speeds) and at 2 and 4 deg (4.5 m/s).",
+  "zeros": "The paper states that the zero of the incidence and the zero of the flap are not precise, and that the flap pointer moved more than 2 deg under load in some cases (6 deg, highest speeds)."
  },
  "flap_0": {
   "457": [
@@ -209,5 +213,914 @@
     "how": "blob"
    }
   ]
+ },
+ "section_xy": [
+  [
+   1.0,
+   -0.00771
+  ],
+  [
+   0.99961,
+   -0.00758
+  ],
+  [
+   0.99846,
+   -0.00719
+  ],
+  [
+   0.99653,
+   -0.00654
+  ],
+  [
+   0.99384,
+   -0.00564
+  ],
+  [
+   0.99039,
+   -0.00449
+  ],
+  [
+   0.98618,
+   -0.0031
+  ],
+  [
+   0.98123,
+   -0.00147
+  ],
+  [
+   0.97553,
+   0.00038
+  ],
+  [
+   0.9691,
+   0.00244
+  ],
+  [
+   0.96194,
+   0.00471
+  ],
+  [
+   0.95407,
+   0.00717
+  ],
+  [
+   0.9455,
+   0.00981
+  ],
+  [
+   0.93625,
+   0.01262
+  ],
+  [
+   0.92632,
+   0.01558
+  ],
+  [
+   0.91573,
+   0.01867
+  ],
+  [
+   0.90451,
+   0.02189
+  ],
+  [
+   0.89266,
+   0.02521
+  ],
+  [
+   0.8802,
+   0.02862
+  ],
+  [
+   0.86716,
+   0.0321
+  ],
+  [
+   0.85355,
+   0.03562
+  ],
+  [
+   0.8394,
+   0.03916
+  ],
+  [
+   0.82472,
+   0.04271
+  ],
+  [
+   0.80955,
+   0.04622
+  ],
+  [
+   0.79389,
+   0.04968
+  ],
+  [
+   0.77779,
+   0.05306
+  ],
+  [
+   0.76125,
+   0.05632
+  ],
+  [
+   0.74431,
+   0.05945
+  ],
+  [
+   0.727,
+   0.06243
+  ],
+  [
+   0.70933,
+   0.06522
+  ],
+  [
+   0.69134,
+   0.06782
+  ],
+  [
+   0.67306,
+   0.07021
+  ],
+  [
+   0.65451,
+   0.07239
+  ],
+  [
+   0.63572,
+   0.07435
+  ],
+  [
+   0.61672,
+   0.0761
+  ],
+  [
+   0.59755,
+   0.07763
+  ],
+  [
+   0.57822,
+   0.07896
+  ],
+  [
+   0.55877,
+   0.08009
+  ],
+  [
+   0.53923,
+   0.08104
+  ],
+  [
+   0.51963,
+   0.0818
+  ],
+  [
+   0.5,
+   0.08238
+  ],
+  [
+   0.48037,
+   0.08278
+  ],
+  [
+   0.46077,
+   0.08302
+  ],
+  [
+   0.44123,
+   0.08307
+  ],
+  [
+   0.42178,
+   0.08296
+  ],
+  [
+   0.40245,
+   0.08266
+  ],
+  [
+   0.38328,
+   0.08218
+  ],
+  [
+   0.36428,
+   0.08152
+  ],
+  [
+   0.34549,
+   0.08067
+  ],
+  [
+   0.32694,
+   0.07965
+  ],
+  [
+   0.30866,
+   0.07845
+  ],
+  [
+   0.29067,
+   0.07709
+  ],
+  [
+   0.273,
+   0.07557
+  ],
+  [
+   0.25569,
+   0.07391
+  ],
+  [
+   0.23875,
+   0.07212
+  ],
+  [
+   0.22221,
+   0.07021
+  ],
+  [
+   0.20611,
+   0.06818
+  ],
+  [
+   0.19045,
+   0.06604
+  ],
+  [
+   0.17528,
+   0.0638
+  ],
+  [
+   0.1606,
+   0.06146
+  ],
+  [
+   0.14645,
+   0.05901
+  ],
+  [
+   0.13284,
+   0.05644
+  ],
+  [
+   0.1198,
+   0.05377
+  ],
+  [
+   0.10734,
+   0.05098
+  ],
+  [
+   0.09549,
+   0.04808
+  ],
+  [
+   0.08427,
+   0.04506
+  ],
+  [
+   0.07368,
+   0.04196
+  ],
+  [
+   0.06375,
+   0.03877
+  ],
+  [
+   0.0545,
+   0.03552
+  ],
+  [
+   0.04593,
+   0.03224
+  ],
+  [
+   0.03806,
+   0.02895
+  ],
+  [
+   0.0309,
+   0.02569
+  ],
+  [
+   0.02447,
+   0.02249
+  ],
+  [
+   0.01877,
+   0.01935
+  ],
+  [
+   0.01382,
+   0.01632
+  ],
+  [
+   0.00961,
+   0.01338
+  ],
+  [
+   0.00616,
+   0.01055
+  ],
+  [
+   0.00347,
+   0.00782
+  ],
+  [
+   0.00154,
+   0.00517
+  ],
+  [
+   0.00039,
+   0.00257
+  ],
+  [
+   0.0,
+   0.0
+  ],
+  [
+   0.00039,
+   -0.00198
+  ],
+  [
+   0.00154,
+   -0.00399
+  ],
+  [
+   0.00347,
+   -0.00603
+  ],
+  [
+   0.00616,
+   -0.00811
+  ],
+  [
+   0.00961,
+   -0.01024
+  ],
+  [
+   0.01382,
+   -0.01241
+  ],
+  [
+   0.01877,
+   -0.01463
+  ],
+  [
+   0.02447,
+   -0.01689
+  ],
+  [
+   0.0309,
+   -0.01918
+  ],
+  [
+   0.03806,
+   -0.02148
+  ],
+  [
+   0.04593,
+   -0.02377
+  ],
+  [
+   0.0545,
+   -0.02603
+  ],
+  [
+   0.06375,
+   -0.02825
+  ],
+  [
+   0.07368,
+   -0.0304
+  ],
+  [
+   0.08427,
+   -0.03247
+  ],
+  [
+   0.09549,
+   -0.03443
+  ],
+  [
+   0.10734,
+   -0.03628
+  ],
+  [
+   0.1198,
+   -0.03801
+  ],
+  [
+   0.13284,
+   -0.03959
+  ],
+  [
+   0.14645,
+   -0.04104
+  ],
+  [
+   0.1606,
+   -0.04234
+  ],
+  [
+   0.17528,
+   -0.04348
+  ],
+  [
+   0.19045,
+   -0.04448
+  ],
+  [
+   0.20611,
+   -0.04533
+  ],
+  [
+   0.22221,
+   -0.04603
+  ],
+  [
+   0.23875,
+   -0.04658
+  ],
+  [
+   0.25569,
+   -0.04697
+  ],
+  [
+   0.273,
+   -0.04721
+  ],
+  [
+   0.29067,
+   -0.0473
+  ],
+  [
+   0.30866,
+   -0.04724
+  ],
+  [
+   0.32694,
+   -0.04701
+  ],
+  [
+   0.34549,
+   -0.04664
+  ],
+  [
+   0.36428,
+   -0.0461
+  ],
+  [
+   0.38328,
+   -0.04541
+  ],
+  [
+   0.40245,
+   -0.04456
+  ],
+  [
+   0.42178,
+   -0.04355
+  ],
+  [
+   0.44123,
+   -0.0424
+  ],
+  [
+   0.46077,
+   -0.0411
+  ],
+  [
+   0.48037,
+   -0.03967
+  ],
+  [
+   0.5,
+   -0.03811
+  ],
+  [
+   0.51963,
+   -0.03643
+  ],
+  [
+   0.53923,
+   -0.03465
+  ],
+  [
+   0.55877,
+   -0.03278
+  ],
+  [
+   0.57822,
+   -0.03083
+  ],
+  [
+   0.59755,
+   -0.02883
+  ],
+  [
+   0.61672,
+   -0.0268
+  ],
+  [
+   0.63572,
+   -0.02475
+  ],
+  [
+   0.65451,
+   -0.0227
+  ],
+  [
+   0.67306,
+   -0.02068
+  ],
+  [
+   0.69134,
+   -0.01872
+  ],
+  [
+   0.70933,
+   -0.01682
+  ],
+  [
+   0.727,
+   -0.01501
+  ],
+  [
+   0.74431,
+   -0.01332
+  ],
+  [
+   0.76125,
+   -0.01174
+  ],
+  [
+   0.77779,
+   -0.01031
+  ],
+  [
+   0.79389,
+   -0.00903
+  ],
+  [
+   0.80955,
+   -0.00792
+  ],
+  [
+   0.82472,
+   -0.00697
+  ],
+  [
+   0.8394,
+   -0.0062
+  ],
+  [
+   0.85355,
+   -0.00559
+  ],
+  [
+   0.86716,
+   -0.00517
+  ],
+  [
+   0.8802,
+   -0.0049
+  ],
+  [
+   0.89266,
+   -0.00481
+  ],
+  [
+   0.90451,
+   -0.00486
+  ],
+  [
+   0.91573,
+   -0.00505
+  ],
+  [
+   0.92632,
+   -0.00538
+  ],
+  [
+   0.93625,
+   -0.00581
+  ],
+  [
+   0.9455,
+   -0.00634
+  ],
+  [
+   0.95407,
+   -0.00695
+  ],
+  [
+   0.96194,
+   -0.00762
+  ],
+  [
+   0.9691,
+   -0.00831
+  ],
+  [
+   0.97553,
+   -0.00902
+  ],
+  [
+   0.98123,
+   -0.00972
+  ],
+  [
+   0.98618,
+   -0.01038
+  ],
+  [
+   0.99039,
+   -0.01098
+  ],
+  [
+   0.99384,
+   -0.0115
+  ],
+  [
+   0.99653,
+   -0.01193
+  ],
+  [
+   0.99846,
+   -0.01224
+  ],
+  [
+   0.99961,
+   -0.01244
+  ],
+  [
+   1.0,
+   -0.0125
+  ]
+ ],
+ "alpha_sweep": {
+  "3.5": [
+   [
+    0,
+    0.0381
+   ],
+   [
+    1,
+    0.0457
+   ],
+   [
+    2,
+    0.0539
+   ],
+   [
+    3,
+    0.0605
+   ],
+   [
+    4,
+    0.066
+   ],
+   [
+    5,
+    0.0742
+   ],
+   [
+    6,
+    0.0832
+   ]
+  ],
+  "4.5": [
+   [
+    0,
+    0.0356
+   ],
+   [
+    1,
+    0.0444
+   ],
+   [
+    3,
+    0.0591
+   ],
+   [
+    4,
+    0.0645
+   ],
+   [
+    5,
+    0.0715
+   ],
+   [
+    6,
+    0.082
+   ]
+  ]
+ },
+ "flap_sweep": {
+  "4.0": {
+   "0": [
+    {
+     "lift_area_m2": 0.03168,
+     "drag_area_m2": 0.002453
+    },
+    {
+     "lift_area_m2": 0.03563,
+     "drag_area_m2": 0.00252
+    },
+    {
+     "lift_area_m2": 0.04174,
+     "drag_area_m2": 0.0027
+    },
+    {
+     "lift_area_m2": 0.0499,
+     "drag_area_m2": 0.003218
+    },
+    {
+     "lift_area_m2": 0.05146,
+     "drag_area_m2": 0.003308
+    },
+    {
+     "lift_area_m2": 0.05853,
+     "drag_area_m2": 0.003758
+    }
+   ],
+   "2": [
+    {
+     "lift_area_m2": 0.04685,
+     "drag_area_m2": 0.003162
+    },
+    {
+     "lift_area_m2": 0.05126,
+     "drag_area_m2": 0.00342
+    },
+    {
+     "lift_area_m2": 0.05343,
+     "drag_area_m2": 0.003477
+    },
+    {
+     "lift_area_m2": 0.05603,
+     "drag_area_m2": 0.003679
+    },
+    {
+     "lift_area_m2": 0.0646,
+     "drag_area_m2": 0.004309
+    },
+    {
+     "lift_area_m2": 0.06618,
+     "drag_area_m2": 0.004332
+    },
+    {
+     "lift_area_m2": 0.07243,
+     "drag_area_m2": 0.004917
+    }
+   ],
+   "4": [
+    {
+     "lift_area_m2": 0.05969,
+     "drag_area_m2": 0.004084
+    },
+    {
+     "lift_area_m2": 0.06437,
+     "drag_area_m2": 0.004534
+    },
+    {
+     "lift_area_m2": 0.06721,
+     "drag_area_m2": 0.004782
+    },
+    {
+     "lift_area_m2": 0.07454,
+     "drag_area_m2": 0.005536
+    },
+    {
+     "lift_area_m2": 0.07649,
+     "drag_area_m2": 0.005637
+    },
+    {
+     "lift_area_m2": 0.08063,
+     "drag_area_m2": 0.006199
+    },
+    {
+     "lift_area_m2": 0.08491,
+     "drag_area_m2": 0.006886
+    }
+   ],
+   "6": [
+    {
+     "lift_area_m2": 0.07188,
+     "drag_area_m2": 0.005356
+    },
+    {
+     "lift_area_m2": 0.07543,
+     "drag_area_m2": 0.005536
+    },
+    {
+     "lift_area_m2": 0.07862,
+     "drag_area_m2": 0.006031
+    },
+    {
+     "lift_area_m2": 0.08247,
+     "drag_area_m2": 0.006436
+    },
+    {
+     "lift_area_m2": 0.08494,
+     "drag_area_m2": 0.006897
+    },
+    {
+     "lift_area_m2": 0.08635,
+     "drag_area_m2": 0.007021
+    },
+    {
+     "lift_area_m2": 0.09044,
+     "drag_area_m2": 0.007583
+    }
+   ]
+  },
+  "4.5": {
+   "0": [
+    {
+     "lift_area_m2": 0.03013
+    },
+    {
+     "lift_area_m2": 0.03479
+    },
+    {
+     "lift_area_m2": 0.03563
+    },
+    {
+     "lift_area_m2": 0.0402
+    },
+    {
+     "lift_area_m2": 0.05009
+    },
+    {
+     "lift_area_m2": 0.05737
+    }
+   ],
+   "2": [
+    {
+     "lift_area_m2": 0.04658
+    },
+    {
+     "lift_area_m2": 0.05082
+    },
+    {
+     "lift_area_m2": 0.05528
+    },
+    {
+     "lift_area_m2": 0.06388
+    },
+    {
+     "lift_area_m2": 0.06503
+    },
+    {
+     "lift_area_m2": 0.07151
+    }
+   ],
+   "4": [
+    {
+     "lift_area_m2": 0.06001
+    },
+    {
+     "lift_area_m2": 0.06503
+    },
+    {
+     "lift_area_m2": 0.06688
+    },
+    {
+     "lift_area_m2": 0.07415
+    },
+    {
+     "lift_area_m2": 0.07582
+    },
+    {
+     "lift_area_m2": 0.08031
+    }
+   ],
+   "6": [
+    {
+     "lift_area_m2": 0.07213
+    },
+    {
+     "lift_area_m2": 0.07489
+    },
+    {
+     "lift_area_m2": 0.07841
+    },
+    {
+     "lift_area_m2": 0.08231
+    },
+    {
+     "lift_area_m2": 0.08517
+    },
+    {
+     "lift_area_m2": 0.08625
+    },
+    {
+     "lift_area_m2": 0.0901
+    }
+   ]
+  }
  }
 }

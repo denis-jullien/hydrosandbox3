@@ -1,0 +1,65 @@
+---
+title: "Jacobs and Clay 1936: NACA 23012, aspect ratio 6, no free surface"
+jupyter: python3
+---
+
+```{python}
+#| include: false
+from common import *
+
+D, RUNS = data("jacobs1936_23012"), runs("jacobs1936")
+ALPHA, CL = column(D["lift"], "alpha_deg"), column(D["lift"], "cl")
+SLOPE, ZERO = line(ALPHA, CL)
+```
+
+## Results
+
+- **Lift slope:** HS is nearer: +2.2 % (default) and +1.4 % (natural). LL is +8.9 % and +8.0 %.
+- **Zero-lift angle:** all the models are within 0.15 deg of the measurement.
+- **Drag:** LL with its default is nearest: within 1 count below 5 deg and 5 counts at 8 deg. HS with
+  its default is 8 counts low below 5 deg and 35 counts low at 8 deg.
+
+## Input and limits
+
+Span 0.762 m, chord 0.127 m, rectangular, no twist. The two codes get the same section, computed from
+the definition of NACA 23012, and the effective Reynolds number of the tunnel, 8.16e6.
+
+- **Source.** The points are read from Fig. 8 of godo2023; the report of 1936 is not in the corpus. The
+  reading error is about 0.004 in CL and 4 counts in CD. The lift point at 0 deg is hidden.
+- **Transition** is free in the test. The confidence of the section table of HS is low (0.43) for the
+  tripped setting at this Reynolds number, so its drag there is not reliable.
+- **Mesh.** Two times the panels change LL by less than 0.1 %; a finer mesh changes the lift
+  slope of HS by 0.1 % and its zero-lift angle by 0.02 deg.
+
+## Lift and drag
+
+```{python}
+#| label: fig-polar
+#| fig-cap: "Points: godo2023 Fig. 8. Left: lift coefficient minus the line fit of the measurement."
+fig, axes = plt.subplots(1, 2, figsize=(11, 4.5))
+axes[0].plot(ALPHA, CL - SLOPE * (ALPHA - ZERO), "o", **MEASURED, label="measured")
+axes[1].plot(column(D["drag"], "alpha_deg"), column(D["drag"], "cd"), "o", **MEASURED, label="measured")
+for name, rows in RUNS.items():
+    a = column(rows, "alpha_deg")
+    axes[0].plot(a, column(rows, "cl") - SLOPE * (a - ZERO), label=name, **STYLE[name])
+    if name != "HS, lattice alone":
+        axes[1].plot(a, column(rows, "cd"), label=name, **STYLE[name])
+axes[0].set(xlabel="incidence (deg)", ylabel="CL - fit of the measurement")
+axes[1].set(xlabel="incidence (deg)", ylabel="CD")
+axes[0].legend()
+plt.tight_layout()
+```
+
+```{python}
+#| label: tbl-fit
+#| tbl-cap: "Line fit of the lift, and the drag error at the seven points (1 count = 0.0001)."
+rows = [["Measured", f"{SLOPE:.4f}", f"{ZERO:+.2f} deg", "", ""]]
+for name, found in RUNS.items():
+    a = column(found, "alpha_deg")
+    slope, zero = line(a, column(found, "cl"))
+    error = 1e4 * (np.interp(column(D["drag"], "alpha_deg"), a, column(found, "cd")) - column(D["drag"], "cd"))
+    small = np.abs(column(D["drag"], "alpha_deg")) < 5
+    rows.append([name, f"{slope:.4f} ({100 * (slope / SLOPE - 1):+.1f} %)", f"{zero:+.2f} deg",
+                 *(("-", "-") if "lattice" in name else (f"{error[small].mean():+.0f}", f"{error[~small].mean():+.0f}"))])
+table(["", "Lift slope (per deg)", "Zero-lift angle", "Drag error below 5 deg (counts)", "at 8 deg (counts)"], rows)
+```

@@ -1,0 +1,73 @@
+---
+title: "Morch 1992: the aft foil of a tandem"
+jupyter: python3
+---
+
+```{python}
+#| include: false
+from common import *
+
+PANELS = record("free_surface")["m2"]["panels"]
+LL_RUNS = read(RESULTS / "morch1992_ll.json")["runs"]
+ROWS = []
+for index, (panel, p) in enumerate(PANELS.items()):
+    alone = LL_RUNS["alone"][index]["cl_wings"][0]
+    for front in (0, 4):
+        for r in p["runs"][f"front {front} deg"]["rows"]:
+            ll = LL_RUNS[f"front {front} spacing {r['spacing_m']:g}"][index]["cl_wings"][0] / alone
+            ROWS.append(dict(panel=panel, front=front, spacing=r["spacing_m"], measured=r["measured_c_lr"],
+                             hs=r["c_lr"], ll=ll, speed=p["speed_ms"], depth=p["h_m"]))
+```
+
+## Results
+
+- **The two codes are near each other**, and the error against the test is about the same: 0.12 to 0.13
+  with the forward foil at 0 deg, and 0.10 (HS) and 0.14 (LL) at 4 deg.
+- **Forward foil at 4 deg:** HS is nearer than LL. LL takes too much lift from the aft foil.
+- **Smallest spacing (6 chords):** the test is between the results for 0 and 4 deg.
+- **Large spacing:** in the test the aft foil has more lift than alone at some points (up to 1.14). The
+  models stay at or below 1.06.
+
+## Input and limits
+
+Two equal rectangular foils, span 0.814 m, chord 0.1 m, the aft foil at 2 deg, at two depths and two
+speeds. HS is check M2 of `free_surface.md` (lattice alone).
+
+- **The angle of the forward foil** for these points is not known: 0 or 4 deg. So the page shows the two.
+- **Camber** is given as an incidence of 2.90 deg on a NACA 0008 section, in the two codes.
+- **The three struts** of the model are not in the calculation.
+- **LL** runs with its default (n_crit 0) at one Reynolds number, 4.3e5.
+
+## Lift of the aft foil
+
+```{python}
+#| label: fig-ratio
+#| fig-cap: "Lift of the aft foil over its lift alone. The forward foil at 0 deg (full lines) and 4 deg (dashed lines)."
+fig, axes = plt.subplots(2, 2, figsize=(11, 8), sharex=True, sharey=True)
+for ax, panel in zip(axes.flat, PANELS):
+    for front, ls in ((0, "-"), (4, "--")):
+        rows = [r for r in ROWS if (r["panel"], r["front"]) == (panel, front)]
+        x = column(rows, "spacing") / 0.1
+        if front == 0:
+            ax.plot(x, column(rows, "measured"), "o", **MEASURED, label="measured")
+        ax.plot(x, column(rows, "hs"), color="C0", ls=ls, label=f"HS, front {front} deg")
+        ax.plot(x, column(rows, "ll"), color="C1", ls=ls, label=f"LL, front {front} deg")
+    ax.set(title=f"depth {10 * rows[0]['depth']:g} c, {rows[0]['speed']:g} m/s", ylim=(0, 1.2))
+for ax in axes[1]:
+    ax.set_xlabel("spacing (chords)")
+for ax in axes[:, 0]:
+    ax.set_ylabel("lift / lift alone")
+axes[0, 0].legend()
+plt.tight_layout()
+```
+
+```{python}
+#| label: tbl-ratio
+#| tbl-cap: "Lift ratio, model minus measurement over the 16 points: mean, and mean of the size."
+rows = []
+for front in (0, 4):
+    group = [r for r in ROWS if r["front"] == front]
+    errors = [column(group, k) - column(group, "measured") for k in ("hs", "ll")]
+    rows.append([f"front {front} deg", *(f"{e.mean():+.2f}; {np.abs(e).mean():.2f}" for e in errors)])
+table(["", "HS", "LL"], rows)
+```

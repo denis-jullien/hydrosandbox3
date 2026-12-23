@@ -55,10 +55,10 @@ def test_the_run_has_8_controls_and_the_period_of_the_fs2_controller(run):
     things = ["flap_port.angle", "flap_stbd.angle", "yaw_stbd.angle", "rake_stbd.angle",
               "yaw_port.angle", "rake_port.angle", "prop_stbd.speed", "prop_port.speed"]
     assert list(plant.record.actuators) == things
-    # 0.05 s: SAMPLE of the FS2 POC controller (fcs_vessels/poc/control.py:45); dt 0.01 s
-    # (poc.py solve), so 5 plant steps.
+    # 0.05 s: SAMPLE of the FS2 POC controller (fcs_vessels/poc/control.py:45); dt 0.0125 s
+    # (poc.py solve), so 4 plant steps.
     assert run.controller_period_s == 0.05
-    assert round(run.controller_period_s / sim.solve.dt_s) == 5
+    assert round(run.controller_period_s / sim.solve.dt_s) == 4
     assert sim.sensors is None
     # The trim of spec 6.9 item 5: 25 kt, pitch 0, height 1.0 m, the two sides tied, yaw 0.
     trim = run.trim
@@ -107,7 +107,7 @@ def test_the_run_flies_open_loop_for_one_second_with_no_stop(run):
     command = run.simulator.command(run.trim)
     values = tuple(float(command.values[c]) for c in run.simulator.craft.controls())
     period = round(run.controller_period_s / plant.dt_s)
-    for number in range(100):  # 1 s of plant time at dt 0.01 s
+    for number in range(80):  # 1 s of plant time at dt 0.0125 s
         if number % period == 0:  # the trim command one time in each controller period
             stamp = plant.record.time_s
             assert plant.offer(CommandMessage(stamp, 0, -1, names, values)) is None

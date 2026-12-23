@@ -1,0 +1,59 @@
+---
+title: "Perali 2024: a heeled windsurf wing near the surface, against RANS"
+jupyter: python3
+---
+
+```{python}
+#| include: false
+from common import *
+
+D, RUNS = data("perali2024_front_wing"), runs("perali2024")
+DEPTH = np.array(D["depth_c"])
+RANS, BEM = (np.array(D[k]) for k in ("rans_cl", "bem_cl"))
+```
+
+## Results
+
+- **From 0.83 chords down to deep water** the two codes are within 1 % of the RANS.
+- **At 0.5 chords** LL is within 1 % (-0.3 and -0.7 %), and HS is 4.7 to 5.7 % high. LL is better here.
+- The panel method of the paper is 9 % low at 0.5 chords.
+- Near this depth the upper tip is only about 0.07 chords below calm water.
+
+## Input and limits
+
+Front wing of a windsurf foil, chord 0.12 m, span 0.5 m, heel 20 deg, chord Froude number 9.
+
+- **The reference is a RANS** (pressure force only), not a measurement.
+- **The geometry is not complete.** The planform is read from a figure. The shape of the anhedral and
+  of the twist are not given: the page takes a parabola and a line. So the page compares the
+  ratio, and the lift coefficients at 6 chords are for information only.
+- The **section** H105 comes from a public file.
+- **Mesh.** A finer mesh changes the HS ratio at 0.5 chords by 0.2 %, and LL by less than 0.1 %.
+
+## Loss of lift
+
+```{python}
+#| label: fig-ratio
+#| fig-cap: "Lift over the lift at 6 chords. Heel 20 deg, chord Froude number 9."
+fig, ax = plt.subplots()
+ax.plot(DEPTH, RANS / RANS[-1], "o", **MEASURED, label="RANS of the paper")
+ax.plot(DEPTH, BEM / BEM[-1], color="0.5", label="panel method of the paper")
+for name, rows in RUNS.items():
+    cl = column(rows, "cl")
+    ax.plot(DEPTH, cl / cl[-1], label=name, **STYLE[name])
+ax.set(xlabel="depth of the leading edge at mid-span (chords)", ylabel="lift / lift at 6 chords", xlim=(0, 4))
+ax.legend()
+plt.show()
+```
+
+```{python}
+#| label: tbl-ratio
+#| tbl-cap: "Lift over the lift at 6 chords, and the difference from the RANS."
+rows = []
+for k in range(len(DEPTH) - 2):
+    ref = RANS[k] / RANS[-1]
+    rows.append([f"{DEPTH[k]:g} c", f"{ref:.3f}", f"{BEM[k] / BEM[-1]:.3f}", *(
+        f"{r[k]['cl'] / r[-1]['cl']:.3f} ({100 * (r[k]['cl'] / r[-1]['cl'] / ref - 1):+.1f} %)" for r in RUNS.values())])
+rows.append(["CL at 6 c", f"{RANS[-1]:.3f}", f"{BEM[-1]:.3f}", *(f"{r[-1]['cl']:.3f}" for r in RUNS.values())])
+table(["Depth", "RANS", "Panel method", *RUNS], rows)
+```

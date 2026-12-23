@@ -1,0 +1,93 @@
+---
+title: "Wilson 1983: NACA 64A010, aspect ratio 6, calm water and head waves"
+jupyter: python3
+---
+
+```{python}
+#| include: false
+from common import *
+
+D, RUNS = data("wilson1983_calm"), runs("wilson1983_calm")
+ALPHA, CL = column(D["lift"], "alpha_deg"), column(D["lift"], "cl")
+SLOPE = float(np.mean(CL / ALPHA))
+P2 = record("sea")["p2"]["points"]
+WAVES = read(RESULTS / "wilson1983_waves_ll.json")["runs"]
+WAVE_STYLE = {"HS": dict(color="C0"), "LL, steady (default)": dict(color="C1"),
+              "LL, unsteady": dict(color="C1", ls="--")}
+
+
+def waves(froude, key):
+    """The measured points and the three models at `froude`: `lift` or `phase_deg`."""
+    points = [p for p in P2 if p["chord_froude"] == froude]
+    found = {"HS": np.array([p["runs"]["plane/wave"][key] for p in points])}
+    for name, run in (("LL, steady (default)", "steady"), ("LL, unsteady", "unsteady")):
+        found[name] = column([r for r in WAVES[run] if r["chord_froude"] == froude], key)
+    return column(points, "k_e"), column(points, f"measured_{key}"), found
+```
+
+## Results
+
+- **Calm water:** HS is nearer: +4.3 % (default) and +0.9 % (natural). LL is +12.5 % and +9.4 %. The RANS
+  of godo2023 is also 12.2 % above this measurement, so the measurement can be low.
+- **Head waves, Fn 1.22:** LL with its default (steady) is nearest, -7 % in the mean. HS is -15 %. LL
+  with its unsteady terms is -29 %.
+- **Head waves, Fn 3.66:** HS is nearest, -6 %. LL is +13 % (steady) and -11 % (unsteady).
+- LL steady has no delay, so its good value at Fn 1.22 can come from two errors that cancel.
+- **Phase:** no model gives the measured phase at Fn 3.66 (44 to 48 deg). The thesis has the same problem.
+
+## Input and limits
+
+Calm water: chord 0.406 m, Fn 3.04, Re 2.95e6, one chord deep. Waves: half a chord deep, amplitude
+0.22 chord, zero mean incidence. HS in waves is check P2 of `sea.md`.
+
+- **Source.** The report of Wilson is not in the corpus. The calm points are read from Fig. 10 of
+  godo2023, the wave points from Fig. 5.33 of walree1999. godo2023 gives two values of Fn for the calm
+  test (3.04 and 3.66); this page takes 3.04.
+- **Chord and speed in waves** are not stated. The two codes use a chord of 0.2 m.
+- **HS in waves** is the flat lattice alone, with no section table. LL has its section polar, n_crit 9.
+- **Phase reference.** The two codes use the quarter chord. The source does not state its point.
+- **LL unsteady** has the Wagner delay of the circulation and the Sears delay of the gust. They are not
+  the default of LL.
+
+## Calm water, one chord deep
+
+```{python}
+#| label: tbl-calm
+#| tbl-cap: "Lift slope from zero lift (per deg). RANS: the text of godo2023."
+rows = [["Measured", f"{SLOPE:.4f}", ""],
+        ["RANS of godo2023", f"{SLOPE * D['rans_slope_over_measured']:.4f}", f"{100 * (D['rans_slope_over_measured'] - 1):+.1f} %"]]
+for name, found in RUNS.items():
+    a, cl = column(found, "alpha_deg"), column(found, "cl")
+    slope = float(a @ cl / (a @ a))
+    rows.append([name, f"{slope:.4f}", f"{100 * (slope / SLOPE - 1):+.1f} %"])
+table(["", "Lift slope", "Difference"], rows)
+```
+
+## Head waves, half a chord deep
+
+```{python}
+#| label: fig-waves
+#| fig-cap: "First harmonic of the lift against the reduced frequency of encounter. Points: walree1999 Fig. 5.33."
+fig, axes = plt.subplots(1, 2, figsize=(11, 4.5))
+for froude, marker in ((1.22, "o"), (3.66, "s")):
+    for ax, key in zip(axes, ("lift", "phase_deg")):
+        k, measured, found = waves(froude, key)
+        ax.plot(k, measured, marker, **MEASURED, label=f"measured, Fn {froude}")
+        for name, y in found.items():
+            ax.plot(k, y, marker=marker, ms=3, label=f"{name}, Fn {froude}", **WAVE_STYLE[name])
+axes[0].set(xlabel="k_e", ylabel="lift amplitude: CL / (2 a / c)", ylim=(0, None))
+axes[1].set(xlabel="k_e", ylabel="lift phase before the wave crest (deg)", ylim=(0, None))
+axes[0].legend(ncol=2, fontsize=7)
+plt.tight_layout()
+```
+
+```{python}
+#| label: tbl-waves
+#| tbl-cap: "Lift amplitude: model minus measurement, mean (smallest to largest) of the five frequencies."
+rows = []
+for froude in (1.22, 3.66):
+    _, measured, found = waves(froude, "lift")
+    errors = {name: 100 * (y / measured - 1) for name, y in found.items()}
+    rows.append([f"Fn {froude}", *(f"{e.mean():+.0f} % ({e.min():+.0f} to {e.max():+.0f})" for e in errors.values())])
+table(["", *WAVE_STYLE], rows)
+```

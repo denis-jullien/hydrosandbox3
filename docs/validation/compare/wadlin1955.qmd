@@ -1,0 +1,213 @@
+---
+title: "Wadlin 1955: rectangular foils near the surface"
+jupyter: python3
+---
+
+```{python}
+#| include: false
+from common import *
+
+AR4, AR10 = data("wadlin1955_ar4"), data("wadlin1955_ar10")
+M1, C10 = record("free_surface")["m1"], record("lift")["c10"]
+HS_RUNS = {"HS, tripped (default)": "factors tripped", "HS, natural": "factors free"}
+LL_RUNS = {"LL, n_crit 0 (default)": 0, "LL, n_crit 9": 9}
+
+
+def ll_lines():
+    """The LL rows as one line fit for each foil, setting, speed and depth."""
+    found = {}
+    for foil, d in (("ar4", AR4), ("ar10", AR10)):
+        chord = d["model"]["chord_m"]
+        viscosity = 1.15e-5 * 0.3048**2 if foil == "ar4" else d["model"]["viscosity_m2s"]["tank_1_44F"]
+        for setting, rows in read(RESULTS / f"wadlin1955_{foil}_ll.json")["runs"].items():
+            groups = {}
+            for r in rows:
+                key = round(r["speed_ms"] / 0.3048, 1), round(r["depth_m"] / chord, 2)
+                groups.setdefault(key, []).append(r)
+            found[f"{foil} {setting}"] = [
+                dict(zip(("slope_per_deg", "alpha0_deg"), line(column(g, "alpha_deg"), column(g, "cl"))),
+                     speed_fps=fps, depth_c=depth, re=g[0]["speed_ms"] * chord / viscosity,
+                     cl=column(g, "cl"), alpha_deg=column(g, "alpha_deg"))
+                for (fps, depth), g in groups.items()]
+    return found
+
+
+LINES = ll_lines()
+
+
+def ll_rows(foil, n_crit, depth):
+    return [r for r in LINES[f"{foil} n_crit {n_crit}"] if r["depth_c"] == depth]
+
+
+def ar10_curves(key):
+    """The four model curves (Re, value) of the foil of aspect ratio 10 at 3.84 chords."""
+    found = {name: C10["runs"][run]["speeds"] for name, run in HS_RUNS.items()}
+    found |= {name: ll_rows("ar10", n, 3.84) for name, n in LL_RUNS.items()}
+    return {name: (np.array([r["re"] for r in rows]), np.array([r[key] for r in rows]))
+            for name, rows in found.items()}
+
+
+def differences(panel, key, measured):
+    """Model minus measurement at each point inside the speeds of LL (7 to 40 fps), read linearly
+    in log10 Re."""
+    low = min(r["re"] for r in ll_rows("ar10", 9, 3.84))
+    points = [p for p in AR10["fig_10"][panel]["points"] if p["re"] >= low]
+    re = np.log10([p["re"] for p in points])
+    value = np.array([p[measured] for p in points])
+    return {name: np.interp(re, np.log10(x), y) - value
+            for name, (x, y) in ar10_curves(key).items()}, value
+
+
+SLOPE, SLOPE_MEASURED = differences("slope", "slope_per_deg", "a2_per_deg")
+ZERO, _ = differences("zero_lift", "alpha0_deg", "alpha0_deg")
+
+
+def ratios():
+    """a2/a1 of the foil of aspect ratio 4: (depth, speed) -> (measured, HS, LL, LL)."""
+    found = {}
+    for row in M1["ar4"]:
+        depth, fps = row["depth_c"], row["speed_fps"]
+        values = [row["measured"], row["ratio_to_4_09"]]
+        for n in LL_RUNS.values():
+            slope = {d: next(r["slope_per_deg"] for r in ll_rows("ar4", n, d)
+                             if r["speed_fps"] == fps) for d in (depth, 4.09)}
+            values.append(slope[depth] / slope[4.09])
+        found[depth, fps] = values
+    return found
+
+
+RATIO = ratios()
+DEPTHS = sorted({d for d, _ in RATIO})
+```
+
+## Results
+
+- **Lift slope, deep:** HS is nearer to the measurement than LL. With natural transition the mean
+  error is -0.3 % for HS and +4.2 % for LL. With the default of each code it is -2.1 % and +2.7 %.
+- **Zero-lift angle:** the transition setting decides. With natural transition HS is within
+  0.02 deg and LL within 0.07 deg in the mean. With the defaults the angle is 0.3 to 0.4 deg too high,
+  so there is too little lift. The model of the report was polished, with no trip.
+- **Loss of lift near the surface:** at 1.09 chords and deeper, the two codes are within about 1 % of
+  the mean of the measurement. At 0.59 chords HS is 1.5 % too high and LL 3.2 to 3.6 %.
+- The two tanks differ by up to 0.002 per deg (about 2.5 %), so this case cannot separate
+  smaller errors of the slope.
+
+## Input and limits
+
+NACA 64A412 from Table I of NACA Report 1232, chord 0.2032 m, no twist, no strut. The two codes get
+the same ordinates, water, speeds, depths and incidences (-3 to 4 deg, line fit). The points were
+read again from the figures of the report.
+
+- **Transition.** "HS, tripped" forces it at 0.05 of the chord; "LL, n_crit 0" does not force it but
+  makes it early. They are not the same setting. The two "natural" settings have n_crit 9.
+- **Loss of lift near the surface.** HS is the lattice alone, with no section table (check M1 of
+  `free_surface.md`). LL has its section polar.
+- **LL and these data.** The authors of LL saw the depth data of this report when they chose the
+  point where LL reads the free surface (`test_validation_wadlin_1955.py`, 2026-10-07). So the depth
+  result is not an independent test of LL.
+- **Deep water.** No code has the tank bottom. Tank no. 2 is 6 ft deep, and its critical speed is
+  13.9 fps, so 15 fps is near it.
+- **LL starts at 7 fps** for the aspect ratio 10: at 5 fps this foil is outside its wave table. The
+  table of errors uses only the points that LL reaches.
+- **Mesh.** LL has 16 panels; 32 panels change its slope by less than 0.1 %. HS has 6 rings by 40
+  strips; 80 strips change its slope by 0.05 %.
+- **Not compared:** the drag. Its points are not read from the figures yet.
+
+## The foil of aspect ratio 10, deep (3.84 chords)
+
+```{python}
+#| label: fig-slope
+#| fig-cap: "Lift slope and zero-lift angle against the Reynolds number. Points: Fig. 10 of the report."
+fig, axes = plt.subplots(1, 2, figsize=(11, 4.5))
+for ax, panel, key, measured, label in (
+        (axes[0], "slope", "slope_per_deg", "a2_per_deg", "lift slope (per deg)"),
+        (axes[1], "zero_lift", "alpha0_deg", "alpha0_deg", "zero-lift angle (deg)")):
+    error = AR10["fig_10"]["reading_uncertainty"][measured]
+    for tank, marker in ((1, "s"), (2, "^")):
+        points = [p for p in AR10["fig_10"][panel]["points"] if p["tank"] == tank]
+        ax.errorbar([p["re"] for p in points], [p[measured] for p in points], yerr=error, fmt=marker,
+                    color="k", mfc="w", ms=5, lw=0.8, label=f"measured, tank {tank}")
+    for name, (x, y) in ar10_curves(key).items():
+        ax.plot(x, y, label=name, **STYLE[name])
+    ax.set(xscale="log", xlabel="Reynolds number", ylabel=label)
+axes[0].legend()
+plt.tight_layout()
+```
+
+```{python}
+#| label: tbl-slope
+#| tbl-cap: "Model minus measurement over all the points of Fig. 10: mean (smallest to largest)."
+mean = SLOPE_MEASURED.mean()
+table(["", "Lift slope", "Zero-lift angle"], [
+    [name, f"{100 * d.mean() / mean:+.1f} % ({100 * d.min() / mean:+.1f} to {100 * d.max() / mean:+.1f})",
+     f"{z.mean():+.2f} deg ({z.min():+.2f} to {z.max():+.2f})"]
+    for (name, d), z in zip(SLOPE.items(), ZERO.values())])
+```
+
+```{python}
+#| label: fig-lift
+#| fig-cap: "Lift coefficient at 25 fps minus the middle of the measured band. Grey: the band of the faired lines of Fig. 7(b)."
+alpha = ll_rows("ar10", 9, 3.84)[0]["alpha_deg"]
+band = np.array([AR10["fig_7b"]["band_cl"][f"{a:g}"] for a in alpha])
+middle = band.mean(axis=1)
+fig, ax = plt.subplots()
+ax.fill_between(alpha, band[:, 0] - middle, band[:, 1] - middle, color="0.8", label="measured band")
+for name, run in HS_RUNS.items():
+    cl = next(s["cl"] for s in C10["runs"][run]["speeds"] if s["speed_fps"] == 25)
+    ax.plot(alpha, np.array(cl) - middle, label=name, **STYLE[name])
+for name, n in LL_RUNS.items():
+    cl = next(r["cl"] for r in ll_rows("ar10", n, 3.84) if r["speed_fps"] == 25)
+    ax.plot(alpha, np.array(cl) - middle, label=name, **STYLE[name])
+ax.set(xlabel="incidence (deg)", ylabel="CL - middle of the band")
+ax.legend()
+plt.show()
+```
+
+## The foil of aspect ratio 4: loss of lift near the surface
+
+The value is the lift slope at a depth over the slope at 4.09 chords, at the same speed.
+
+```{python}
+#| label: fig-depth
+#| fig-cap: "Slope ratio against depth. Points: Fig. 15(e), 15 to 35 fps. Curves: mean of the five speeds."
+fig, ax = plt.subplots()
+for k, (depth, fps) in enumerate(RATIO):
+    ax.plot(depth, RATIO[depth, fps][0], "ks", mfc="w", ms=5, label="measured" if k == 0 else None)
+for column, name, style in ((1, "HS", dict(color="C0")), (2, "LL, n_crit 0 (default)", STYLE["LL, n_crit 0 (default)"]),
+                            (3, "LL, n_crit 9", STYLE["LL, n_crit 9"])):
+    ax.plot(DEPTHS, [np.mean([v[column] for (d, _), v in RATIO.items() if d == depth])
+                     for depth in DEPTHS], marker=".", label=name, **style)
+ax.set(xlabel="depth of the quarter-chord point (chords)", ylabel="slope / slope at 4.09 chords")
+ax.legend()
+plt.show()
+```
+
+```{python}
+#| label: tbl-depth
+#| tbl-cap: "Slope ratio: mean over the speeds, and the model error, mean (largest at one speed)."
+rows = []
+for depth in DEPTHS[:-1]:
+    values = np.array([v for (d, _), v in RATIO.items() if d == depth])
+    errors = 100 * (values[:, 1:] / values[:, :1] - 1)
+    rows.append([f"{depth:g} c", f"{values[:, 0].mean():.3f}", *(
+        f"{values[:, k + 1].mean():.3f}; {errors[:, k].mean():+.1f} % "
+        f"({errors[np.abs(errors[:, k]).argmax(), k]:+.1f})" for k in range(3))])
+table(["Depth", "Measured", "HS", *LL_RUNS], rows)
+```
+
+## The foil of aspect ratio 10: 0.84 against 3.84 chords
+
+```{python}
+#| label: tbl-ar10
+#| tbl-cap: "Lift slope at 0.84 chords over that at 3.84 chords. Measured: Fig. 15(a) and (b)."
+def shallow(n_crit, fps):
+    slope = {d: next(r["slope_per_deg"] for r in ll_rows("ar10", n_crit, d)
+                     if r["speed_fps"] == fps) for d in (0.84, 3.84)}
+    return slope[0.84] / slope[3.84]
+
+
+table(["Speed (fps)", "Tank 1", "Tank 2", "HS", *LL_RUNS], [
+    [f"{r['speed_fps']:g}", *(f"{r[t]:.3f}" if t in r else "-" for t in ("tank_1", "tank_2")),
+     f"{r['ratio']:.3f}", *(f"{shallow(n, r['speed_fps']):.3f}" for n in LL_RUNS.values())]
+    for r in M1["ar10"]])
+```
