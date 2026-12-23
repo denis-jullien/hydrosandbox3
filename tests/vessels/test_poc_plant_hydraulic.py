@@ -191,7 +191,8 @@ def test_a_flap_step_reaches_its_reference(run: Run, plant: Plant):
         angles = [math.degrees(trim[f"{name}_cmd"]), *(_degrees(r, name) for r in records)]
         assert angles[-1] - angles[0] == pytest.approx(5.0, abs=SETTLED_DEG)
         rates = [(b - a) / plant.dt_s for a, b in pairwise(angles)]
-        assert 20.0 < max(rates) < 60.0   # deg/s; the spike: 34 deg/s
+        # `v_max` of the flap in the actuator sheets, 17.8 deg/s, sets the largest rate.
+        assert 15.0 < max(rates) < 25.0
 
 
 def test_the_flight_after_a_reset_is_bit_equal(run: Run, plant: Plant):

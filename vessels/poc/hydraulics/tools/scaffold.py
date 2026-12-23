@@ -410,16 +410,19 @@ def actuator_sheet(kind):
     m.add("MechanicForceTransformer", "load", xc + 230, Y - 220, flipped=True, **{"P1#Position": Expr("e0")})
     m.con("load", "P1", "inertia", "P2")
     m.add("MechanicPositionSensor", "rod_position", xc + 180, Y - 310, rot=90); m.con("rod_position", "P1", "inertia", "P2")
-    # M7 loop. Shaped reference: ref_speed = clip((ref - ref_shaped) / t_ref, -v_max, v_max), ref_shaped = its integral
+    # M7 loop. ref_travel = ref clipped to the travel of the rod: without it the shaped reference goes on past an end stop,
+    # and the rod waits when the reference comes back. Shaped reference:
+    # ref_speed = clip((ref_travel - ref_shaped) / t_ref, -v_max, v_max), ref_shaped = its integral
     # from e0 (the start of the rod). ref_delay (one internal step) breaks the algebraic loop of the integral.
     def sig(a, b, port="in", via=()):
         m.con(a, "out", b, port, signal=True, via=via)
+    m.add("SignalSaturation", "ref_travel", X - 325, yC, **{"y_upper#Value": Expr("stroke"), "y_lower#Value": 0.0})
     m.add("SignalSubtract", "ref_err", X - 250, yC)
     m.add("SignalGain", "t_ref_gain", X - 180, yC, **{"k#Value": Expr("1/t_ref")})
     m.add("SignalSaturation", "ref_speed", X - 105, yC, **{"y_upper#Value": Expr("v_max"), "y_lower#Value": Expr("-v_max")})
     m.add("SignalIntegrator2", "ref_shaped", X - 20, yC, **{"out#Value": Expr("e0")})
     m.add("SignalUnitDelay", "ref_delay", X - 105, yC - 60, flipped=True)
-    sig("ref_err", "t_ref_gain"); sig("t_ref_gain", "ref_speed"); sig("ref_speed", "ref_shaped")
+    sig("ref_travel", "ref_err", "in1"); sig("ref_err", "t_ref_gain"); sig("t_ref_gain", "ref_speed"); sig("ref_speed", "ref_shaped")
     sig("ref_shaped", "ref_delay"); sig("ref_delay", "ref_err", "in2")
     # speed_cmd = kff ref_speed + kv (ref_shaped - x). err: in2 below (flipped and turned)
     m.add("SignalSubtract", "err", X + 50, yC, flipped=True, rot=180)
@@ -470,9 +473,9 @@ def actuator_sheet(kind):
     xo = xc + 330
     m.sysport("P", X - 100, yP, (0.0, 0.12, 180.0), face=(1, 0)); m.con("P", "P", "check", "P1")
     m.sysport("T", X - 100, yT, (0.0, 0.3, 180.0), face=(1, 0)); m.con("return_fit", "P2", "T", "T")
-    m.sysport("ref", X - 320, yC, (0.0, 0.62, 180.0), face=(1, 0)); m.con("ref", "ref", "ref_err", "in1", signal=True)
+    m.sysport("ref", X - 400, yC, (0.0, 0.62, 180.0), face=(1, 0)); m.con("ref", "ref", "ref_travel", "in", signal=True)
     m.sysport("force", xo, Y - 220, (0.0, 0.85, 180.0), face=(-1, 0)); m.con("force", "force", "load", "F", signal=True)
-    m.con("rod_position", "out", "err", "in2", signal=True, via=[("x", xc + 225), ("y", Y - 350), ("x", X - 345), ("y", yC + 45), ("x", X + 50)])
+    m.con("rod_position", "out", "err", "in2", signal=True, via=[("x", xc + 225), ("y", Y - 350), ("x", X - 430), ("y", yC + 45), ("x", X + 50)])
     where_out = {"x": (xo, Y - 310, (-1, 0)), "pB": (xo, Y - 30, (-1, 0)), "p_in": (X - 100, Y - 35, (1, 0)),
                  "q": (X - 100, Y + 25, (1, 0)), "pA": (X - 100, Y - 95, (1, 0))}
     for k, (n, comp) in enumerate((("x", "rod_position"), ("p_in", "sens_p_in"), ("pA", "p_VA"), ("pB", "p_VB"), ("q", "sens_q_in"))):
@@ -482,7 +485,7 @@ def actuator_sheet(kind):
     m.label_below.update({"ref_err", "speed_cmd", "opening", "cmd", "dp", "force_AB", "net_ret", "net_ext"})
     where = ("HULL valve -> 1/4in hose -> strut tube -> FOIL cylinder" if flap else
              f"valve on the {kind} cylinder, short tube" + (" (location not known yet)" if kind == "yaw" else ""))
-    m.box(X - 370, Y - 400, xo + 410 - X, 1050, f"{kind.upper()} ACTUATOR: {where}. Inputs: ref = rod position "
+    m.box(X - 455, Y - 400, xo + 495 - X, 1050, f"{kind.upper()} ACTUATOR: {where}. Inputs: ref = rod position "
           "reference (m), force = rod force (N, + retracts). M7 loop: first-order shaped reference, speed feedforward, "
           "valve gain for each direction\n(load from pA and pB), pressure damping; 1 kHz sample and hold, latency t_delay. "
           "Valve: D636 fit (dead time, slew, 2nd order, null leakage).", size=10)

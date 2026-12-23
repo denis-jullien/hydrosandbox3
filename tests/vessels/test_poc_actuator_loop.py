@@ -22,6 +22,13 @@ T_REF_MS = 100.0
 V_MAX_DEG_S = {"flap": 17.8, "rake": 5.75, "yaw": 22.1}
 """`v_max` of the actuator sheets at 0 deg."""
 
+V_MAX_M_S = {"flap": 0.0436, "rake": 0.0983, "yaw": 0.0966}
+"""`v_max` of the actuator sheets, at the rod."""
+
+STROKE_M = {"flap": 58.2e-3, "rake": 240e-3, "yaw": 287e-3}
+"""`stroke` of the actuator sheets: the rod goes from 0 to it. It is 10.09 deg for the rake, a
+little more than the 10 deg of the README."""
+
 EXCHANGE_S = 1e-3
 
 SIX = tuple(
@@ -109,12 +116,28 @@ def test_a_step_is_not_faster_than_v_max():
     assert 0.9 * V_MAX_DEG_S["rake"] <= rate <= 1.05 * V_MAX_DEG_S["rake"]
 
 
-def test_the_rod_comes_back_from_a_reference_outside_the_travel():
-    # The yaw stops at 35 deg. In 1 s it goes to about 22 deg, so this does not test a reference
-    # that stays outside the travel until the rod is at its end.
-    back_s = 35.0 / V_MAX_DEG_S["yaw"] + 5e-3 * T_REF_MS
-    angles = moved_deg("yaw_port", [(1.0, 60.0, 0.0), (back_s, 0.0, 0.0)], _six(LOADS_NM))
-    assert max(angles) > 15.0
+@pytest.mark.parametrize(("thing", "outside_deg", "end"), [
+    ("yaw_port", 60.0, "stroke"), ("yaw_port", -60.0, "zero"), ("flap_port", 40.0, "zero"),
+    ("rake_port", 20.0, "stroke")])
+def test_the_rod_comes_back_from_a_reference_outside_the_travel(thing, outside_deg, end):
+    # The sheets clip the reference to the travel, so the shaped reference stops with the rod.
+    # Without the clip it goes on to `outside_deg`, and the rod comes back 0.7 to 1.7 s later.
+    #
+    # The accepted time is that of the shaped reference alone, from the end of the travel to 0.1 deg
+    # from 0 deg: the travel at `v_max`, then the lag `t_ref`. Nothing is added for the rod: the
+    # speed feedforward keeps it with the shaped reference.
+    kind = thing.partition("_")[0]
+    link = next(link for link in SIX if link.thing == thing)
+    middle_m, v_max, t_ref_s = link.rod_m(0.0), V_MAX_M_S[kind], 1e-3 * T_REF_MS
+    end_m = STROKE_M[kind] if end == "stroke" else 0.0
+    travel_m = abs(end_m - middle_m)
+    near_m = abs(link.rod_m(math.radians(0.1)) - middle_m)
+    back_s = travel_m / v_max + t_ref_s * (math.log(v_max * t_ref_s / near_m) - 1.0)
+    load = LOADS_NM[kind]
+    held = round(4.0 / EXCHANGE_S)
+    angles = moved_deg(thing, [(4.0, outside_deg, load), (back_s, 0.0, load)], _six(LOADS_NM))
+    stop_deg = math.degrees(link.angle_rad(end_m))
+    assert angles[held - 1] == pytest.approx(stop_deg, abs=0.1)
     assert abs(angles[-1]) < 0.1
 
 

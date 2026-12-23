@@ -24,7 +24,8 @@ exports them. It does not own the model.
   - Derived values are expressions on those parameters. Examples: `A_1 = pi/4*bore^2`, and the full speed of the rod in each direction from the areas and `q_nom`.
   - The top sheet holds `p_set`. The instances pass it down (`p_set` to the supply, `ps_design` to the actuators).
 - **M7 loop** (in each actuator sheet). It uses the reference, the rod position and the pressures pA and pB only.
-  - `ref_shaped` follows `ref` as a first-order lag with the time `t_ref` and the speed limit `v_max`. It starts at `e0`.
+  - `ref_travel` is `ref` clipped to the travel of the rod, 0 to `stroke`. Without the clip, `ref_shaped` goes on past an end stop, and the rod waits before it comes back (bench record, section 6).
+  - `ref_shaped` follows `ref_travel` as a first-order lag with the time `t_ref` and the speed limit `v_max`. It starts at `e0`.
   - `speed_cmd = kff ref_speed + kv (ref_shaped - x)`: the speed of the shaped reference, plus the position error.
   - The valve opening is `speed_cmd` over the full speed of its direction (`v_ext_full` or `v_ret_full`). That speed comes from the areas, `ps_design`, `pt_design` and `load_est`, the low-pass (`w_load`) of the load `pA A1 - pB A2`. The net force in it is not below `n_min ps_design A2`.
   - The pressure damping (`kpf`, `w_dpf`) is subtracted. Then come the 1 kHz sample and hold and the latency.
@@ -32,7 +33,7 @@ exports them. It does not own the model.
   - In equations, with `A1`, `A2` the areas (full bore, rod side) and `load_est = LP(pA A1 - pB A2)`:
 
     ```
-    ref_speed  = clip((ref - ref_shaped) / t_ref, -v_max, v_max)     ref_shaped = integral of ref_speed
+    ref_speed  = clip((clip(ref, 0, stroke) - ref_shaped) / t_ref, -v_max, v_max)     ref_shaped = integral of ref_speed
     v_ext_full = q_nom sqrt(max(ps_design A1 - pt_design A2 - load_est, n_min ps_design A2) / (dp_land (A1^3 + A2^3)))
     v_ret_full = q_nom sqrt(max(ps_design A2 - pt_design A1 + load_est, n_min ps_design A2) / (dp_land (A1^3 + A2^3)))
     xv         = xv_max speed_cmd / v_full - kpf HP(pA - pB)
@@ -51,7 +52,6 @@ exports them. It does not own the model.
     | `w_load`, Hz | 20 | 20 | 20 | bench: the smallest error at a load step |
     | `n_min` | 0.1 | 0.1 | 0.1 | choice: 0.05 to 0.2 give no cycle |
     | `w_dpf`, Hz | 2 | 2 | 2 | choice, not changed |
-  - Limit: `ref` is not limited to the travel. If it stays outside, `ref_shaped` goes on past the end stop, and the rod then waits before it comes back (bench record, section 6).
 - **Values.** Placeholders unless the parameter description gives a source.
 - **Interface sign conventions:**
   - `ref`: rod position reference, in m.

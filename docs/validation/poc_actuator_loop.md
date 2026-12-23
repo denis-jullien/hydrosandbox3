@@ -3,7 +3,7 @@
 Design: `docs/superpowers/specs/2026-12-23-poc-actuator-loop-design.md`. Plan:
 `docs/superpowers/plans/2026-12-23-poc-actuator-loop.md`, Task 3. Date: 2026-12-23. This part is the bench:
 the FMU alone, with no boat and no controller. "Today" is the FMU of `main` before this work. "New" is the
-FMU of the sheets with the loop and the values below (SHA-256 starts with `56be8892`).
+FMU of the sheets with the loop and the values below (SHA-256 starts with `e954dfca`).
 
 ## 1. The result
 
@@ -16,7 +16,7 @@ FMU of the sheets with the loop and the values below (SHA-256 starts with `56be8
   220 ms to 63 % (today 106 to 118).
 - All the limits of section 3 are met. The flap at trim is near two of them: 86.0 ms (limit 85), and 4.9 ms between the
   directions (limit 5).
-- One fault stays open: a reference outside the travel makes the rod late when it comes back (section 6).
+- The reference is clipped to the travel of the rod, so the rod comes back from an end stop with no wait (section 6).
 
 These results are for this model, with its placeholder lines, masses and accumulator. They are not properties
 of the boat. The bench does not show that `lqi` flies calmly; the flights do that.
@@ -226,10 +226,20 @@ No corner gives a cycle in `hold`. The differences are small.
 - **A load above the stall load:** flap at +30 and -30 kN m for 1 s. Each value stays finite, the flap moves about 1.3 deg, and 2 s after the
   load is back at trim it is within 0.006 deg of its reference.
 - **A reference that changes side each 50 ms:** the case `flip` above. The motion is 0.15 to 0.17 of the reference.
-- **A reference outside the travel: open.** The shaped reference is not limited to the travel. With the yaw reference at 60 deg for 4 s, the
-  yaw stops at 35 deg, but the shaped reference goes on to 60 deg. When the reference comes back to 0, the yaw waits 0.78 s before
-  it moves (today 0.15 s). With 1 s at 60 deg the yaw does not reach its stop, and there is no wait. That is the case of the
-  test. A limit of `ref` to the travel of the rod would remove the wait; it is not in the design and it is not done.
+- **A reference outside the travel: the clip.** The reference is clipped to the travel, 0 to `stroke`, before the shaped reference.
+  This is an addition of 2026-12-23 to the design. Reason: without it, the shaped reference goes on past the end stop, and the rod
+  waits until it is back. The reference was outside the travel for 4 s, then went to 0 deg:
+
+  | Surface, reference | Stop, deg | Wait before it moves, no clip / clip, s | Time to 0.1 deg from 0, no clip / clip, s | Accepted, s |
+  |---|---|---|---|---|
+  | yaw, 60 deg | 35 | 0.78 / 0.02 | 2.41 / 1.65 | 1.70 |
+  | yaw, -60 deg | -35 | 0.77 / 0.02 | 2.40 / 1.65 | 1.69 |
+  | flap, 40 deg | 15 | 1.26 / 0.03 | 2.22 / 0.99 | 1.02 |
+  | rake, 20 deg | 10 | 1.75 / 0.09 | 3.47 / 1.81 | 1.82 |
+
+  "Wait" is the time to the first 0.5 deg. "Accepted" is the time of the shaped reference alone: the travel at `v_max`, then the lag
+  `t_ref`, with nothing added. The tests use it, and they fail on the FMU without the clip. Inside the travel the clip changes nothing: the full bench
+  gives the same values in all its 132 rows, and `hold` at 0.1 ms too.
 
 ## 7. Limits of these checks
 

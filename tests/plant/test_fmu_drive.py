@@ -179,19 +179,33 @@ def test_the_first_step_moves_nothing(started):
     assert max(map(abs, _off_deg(after, step.angles).values())) < 0.02
 
 
-def test_the_inputs_are_set_before_the_initialisation():
+def test_the_inputs_are_set_before_the_initialisation(monkeypatch):
     # README of the sheets: with inputs set after `fmi2EnterInitializationMode` the blocks with
-    # memory start from a reference of zero. The loop comes back from that in 0.1 s, so this start
-    # settles 0.05 s only: 0.04 deg with the inputs before, 0.52 deg with the inputs after. The
-    # references are 0 deg, where the shaped reference of the loop starts; from another angle its
-    # own lag of 0.1 s hides the fault.
-    zero = dict.fromkeys(TRIM, 0.0)
-    drive = _drive(settle_s=0.05)
+    # memory start from a reference of zero. The angles do not show this fault: the speed limit of
+    # the loop makes it small. So the test reads the inputs of the real FMU instance at the moment
+    # of that call.
+    import fmpy
+    from fmpy.fmi2 import FMU2Slave
+
+    value_of = {v.name: v.valueReference for v in fmpy.read_model_description(FMU).modelVariables}
+    names = [f"{link.prefix}_{kind}_in" for link in SIX for kind in ("ref", "force")]
+    seen: list[list[float]] = []
+    real = FMU2Slave.enterInitializationMode
+
+    def enter(self):
+        seen.append(self.getReal([value_of[name] for name in names]))
+        real(self)
+
+    monkeypatch.setattr(FMU2Slave, "enterInitializationMode", enter)
+    drive = _drive(settle_s=0.01)
     try:
-        step = drive.start(zero, LOADS)
+        drive.start(TRIM, LOADS)
     finally:
         drive.close()
-    assert max(map(abs, _off_deg(step, zero).values())) < 0.1
+    expected = [value for link in SIX for value in (
+        link.rod_m(TRIM[link.thing]), link.force_n(TRIM[link.thing], LOADS[link.thing]))]
+    assert len(seen) == 1
+    assert seen[0] == pytest.approx(expected, rel=1e-12)
 
 
 def test_the_signals_are_the_other_outputs(started):

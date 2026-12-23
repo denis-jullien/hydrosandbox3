@@ -95,6 +95,7 @@ s    = v_c / V - (kpf / xv_max) HP(pA - pB)        valve opening
   leakage stays; the tests measure it.
 - **The pressure damping stays** as it is, with its gain.
 - **`V_min`** prevents a division by a small number when the load is near the stall load.
+- **Clip of the reference** (addition of 2026-12-23, after the bench): `ref` is first clipped to the travel of the rod, 0 to `stroke`.
 - **Start:** `x_r` starts at the rod position. The inputs of the FMU are set before its initialisation,
   as today.
 - **Where:** in the three actuator sheets, with standard Hopsan blocks. `T`, `v_max`, `kv`, `kpf` and
