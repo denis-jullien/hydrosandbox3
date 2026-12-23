@@ -24,13 +24,23 @@ and fails with no device.
 The digests of the Warp keys (`sim/warp/*`) depend on the GPU, the driver and the Warp version
 of the record (`WARP_RECORD`: NVIDIA GeForce RTX 5060 Ti, driver 595.99.02, Warp 1.19.0), not
 only on the code. When only `sim/warp/*` keys differ, check these three first: the failure text
-gives those of the record and those of the run. The tool refuses to record `sim/warp` again
+gives those of the record and those of the run.
+
+The digests of the solved values (`SOLVED_PREFIXES`, `record.FLIGHT_PREFIXES`) depend on the
+processor (`CPU_RECORD`), in the last bits. Measured on 2026-12-23 on an Intel i9-12900H: six
+crafts differ, also with the code of 8ccd4a9f, the commit that recorded `file_sifly`; the values
+of that commit and of 58924adf are the same bits there; the kernels of OpenBLAS for Zen do not
+remove the difference. So a run on another processor or another GPU model skips when only the
+values of these keys differ (`_compare`). A key that is new or gone, a value of another type and
+each other key fail on all machines. A new driver or Warp version on the GPU of the record fails:
+it is not another machine. The tool refuses to record `sim/warp` again
 (`sim` is a frozen family); how to record these keys on a new GPU, driver or Warp version is a
 decision of the owner."""
 
 import json
 import subprocess
-from collections.abc import Callable
+from collections.abc import Callable, Sequence
+from pathlib import Path
 
 import pytest
 
@@ -59,6 +69,41 @@ WARP_RECORD = "NVIDIA GeForce RTX 5060 Ti, driver 595.99.02, Warp 1.19.0"
 """The GPU, the driver and the Warp version of the record of the `sim/warp/*` keys
 (`adapter.WARP`)."""
 
+GPU_RECORD = WARP_RECORD.split(",")[0]
+"""The GPU model of the record."""
+
+CPU_RECORD = "AMD Ryzen 9 5900X"
+"""The processor of the record (24 threads, Zen 3)."""
+
+SOLVED_PREFIXES = ("captive/*/drag", "captive/*/gamma", "captive/*/loads", "captive/*/wrench",
+                   "sim/result")
+"""The keys of `arrays` that come from a linear solve: their last bits depend on the processor."""
+
+
+def _cpu() -> str:
+    """The name of the processor of this run ("" when the system does not give it)."""
+    try:
+        lines = Path("/proc/cpuinfo").read_text().splitlines()
+    except OSError:
+        return ""
+    return next((line.split(":", 1)[1].strip() for line in lines
+                 if line.startswith("model name")), "")
+
+
+def _other_cpu() -> str | None:
+    """The record and this run when this processor is not that of the record; None when it is, or
+    when its name is not known."""
+    cpu = _cpu()
+    return f"processor {cpu}, record {CPU_RECORD}" if cpu and CPU_RECORD not in cpu else None
+
+
+def _other_gpu() -> str | None:
+    """The record and this run when this GPU is not the model of the record; None when it is."""
+    import warp as wp
+
+    gpu = wp.get_device("cuda:0").name
+    return f"GPU {gpu}, record {GPU_RECORD}" if gpu != GPU_RECORD else None
+
 
 def _warp_run() -> str:
     """The GPU, the driver and the Warp version of this run, as `WARP_RECORD` gives them."""
@@ -83,9 +128,12 @@ def _warp_hint() -> str:
 
 
 def _compare(name: str, found: dict[str, object], want: dict[str, object],
+             solved: Sequence[str], other_machine: Callable[[], str | None],
              hint: Callable[[], str] | None = None) -> None:
-    """Fail with the keys that are more, less or changed. `hint` gives more text for a failure:
-    it is called only when there is a fault (the Warp hint runs `nvidia-smi`)."""
+    """Fail with the keys that are more, less or changed. Skip when the only faults are values
+    below the prefixes `solved` and `other_machine` gives a text: this machine is not that of the
+    record. `hint` gives more text for a failure: it is called only when there is a fault (the
+    Warp hint runs `nvidia-smi`)."""
     more = sorted(set(found) - set(want))
     less = sorted(set(want) - set(found))
     # The type is part of the value: in Python `True == 1`, so an int in the place of a bool
@@ -94,6 +142,14 @@ def _compare(name: str, found: dict[str, object], want: dict[str, object],
                      if (type(found[key]), found[key]) != (type(want[key]), want[key]))
     faults = ([f"key more: {key}" for key in more] + [f"key less: {key}" for key in less]
               + [f"value changed: {key}" for key in changed])
+    if (faults and not more and not less
+            and all(under(key, solved) and type(found[key]) is type(want[key])
+                    for key in changed)):
+        other = other_machine()
+        if other is not None:
+            pytest.skip(f"{name}: {len(changed)} of {len(want)} values differ in their bits, "
+                        f"solved values only; the other keys agree. Not the machine of the "
+                        f"record: {other}")
     # The message (and `hint`) is made only when the assertion fails.
     assert not faults, (f"{name}: {len(more)} keys more, {len(less)} keys less, "
                         f"{len(changed)} values changed:\n  " + "\n  ".join(faults[:SHOWN])
@@ -114,7 +170,7 @@ def test_the_craft_gives_the_values_of_the_baseline(name):
     found = {key: stored(value) for key, value in arrays(name).items()}
     want = {key: value for key, value in BASELINE[name].items()
             if not under(key, SLOW_PREFIXES)}
-    _compare(name, found, want)
+    _compare(name, found, want, SOLVED_PREFIXES, _other_cpu)
 
 
 @pytest.mark.reference_slow
@@ -122,7 +178,7 @@ def test_the_craft_gives_the_values_of_the_baseline(name):
 def test_the_flight_of_the_craft_gives_the_values_of_the_baseline(name):
     found = {key: stored(value) for key, value in flight_arrays(name).items()}
     want = {key: value for key, value in BASELINE[name].items() if under(key, FLIGHT_PREFIXES)}
-    _compare(name, found, want)
+    _compare(name, found, want, FLIGHT_PREFIXES, _other_cpu)
 
 
 @pytest.mark.gpu
@@ -130,7 +186,29 @@ def test_the_flight_of_the_craft_gives_the_values_of_the_baseline(name):
 def test_the_warp_flight_of_the_craft_gives_the_values_of_the_baseline(gpu, name):
     found = {key: stored(value) for key, value in warp_arrays(name).items()}
     want = {key: value for key, value in BASELINE[name].items() if under(key, WARP_PREFIXES)}
-    _compare(name, found, want, _warp_hint)
+    _compare(name, found, want, WARP_PREFIXES, _other_gpu, _warp_hint)
+
+
+WANT: dict[str, object] = {"captive/plain/gamma": "a", "mesh/x": "b"}
+
+
+@pytest.mark.parametrize(("found", "other", "outcome"), [
+    (WANT, "other", None),
+    (WANT | {"captive/plain/gamma": "c"}, "other", pytest.skip.Exception),
+    (WANT | {"captive/plain/gamma": "c"}, None, AssertionError),
+    (WANT | {"captive/plain/gamma": 1}, "other", AssertionError),
+    (WANT | {"mesh/x": "c"}, "other", AssertionError),
+    (WANT | {"captive/plain/gamma": "c", "mesh/x": "c"}, "other", AssertionError),
+    (WANT | {"captive/moved/gamma": "c"}, "other", AssertionError),
+    ({"mesh/x": "b"}, "other", AssertionError),
+], ids=["same", "solved, other machine", "solved, machine of the record", "other type",
+        "not solved", "solved and not solved", "key more", "key less"])
+def test_only_solved_values_on_another_machine_skip(found, other, outcome):
+    if outcome is None:
+        _compare("craft", found, WANT, SOLVED_PREFIXES, lambda: other)
+        return
+    with pytest.raises(outcome):
+        _compare("craft", found, WANT, SOLVED_PREFIXES, lambda: other)
 
 
 def test_only_a_craft_with_a_trim_has_flight_keys():
