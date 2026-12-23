@@ -1,12 +1,16 @@
 """The station tables of a hull: cuts, areas and axes, on a box with a known answer."""
 
+import os
+from concurrent.futures import ProcessPoolExecutor
 from math import cos, radians, sin
+from multiprocessing import get_context
 
 import numpy as np
+import oracle
 import pytest
 
 from hydrosandbox.hull.section import added_mass_m2
-from hydrosandbox.hull.tables import PANELS, cut, station_tables, wet_lines
+from hydrosandbox.hull.tables import PANELS, cut, one_blas_thread, station_tables, wet_lines
 
 
 def _box(x=(0.0, 2.0), y=(-0.2, 0.3), z=(-0.4, 0.1)) -> np.ndarray:
@@ -63,3 +67,11 @@ def test_a_section_all_below_the_water_keeps_its_area():
     (line,) = wet_lines([loop], -1.0)
     assert len(line) == len(loop)
     assert not wet_lines([loop], 0.2)
+
+
+def test_a_worker_has_one_blas_thread(monkeypatch):
+    monkeypatch.setenv("OPENBLAS_NUM_THREADS", "4")
+    monkeypatch.delenv("OMP_NUM_THREADS", raising=False)
+    with one_blas_thread(), ProcessPoolExecutor(1, mp_context=get_context("spawn")) as pool:
+        assert pool.submit(oracle.blas_threads).result() == 1
+    assert os.environ["OPENBLAS_NUM_THREADS"] == "4" and "OMP_NUM_THREADS" not in os.environ

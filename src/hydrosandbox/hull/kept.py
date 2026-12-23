@@ -1,6 +1,6 @@
 """The station tables of an `hs.Hull`, made one time and kept in a store.
 
-`make_tables(hull, store)` makes them (about half a minute for the MiniPOC with 8 workers) and
+`make_tables(hull, store)` makes them (about 15 s for the MiniPOC with 8 workers) and
 keeps them; `kept_tables(hull, store)` reads them, and gives None when the store does not have
 them. A time march never makes them: `hs hull <path>` does.
 

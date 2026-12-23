@@ -3042,7 +3042,7 @@ reference has no `"references"` key in its document. `hs.reference.read(referenc
 `hs.Hull(name, path, placement=hs.Placement())` is a hull body: one closed STL mesh that the water
 can touch, fixed to the body. `hs.Craft(..., hulls=[...])` holds them, by the rules of the
 references; they are in the `hull` layer of `craft.ids`. Two hulls can have one file. `hs hull
-<path>` makes the station tables of each hull (the MiniPOC: about 30 s with 8 workers) and keeps
+<path>` makes the station tables of each hull (the MiniPOC: about 15 s with 8 workers) and keeps
 them. A free flight then has the contact of the hulls with the water: see "The hulls in the
 water" below. A captive case, a prescribed march, a trim and `linearize` do not read a hull.
 

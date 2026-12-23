@@ -19,7 +19,10 @@ The immersion grid is closer near the first contact: `immersion_m[k] = depth (k 
 immersion is that of the deepest station fully below the water. No physics here.
 """
 
+import os
+from collections.abc import Generator
 from concurrent.futures import ProcessPoolExecutor
+from contextlib import contextmanager
 from dataclasses import dataclass
 from itertools import pairwise
 from multiprocessing import get_context
@@ -142,6 +145,24 @@ def _sums(lines: list[Array]) -> tuple[float, Array, float, float, float]:
             float(np.ptp(points[:, 1])))
 
 
+@contextmanager
+def one_blas_thread() -> Generator[None]:
+    """The processes that start in this block have one BLAS thread each: a new process reads these
+    variables when it loads NumPy. With the default (a thread for each processor) 8 workers have
+    160 threads on a laptop of 20 processors, and most of the time is lost between them."""
+    names = ("OPENBLAS_NUM_THREADS", "OMP_NUM_THREADS")
+    before = {name: os.environ.get(name) for name in names}
+    os.environ.update(dict.fromkeys(names, "1"))
+    try:
+        yield
+    finally:
+        for name, value in before.items():
+            if value is None:
+                del os.environ[name]
+            else:
+                os.environ[name] = value
+
+
 type _Station = tuple[Array, Array, Array, Array, Array, Array]
 
 
@@ -190,7 +211,8 @@ def station_tables(triangles_m: ArrayLike, *, stations: int, heel_rad: ArrayLike
         found = [_station(task) for task in tasks]
     else:
         # `spawn`: a fork of a process that holds a GPU context or threads is not safe.
-        with ProcessPoolExecutor(workers, mp_context=get_context("spawn")) as pool:
+        with (one_blas_thread(),
+              ProcessPoolExecutor(workers, mp_context=get_context("spawn")) as pool):
             found = list(pool.map(_station, tasks))
     arrays = [x, heel, immersion, lowest, *(np.stack(each) for each in zip(*found, strict=True))]
     for array in arrays:
