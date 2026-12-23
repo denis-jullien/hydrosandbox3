@@ -16,7 +16,7 @@ import json
 import math
 import sys
 from collections.abc import Callable
-from dataclasses import dataclass, replace
+from dataclasses import dataclass
 from pathlib import Path
 from typing import Any
 
@@ -121,16 +121,10 @@ def wadlin_ar10() -> Case:
 
 
 def day2019() -> Case:
-    """The craft of check M3 with the section that the paper draws (its Fig. 2), not NACA 3413.
-    The coefficients are on 1 m2, so `cl` is the lift area of the paper."""
-    module, d = craft_module("day2019_moth"), data("day2019_moth")
-    plain = hs.load(str(CRAFTS / "day2019_moth.py")).craft
-    section = hs.Airfoil.from_points("Bladerider drawn", d["section_xy"])
-    foil, strut = plain.parts
-    assert isinstance(foil, hs.Foil) and isinstance(strut, hs.Strut)
-    foil = replace(foil, sections=tuple(replace(s, airfoil=section) for s in foil.sections))
-    craft = hs.Craft("day2019", axes=hs.Axes.BODY, body=plain.body,
-                     parts=[foil, replace(strut, ends_on={"last": foil})])
+    """The craft of check M3. The coefficients are on 1 m2, so `cl` is the lift area of the
+    paper."""
+    module = craft_module("day2019_moth")
+    craft = hs.load(str(CRAFTS / "day2019_moth.py")).craft
     deep = DAY_DEPTHS_M[0]
     points = [(speed, 0.0, flap, depth) for speed in (3.0, 3.5, 4.0, 4.5) for flap in (0.0, 6.0)
               for depth in DAY_DEPTHS_M]

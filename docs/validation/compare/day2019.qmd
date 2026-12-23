@@ -69,7 +69,6 @@ Moth T-foil (Bladerider), span 0.988 m, mean chord 0.095 m, flap over 35 % of th
 
 - **Section: the drawing of the paper (Fig. 2).** Its largest camber is 3.2 % at 67 % of the chord. An earlier
   version of this page used NACA 3413 (3 % at 40 %), and the defaults were 44 % (HS) and 40 % (LL) low at flap 0 and 457 mm.
-  Check M3 of the free-surface record still uses NACA 3413.
 - **Incidence:** from the chord line. The x axis of the drawing is 0.58 deg nose-down from it. If the test uses that axis,
   the models get about 0.0044 m2 more lift.
 - **Points of the sweeps:** the figures do not label the flap angle, and some points are not visible. The lowest and the
