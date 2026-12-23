@@ -749,6 +749,21 @@ So the new loop is slower in turn rate than the lags and has more overshoot in r
 
 The turns were flown with the start at 25 kt and 1.0 m, one direction, and lockstep. The scripts are `turn.py` and `turn1ms.py` in `<W>/tmp/`, the flights `<W>/runs/turn2_*` and `turn6_*`.
 
+### 8.12 The whole tests
+
+One run of each on `18ee4ec5`, with the three store variables set (`HS_STORE`, `HS_STORE_SIFLY`, `HS_STORE_POC`). Logs: `<W>/tiers/`.
+
+| Command | Result |
+|---|---|
+| `pixi run test-all` | 4875 passed, 1 failed, 1 skipped, 24 expected failures, 783 s |
+| `pixi run -e ros test-ros` | 180 passed |
+| `pixi run lint` | no error |
+| `pixi run typecheck` | 6 errors, the same as on `main` |
+| `pixi run -e ros typecheck-ros` | no error |
+
+The failure is `test_the_shared_table_is_read_one_time_while_it_is_used` (`tests/solver/test_wave_table.py`), which this work does not touch. The test counted a table of an earlier test that only a reference cycle still held.
+A script that leaves such a table gives the same failure (0 in place of 1). The test now collects such tables before it counts. The whole run was not made again; the tests of this file pass.
+
 ## 9. Corrections of earlier versions
 
 **First correction (sections 3 and 5).** The first version of this record said "no surface has a cycle". That was wrong for the values of that version
