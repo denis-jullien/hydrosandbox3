@@ -46,12 +46,13 @@ exports them. It does not own the model.
     |---|---|---|---|---|
     | `t_ref`, s | 0.1 | 0.1 | 0.1 | choice: the lag that `lqi` assumes |
     | `kff` | 1 | 1 | 1 | choice: the full speed of the shaped reference |
-    | `kv`, 1/s | 27 | 7 | 11 | bench: half of the value where a cycle starts, or less |
-    | `kpf`, m/Pa | 1e-12 | 3e-12 | 5e-12 | bench: a cycle starts at 2.75e-12 (flap), 6e-12 (rake) and 7e-12 (yaw) |
+    | `kv`, 1/s | 27 | 7 | 11 | bench: half of the value where a cycle starts (flap 55, rake 14, hold of 10 s); 1.5 times below it for the yaw (17, hold of 80 s) |
+    | `kpf`, m/Pa | 1e-12 | 3e-12 | 3e-12 | bench, with an empty chamber: a cycle starts at 2.75e-12 (flap) and 6e-12 (rake) in a hold of 10 s, and at 4e-12 (yaw) in a hold of 80 s |
     | `v_max`, m/s | 0.0436 | 0.0983 | 0.0966 | bench: a speed that the six hold together; 17.8, 5.7 and 22.1 deg/s |
     | `w_load`, Hz | 20 | 20 | 20 | bench: the smallest error at a load step in the first tuning; now 2 to 20 Hz give the same |
     | `n_min` | 0.1 | 0.1 | 0.1 | choice: 0.05 to 0.2 give no cycle |
     | `w_dpf`, Hz | 2 | 2 | 2 | choice, not changed |
+- **Cycles near the retracted end.** The conditions of the table are angles at least 2 deg (flap), 1 deg (rake) and 5 deg (yaw) inside the travel. Nearer to the end where the rod is in, the rake (from -3.6 deg on, up to 38 kN) and the yaw (from -34 deg on, up to 36 kN) have a cycle of 158 to 183 Hz at rest, also with no load. For the rake it comes from `kpf` (bench record, section 3). The boat should not hold these angles in this model.
 - **An empty chamber.** A large load that is there at the time 0 moves the rod so fast that one chamber of the cylinder becomes empty. The cavitation check of the Hopsan blocks then keeps it at 0 bar with no flow for tens of seconds, while the line beside it is at 50 to 100 bar. `pA A1 - pB A2` is then not equal to the load at rest. On the bench this happens at some angles for the flap at 9 kN m, the rake at +25 kN m and the yaw at 6 kN m, and not at the trim loads. To prevent it, put the load on after the start (bench record, section 3).
 - **Values.** Placeholders unless the parameter description gives a source.
 - **Interface sign conventions:**
@@ -165,7 +166,7 @@ These are results of this model, not properties of the boat.
 6. **Motor:**
    - Peak shaft torque 19.3 N.m at 250 bar (pump at maximum flow), 21.5 N.m at 280 bar.
    - This is about the 19 N.m continuous liquid-cooled rating, above the 14 N.m air-cooled rating, and far below the 50 N.m peak.
-   - Short-sea replay (`check.py`): mean 5.1 N.m, max 13.2 N.m.
+   - Short-sea replay (`check.py`): mean 5.1 N.m, max 13.1 N.m.
    - Torque is computed at constant speed with an assumed pump efficiency of 0.9.
 
 Caveats:
@@ -188,7 +189,7 @@ Constant load; step at t = 0.8 s against the load, back at 2.7 s with it. Rate =
 | 9 kN.m | full bore | 250 | 17.3 / 17.5 | 518 / 513 | +0.01 |
 | 9 kN.m | full bore | 280 | 17.4 / 17.5 | 517 / 513 | +0.01 |
 | 16 kN.m | rod side | 250 | stall / n/a | - / n/a | -12.56 |
-| 16 kN.m | rod side | 280 | stall / n/a | - / n/a | -12.45 |
+| 16 kN.m | rod side | 280 | stall / n/a | - / n/a | -12.44 |
 | 16 kN.m | full bore | 250 | stall / n/a | - / n/a | +10.45 |
 | 16 kN.m | full bore | 280 | 7.7 / 18.1 | 1134 / 498 | +0.01 |
 
@@ -209,7 +210,7 @@ Deck target: 5 deg/s at 25 kN.m.
 
 | load side | rate against / with (deg/s) | t90 against / with (ms) | error (deg) |
 |---|---|---|---|
-| rod side | 19.1 / 24.1 | 957 / 752 | +0.01 |
+| rod side | 19.1 / 23.9 | 957 / 751 | +0.01 |
 | full bore | 22.5 / 22.6 | 807 / 793 | -0.01 |
 
 Deck target: 10 deg/s at 6 kN.m.
