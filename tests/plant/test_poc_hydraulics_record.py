@@ -417,6 +417,8 @@ def test_the_cylinders_show_a_low_pressure_and_a_fast_ripple(script, driven):
     assert flap["pb"]["time_s"] == pytest.approx(0.601)
     assert flap["pb"]["longest_below_s"] == pytest.approx(0.030)
     assert flap["pa"]["longest_below_s"] == 0.0
+    # The records have 100 bar at each step.
+    assert flap["largest_pressure_difference_to_flight_bar"] == pytest.approx([0.0, 99.5])
     assert rake["ripple"]["cycle_hz"] == pytest.approx(100.0, abs=3.0)
     assert rake["ripple"]["cycle_n"] == pytest.approx(2e5 * math.pi / 4 * 44e-3**2, rel=0.1)
     # The force of the load is not in the test pressures, so the off balance shows it.

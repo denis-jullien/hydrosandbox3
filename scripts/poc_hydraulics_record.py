@@ -147,7 +147,8 @@ HOLD_WHAT: Final = (
 
 CYLINDERS_WHAT: Final = (
     "The drive alone with the references and the held loads of the flight, at an exchange of 1 ms, "
-    "from the time 0. Its angles are not the bits of the flight: largest_difference_to_flight_deg. "
+    "from the time 0. Its values are not the bits of the flight: largest_difference_to_flight_deg "
+    "and largest_pressure_difference_to_flight_bar (pa, pb) compare the ends of the plant steps. "
     "pa and pb are the pressures at the valve ports, not in the chambers: a chamber can be empty "
     "while its port has pressure. So largest_off_balance_n is given too: the mean over 1 s of "
     "pA A1 - pB A2, less that of the load, where its size is largest. It is about 0 at rest with "
@@ -544,6 +545,9 @@ def cylinders(run: Run, flight: Flight) -> dict[str, Any]:
             "ripple": ripple_events(force, EXCHANGE_S),
             "largest_difference_to_flight_deg": float(
                 np.degrees(np.abs(angle[parts - 1::parts] - flown)).max()),
+            "largest_pressure_difference_to_flight_bar": [
+                float(np.abs(p[parts - 1::parts] - [r.drive[port] for r in records[1:]]).max())
+                * BAR for p, port in ((p_a, ports[n][0]), (p_b, ports[n][1]))],
         }
     return {"what": CYLINDERS_WHAT, "exchange_s": EXCHANGE_S, "below_bar": BELOW_BAR,
             "near_end_deg": {kind: list(ends) for kind, ends in NEAR_END_DEG.items()},
@@ -650,7 +654,8 @@ def text_of(table: Mapping[str, Any]) -> str:
         lines += ["", f"cylinders at 1 ms, longest time below {part['below_bar']:g} bar", "",
                   ("| thing | pA lowest, bar (below, s) | pB lowest, bar (below, s) | "
                    "off balance, N: largest at s, last | angle, deg | beyond low, high end, s | "
-                   "cycle, N, Hz, s | jolts, N | last ripple, N | difference to the flight, deg |"),
+                   "cycle, N, Hz, s | jolts, N | last ripple, N | "
+                   "difference to the flight, deg; pA, pB, bar |"),
                   "|---|---|---|---|---|---|---|---|---|---|"]
         for name, row in part["things"].items():
             r = row["ripple"]
@@ -664,7 +669,9 @@ def text_of(table: Mapping[str, Any]) -> str:
                 f"{row['angle_range_deg'][0]:.3f} to {row['angle_range_deg'][1]:.3f} | "
                 f"{row['near_end_s'][0]:.3f}, {row['near_end_s'][1]:.3f} | {cycle} | "
                 f"{r['jolts']}, {r['jolt_n']:.0f} | {r['last_ripple_n']:.2f} | "
-                f"{row['largest_difference_to_flight_deg']:.5f} |")
+                f"{row['largest_difference_to_flight_deg']:.5f}; "
+                + ", ".join(f"{v:.3f}" for v in row["largest_pressure_difference_to_flight_bar"])
+                + " |")
     return "\n".join(lines)
 
 
