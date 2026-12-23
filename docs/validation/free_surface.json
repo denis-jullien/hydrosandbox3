@@ -2171,158 +2171,158 @@
   "rows": [
    {
     "flap 0 h 100": {
-     "area_m2": 0.0218624743375,
+     "area_m2": 0.0327570765717,
      "health": [],
      "measured_m2": 0.03804
     },
     "flap 0 h 457": {
-     "area_m2": 0.0259287500955,
+     "area_m2": 0.0389471293544,
      "health": [],
      "measured_m2": 0.04016
     },
     "flap 6 h 100": {
-     "area_m2": 0.0475779139675,
+     "area_m2": 0.057998043191,
      "health": [],
      "measured_m2": 0.04816
     },
     "flap 6 h 457": {
-     "area_m2": 0.0571838988326,
+     "area_m2": 0.0699979826122,
      "health": [],
      "measured_m2": 0.06088
     },
     "flap increment ratio": {
      "measured": 0.488416988417,
-     "model": 0.822758510808
+     "model": 0.81289124037
     },
     "ratio flap 0": {
      "measured": 0.947211155378,
-     "model": 0.843175018348
+     "model": 0.841065236763
     },
     "ratio flap 6": {
      "measured": 0.791064388962,
-     "model": 0.832015915998
+     "model": 0.828567353324
     },
     "speed_ms": 3.0
    },
    {
     "flap 0 h 100": {
-     "area_m2": 0.022338186026,
+     "area_m2": 0.0334437736344,
      "health": [],
      "measured_m2": 0.03793
     },
     "flap 0 h 457": {
-     "area_m2": 0.0259110223686,
+     "area_m2": 0.0389034149985,
      "health": [],
      "measured_m2": 0.03847
     },
     "flap 6 h 100": {
-     "area_m2": 0.0485911900323,
+     "area_m2": 0.0591929419287,
      "health": [],
      "measured_m2": 0.04842
     },
     "flap 6 h 457": {
-     "area_m2": 0.0571106798921,
+     "area_m2": 0.0698772788917,
      "health": [],
      "measured_m2": 0.0602
     },
     "flap increment ratio": {
      "measured": 0.482742751956,
-     "model": 0.841451672555
+     "model": 0.831319217489
     },
     "ratio flap 0": {
      "measured": 0.985963088121,
-     "model": 0.862111332707
+     "model": 0.859661642446
     },
     "ratio flap 6": {
      "measured": 0.804318936877,
-     "model": 0.850824926688
+     "model": 0.847098554316
     },
     "speed_ms": 3.5
    },
    {
     "flap 0 h 100": {
-     "area_m2": 0.0226743886521,
+     "area_m2": 0.0339331208317,
      "health": [],
      "measured_m2": 0.03793
     },
     "flap 0 h 457": {
-     "area_m2": 0.0259349787605,
+     "area_m2": 0.038928063893,
      "health": [],
      "measured_m2": 0.03716
     },
     "flap 6 h 100": {
-     "area_m2": 0.0493153350052,
+     "area_m2": 0.0600542589089,
      "health": [],
      "measured_m2": 0.0479
     },
     "flap 6 h 457": {
-     "area_m2": 0.057142048974,
+     "area_m2": 0.0698952313529,
      "health": [],
      "measured_m2": 0.05865
     },
     "flap increment ratio": {
      "measured": 0.463936714751,
-     "model": 0.853683033069
+     "model": 0.843510731521
     },
     "ratio flap 0": {
      "measured": 1.0207212056,
-     "model": 0.874278281142
+     "model": 0.871687863155
     },
     "ratio flap 6": {
      "measured": 0.816709292413,
-     "model": 0.863030568394
+     "model": 0.859203950634
     },
     "speed_ms": 4.0
    },
    {
     "flap 0 h 100": {
-     "area_m2": 0.0229155134691,
+     "area_m2": 0.0342861620436,
      "health": [],
      "measured_m2": 0.03651
     },
     "flap 0 h 457": {
-     "area_m2": 0.0259702813285,
+     "area_m2": 0.0389736715269,
      "health": [],
      "measured_m2": 0.03575
     },
     "flap 6 h 100": {
-     "area_m2": 0.0498387229912,
+     "area_m2": 0.0606805518997,
      "health": [],
      "measured_m2": 0.04695
     },
     "flap 6 h 457": {
-     "area_m2": 0.0572063668551,
+     "area_m2": 0.0699606530263,
      "health": [],
      "measured_m2": 0.05736
     },
     "flap increment ratio": {
      "measured": 0.483109671448,
-     "model": 0.861926488806
+     "model": 0.851789641291
     },
     "ratio flap 0": {
      "measured": 1.02125874126,
-     "model": 0.882374479479
+     "model": 0.879726253657
     },
     "ratio flap 6": {
      "measured": 0.818514644351,
-     "model": 0.871209372855
+     "model": 0.86735256569
     },
     "speed_ms": 4.5
    }
   ],
   "version": {
    "changed": [],
-   "commit": "818b5bb",
-   "date": "2026-12-09 23:57",
-   "gpu": "NVIDIA GeForce RTX 5060 Ti, 12685 MiB",
+   "commit": "58924adf",
+   "date": "2026-12-23 09:50",
+   "gpu": "NVIDIA RTX A2000 8GB Laptop GPU, 7627 MiB",
    "load_average": [
-    0.6357421875,
-    3.0654296875,
-    11.5400390625
+    0.490234375,
+    1.05517578125,
+    3.13427734375
    ],
    "new": []
   },
-  "wall_s": 5.01678640296
+  "wall_s": 5.107398652
  },
  "m4": {
   "coarse": false,
