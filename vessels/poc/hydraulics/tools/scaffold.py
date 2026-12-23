@@ -289,8 +289,8 @@ def actuator_sheet(kind):
               "sides. Values without a source are placeholders. CONFIDENTIAL.")
     m.icon = (160.0, 200.0)
     P = m.param
-    P("ps_design", 250e5, "Pa", "supply pressure used for the loop gain (top sheet passes p_set)")
-    P("pt_design", 4e5, "Pa", "return pressure used for the loop gain")
+    P("ps_design", 250e5, "Pa", "supply pressure used for the valve gain of the loop (top sheet passes p_set; the M7 has no sensor for it)")
+    P("pt_design", 4e5, "Pa", "return pressure used for the valve gain of the loop (no sensor)")
     DECK = "design review 2026-12-15"
     if flap:
         P("bore", 74e-3, "m", f"cylinder bore ({DECK})"); P("rod", 25.4e-3, "m", f"rod diameter ({DECK})")
@@ -335,18 +335,28 @@ def actuator_sheet(kind):
     P("r_slew", 150.0, "1/s", "spool slew rate, fraction of full stroke per s (D636 fit: 0-100 % in 6.7 ms + dynamics = 8 ms)")
     P("w_valve", 2 * math.pi * 300, "rad/s", "spool 2nd-order frequency (D636 fit)"); P("z_valve", 0.9, "-", "spool damping (D636 fit)")
     P("w_dpf", 2 * math.pi * 2, "rad/s", "DPF high-pass corner")
+    P("t_ref", 0.1, "s", "time constant of the shaped reference (choice: the actuator lag that the lqi controller assumes)")
+    P("v_max", 1.0, "m/s", "speed limit of the shaped reference, at the rod (choice: no limit in effect)")
+    P("kff", 1.0, "-", "gain of the speed feedforward (choice: 1 = the full speed of the shaped reference)")
+    P("w_load", 2 * math.pi * 10, "rad/s", "corner of the low-pass of the load estimate (choice)")
+    P("n_min", 0.1, "-", "lower limit of the net force in the valve gain, as a fraction of ps_design A2 (choice)")
     P("f_s", 1000.0, "Hz", "M7 loop rate"); P("t_delay", 0.2e-3, "s", "M7 loop latency")
     P("v_dead", 15e-6, "m^3", "cylinder dead volume per chamber"); P("beta_oil", 1.2e9, "Pa", "oil bulk modulus in the cylinder")
     P("bp", 2000.0, "N s/m", "cylinder viscous friction"); P("c_leak", 1e-14, "m^3/(s Pa)", "cylinder internal leakage")
     P("rho", 870.0, "kg/m^3", "oil density"); P("eta_oil", 0.03, "Pa s", "oil dynamic viscosity")
     P("eta_w", 0.03, "-", "hose wall damping factor (Hopsan)")
     f_spool = Expr("q_nom/(0.67*sqrt(2*dp_land/rho))/(pi*d_spool*xv_max)")
-    # Kv = kp Kq / A_mean, Kq = q_nom/xv_max sqrt((ps-pt)/(2 dp_land)) at no load
-    kp = Expr("kv*pi/8*(2*bore^2-rod^2)*xv_max/q_nom/sqrt((ps_design-pt_design)/(2*dp_land))")
+    # Areas (1 = full bore, extends the rod; 2 = rod side) and the speed of the rod at full valve opening for a net
+    # force N in newton: v = q_nom sqrt(N / (dp_land (A1^3 + A2^3))) (Watton 2009, eq. 4.61 and 4.66).
+    A1, A2 = "(pi/4*bore^2)", "(pi/4*(bore^2-rod^2))"
+    speed_per_root_net = Expr(f"q_nom/sqrt(dp_land*({A1}^3+{A2}^3))")
+    net_min = Expr(f"n_min*ps_design*{A2}")
     X, Y = 2000.0, 2000.0
     # layout: P row (y+70) and T row (y+180) from the left, valve in the middle (P/T below, A/B above),
-    # A row (y-130) and B row (y-80) to the cylinder top right, M7 loop in the band at the bottom.
-    yA, yB, yP, yT, yC, yD = Y - 150, Y - 80, Y + 70, Y + 180, Y + 330, Y + 250
+    # A row (y-130) and B row (y-80) to the cylinder top right. M7 loop in the band at the bottom: pressure damping (yD),
+    # load estimate and full speed for each direction (yR retract, yE extend), position loop (yC).
+    yA, yB, yP, yT = Y - 150, Y - 80, Y + 70, Y + 180
+    yD, yR, yE, yC = Y + 260, Y + 340, Y + 420, Y + 570
     m.add("HydraulicCheckValve", "check", X - 20, yP, flipped=True, **{"K_s#Value": Expr("ks_check")})
     hose(m, "P_line", X + 80, yP + 4.8, "l_pline", "d_pline", "1.4e9", "ps_design")
     m.con("check", "P2", "P_line", "P1")
@@ -395,42 +405,81 @@ def actuator_sheet(kind):
     m.add("MechanicForceTransformer", "load", xc + 230, Y - 220, flipped=True, **{"P1#Position": Expr("e0")})
     m.con("load", "P1", "inertia", "P2")
     m.add("MechanicPositionSensor", "rod_position", xc + 180, Y - 310, rot=90); m.con("rod_position", "P1", "inertia", "P2")
-    # M7 loop: xv = kp (ref - x) - kpf HP(pA - pB), sampled, delayed
-    m.add("SignalSubtract", "err", X - 230, yC)
-    m.add("SignalGain", "Kp_gain", X - 160, yC, **{"k#Value": kp})
-    m.add("SignalSubtract", "cmd", X - 90, yC)
-    m.con("err", "out", "Kp_gain", "in", signal=True); m.con("Kp_gain", "out", "cmd", "in1", signal=True)
-    m.add("SignalSubtract", "dp", X - 200, yD)
-    m.add("SignalHP1Filter", "dpf_highpass", X - 135, yD, omega=Expr("w_dpf"))
-    m.add("SignalGain", "Kpf_gain", X - 70, yD, **{"k#Value": Expr("kpf")})
-    m.con("dp", "out", "dpf_highpass", "in", signal=True); m.con("dpf_highpass", "out", "Kpf_gain", "in", signal=True)
-    m.con("Kpf_gain", "out", "cmd", "in2", signal=True)
-    m.add("SignalSampleAndHold", "M7_hold", X - 20, yC, **{"f_s#Value": Expr("f_s")})
-    m.add("SignalTimeDelay", "M7_delay", X + 55, yC, deltat=Expr("t_delay"))
-    m.con("cmd", "out", "M7_hold", "in", signal=True); m.con("M7_hold", "out", "M7_delay", "in", signal=True)
-    m.add("SignalTimeDelay", "valve_dead_time", X + 135, yC, deltat=Expr("t_valve"))
-    m.add("SignalRateLimiter", "valve_slew", X + 215, yC, **{"c_up#Value": Expr("r_slew*xv_max"), "c_down#Value": Expr("-r_slew*xv_max")})
-    m.con("M7_delay", "out", "valve_dead_time", "in", signal=True); m.con("valve_dead_time", "out", "valve_slew", "in", signal=True)
-    m.con("valve_slew", "out", valve, "in", signal=True, via=[("x", X + 385), ("y", Y + 10)])
+    # M7 loop. Shaped reference: ref_speed = clip((ref - ref_shaped) / t_ref, -v_max, v_max), ref_shaped = its integral
+    # from e0 (the start of the rod). ref_delay (one internal step) breaks the algebraic loop of the integral.
+    def sig(a, b, port="in", via=()):
+        m.con(a, "out", b, port, signal=True, via=via)
+    m.add("SignalSubtract", "ref_err", X - 250, yC)
+    m.add("SignalGain", "t_ref_gain", X - 180, yC, **{"k#Value": Expr("1/t_ref")})
+    m.add("SignalSaturation", "ref_speed", X - 105, yC, **{"y_upper#Value": Expr("v_max"), "y_lower#Value": Expr("-v_max")})
+    m.add("SignalIntegrator2", "ref_shaped", X - 20, yC, **{"out#Value": Expr("e0")})
+    m.add("SignalUnitDelay", "ref_delay", X - 105, yC - 60, flipped=True)
+    sig("ref_err", "t_ref_gain"); sig("t_ref_gain", "ref_speed"); sig("ref_speed", "ref_shaped")
+    sig("ref_shaped", "ref_delay"); sig("ref_delay", "ref_err", "in2")
+    # speed_cmd = kff ref_speed + kv (ref_shaped - x). err: in2 below (flipped and turned)
+    m.add("SignalSubtract", "err", X + 50, yC, flipped=True, rot=180)
+    m.add("SignalGain", "Kv_gain", X + 115, yC, **{"k#Value": Expr("kv")})
+    m.add("SignalGain", "Kff_gain", X + 115, yC - 70, **{"k#Value": Expr("kff")})
+    m.add("SignalAdd", "speed_cmd", X + 185, yC)
+    sig("ref_shaped", "err", "in1"); sig("err", "Kv_gain"); sig("Kv_gain", "speed_cmd", "in1")
+    sig("ref_speed", "Kff_gain"); sig("Kff_gain", "speed_cmd", "in2")
+    # Load, + retracts: load_est = LP(pA A1 - pB A2)
+    m.add("SignalGain", "force_A", X - 220, yR, **{"k#Value": Expr(A1)})
+    m.add("SignalGain", "force_B", X - 200, yD, **{"k#Value": Expr(A2)})
+    m.add("SignalSubtract", "force_AB", X - 150, yR)
+    m.add("SignalLP1Filter", "load_est", X - 80, yR, omega=Expr("w_load"))
+    sig("p_VA", "force_A"); sig("p_VB", "force_B"); sig("force_A", "force_AB", "in1"); sig("force_B", "force_AB", "in2")
+    sig("force_AB", "load_est")
+    # Full speed for each direction: net force ps A2 - pt A1 + load (retract), ps A1 - pt A2 - load (extend)
+    m.add("SignalAdd", "net_ret", X + 10, yR, **{"in1#Value": Expr(f"ps_design*{A2}-pt_design*{A1}")})
+    m.add("SignalSubtract", "net_ext", X + 10, yE, **{"in1#Value": Expr(f"ps_design*{A1}-pt_design*{A2}")})
+    for d, y in (("ret", yR), ("ext", yE)):
+        m.add("SignalSaturation", f"net_{d}_lim", X + 80, y, **{"y_lower#Value": net_min, "y_upper#Value": 1e12})   # no upper limit
+        m.add("SignalSqrt", f"root_{d}", X + 145, y)
+        m.add("SignalGain", f"v_{d}_full", X + 210, y, **{"k#Value": speed_per_root_net})
+        sig("load_est", f"net_{d}", "in2"); sig(f"net_{d}", f"net_{d}_lim"); sig(f"net_{d}_lim", f"root_{d}")
+        sig(f"root_{d}", f"v_{d}_full")
+    # v_full: in1 (extend) when speed_cmd >= 0, else in2 (retract). Flipped and turned: in2 above in1, route below
+    m.add("SignalSmallerThan", "retracts", X + 245, yC - 70, **{"x_limit#Value": 0.0})
+    m.add("SignalDualRoute", "v_full", X + 290, (yR + yE) / 2, flipped=True, rot=180)
+    sig("speed_cmd", "retracts"); sig("retracts", "v_full", "route")
+    sig("v_ext_full", "v_full", "in1"); sig("v_ret_full", "v_full", "in2")
+    # xv = xv_max speed_cmd / v_full - kpf HP(pA - pB), sampled, delayed
+    m.add("SignalDivide", "opening", X + 345, yC)
+    m.add("SignalGain", "xv_gain", X + 405, yC, **{"k#Value": Expr("xv_max")})
+    m.add("SignalSubtract", "cmd", X + 470, yC)
+    sig("speed_cmd", "opening", "in1"); sig("v_full", "opening", "in2"); sig("opening", "xv_gain"); sig("xv_gain", "cmd", "in1")
+    m.add("SignalSubtract", "dp", X + 255, yD)
+    m.add("SignalHP1Filter", "dpf_highpass", X + 320, yD, omega=Expr("w_dpf"))
+    m.add("SignalGain", "Kpf_gain", X + 390, yD, **{"k#Value": Expr("kpf")})
+    sig("dp", "dpf_highpass"); sig("dpf_highpass", "Kpf_gain"); sig("Kpf_gain", "cmd", "in2")
+    m.add("SignalSampleAndHold", "M7_hold", X + 540, yC, **{"f_s#Value": Expr("f_s")})
+    m.add("SignalTimeDelay", "M7_delay", X + 615, yC, deltat=Expr("t_delay"))
+    sig("cmd", "M7_hold"); sig("M7_hold", "M7_delay")
+    m.add("SignalTimeDelay", "valve_dead_time", X + 695, yC, deltat=Expr("t_valve"))
+    m.add("SignalRateLimiter", "valve_slew", X + 775, yC, **{"c_up#Value": Expr("r_slew*xv_max"), "c_down#Value": Expr("-r_slew*xv_max")})
+    sig("M7_delay", "valve_dead_time"); sig("valve_dead_time", "valve_slew")
+    sig("valve_slew", valve, via=[("x", X + 820), ("y", yT + 40), ("x", X + 385), ("y", Y + 10)])
     m.con("p_VA", "out", "dp", "in1", signal=True); m.con("p_VB", "out", "dp", "in2", signal=True)
     # container ports
     xo = xc + 330
     m.sysport("P", X - 100, yP, (0.0, 0.12, 180.0), face=(1, 0)); m.con("P", "P", "check", "P1")
     m.sysport("T", X - 100, yT, (0.0, 0.3, 180.0), face=(1, 0)); m.con("return_fit", "P2", "T", "T")
-    m.sysport("ref", X - 320, yC, (0.0, 0.62, 180.0), face=(1, 0)); m.con("ref", "ref", "err", "in1", signal=True)
+    m.sysport("ref", X - 320, yC, (0.0, 0.62, 180.0), face=(1, 0)); m.con("ref", "ref", "ref_err", "in1", signal=True)
     m.sysport("force", xo, Y - 220, (0.0, 0.85, 180.0), face=(-1, 0)); m.con("force", "force", "load", "F", signal=True)
-    m.con("rod_position", "out", "err", "in2", signal=True, via=[("x", xc + 225), ("y", Y - 350), ("x", X - 230)])
+    m.con("rod_position", "out", "err", "in2", signal=True, via=[("x", xc + 225), ("y", Y - 350), ("x", X - 345), ("y", yC + 45), ("x", X + 50)])
     where_out = {"x": (xo, Y - 310, (-1, 0)), "pB": (xo, Y - 30, (-1, 0)), "p_in": (X - 100, Y - 35, (1, 0)),
                  "q": (X - 100, Y + 25, (1, 0)), "pA": (X - 100, Y - 95, (1, 0))}
     for k, (n, comp) in enumerate((("x", "rod_position"), ("p_in", "sens_p_in"), ("pA", "p_VA"), ("pB", "p_VB"), ("q", "sens_q_in"))):
         ox_, oy_, fc = where_out[n]
         m.sysport(n, ox_, oy_, (1.0, (k + 1) / 6, 0.0), face=fc); m.con(comp, "out", n, n, signal=True)
     m.side_label["valve"] = (X + 405, Y + 27)
-    m.label_below.update({"err", "cmd", "dp"})
+    m.label_below.update({"ref_err", "speed_cmd", "opening", "cmd", "dp", "force_AB", "net_ret", "net_ext"})
     where = ("HULL valve -> 1/4in hose -> strut tube -> FOIL cylinder" if flap else
              f"valve on the {kind} cylinder, short tube" + (" (location not known yet)" if kind == "yaw" else ""))
-    m.box(X - 370, Y - 400, xo + 410 - X, 820, f"{kind.upper()} ACTUATOR: {where}. Inputs: ref = rod position "
-          "reference (m), force = rod force (N, + retracts). M7 loop: 1 kHz sample and hold, latency t_delay. "
+    m.box(X - 370, Y - 400, xo + 410 - X, 1050, f"{kind.upper()} ACTUATOR: {where}. Inputs: ref = rod position "
+          "reference (m), force = rod force (N, + retracts). M7 loop: first-order shaped reference, speed feedforward, "
+          "valve gain for each direction\n(load from pA and pB), pressure damping; 1 kHz sample and hold, latency t_delay. "
           "Valve: D636 fit (dead time, slew, 2nd order, null leakage).", size=10)
     return m
 

@@ -21,8 +21,15 @@ exports them. It does not own the model.
 - Each actuator sheet is an **external subsystem**: both flaps use `flap_actuator.hmf`, both rakes use `rake_actuator.hmf`. Change the sheet once and both sides change.
 - To make one side different, set a sheet parameter on that instance in the top sheet (instance parameters). For example: `l_tube` on `flap_S` only.
 - **Parameters.** Design values are named sheet parameters, with units and a description: bore, rod, kv, q_nom, l_tube, acc_v0…
-  - Derived values are expressions on those parameters. Examples: `A_1 = pi/4*bore^2`, and the loop gain from `kv`.
+  - Derived values are expressions on those parameters. Examples: `A_1 = pi/4*bore^2`, and the full speed of the rod in each direction from the areas and `q_nom`.
   - The top sheet holds `p_set`. The instances pass it down (`p_set` to the supply, `ps_design` to the actuators).
+- **M7 loop** (in each actuator sheet). It uses the reference, the rod position and the pressures pA and pB only.
+  - `ref_shaped` follows `ref` as a first-order lag with the time `t_ref` and the speed limit `v_max`. It starts at `e0`.
+  - `speed_cmd = kff ref_speed + kv (ref_shaped - x)`: the speed of the shaped reference, plus the position error.
+  - The valve opening is `speed_cmd` over the full speed of its direction (`v_ext_full` or `v_ret_full`). That speed comes from the areas, `ps_design`, `pt_design` and `load_est`, the low-pass (`w_load`) of the load `pA A1 - pB A2`. The net force in it is not below `n_min ps_design A2`.
+  - The pressure damping (`kpf`, `w_dpf`) is subtracted. Then come the 1 kHz sample and hold and the latency.
+  - The shaping runs at the internal step and not at 1 kHz. With `t_ref` = 0.1 s the difference is about 0.5 %.
+  - `t_ref`, `v_max`, `kff`, `w_load` and `n_min` are choices: they have no source.
 - **Values.** Placeholders unless the parameter description gives a source.
 - **Interface sign conventions:**
   - `ref`: rod position reference, in m.
@@ -39,6 +46,7 @@ exports them. It does not own the model.
 - `check.py`: regression check.
   - It runs `poc_replay.hmf` (short sea, Hs 0.5, 25 kt, 10.5 s) and compares 13 signals with `reference_short_sea.json`.
   - Run it after every edit. If the change is intended, run `--update`.
+- `check_loop.py`: runs `poc_replay.hmf` and calculates `load_est`, `v_ext_full` and `v_ret_full` a second time from the logged pressures. Exit code 1 if they differ. Run it after a change of the loop.
 - `export_fmu.py`: exports `poc_fmu.hmf` to `poc_fmu.fmu` in this folder (FMI 2.0 co-simulation, linux64) in about 35 s, and writes `SOURCES.md`. The build files go to a temporary folder made by `hscratch.py`. A second argument gives another output file; then `SOURCES.md` stays as it is. Another sheet needs another output file. It needs `org.kde.Sdk//5.15-25.08`. It works around three Hopsan 2.24.4 generator problems:
   1. **Subsystems break the FMU** (wrong variable names, crash in fmi2Instantiate). The tool flattens the model first: it inlines the sheets, renames components `<instance>_<name>` and substitutes the sheet parameters into the expressions.
   2. **The generator drops the last character of the model file.** The flattened file ends with a newline.

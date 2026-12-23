@@ -180,10 +180,18 @@ def test_the_first_step_moves_nothing(started):
 
 
 def test_the_inputs_are_set_before_the_initialisation():
-    # README of the sheets: with inputs set after `fmi2EnterInitializationMode` the actuators run
-    # away for about 0.25 s. The 2 s of the settling hide that, so this start settles 0.1 s only.
-    for _, step in _started(settle_s=0.1):
-        assert max(map(abs, _off_deg(step, TRIM).values())) < 0.1
+    # README of the sheets: with inputs set after `fmi2EnterInitializationMode` the blocks with
+    # memory start from a reference of zero. The loop comes back from that in 0.1 s, so this start
+    # settles 0.05 s only: 0.04 deg with the inputs before, 0.52 deg with the inputs after. The
+    # references are 0 deg, where the shaped reference of the loop starts; from another angle its
+    # own lag of 0.1 s hides the fault.
+    zero = dict.fromkeys(TRIM, 0.0)
+    drive = _drive(settle_s=0.05)
+    try:
+        step = drive.start(zero, LOADS)
+    finally:
+        drive.close()
+    assert max(map(abs, _off_deg(step, zero).values())) < 0.1
 
 
 def test_the_signals_are_the_other_outputs(started):
@@ -230,7 +238,7 @@ def test_a_step_moves_only_its_side(started):
     drive, step = started
     references = {**TRIM, "flap_port": TRIM["flap_port"] + math.radians(5.0)}
     old = step.angles
-    for _ in range(50):
+    for _ in range(100):   # 1 s: ten times the time constant `t_ref` of the sheets
         step = drive.step(references, LOADS, 0.01)
     assert abs(_off_deg(step, references)["flap_port"]) < 0.02
     assert abs(_off_deg(step, old)["flap_stbd"]) < 0.1
