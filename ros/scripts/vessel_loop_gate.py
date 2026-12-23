@@ -487,9 +487,10 @@ def adapter(log: Path, fcs: Path, env: dict[str, str], command: list[str]
     """An FS2 node (`command`, from `node_command`) in the FS2 environment `ros`, in a new
     process group, in the folder `fcs`. At the end: SIGINT to the group, SIGKILL to the group
     after `STOP_S`."""
-    pixi = shutil.which("pixi", path=env.get("PATH"))
+    # A login shell can have no pixi (.bashrc only adds its folder): then that of this process.
+    pixi = shutil.which("pixi", path=env.get("PATH")) or shutil.which("pixi")
     if pixi is None:
-        raise RuntimeError("no pixi on the PATH of the login shell")
+        raise RuntimeError("no pixi on the PATH of the login shell or of this process")
     with log.open("a") as out:
         process = subprocess.Popen(
             [pixi, "run", "--manifest-path", str(fcs / "pixi.toml"), "--locked", "-e", "ros",

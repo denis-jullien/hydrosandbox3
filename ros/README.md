@@ -429,5 +429,5 @@ MiniPOC in `docs/validation/minipoc_loop.md` and those of the POC in `docs/valid
 `ros/scripts/desk_gate.py` measures the plant with the desk page open, and `ros/scripts/burst_probe.py`
 measures the machine during a flight. The two fly the MiniPOC plant with no controller: the script
 sends the command of the trim one time after each reset, and the plant holds it
-(`fly_trim` of `ros/scripts/gate_parts.py`, the parts that the gates share). `desk_gate.py --sifly`
+(`fly_trim` of `ros/scripts/gate_parts.py`, the parts that the gates share). `desk_gate.py --loop sifly`
 flies the loop of the SiFly with its FS2 node.

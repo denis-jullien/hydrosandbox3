@@ -6,7 +6,6 @@
 // kernels for the renderer, anchor shifts. Positions are relative to an anchor near the boat
 // (float32 far from the world origin).
 
-import { SEA_ROWS } from '$lib/waves/sea';
 import { WAVE_FULL_RADIUS } from '$lib/waves/surface';
 
 const WAVE_FN_SRC = /* wgsl */ `
@@ -14,16 +13,13 @@ const WAVE_FN_SRC = /* wgsl */ `
 // anchor-relative point.
 fn waterHeight(pRel: vec3f) -> f32 {
   let wx = pRel.x + P.wave1.z; let wz = pRel.z + P.wave1.w;
-  let xN = -wz; let yE = wx;
-  let t = P.wave0.x;
+  let xN = -(wz - P.wave1.y); let yE = wx - P.wave1.x;
   var h = 0.0;
   let n = u32(P.wave0.w);
   for (var i = 0u; i < n; i++) {
-    // The live slots only: [0, n); row 0 (a, ω, k, μ) at i, row 1 (φ, 0, 0, 0) at SEA_ROWS + i.
-    let r0 = sea[i]; let r1 = sea[${SEA_ROWS}u + i];
-    let cmu = cos(r0.w); let smu = sin(r0.w);
-    let psi = r0.z * (xN * cmu + yE * smu) - r0.y * t + r1.x;
-    h += r0.x * cos(psi);
+    // The live slots only: [0, n), each (a, kN, kE, the phase at the vessel).
+    let c = sea[i];
+    h += c.x * cos(c.y * xN + c.z * yE + c.w);
   }
   let fade = clamp((P.wave0.y - distance(vec2f(wx, wz), P.wave1.xy)) / (P.wave0.y - ${WAVE_FULL_RADIUS.toFixed(1)}), 0.0, 1.0);
   return h * fade;
@@ -44,7 +40,7 @@ struct Params {
   toWorld : mat4x4f,
   shift : vec4f,     // xyz: anchor shift
   extra : vec4f,     // y: emitters in the table, z: last frame's table size (the live count's slot)
-  wave0 : vec4f,     // t, fadeRadius, height bound (sea.ts heightBound), live slots n
+  wave0 : vec4f,     // 0, fadeRadius, height bound (sea.ts heightBound), live slots n
   wave1 : vec4f,     // vessel x, z (fade centre), anchor x, z
   wake0 : vec4f,     // wake grid: dx, N, on, bubbles per landing (× 10⁶)
   wake1 : vec4f,     // ripple per landing (× 10⁶)

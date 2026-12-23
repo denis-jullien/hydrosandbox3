@@ -150,10 +150,13 @@ export class TrailField {
                 const insideH = ci.greaterThanEqual(0).and(ci.lessThan(g.w)).and(ck.greaterThanEqual(0)).and(ck.lessThan(g.w));
                 const bottom = (hull.element(uint(clamp(ck, 0, g.w.sub(1)).mul(g.w).add(clamp(ci, 0, g.w.sub(1))) as any)) as any).x;
                 const yb = (u.fromMap.mul(vec4(m.x, bottom, m.z, 1)) as any).y;
-                const sea = (waveSurface(p.add(u.originWorld)) as any).x;
-                If(insideH.and(bottom.lessThan(1e5)).and(yb.lessThan(sea)), () => {
-                    T.assign(max(T, u.wash));
-                    F.addAssign(u.wash.mul(WASH_RATE * FOAM_GAIN).mul(u.dt));
+                // The sea (hundreds of components) is summed only under the hull.
+                If(insideH.and(bottom.lessThan(1e5)), () => {
+                    const sea = (waveSurface(p.add(u.originWorld)) as any).x;
+                    If(yb.lessThan(sea), () => {
+                        T.assign(max(T, u.wash));
+                        F.addAssign(u.wash.mul(WASH_RATE * FOAM_GAIN).mul(u.dt));
+                    });
                 });
             });
             const out = vec4(min(T, 1) as any, min(F, F_MAX) as any, min(B, 1) as any, min(R, 1) as any);

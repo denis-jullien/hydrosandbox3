@@ -9,7 +9,7 @@
     Vertex (positionNode):
       • Airy-spectrum height of the sea of the plant (/fcs/plant/sea; $lib/waves
         sea.ts is the TS reference): the steady component set in a float
-        data texture, sim-time phase →
+        uniform array, sim-time phase →
         object-space y offset. Distance-from-vessel fade matches Godot's
         vertex_distance_clamped × (full to 45 m, 0 at 85 m).
       • Macro normal: the analytic gradient from the same one-pass sum.
@@ -446,9 +446,6 @@
 
     useTask((delta) => {
         const dt = Math.min(delta, MAX_FRAME_DT_S);
-        const simT = poseTracker.currentSimT();
-        waveUniforms.t.value = simT;
-        writeSea(get(sea), simT);
         rippleClock += dt;
         (u_ripple_time as unknown as { value: number }).value = rippleClock;
         const below = undersideVisible();
@@ -461,7 +458,7 @@
         if (group && target) {
             group.position.x = target.position.x;
             group.position.z = target.position.z;
-            waveUniforms.center.value.set(group.position.x, group.position.z);
+            writeSea(get(sea), poseTracker.currentSimT(), group.position.x, group.position.z);
         }
         if (fineMesh && target && fineOn) {
             const [fx, fz] = fineTileCentre(target.position, (wakeBands.strut.on.value as number) > 0.5 ? wakeBands.forwardF64 : null, FINE_SPACING);

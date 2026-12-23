@@ -216,7 +216,7 @@ export class P4ASim {
         alloc('blockSum', (Math.ceil((this.nCells + 2) / WG) + 2) * 4); alloc('cursor', (this.nCells + 2) * 4);
         alloc('spawn', MAX_EMITTERS * 2 * SPAWN_K_WGSL * 2 * 16);
         alloc('emitters', MAX_EMITTERS * 16);
-        alloc('sea', 2 * SEA_ROWS * 16);
+        alloc('sea', SEA_ROWS * 16);
         // Placeholders for the wake's deposit buffers until they exist (never written while off).
         alloc('dummyA', 16); alloc('dummyB', 16); alloc('dummyC', 16); alloc('dummyD', 16); alloc('dummyE', 16);
         alloc('hull', 160 * 160 * 8);
@@ -316,11 +316,11 @@ export class P4ASim {
         }
     }
     private readonly wave = new Float32Array(8);
-    /** The sea (surface.ts seaTexel, 2 SEA_ROWS vec4) and its uniforms: t, fadeRadius, height bound, live slots n,
+    /** The sea (surface.ts seaTexel, SEA_ROWS vec4) and its uniforms: fadeRadius, height bound, live slots n,
      *  vessel x, z, anchor x, z. */
-    setWave(sea: Float32Array, w: { t: number; fade: number; bound: number; n: number; cx: number; cz: number; ax: number; az: number }): void {
+    setWave(sea: Float32Array, w: { fade: number; bound: number; n: number; cx: number; cz: number; ax: number; az: number }): void {
         this.dev.queue.writeBuffer(this.buf.sea, 0, sea);
-        this.wave.set([w.t, w.fade, w.bound, w.n, w.cx, w.cz, w.ax, w.az]);
+        this.wave.set([0, w.fade, w.bound, w.n, w.cx, w.cz, w.ax, w.az]);
     }
     private upload(dt: number, frameDt: number, nEmit: number, shift: number[]): void {
         const p = this.params, F = this.uniF, U = this.uniU;

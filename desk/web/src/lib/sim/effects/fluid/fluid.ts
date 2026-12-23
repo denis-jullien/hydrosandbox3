@@ -199,7 +199,7 @@ export class FluidSim {
         this.sim.setHullPose(this.mInv.elements, this.m.elements);
         const u = waveUniforms as any;
         this.sim.setWave(seaTexel, {
-            t: u.t.value, fade: u.fadeRadius.value, bound: seaBound.value, n: u.n.value, cx: vessel.x, cz: vessel.z, ax: this.anchor.x, az: this.anchor.z,
+            fade: u.fadeRadius.value, bound: seaBound.value, n: u.n.value, cx: u.center.value.x, cz: u.center.value.y, ax: this.anchor.x, az: this.anchor.z,
         });
         // Emission: the band of each live emitter's sheet (spawn row 0), by area.
         const inputs = emitters.map((e, k) => {

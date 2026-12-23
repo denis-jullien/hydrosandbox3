@@ -6,7 +6,7 @@ GPU. A spike: the numbers only. Task 14 runs it again on the copy in `desk/web` 
 
     HS_STORE=<store> systemd-run --user --scope -q -p MemoryMax=16G -p MemorySwapMax=0 \
         pixi run -e ros python ros/scripts/desk_gate.py --folder <folder> --label <label> \
-        [--desk <craft file> [--sifly]] \
+        [--desk <craft file> [--loop <vessel>]] [--sea <sea>] \
         (--without | --page-url http://127.0.0.1:<p>/ | (nothing with --desk)) \
         [--quality low|medium|high --fps-cap 30|60]
 
@@ -15,9 +15,10 @@ gate starts `hs desk <craft file> --no-open` (`hydrosandbox_studio.desk`: the sc
 `hs_scene`, `foxglove_bridge` on `BRIDGE_PORT` and the built page `desk/web/build`; build it
 before with `pixi run -e desk build-desk`) in place of its own bridge (step 2), also with
 `--without`. It waits until the scene node built its scene, then uses the address that `hs desk`
-prints. With `--sifly` the run flies the loop of the SiFly with the controller node of fcs-sandbox2
-(`vessel_loop_gate.gate_realtime`, strategy `tracking`; `FCS_SANDBOX2` and the SiFly `HS_STORE`) in
-place of the MiniPOC plant alone of step 4. The `--sifly` records from before 2026-12-22 flew the
+prints. With `--loop sifly|minipoc|poc` the run flies the loop of the vessel with its controller
+node of fcs-sandbox2 (`vessel_loop_gate.gate_realtime`, its first strategy; `FCS_SANDBOX2` and the
+`HS_STORE` of the vessel) in place of the MiniPOC plant alone of step 4. `--sea`: a sea of
+`scripts/plant_gate.py` from the start of the run. The SiFly records from before 2026-12-22 flew the
 firmware contract loop (the plant, the M7 stand-in, the FS2 contract node), so they do not compare
 one to one. Else serve the page before the run (for fcs-webgui:
 `npm run preview -- --port <p>` in its build folder). Use `127.0.0.1` in the URL, not `localhost`:
@@ -112,8 +113,11 @@ import vessel_loop_gate
 BRIDGE_PORT = 8865  # the default bridge port of the page (fcs-webgui `src/lib/ros/url.ts`)
 CHROME = "/usr/bin/google-chrome"
 VIEWPORT = (1280, 800)  # the window of the studio live gate (studio_live.md section 5)
-GPU_FLAGS = ["--enable-gpu", "--ignore-gpu-blocklist", "--use-angle=gl", "--enable-unsafe-webgpu"]
-"""The GPU and WebGPU flags of the studio live gate (`studio/web/scripts/live_gate.mjs` of
+GPU_FLAGS = os.environ.get(
+    "HS_CHROME_FLAGS",
+    "--enable-gpu --ignore-gpu-blocklist --use-angle=gl --enable-unsafe-webgpu").split()
+"""`HS_CHROME_FLAGS` replaces them. A laptop with two GPUs needs it: `live_desk.md` 8.
+The GPU and WebGPU flags of the studio live gate (`studio/web/scripts/live_gate.mjs` of
 40db8a1d, now removed; studio_live.md 5), with no `--enable-features=Vulkan` (ruling R-T12c):
 with that flag this Chrome showed no 2-D canvas and no WebGL canvas (the plots and the attitude
 visualizer were empty), only the WebGPU canvas (live_desk.md 3.1)."""
@@ -719,8 +723,8 @@ def _fly_minipoc(a: argparse.Namespace) -> tuple[dict[str, Any], dict[str, float
     return flight.result, {"reset_t": flight.reset_t, "end_t": flight.end_t}
 
 
-def _fly_sifly(a: argparse.Namespace) -> tuple[dict[str, Any], dict[str, float]]:
-    """The loop of the SiFly with the FS2 node (`--sifly`): the values of `_fly_minipoc`. The
+def _fly_loop(a: argparse.Namespace) -> tuple[dict[str, Any], dict[str, float]]:
+    """The loop of a vessel with its FS2 node (`--loop`): the values of `_fly_minipoc`. The
     gate gives no wall time and no windows, so this function takes the two at its calls: the
     reset of the probe, and the step times, which it makes after the run (the end of the epoch
     is the reset and the wall time of the wait)."""
@@ -738,8 +742,9 @@ def _fly_sifly(a: argparse.Namespace) -> tuple[dict[str, Any], dict[str, float]]
 
     gate_parts.Probe.reset = stamped_reset  # type: ignore[method-assign]
     vessel_loop_gate.step_times = windowed
-    gate = vessel_loop_gate.parse(["realtime", "--vessel", "sifly", "--folder", str(a.folder),
-                                   "--label", a.label, "--seconds", str(a.seconds)])
+    gate = vessel_loop_gate.parse(["realtime", "--vessel", a.loop, "--folder", str(a.folder),
+                                   "--label", a.label, "--seconds", str(a.seconds),
+                                   *(["--sea", a.sea] if a.sea else [])])
     gate.fcs = Path(os.environ.get("FCS_SANDBOX2", str(vessel_loop_gate.FCS_SANDBOX2))).resolve()
     return vessel_loop_gate.gate_realtime(gate), epoch
 
@@ -760,7 +765,7 @@ def run(a: argparse.Namespace) -> dict[str, Any]:
             a.page_url = served
         with (contextlib.nullcontext() if a.without
               else client(page_out) if a.client_only else page(a, page_out)):
-            out["plant"], epoch = _fly_sifly(a) if a.sifly else _fly_minipoc(a)
+            out["plant"], epoch = _fly_loop(a) if a.loop else _fly_minipoc(a)
     if a.desk is not None:
         out["desk"] = desk_out
     out["epoch_wall"] = epoch
@@ -813,11 +818,11 @@ def main() -> int:
     ap.add_argument("--desk", type=Path,
                     help="a craft file: `hs desk` serves the page and starts the scene node and "
                          "the bridge (no own bridge, no --page-url)")
-    ap.add_argument("--sifly", action="store_true",
-                    help="the SiFly loop with the FS2 controller node "
-                         "(`vessel_loop_gate.gate_realtime`; needs FCS_SANDBOX2 and the SiFly "
-                         "HS_STORE)")
-    ap.add_argument("--sea", help="a sea of `scripts/plant_gate.py` for the MiniPOC (default calm)")
+    ap.add_argument("--loop", choices=("sifly", "minipoc", "poc"),
+                    help="the loop of a vessel with its FS2 controller node "
+                         "(`vessel_loop_gate.gate_realtime`; needs FCS_SANDBOX2 and the HS_STORE "
+                         "of the vessel) in place of the MiniPOC plant alone")
+    ap.add_argument("--sea", help="a sea of `scripts/plant_gate.py` (default calm)")
     ap.add_argument("--quality", choices=("low", "medium", "high"), default="medium")
     ap.add_argument("--fps-cap", type=int, choices=(30, 60), default=60)
     a = ap.parse_args()
