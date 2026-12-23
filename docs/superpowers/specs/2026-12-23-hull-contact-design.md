@@ -1,0 +1,181 @@
+# The hull, step 1: contact and floating
+
+Date: 2026-12-23. State: APPROVED by Denis 2026-12-23 ("yes", D1 to D4 as proposed). Nothing is built.
+
+Denis, 2026-12-23: "could you look into adding hull support ? in fcs-sandbox we had an
+implemetation, whith care on handling dynamics effect". Then "ok" to: contact during flight
+first, on the MiniPOC, with this design before any code.
+
+Words: FS2 = fcs-sandbox2 (`~/chgit/fcs-sandbox-hs3`). A **station** is one cross-section of a
+hull. **Entry**: the immersion of a station grows. **Exit**: it decreases.
+
+Records (not in the repository): `~/claude-scratch/2026-12-23/hull-contact/spike/`, a throwaway
+calculation of the time scheme (`drop.py`, `exit.py`).
+
+## 1. Intent
+
+Today a hull that touches the water gives no force in HS. In the recorded flights the lowest hull
+point of the MiniPOC is only 0.0537 to 0.0674 m above calm water (`docs/validation/minipoc_loop.md`).
+So a small error of height is a contact that the simulator does not see.
+
+After step 1 the MiniPOC can touch the water, skim, fall on the water, and come up again, with
+forces that are finite and of the correct size.
+
+## 2. Goals, non-goals, anti-goals
+
+Goals:
+
+- G1. A part `hs.Hull`, with no code for one craft. The MiniPOC is the first user.
+- G2. The forces of section 4, in `advance`, in calm water and in a sea.
+- G3. The added mass is implicit and is counted one time (section 5).
+- G4. A health line when a hull is wet, and when a law is used outside the range of its source.
+
+Non-goals (step 2 or later):
+
+- Wave drag of the hull, and the waves that a floating hull makes (radiation memory).
+- Take-off from rest. The lattice at a speed near zero is not checked.
+- A trim or a linear model with a wet hull. They give a health line if the hull is wet.
+- The flow between the hull and the foils. Slamming pressure on the structure.
+
+Anti-goals:
+
+- A flight with a dry hull changes. All stored keys must stay bit-equal.
+- A spike that depends on the time step decides a flight.
+- An equation with no source that is not marked as a gap.
+
+## 3. The part and its tables
+
+`hs.Hull(name, file, placement)`: one closed mesh for each hull body. The MiniPOC has two.
+
+**Finding.** The MiniPOC is a catamaran, but the HS craft file has one hull mesh on the centre
+plane, as a reference only. The file is ONE demihull. FS2 states that Gomboc puts it at
+y = +-0.400 m (`BaseBoat.bic:197`, `Parameters.bic:103`: half of `CLBeam`). I did not read the
+Gomboc files: they are not at the path that FS2 gives on this machine. Decision D1.
+
+An offline command makes the tables of each station against the immersion and the heel: wet area
+and its centroid, waterline beam, wet girth, side depth, and the 3 x 3 added mass (sway, heave,
+roll) of the section.
+
+- The added mass is that of infinite frequency (potential zero on the water surface):
+  `faltinsen2005` section 8.3.1. It comes from a 2-D panel method, calculated before the run for
+  a set of draughts: `garme2005` section 2.
+- The generator is written new in HS. The FS2 code is a pointer, not a source. Its tables serve as
+  a cross-check only.
+- The tables depend on the mesh and the water density, not on the mass or the centre of gravity.
+  FS2 pins them to all four, so an FS2 table is refused after each change of mass. HS has no such
+  limit in step 1, because the radiation memory (which needs the floating position) is not in it.
+
+## 4. The forces
+
+The force of each station is the rate of change of the momentum of the water that it moves, plus
+the weight of the water that it displaces (`garme2005` eq. 1 to 4).
+
+| Term | Law | Source |
+|---|---|---|
+| Hydrostatic | `rho g A` along the world vertical, at the centroid of the wet section | `garme2005` eq. 2 and 4 |
+| Added mass | section added mass x relative acceleration | `garme2005` eq. 5, 7; `faltinsen2005` eq. 8.44 |
+| Slamming, entry only | relative velocity x rate of change of the added mass | `garme2005` eq. 6; `faltinsen2005` eq. 8.44 |
+| Slamming at exit | none: only the added-mass force stays | `faltinsen2005` section 8.3.1; `tassin2013` section 2.2.3; `korobkin2013` eq. 2.17 |
+| Lift from forward speed | change along the hull of `U` x section momentum | `faltinsen2005` eq. 9.2, 9.3 |
+| Pressure loss at the transom | the whole 2-D load x `tanh(2.5 x1 / a)`, `a = 0.34 B C_v` | `garme2005` eq. 21, 22 |
+| Friction | ITTC line on the wet girth | `faltinsen2005` eq. 2.4 |
+| Side drag | cross-flow drag on the side depth of the section | GAP until read: FS2 cites `faltinsen2005` section 10.6.1 |
+
+`x1` is the distance forward of the transom, `B` the beam of one hull, `C_v = U / sqrt(g B)`.
+
+Notes:
+
+- **The transom.** At 6 m/s the MiniPOC hull has `C_v` 3.8. This is in the range of the source
+  (above 2). The factor goes to 1 by itself when the speed goes to 0, so it needs no blend. Below
+  `C_v` 2 a health line says that the law is outside its source. FS2 uses a different law for the
+  hydrostatic part (`payne1995`) and the Garme law for the momentum part. HS uses Garme for the
+  whole load, as the paper does.
+- **No separate term for the flow at wet chines.** The panel method includes it (`garme2005`
+  section 2.1). A second term would count the same lift two times.
+- **In a sea** each station uses the height and the velocity of the sea at its own place.
+- **Known errors.** `tavakoli2020`: the strip method can give a negative section force when the
+  hull leaves the water in short waves. `tveitnes2001` eq. 7-25, 7-26 measures at exit a force
+  against the motion that is not in this model. It is a stated limit, and check C3 gives its size.
+
+## 5. The time scheme
+
+HS makes one first-order step: 5 ms for the MiniPOC. FS2 makes RK4 stages of 5 ms with the
+slamming term as an explicit force.
+
+The usual form of the slamming force (velocity x slope of the added mass x immersion rate) reads a
+slope that is very steep at the first contact. So the force depends on the step. HS writes the
+balance of momentum over the whole step in place of it (`faltinsen2005` eq. 8.44, integrated over
+the step; the integration is algebra, no new physics). For each station, with `A0` the added mass
+at the start of the step and `A1` at the end:
+
+- entry: `A1 V1 - A0 V0 = - force x dt`
+- exit: `A1 V1 - A1 V0 = - force x dt`
+
+`A1` is read at the immersion that the velocity at the start of the step gives. With `H1` the sum
+of the stations at the end, and `H_keep` the same sum with `A0` at entry and `A1` at exit:
+
+`(M + K + H1) a = [right side of today] + hull force - (H1 - H_keep) nu / dt`
+
+**Why the hull does not go into the mass matrix `M`.** `body_update` adds the rate of change of
+`M` at each step. At entry this is correct. At exit it is wrong: the hull gets a kick upward.
+
+Measured with the FS2 tables of the MiniPOC (heave and pitch only, no foils):
+
+| Case | 0.25 ms step | 5 ms step |
+|---|---|---|
+| Drop at 1 m/s, momentum form: largest mean over 20 ms | 0.67 g | 0.70 g |
+| Drop at 1 m/s, slope form: same | 0.64 g | 0.80 g |
+| Drop at 2 m/s, momentum form | 2.36 g | 2.35 g |
+| Drop at 2 m/s, slope form | 2.32 g | 2.71 g |
+| 6 m/s, bow down 3 deg, 1 m/s down, momentum form | 0.88 g | 0.85 g |
+| Same, slope form | 0.86 g | 0.98 g |
+| Exit at 1 m/s from 0.10 m, momentum form: largest upward kick | none | none |
+| Exit, hull inside `M` | 3.8 g | 2.0 g |
+
+So the momentum form needs **no sub-steps** at 5 ms: the 20 ms mean is within 4 % in these cases.
+The single largest value still depends on the step (4.4 g against 2.9 g at 2 m/s). It is not a
+result to use, and the output says so. At 12.5 ms (the POC) the 20 ms mean is 8 to 16 % low in the
+three hard cases: the POC needs its own check later.
+
+Cost: one pass over 60 stations with NumPy takes 0.08 ms in a rough test. A step needs two. It
+runs on the host while the GPU works. A dry hull costs one height test.
+
+## 6. Output
+
+- The wrench of each hull, the force of each station, the lowest point above the water.
+- A health line while a hull is wet: which hull and how deep.
+- The station forces also go to the live desk, for the hull wake (after this step).
+
+## 7. Checks
+
+| # | Check | Pass |
+|---|---|---|
+| C1 | Dry hull: the MiniPOC flights and the stored keys | bit-equal |
+| C2 | Section added mass against closed forms (flat plate, half circle, rectangle) | within 1 % |
+| C3 | Wedges at constant speed, entry and exit, `tveitnes2001`, read again from the figures | reported; the band is set with Denis after the first run |
+| C4 | Floating position against the volume of the mesh, hull alone | within 1 mm and 0.05 deg |
+| C5 | Drops and oblique contacts at 5 ms against 0.25 ms, 20 ms mean | within 5 % |
+| C6 | MiniPOC CFD of the hull pair (22 cases + 32 scaled from the POC) | reported, no band: lift and pitch moment. Drag is low by the missing wave drag |
+| C7 | Closed loop: the MiniPOC pushed down on the water at 6 m/s, calm and in a sea | finite; the result is described, no pass value |
+| C8 | Step time with the hull wet | median under 4 ms |
+
+FS2 has 9 % median error in lift on the 22 cases. This is a comparison, not a target.
+
+## 8. Limits of step 1
+
+- A floating hull has too little damping in heave and pitch: the waves that it makes are not there.
+- Hull drag is too low while the hull carries much weight. In a short contact the friction and the
+  backward part of the lift are there.
+- The volume of a strut inside a hull counts two times (FS2 measured 0.12 % of the MiniPOC weight).
+
+## 9. Decisions for Denis
+
+- D1. The MiniPOC has two hulls at y = +-0.400 m. Proposed: yes.
+- D2. No wave drag and no radiation memory in step 1. Proposed: yes.
+- D3. The momentum form of section 5, with no sub-steps. Proposed: yes.
+- D4. The CFD cases are reported and give no pass value. Proposed: yes.
+
+## 10. Order of the build
+
+1. Section added mass and tables, C2. 2. `hs.Hull` and the MiniPOC file. 3. Forces and the time
+scheme on a hull alone, C3 to C6. 4. `advance`, health lines, output, C1, C7, C8. 5. The record page.
