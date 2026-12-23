@@ -50,13 +50,14 @@ and `hs.write_params`).
 - `class Control(name: str, unit: str | None = None)`
 - `class Conventions(body_axes: str = 'forward-starboard-down', world_axes: str = 'north-east-down', angle_unit: str = 'rad', joint_sign: str = 'right-hand rule about the declared axis', height: str = 'positive up, of the body origin above calm water', wave_elevation: str = 'positive up', quaternion: str = 'scalar first', part_coordinates: str = 'axes of the craft file at zero joint angles (body axes by default; the craft turns them to body axes); the frame of a part moves it and does not place it', section_order: str = 'along the span from the first section to the last; section plane holds x and is normal to the lateral direction m; upper side = chord direction x m', twist: str = 'in the section plane, right-hand about m through the leading edge; positive moves the trailing edge to the lower side', flap_sign: str = 'right-hand about m; positive moves the trailing edge to the lower side', ring_winding: str = '[i, j] -> [i, j+1] -> [i+1, j+1] -> [i+1, j]: right-hand normal = normals', gamma_sign: str = 'positive when the leading segment, right-hand in the katz1991 §12.3 order, gives lift toward the upper side of a part that moves forward')`
 - `class Corner(eta: float, where: str, turn_rad: float, lateral: NDArray[np.float64], mitre: float, lateral_cos: float)`
-- `class Craft(name: str, parts: Sequence[Part], *, body: Body, axes: Axes | None = None, actuators: Sequence[FirstOrder] = (), references: Sequence[Reference] = (), display: Sequence[DisplayMesh] = (), declared_at: str | None = None)`
+- `class Craft(name: str, parts: Sequence[Part], *, body: Body, axes: Axes | None = None, actuators: Sequence[FirstOrder] = (), references: Sequence[Reference] = (), hulls: Sequence[Hull] = (), display: Sequence[DisplayMesh] = (), declared_at: str | None = None)`
   - `property name: str`
   - `property parts: tuple[Part, ...]`
   - `property body: Body`
   - `property axes: Axes`
   - `property actuators: tuple[FirstOrder, ...]`
   - `property references: tuple[Reference, ...]`
+  - `property hulls: tuple[Hull, ...]`
   - `property display: tuple[DisplayMesh, ...]`
   - `property mechanism: tuple[Joint | Mount, ...]`
   - `property declared_at: str`
@@ -72,7 +73,7 @@ and `hs.write_params`).
   - `def own(self, item: K) -> K`
   - `def with_parts(self, *added: Part) -> Craft`
   - `def resolve(self, text: str) -> Handle`
-- `class CraftIds(shape: str, mechanism: str, mass: str, propulsion: str, sensors: str, actuation: str, references: str, whole: str)`
+- `class CraftIds(shape: str, mechanism: str, mass: str, propulsion: str, sensors: str, actuation: str, hull: str, references: str, whole: str)`
 - `class Description(content: dict[str, Any])`
   - `def document(self) -> dict[str, Any]`
   - `def text(self) -> str`
@@ -120,6 +121,9 @@ and `hs.write_params`).
 - `class HsError(message: str, *, data: dict[str, object] | None = None)`
   - `property kind: str`
   - `def document(self) -> dict[str, object]`
+- `class Hull(name: str, path: str | os.PathLike[str], placement: Placement = Placement(at_m=(0.0, 0.0, 0.0), axes=Axes(forward='+x', starboard='+y', down='+z'), unit='m'), *, sha256: str = '', located: str = '', declared_at: str | None = None)`
+  - `property file: Path`
+  - `def turned(self, axes: Axes, site: str) -> Hull`
 - `class IllPosedTrim(message: str, *, data: dict[str, object] | None = None)`
   - `property kind: str`
   - `def document(self) -> dict[str, object]`
@@ -187,7 +191,7 @@ and `hs.write_params`).
   - `property strip_force_n: NDArray[np.float64]`
   - `def joint_load_of(self, joint: Joint) -> JointLoad`
   - `def flap_load_of(self, flap: Flap | MovingPanel) -> FlapLoad`
-- `class OutsideFile(path: Path, sha256: str, kind: Literal['foil_file', 'solid_file', 'reference'], parts: tuple[str, ...], references: tuple[str, ...])`
+- `class OutsideFile(path: Path, sha256: str, kind: Literal['foil_file', 'solid_file', 'reference', 'hull'], parts: tuple[str, ...], references: tuple[str, ...], hulls: tuple[str, ...] = ())`
 - `class OverBudget(message: str, *, data: dict[str, object] | None = None)`
   - `property kind: str`
   - `def document(self) -> dict[str, object]`

@@ -105,40 +105,47 @@ class OutsideFile:
     - `sha256`: the SHA-256 of the bytes that the craft holds (64 hex digits). The file is not
       read again: a file that changed after the load has another digest on the disk.
     - `kind`: the kind of the shape source (`"foil_file"`, `"solid_file"`) when a lifting part
-      is made from the file, else `"reference"`.
+      is made from the file, else `"reference"` for a reference, else `"hull"`.
     - `parts`: the lifting parts made from the file, in the order of the parts.
     - `references`: the names of the references of the file, in the order of the craft.
+    - `hulls`: the names of the hulls (`hs.Hull`) of the file, in the order of the craft.
     """
 
     path: Path
     sha256: str
-    kind: Literal["foil_file", "solid_file", "reference"]
+    kind: Literal["foil_file", "solid_file", "reference", "hull"]
     parts: tuple[str, ...]
     references: tuple[str, ...]
+    hulls: tuple[str, ...] = ()
 
 
 def outside_files(craft: Craft) -> tuple[OutsideFile, ...]:
     """The files outside the craft file that `craft` holds, one entry for each absolute path
     (`OutsideFile`): first the source file of each lifting part with a shape source, in the
-    order of the parts, then the file of each reference (`craft.references`), in their order. A
+    order of the parts, then the file of each reference (`craft.references`) and of each hull
+    (`craft.hulls`), in their order. A
     path that is a source and a reference has the kind of the source and the name of the
     reference. A typed part has no file. A file that the craft file reads by another call (an
     open-water curve, an airfoil file, a section table) is not in the list."""
-    found: dict[Path, tuple[str, str, list[str], list[str]]] = {}
+    found: dict[Path, tuple[str, str, list[str], list[str], list[str]]] = {}
     for part in craft.lifting_parts():
         source = part.source
         if source is None:
             continue
         path = Path(getattr(source, "located", "") or absolute_path(source.path, None))
-        found.setdefault(path, (source.sha256, source.kind, [], []))[2].append(part.name)
+        found.setdefault(path, (source.sha256, source.kind, [], [], []))[2].append(part.name)
     for reference in craft.references:
         path = Path(reference.located or absolute_path(reference.path, None))
-        found.setdefault(path, (reference.sha256, "reference", [], []))[3].append(
+        found.setdefault(path, (reference.sha256, "reference", [], [], []))[3].append(
             reference.name)
+    for hull in craft.hulls:
+        path = Path(hull.located or absolute_path(hull.path, None))
+        found.setdefault(path, (hull.sha256, "hull", [], [], []))[4].append(hull.name)
     return tuple(
-        OutsideFile(path, sha256, cast(Literal["foil_file", "solid_file", "reference"], kind),
-                    tuple(parts), tuple(references))
-        for path, (sha256, kind, parts, references) in found.items()
+        OutsideFile(path, sha256, cast(Literal["foil_file", "solid_file", "reference", "hull"],
+                                        kind),
+                    tuple(parts), tuple(references), tuple(hulls))
+        for path, (sha256, kind, parts, references, hulls) in found.items()
     )
 
 

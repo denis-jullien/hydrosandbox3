@@ -171,7 +171,7 @@ declarations, the joint or mount of each foil, strut and pod, in body axes), `me
 joints, the mounts, the travel of each flap and of each propeller speed, which command drives which
 thing), `mass` (the body and the point masses), `propulsion` (the propellers and their open-water
 records), `sensors` (the radars and the VN-300 units), `actuation` (the time constant and the
-limits of each actuator) and `whole` (the whole craft with the axes of its file: `craft.id`, the
+limits of each actuator), `hull` (the hull bodies), `references` (the reference files) and `whole` (the whole craft with the axes of its file: `craft.id`, the
 craft id that the id of a saved project holds; `Project.id` is made from `craft.id` and the three ids of the solve). The
 craft makes the whole id and the ids of the layers each at its first ask, and keeps them: `craft.id`
 alone does not make the ids of the layers. A mesh records the shape id (`mesh.shape_id`), the mesh
@@ -313,7 +313,7 @@ print(out.joint_load_of(rake).total_nm)  # N m about the rake axis, at the pivot
   `craft.thing("rake", hs.Joint)` gives a joint, a flap or a propeller. `craft.controls()` gives
   the commands in order: the actuators first, then each thing with no actuator.
 - **Ids and the mesh.** `craft.ids` gives one id for each layer (shape, mechanism, mass,
-  propulsion, sensors, actuation) and `craft.id` the whole craft (see "Use from Python"). A mesh
+  propulsion, sensors, actuation, hull, references) and `craft.id` the whole craft (see "Use from Python"). A mesh
   holds the lattices and the lofts of the shape layer only: it is good for each craft with the
   same shape id, so an edit of a mass, a joint travel or an actuator keeps it.
 
@@ -2794,7 +2794,7 @@ does not exist, or a file that is not `.py`, is refused. The full text of each c
 module docstring of `hydrosandbox.cli` and in `pixi run hs <command> --help`.
 
 **Kept results.** The commands that use kept results (`describe`, `check`, `mesh`, `status`,
-`references`, `distance`, `pose`, `export rhino`, `studio`, `lsp`) have one default folder:
+`references`, `hull`, `distance`, `pose`, `export rhino`, `studio`, `lsp`) have one default folder:
 `$HYDROSANDBOX_KEPT` when it is set and not empty, else `$XDG_CACHE_HOME/hydrosandbox/kept`,
 else `~/.cache/hydrosandbox/kept`. `--kept FOLDER` gives another folder. `--no-kept` keeps the
 results in the memory of the process. The two options cannot be used together. Each of these
@@ -3037,6 +3037,12 @@ each with its own name and with its placement turned against the body axes; thei
 the references layer of `craft.ids` hold them (the path is in the whole id only). A craft with no
 reference has no `"references"` key in its document. `hs.reference.read(reference)` gives a
 `hs.reference.ReferenceMesh`: the triangles of the file in body axes and metres.
+
+`hs.Hull(name, path, placement=hs.Placement())` is a hull body: one closed STL mesh that the water
+can touch, fixed to the body. `hs.Craft(..., hulls=[...])` holds them, by the rules of the
+references; they are in the `hull` layer of `craft.ids`. Two hulls can have one file. `hs hull
+<path>` makes the station tables of each hull (the MiniPOC: about 30 s with 8 workers) and keeps
+them. No solve reads a hull yet: a hull that touches the water gives no force.
 
 `hs.reference.distances(craft, mesh, tolerance_m=...)` measures each foil, strut and pod of the
 mesh against the references of the craft. With a craft, a foil or a strut that `match` does not

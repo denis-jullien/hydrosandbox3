@@ -114,6 +114,10 @@ def craft(p: hs.Params) -> hs.Craft:
                      gyradius_m=(0.338 * 1.08, 0.195 * 2.0, 0.191 * 2.0)),  # Parameters.bic:54-65
         parts=parts,
         actuators=actuators,
+        # The two hulls: one file, a demihull about its own centre plane, at half of CLBeam
+        # (Parameters.bic:103) to each side. hull.glb has them there within 4 mm.
+        hulls=[hs.Hull(f"hull_{side}", "assets/MINIPOC_2m_cut.stl", hs.Placement((0, y_m, 0)))
+               for side, y_m in (("stbd", -0.4), ("port", 0.4))],
         references=[
             # The lifting surfaces of the CAD model, in millimetres, its origin 0.135 m above
             # the origin of this file (the CAD z datum, physical.py:25). The aft file is placed
@@ -124,8 +128,9 @@ def craft(p: hs.Params) -> hs.Craft:
                          match={"rudder_stbd": ("AftStrut#2",),
                                 "elevator_stbd": ("AftElevatorPort#2", "AftElevatorStbd#2"),
                                 "pod_port": (), "pod_stbd": ()}),
-            # The hull, in metres, in the axes of this file (the hull test of
-            # tests/vessels/test_minipoc_reference.py checks these axes).
+            # The hull file where the project puts its origin (one demihull, on the centre
+            # plane; the studio shows it), in metres, in the axes of this file (the hull test
+            # of tests/vessels/test_minipoc_reference.py checks these axes).
             hs.Reference("assets/MINIPOC_2m_cut.stl", measure=False),
         ],
         # The hull that the web desk shows (display only; no physics reads it). `hull.glb` is

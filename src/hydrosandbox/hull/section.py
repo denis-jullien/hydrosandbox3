@@ -73,7 +73,7 @@ def added_mass_m2(lines: Sequence[ArrayLike], *, per_run: int = PANELS_PER_RUN
     sway, heave and roll (m^2, m^3 and m^4).
 
     `lines`: the wet contour as one or more lines of (y, z) points in metres, z >= 0 (the module
-    docstring has the axes). The water is on the side of `(dz, -dy)` of each edge: a section that
+    docstring has the axes). The water is on the side of `(-dz, dy)` of each edge: a section that
     is a hull goes from port to starboard below the water. The part of the contour on the water
     surface is not given."""
     points = [np.asarray(line, dtype=np.float64) for line in lines]

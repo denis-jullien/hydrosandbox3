@@ -1,6 +1,6 @@
 # The hull, step 1: contact and floating
 
-Date: 2026-12-23. State: APPROVED by Denis 2026-12-23 ("yes", D1 to D4 as proposed). Build step 1 is done (section 11).
+Date: 2026-12-23. State: APPROVED by Denis 2026-12-23 ("yes", D1 to D4 as proposed). Build steps 1 and 2 are done (section 11).
 
 Denis, 2026-12-23: "could you look into adding hull support ? in fcs-sandbox we had an
 implemetation, whith care on handling dynamics effect". Then "ok" to: contact during flight
@@ -198,3 +198,14 @@ dry-chine wedge the added mass goes with the square of the draught, so the entry
 source is `C_pu^2` times larger: 2.1 times at 20 deg. `tveitnes2001` section 9.1 measured a factor
 of pi/2 and 0.89 times the Wagner-Sydow added mass. The formula has no `beta` for a round section
 (gap). Proposed: run C3 with the factor and without it, then Denis decides.
+
+**Step 2, 2026-12-23.** `hs.Hull`, `hs.Craft(hulls=...)`, `hydrosandbox.hull.kept`, `hs hull`.
+
+- A hull is an entry of `hulls`, not of `parts`: it has no lattice. It has its own layer id
+  (`craft.ids.hull`). No other layer id moves, so no key of a trim or a mesh moves.
+- The tables: 60 stations, heel -30 to 30 deg in steps of 5, 32 immersions. The MiniPOC takes 26 s
+  with 8 workers. The two hulls share one table (one file; the place is not in the key).
+- D1 has a second source now: in `hull.glb`, the middle of each hull is at 0.401 to 0.404 m from
+  the centre plane at 5 stations. The craft file has 0.400 m.
+- The reference of the hull file on the centre plane stays: the studio shows it, and it does not
+  show the entries of `hulls` yet.

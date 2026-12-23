@@ -17,7 +17,7 @@ import rhino_files as rf
 import hydrosandbox as hs
 from hydrosandbox import rhino
 from hydrosandbox.errors import HsError, OverBudget, UnitMismatch
-from hydrosandbox.reference import read, reader, stl
+from hydrosandbox.reference import read, reader
 from hydrosandbox.reference import rhino as rhino_reference
 from hydrosandbox.store import Store
 
@@ -376,6 +376,6 @@ def test_match_is_not_in_the_key_of_an_stl(tmp_path, monkeypatch):
     def no_read(*args, **kwargs):
         raise AssertionError("the file was read again")
 
-    monkeypatch.setattr(stl, "read", no_read)
+    monkeypatch.setattr(reader, "read_stl", no_read)
     again = read(_spec(path, match={"front_foil": ("plate",)}), store=store)
     np.testing.assert_array_equal(again.points, first.points)

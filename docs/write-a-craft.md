@@ -966,8 +966,9 @@ Part of `vessels/minipoc/minipoc.py`:
                          match={"rudder_stbd": ("AftStrut#2",),
                                 "elevator_stbd": ("AftElevatorPort#2", "AftElevatorStbd#2"),
                                 "pod_port": (), "pod_stbd": ()}),
-            # The hull, in metres, in the axes of this file (the hull test of
-            # tests/vessels/test_minipoc_reference.py checks these axes).
+            # The hull file where the project puts its origin (one demihull, on the centre
+            # plane; the studio shows it), in metres, in the axes of this file (the hull test
+            # of tests/vessels/test_minipoc_reference.py checks these axes).
             hs.Reference("assets/MINIPOC_2m_cut.stl", measure=False),
         ],
 ```
@@ -983,6 +984,19 @@ Part of `vessels/minipoc/minipoc.py`:
 - A foil or a strut with no such shell and no entry in `match` is measured against all the
   shells of the file.
 - `measure=False`: the hull is shown, not measured.
+
+A hull is a closed mesh that the water can touch. The MiniPOC has two, from one file.
+
+Part of `vessels/minipoc/minipoc.py`:
+
+```python
+        hulls=[hs.Hull(f"hull_{side}", "assets/MINIPOC_2m_cut.stl", hs.Placement((0, y_m, 0)))
+               for side, y_m in (("stbd", -0.4), ("port", 0.4))],
+```
+
+- `hs.Hull(name, path, placement)`. The file is an STL with one closed surface and its triangles
+  outward. The placement is as for a reference.
+- `hs hull <craft file>` makes the station tables of each hull and keeps them.
 
 A display mesh is a `.glb` file that the web desk shows (a hull). The core never reads it, and it
 is in no id of the craft.

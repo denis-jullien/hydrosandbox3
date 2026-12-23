@@ -11,6 +11,7 @@ from hydrosandbox.conventions import CONVENTIONS, Conventions
 from hydrosandbox.definition.airfoil import Airfoil
 from hydrosandbox.definition.craft import Craft, CraftIds
 from hydrosandbox.definition.display_mesh import DisplayMesh
+from hydrosandbox.definition.hull import Hull
 from hydrosandbox.definition.parts import (
     Body,
     FirstOrder,
@@ -144,6 +145,7 @@ __all__ = [
     "HeightRadar",
     "Hold",
     "HsError",
+    "Hull",
     "IllPosedTrim",
     "InvalidDefinition",
     "InvalidGeometry",

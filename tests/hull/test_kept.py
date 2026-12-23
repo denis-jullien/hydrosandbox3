@@ -1,0 +1,88 @@
+"""The kept tables of a hull and `hs hull`, on a box with small grids."""
+
+import itertools
+import json
+
+import numpy as np
+import pytest
+
+import hydrosandbox as hs
+from hydrosandbox import cli
+from hydrosandbox.hull import kept
+from hydrosandbox.store import Store
+
+L, B, T = 2.0, 0.4, 0.3
+CRAFT = """import hydrosandbox as hs
+def craft(p):
+    wing = hs.Foil("wing", sections=[hs.Section((0.0, y, 0.0), chord_m=0.1,
+                   airfoil=hs.Airfoil.naca4("0012")) for y in (-0.5, 0.5)])
+    return hs.Craft("box", [wing], axes=hs.Axes("+x", "-y", "-z"),
+                    body=hs.Body(mass_kg=50.0, cg_m=(0, 0, 0), gyradius_m=(0.3, 0.3, 0.3)),
+                    hulls=[hs.Hull(n, "box.stl", hs.Placement((0, y, 0), unit="mm"))
+                           for n, y in (("a", 0.4), ("b", -0.4))])
+"""
+
+
+@pytest.fixture(autouse=True)
+def small(monkeypatch):
+    monkeypatch.setattr(kept, "STATIONS", 2)
+    monkeypatch.setattr(kept, "HEEL_DEG", (-10.0, 0.0, 10.0))
+    monkeypatch.setattr(kept, "IMMERSIONS", 4)
+
+
+def _box(path, *, inward: bool = False) -> None:
+    """A box as a text STL in millimetres: x 0 to L, y -B/2 to B/2, z 0 to T (z up)."""
+    lines = ["solid box"]
+    for axis, end in itertools.product(range(3), (0.0, 1.0)):
+        u, v = (axis + 1) % 3, (axis + 2) % 3
+        q = np.zeros((4, 3))
+        q[:, axis] = end
+        q[1:3, u] = 1.0
+        q[2:, v] = 1.0
+        if (end == 0.0) != inward:
+            q = q[::-1]
+        p = (q * (L, B, T) - (0.0, B / 2, 0.0)) * 1e3
+        for corner in ((0, 1, 2), (0, 2, 3)):
+            lines += ["facet normal 0 0 0", "outer loop",
+                      *(f"vertex {a:.9g} {b:.9g} {c:.9g}" for a, b, c in p[list(corner)]),
+                      "endloop", "endfacet"]
+    path.write_text("\n".join([*lines, "endsolid box"]))
+
+
+def test_two_hulls_of_one_file_share_the_tables_and_a_place_is_not_in_them(tmp_path):
+    _box(tmp_path / "box.stl")
+    place = hs.Placement((0.0, 0.4, 0.0), hs.Axes("+x", "-y", "-z"), "mm")
+    hull = hs.Hull("a", tmp_path / "box.stl", place)
+    other = hs.Hull("b", tmp_path / "box.stl", hs.Placement((9.0, 0.0, 0.0), place.axes, "mm"))
+    store = Store(tmp_path / "kept")
+    assert kept.kept_tables(hull, store) is None
+    made = kept.make_tables(hull, store)
+    np.testing.assert_allclose(made.x_m, [0.5, 1.5])
+    np.testing.assert_allclose(made.area_m2[:, 1, -1], B * made.immersion_m[-1].clip(max=T))
+    read = kept.kept_tables(other, Store(tmp_path / "kept"))
+    assert read is not None and read.length_m == made.length_m
+    np.testing.assert_array_equal(read.added_m, made.added_m)
+    metres = hs.Hull("c", tmp_path / "box.stl", hs.Placement((0.0, 0.0, 0.0), place.axes))
+    assert kept.tables_key(metres) != kept.tables_key(hull)
+
+
+def test_an_inward_mesh_and_a_changed_file_are_refused(tmp_path):
+    _box(tmp_path / "box.stl", inward=True)
+    hull = hs.Hull("a", tmp_path / "box.stl")
+    with pytest.raises(hs.InvalidDefinition, match="outward"):
+        kept.make_tables(hull)
+    _box(tmp_path / "box.stl")
+    with pytest.raises(hs.InvalidDefinition, match="changed after"):
+        kept.make_tables(hull)
+
+
+def test_the_command_makes_the_tables_one_time(tmp_path, capsys):
+    _box(tmp_path / "box.stl")
+    (tmp_path / "boat.py").write_text(CRAFT)
+    args = ["hull", str(tmp_path / "boat.py"), "--workers", "1", "--kept", str(tmp_path / "k")]
+    assert cli.main([*args, "--json"]) == 0
+    first, second = json.loads(capsys.readouterr().out)["hulls"]
+    assert (first["read"], second["read"]) == (False, True) and first["key"] == second["key"]
+    assert first["volume_m3"] == pytest.approx(L * B * T)
+    assert cli.main(args) == 0
+    assert "read from the store" in capsys.readouterr().out

@@ -282,6 +282,8 @@ _FIELD_LAYERS: dict[str, frozenset[str]] = {
     # the whole id only.
     "references.path": frozenset(),
     "references.*": frozenset({"references"}),
+    "hulls.path": frozenset(),  # the hulls by the same rule
+    "hulls.*": frozenset({"hull"}),
     # Shape: each shape, each pod, each flap place and hinge, each junction.
     "Foil.name": frozenset({"shape", _ON_FRAME}),
     "Foil.sections.*": frozenset({"shape"}),

@@ -115,6 +115,52 @@
  },
  "declared_at": "vessels/minipoc/minipoc.py",
  "format": 1,
+ "hulls": [
+  {
+   "declared_at": "vessels/minipoc/minipoc.py, turned to body axes",
+   "name": "hull_stbd",
+   "path": "assets/MINIPOC_2m_cut.stl",
+   "placement": {
+    "at_m": [
+     0.0,
+     0.4,
+     0.0
+    ],
+    "axes": [
+     "+x",
+     "-y",
+     "-z"
+    ],
+    "declared_at": "vessels/minipoc/minipoc.py, turned to body axes",
+    "type": "Placement",
+    "unit": "m"
+   },
+   "sha256": "9a20ca89c46ba0da69fed394a62d1ddd36df95fdf5e07193ba32616118719545",
+   "type": "Hull"
+  },
+  {
+   "declared_at": "vessels/minipoc/minipoc.py, turned to body axes",
+   "name": "hull_port",
+   "path": "assets/MINIPOC_2m_cut.stl",
+   "placement": {
+    "at_m": [
+     0.0,
+     -0.4,
+     0.0
+    ],
+    "axes": [
+     "+x",
+     "-y",
+     "-z"
+    ],
+    "declared_at": "vessels/minipoc/minipoc.py, turned to body axes",
+    "type": "Placement",
+    "unit": "m"
+   },
+   "sha256": "9a20ca89c46ba0da69fed394a62d1ddd36df95fdf5e07193ba32616118719545",
+   "type": "Hull"
+  }
+ ],
  "name": "minipoc",
  "parts": [
   {

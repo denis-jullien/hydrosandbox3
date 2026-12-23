@@ -51,6 +51,10 @@ def test_the_craft_file_loads_from_another_folder(loaded, monkeypatch):
         assert part.declared_at.startswith(f"{CRAFT_FILE}:")
     assert [Path(ref.path).name for ref in loaded.craft.references] == [
         "minipoc_surfaces_and_points.stp", "MINIPOC_2m_cut.stl"]
+    # The two demihulls, in body axes (y to starboard).
+    assert [(h.name, h.placement.at_m) for h in loaded.craft.hulls] == [
+        ("hull_stbd", (0.0, 0.4, -0.0)), ("hull_port", (0.0, -0.4, -0.0))]
+    assert {h.file for h in loaded.craft.hulls} == {ASSETS / "MINIPOC_2m_cut.stl"}
 
 
 def test_the_parts_the_mechanism_and_the_actuators(loaded):

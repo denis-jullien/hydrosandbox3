@@ -126,7 +126,7 @@ def files_base(folder: str | Path) -> Path:
 
 def _outside_files(craft: Craft) -> list[tuple[str, str]]:
     """The owner and the path of each outside file of the craft: the shape source of a part
-    (a `.foil` or STEP file) and each reference."""
+    (a `.foil` or STEP file), each reference and each hull."""
     found: list[tuple[str, str]] = []
     for part in craft.parts:
         path = getattr(getattr(part, "source", None), "path", None)
@@ -134,6 +134,7 @@ def _outside_files(craft: Craft) -> list[tuple[str, str]]:
             found.append((f"part {part.name!r}", path))
     for reference in craft.references:
         found.append((f"reference {reference.name!r}", reference.path))
+    found += [(f"hull {hull.name!r}", hull.path) for hull in craft.hulls]
     return found
 
 

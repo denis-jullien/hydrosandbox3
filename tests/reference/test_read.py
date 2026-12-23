@@ -27,9 +27,10 @@ import pytest
 from minipoc_reference import MINIPOC_CAD, lifting_surfaces
 
 import hydrosandbox as hs
+from hydrosandbox import stl
 from hydrosandbox.cad import kernel
 from hydrosandbox.errors import HsError, OverBudget
-from hydrosandbox.reference import ReferenceMesh, read, reader, stl
+from hydrosandbox.reference import ReferenceMesh, read, reader
 from hydrosandbox.store import Store
 
 ROOT = Path(__file__).resolve().parents[2]
@@ -195,7 +196,7 @@ def test_a_kept_reference_is_not_read_again(tmp_path, monkeypatch):
     def no_read(*args, **kwargs):
         raise AssertionError("the file was read again")
 
-    monkeypatch.setattr(stl, "read", no_read)
+    monkeypatch.setattr(reader, "read_stl", no_read)
     other = tmp_path / "other.stl"  # the same bytes under another name: the same key
     other.write_bytes(path.read_bytes())
     again = read(_spec(other, unit="mm", placement=MINIPOC_CAD),
@@ -219,7 +220,7 @@ def test_kept_gives_the_reference_of_a_read_with_no_read_of_the_file(tmp_path, m
     store = Store(tmp_path / "kept")
     ref = read(spec, store=store)
     assert ref.key == hs.reference.key(spec, hs.reference.BUDGET)
-    monkeypatch.setattr(stl, "read", lambda *args: pytest.fail("the file was read again"))
+    monkeypatch.setattr(reader, "read_stl", lambda *args: pytest.fail("the file was read again"))
     again = hs.reference.kept("other", str(ref.key), Store(tmp_path / "kept"))  # from the disk
     assert again is not None and again.name == "other" and again.key == ref.key
     np.testing.assert_array_equal(again.points, ref.points)

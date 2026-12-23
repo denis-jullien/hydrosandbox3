@@ -40,7 +40,8 @@ the name of its class. A tuple becomes a list; it comes back as a tuple.
 - A `Craft` gives `"format"`, `"name"`, `"axes"` (the three axis words of the craft file), `"body"`,
   `"parts"` (a list, in the order of the craft), `"actuators"` (a list, in the order of the craft),
   `"references"` (a list, in the order of the craft; left out when the craft has no reference, so
-  that no saved file and no id of a craft of before moves) and `"declared_at"`. A `Reference` gives
+  that no saved file and no id of a craft of before moves), `"hulls"` (a list of `hs.Hull`, by the
+  same rule) and `"declared_at"`. A `Reference` gives
   its path as written, its placement, `measure`, `match` (a list of `[part, [group, ...]]` pairs),
   `deflection_m`, `sha256` and `declared_at`: not where the file was read (`located`, a path of
   one machine; `from_document(doc, files_from=...)` sets it, and the `located` of a shape
@@ -101,6 +102,7 @@ from hydrosandbox.case.laws import Hold, Samples, Sine, Step
 from hydrosandbox.definition.airfoil import Airfoil
 from hydrosandbox.definition.axes import TURNED_TYPES
 from hydrosandbox.definition.craft import Craft, CraftIds, craft_of_document, walk
+from hydrosandbox.definition.hull import Hull
 from hydrosandbox.definition.parts import (
     Body,
     FirstOrder,
@@ -199,8 +201,9 @@ _SITE = "declared_at"
 _NO_SITE = "document"
 """The declaration site of a record whose document has no `declared_at`."""
 _LOCATED = "located"
-"""The field of `hs.Reference` that holds where its file was read on this machine. It is not in a
-document (so it is in no id), and a document that gives it is refused (an unknown key)."""
+"""The field of `hs.Reference` and `hs.Hull` that holds where its file was read on this machine.
+It is not in a document (so it is in no id), and a document that gives it is refused (an
+unknown key)."""
 
 _RECORDS: Mapping[str, type] = MappingProxyType({
     kind.__name__: kind
@@ -222,6 +225,7 @@ _RECORDS: Mapping[str, type] = MappingProxyType({
         PartChange,
         Placement,
         Reference,
+        Hull,
         Captive,
         Prescribed,
         SineGust,
@@ -271,8 +275,8 @@ def _has_default(item: dataclasses.Field[Any]) -> bool:
 def to_document(obj: object) -> dict[str, Any]:
     """The document of a definition object: a part, a `Body`, a `Section`, a `Flap`, a
     `MovingPanel`, a `Joint`, a `Mount`, a `FirstOrder`, an `Airfoil`, a handle, a `Craft`, a
-    `Solve`, a `PartMesh`, a `Placement`, a `Reference`, a case (`Captive`, `Prescribed`), a
-    `SineGust`, a `Sea` or a law (`Hold`, `Sine`, `Step`, `Samples`).
+    `Solve`, a `PartMesh`, a `Placement`, a `Reference`, a `Hull`, a case (`Captive`,
+    `Prescribed`), a `SineGust`, a `Sea` or a law (`Hold`, `Sine`, `Step`, `Samples`).
 
     A `SectionTable` also has a document, with its `digest` and no array, and so has a `Solve`
     with tables. `from_document` does not read them back. A `Propeller` with no open-water
@@ -289,6 +293,8 @@ def to_document(obj: object) -> dict[str, Any]:
         }
         if obj.references:  # left out with no reference: the documents of before stay
             craft["references"] = [to_document(ref) for ref in obj.references]
+        if obj.hulls:  # as the references
+            craft["hulls"] = [to_document(hull) for hull in obj.hulls]
         craft[_SITE] = obj.declared_at
         return craft
     if isinstance(obj, FirstOrder):
@@ -491,7 +497,7 @@ def _decode(doc: object, path: str, files_from: str | None = None) -> Any:
         values["source"] = marked_source(cast(ShapeSource, values["source"]))
     if files_from is not None and cls in (Foil, Strut) and values.get("source") is not None:
         values["source"] = read_from(cast(ShapeSource, values["source"]), files_from)
-    if files_from is not None and cls is Reference:
+    if files_from is not None and cls in (Reference, Hull):
         values[_LOCATED] = absolute_path(str(values["path"]), files_from)
     return _built(path, lambda: cls(**values))
 
@@ -536,7 +542,7 @@ def _craft(record: Mapping[str, Any], path: str, files_from: str | None = None) 
             data={"path": path, "type": "Craft"},
         )
     _keys(record, path, ["format", "name", "axes", "body", "parts"],
-          ["actuators", "references", _SITE])
+          ["actuators", "references", "hulls", _SITE])
     axes_path, parts_path = _child(path, "axes"), _child(path, "parts")
     words = _list(record["axes"], axes_path)
     axes = _built(axes_path, lambda: axes_of(cast(list[str], words)))
@@ -545,7 +551,8 @@ def _craft(record: Mapping[str, Any], path: str, files_from: str | None = None) 
         # turn, as the craft gave it (`hydrosandbox.definition.axes`).
         record = {**record, "body": _turned_mark(record["body"]),
                   "parts": _turned_mark(record["parts"]),
-                  "references": _turned_mark(record.get("references", []))}
+                  "references": _turned_mark(record.get("references", [])),
+                  "hulls": _turned_mark(record.get("hulls", []))}
     body_path = _child(path, "body")
     body = _decode(record["body"], body_path)
     if not isinstance(body, Body):
@@ -565,26 +572,35 @@ def _craft(record: Mapping[str, Any], path: str, files_from: str | None = None) 
         _actuator(item, f"{actuators_path}[{key}]", things)
         for key, item in zip(act_keys, acts, strict=True)
     ]
-    references_path = _child(path, "references")
-    refs = _list(record.get("references", []), references_path)
-    ref_keys, _ = _list_keys(refs)
-    references: list[Reference] = []
-    for key, item in zip(ref_keys, refs, strict=True):
-        where = f"{references_path}[{key}]"
-        ref = _decode(item, where, files_from)
-        if not isinstance(ref, Reference):
-            raise InvalidDefinition(
-                f"{where}: a {type(ref).__name__} document, give a Reference",
-                data={"path": where, "type": type(ref).__name__},
-            )
-        references.append(ref)
+    references = _files(record, "references", Reference, path, files_from)
+    hulls = _files(record, "hulls", Hull, path, files_from)
     return _built(
         path,
         lambda: craft_of_document(
             record["name"], parts, body=body, axes=axes, actuators=actuators,
-            references=references, declared_at=site
+            references=references, hulls=hulls, declared_at=site
         ),
     )
+
+
+def _files[K: Reference | Hull](record: Mapping[str, Any], field: str, kind: type[K], path: str,
+                                files_from: str | None) -> list[K]:
+    """The records of the kind `kind` in the list `field` of a craft document (none when it has no
+    such list)."""
+    list_path = _child(path, field)
+    items = _list(record.get(field, []), list_path)
+    keys, _ = _list_keys(items)
+    found: list[K] = []
+    for key, item in zip(keys, items, strict=True):
+        where = f"{list_path}[{key}]"
+        made = _decode(item, where, files_from)
+        if not isinstance(made, kind):
+            raise InvalidDefinition(
+                f"{where}: a {type(made).__name__} document, give a {kind.__name__}",
+                data={"path": where, "type": type(made).__name__},
+            )
+        found.append(made)
+    return found
 
 
 def _turned_mark(value: object) -> Any:
@@ -925,17 +941,18 @@ def identity(doc: Mapping[str, Any]) -> str:
 # The layers of a craft (design 6.6)
 
 LAYERS: tuple[str, ...] = (
-    "shape", "mechanism", "mass", "propulsion", "sensors", "actuation", "references"
+    "shape", "mechanism", "mass", "propulsion", "sensors", "actuation", "hull", "references"
 )
 """The layers of a craft, in the order of the fields of `CraftIds` (the whole craft is apart)."""
 
-_SHAPE, _MECHANISM, _MASS, _PROPULSION, _SENSORS, _ACTUATION, _REFERENCES = LAYERS
+_SHAPE, _MECHANISM, _MASS, _PROPULSION, _SENSORS, _ACTUATION, _HULL, _REFERENCES = LAYERS
 
 _CRAFT_LAYERS: Mapping[str, tuple[str, ...]] = MappingProxyType({
     "name": (),  # a text for a person: no layer reads it (the whole id has it)
     "axes": (),  # the axes of the craft file: the parts of the document are in body axes
     "body": (_MASS,),
     "references": (_REFERENCES,),  # each reference with no path (`_field_in`)
+    "hulls": (_HULL,),  # each hull with no path (`_field_in`)
 })
 """The layers of each field of a craft document but `parts` and `actuators` (each part and
 each actuator goes in its layers by `_PART_LAYERS` and `_ACTUATOR_LAYERS`). Read-only.
@@ -945,7 +962,8 @@ with each key but `"path"` (the SHA-256 of the file, the placement in body axes,
 `match`, `deflection_m`): a reference read and a distance are kept by the hash of the file, not
 by its path (`hydrosandbox.reference.reader.key`), and the path is in the whole id only, as the
 path of a shape source. A craft with no reference has no `"references"` key: its references
-layer is the empty layer, and no other id moves. The shape layer holds `"axes"` with the body
+layer is the empty layer, and no other id moves. The hulls (`"hulls"`, the layer `hull`) follow
+the same rule. The shape layer holds `"axes"` with the body
 axes, the axes of the parts of a craft document (`_PART_AXES`): one boat written in two axes has
 one id for each layer, and a mesh of one is good for the other. Before the axes of a craft
 file, the shape layer held the axes of the file, which were always the body axes: so no id of a
@@ -1164,13 +1182,14 @@ def part_shape_id(part: Part) -> str:
 
 def _field_in(layer: str, key: str, value: Any) -> Any:
     """The value of the field `key` in `layer`: the name of the joint or mount of `on` out of
-    the mechanism layer; a shape source and each reference of a craft with no `"path"`; the
-    fields of each flap and of each moving panel that are in `layer`; else the value."""
+    the mechanism layer; a shape source, each reference and each hull of a craft with no
+    `"path"`; the fields of each flap and of each moving panel that are in `layer`; else
+    the value."""
     if key == "on" and layer != _MECHANISM:
         return None if value is None else value["name"]
-    if key == "references":
-        refs = cast(list[Mapping[str, Any]], value)
-        return [{name: item for name, item in ref.items() if name != "path"} for ref in refs]
+    if key in ("references", "hulls"):
+        files = cast(list[Mapping[str, Any]], value)
+        return [{name: item for name, item in each.items() if name != "path"} for each in files]
     if key == "source" and value is not None:
         source = cast(Mapping[str, Any], value)
         return {name: item for name, item in source.items() if name != "path"}

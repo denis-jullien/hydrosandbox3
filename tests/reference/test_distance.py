@@ -334,13 +334,13 @@ def test_a_cap_below_the_move(tmp_path, boat_mesh):
 
 
 def test_a_second_call_with_the_store_reads_no_file_again(tmp_path, boat_mesh, monkeypatch):
-    # The file reader (`hydrosandbox.reference.stl.read`) and libigl are counted: `read` itself
+    # The file reader (`hydrosandbox.stl.read`) and libigl are counted: `read` itself
     # is called each time, and it takes the triangles from the store.
     import igl
 
     files, measures = [], []
-    stl_module = importlib.import_module("hydrosandbox.reference.stl")
-    read_file, measure_points = stl_module.read, igl.point_mesh_squared_distance
+    reader_module = importlib.import_module("hydrosandbox.reference.reader")
+    read_file, measure_points = reader_module.read_stl, igl.point_mesh_squared_distance
 
     def counted_read(*args):
         files.append(args[0])
@@ -350,7 +350,7 @@ def test_a_second_call_with_the_store_reads_no_file_again(tmp_path, boat_mesh, m
         measures.append(len(args[0]))
         return measure_points(*args)
 
-    monkeypatch.setattr(stl_module, "read", counted_read)
+    monkeypatch.setattr(reader_module, "read_stl", counted_read)
     monkeypatch.setattr(igl, "point_mesh_squared_distance", counted_measure)
     stl = _loft_stl(tmp_path / "elevator.stl", boat_mesh.lofts["elevator"], "elevator", D_M)
     store = Store()

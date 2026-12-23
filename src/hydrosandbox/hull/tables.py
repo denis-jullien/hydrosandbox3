@@ -19,8 +19,10 @@ The immersion grid is closer near the first contact: `immersion_m[k] = depth (k 
 immersion is that of the deepest station fully below the water. No physics here.
 """
 
+from concurrent.futures import ProcessPoolExecutor
 from dataclasses import dataclass
 from itertools import pairwise
+from multiprocessing import get_context
 
 import numpy as np
 from numpy.typing import ArrayLike, NDArray
@@ -140,12 +142,39 @@ def _sums(lines: list[Array]) -> tuple[float, Array, float, float, float]:
             float(np.ptp(points[:, 1])))
 
 
+type _Station = tuple[Array, Array, Array, Array, Array, Array]
+
+
+def _station(args: tuple[list[list[Array]], Array, Array]) -> _Station:
+    """The area, centroid, beam, girth, side depth and added mass (H, K, ..) of one station: one
+    task of a worker. `args`: its contours at each heel, its lowest points, the immersions."""
+    turned, lowest, immersion = args
+    shape = (len(turned), len(immersion))
+    area, beam, girth, side = (np.zeros(shape) for _ in range(4))
+    centroid, added = np.zeros((*shape, 2)), np.zeros((*shape, 3, 3))
+    centroid[:, 0, 1] = lowest
+    for h, loops in enumerate(turned):
+        deep = max(loops, key=lambda p: p[:, 1].max())
+        centroid[h, 0, 0] = deep[deep[:, 1].argmax(), 0]
+        for k in range(1, len(immersion)):
+            surface = lowest[h] - immersion[k]
+            lines = wet_lines(loops, surface)
+            area[h, k], middle, beam[h, k], girth[h, k], side[h, k] = _sums(lines)
+            centroid[h, k] = middle + (0.0, surface)
+            # From roll about the water line to roll about the origin of the station, which is
+            # `surface` above it: a unit roll moves the water line point by -surface in y.
+            move = np.array([[1.0, 0.0, -surface], [0.0, 1.0, 0.0], [0.0, 0.0, 1.0]])
+            added[h, k] = move.T @ added_mass_m2(lines, per_run=PANELS) @ move
+    return area, centroid, beam, girth, side, added
+
+
 def station_tables(triangles_m: ArrayLike, *, stations: int, heel_rad: ArrayLike,
-                   immersions: int) -> StationTables:
+                   immersions: int, workers: int = 1) -> StationTables:
     """The tables of the closed mesh `triangles_m` (T, 3, 3) in body axes (module docstring), for
-    `stations` slices, the heel angles `heel_rad` and `immersions` values of immersion with 0."""
+    `stations` slices, the heel angles `heel_rad` and `immersions` values of immersion with 0.
+    `workers` > 1: the stations go to worker processes (the caller needs a `__main__` guard)."""
     tri = np.asarray(triangles_m, dtype=np.float64)
-    heel = np.asarray(heel_rad, dtype=np.float64)
+    heel = np.array(heel_rad, dtype=np.float64)
     edges = np.linspace(tri[..., 0].min(), tri[..., 0].max(), stations + 1)
     x = 0.5 * (edges[1:] + edges[:-1])
     turned = []
@@ -156,25 +185,14 @@ def station_tables(triangles_m: ArrayLike, *, stations: int, heel_rad: ArrayLike
     lowest = np.array([[max(p[:, 1].max() for p in loops) for loops in row] for row in turned])
     highest = np.array([[min(p[:, 1].min() for p in loops) for loops in row] for row in turned])
     immersion = float((lowest - highest).max()) * np.linspace(0.0, 1.0, immersions) ** 2
-    shape = (stations, len(heel), immersions)
-    area, beam, girth, side = (np.zeros(shape) for _ in range(4))
-    centroid, added = np.zeros((*shape, 2)), np.zeros((*shape, 3, 3))
-    centroid[:, :, 0, 1] = lowest
-    for s, row in enumerate(turned):
-        for h, loops in enumerate(row):
-            deep = max(loops, key=lambda p: p[:, 1].max())
-            centroid[s, h, 0, 0] = deep[deep[:, 1].argmax(), 0]
-            for k in range(1, immersions):
-                surface = lowest[s, h] - immersion[k]
-                lines = wet_lines(loops, surface)
-                (area[s, h, k], middle, beam[s, h, k], girth[s, h, k],
-                 side[s, h, k]) = _sums(lines)
-                centroid[s, h, k] = middle + (0.0, surface)
-                # From roll about the water line to roll about the origin of the station, which
-                # is `surface` above it: a unit roll moves the water line point by -surface in y.
-                move = np.array([[1.0, 0.0, -surface], [0.0, 1.0, 0.0], [0.0, 0.0, 1.0]])
-                added[s, h, k] = move.T @ added_mass_m2(lines, per_run=PANELS) @ move
-    arrays = [x, heel.copy(), immersion, lowest, area, centroid, beam, girth, side, added]
+    tasks = [(row, low, immersion) for row, low in zip(turned, lowest, strict=True)]
+    if workers <= 1:
+        found = [_station(task) for task in tasks]
+    else:
+        # `spawn`: a fork of a process that holds a GPU context or threads is not safe.
+        with ProcessPoolExecutor(workers, mp_context=get_context("spawn")) as pool:
+            found = list(pool.map(_station, tasks))
+    arrays = [x, heel, immersion, lowest, *(np.stack(each) for each in zip(*found, strict=True))]
     for array in arrays:
         array.setflags(write=False)
     return StationTables(x, float(edges[1] - edges[0]), *arrays[1:])

@@ -698,7 +698,7 @@ WRITTEN = "(craft file, the values written in the craft file)"
 
 def test_references_prints_each_reference_and_keeps_its_triangles_in_kept(tmp_path, capsys,
                                                                            monkeypatch):
-    from hydrosandbox.reference import stl
+    from hydrosandbox.reference import reader
     path = _boat(tmp_path, monkeypatch)
     Path("small.py").write_text(SMALL)
     note = "the craft has no reference (hs.Craft(references=...) is empty)\n"
@@ -721,7 +721,7 @@ def test_references_prints_each_reference_and_keeps_its_triangles_in_kept(tmp_pa
     def no_read(*args, **kwargs):
         raise AssertionError("the file was read again")
 
-    monkeypatch.setattr(stl, "read", no_read)
+    monkeypatch.setattr(reader, "read_stl", no_read)
     code, out, _ = run_all(capsys, "--json", "references", path, "--kept", "kept")
     document = json.loads(out)
     found = document["references"]
@@ -938,7 +938,7 @@ def test_a_second_distance_with_kept_reads_the_kept_triangles_and_distances(tmp_
                                                                            monkeypatch):
     import sys
 
-    from hydrosandbox.reference import stl
+    from hydrosandbox.reference import reader
     distances = sys.modules["hydrosandbox.reference.distances"]  # the name of hs is a function
     path = _boat(tmp_path, monkeypatch)
     code, first, _ = run_all(capsys, "--json", "distance", path, "--kept", "kept")
@@ -947,7 +947,7 @@ def test_a_second_distance_with_kept_reads_the_kept_triangles_and_distances(tmp_
     def no_work(*args, **kwargs):
         raise AssertionError("the second run read or measured again")
 
-    monkeypatch.setattr(stl, "read", no_work)
+    monkeypatch.setattr(reader, "read_stl", no_work)
     monkeypatch.setattr(distances, "point_distance", no_work)
     code, second, err = run_all(capsys, "--json", "distance", path, "--kept", "kept")
     assert (code, err) == (0, "") and json.loads(second) == json.loads(first)
