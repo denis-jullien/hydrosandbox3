@@ -209,3 +209,31 @@ of pi/2 and 0.89 times the Wagner-Sydow added mass. The formula has no `beta` fo
   the centre plane at 5 stations. The craft file has 0.400 m.
 - The reference of the hull file on the centre plane stays: the studio shows it, and it does not
   show the entries of `hulls` yet.
+
+**Check C3, entry with dry chines, 2026-12-23.** The slamming coefficient `F / (rho w^2 z)` of
+`tveitnes2001` table 6-1 (constant speed, hydrostatic part removed) against the added mass of
+`hydrosandbox.hull.section`. Each error is against the measured value (at 60 deg: against his CFD).
+
+| Deadrise | Measured | No pile-up | `garme2005` factor (eq. 13) | Factor pi/2 (Wagner) |
+|---|---|---|---|---|
+| 5 deg | 825 | -52 % | +14 % | +19 % |
+| 10 deg | 180 | -47 % | +19 % | +30 % |
+| 15 deg | 72.1 | -45 % | +20 % | +36 % |
+| 30 deg | 12.9 | -40 % | +15 % | +49 % |
+| 45 deg | 3.56 | -33 % | +10 % | +65 % |
+| 60 deg | (CFD 0.818) | -12 % | +25 % | +118 % |
+
+- So this design and FS2 give 33 to 52 % too little entry force on a wedge from 5 to 45 deg. The
+  factor of the source gives 10 to 20 % too much. `garme2005` section 2.1 says the same of his
+  panel method: the `tveitnes2001` force is just below it.
+- A round section has no deadrise angle. The MiniPOC bottom is round: 13 to 35 deg at the keel,
+  84 deg and more at the sides. `faltinsen2005` eq. 8.48 gives the pile-up of any symmetric shape,
+  but it is for a small slope, and on a wedge it is the factor pi/2 (last column). Proposed: the
+  `garme2005` factor with `beta = atan(draught / half water line beam)`. This is the deadrise angle
+  for a wedge. For a round section it is a choice of HS with no source, and it stays marked so.
+- C3 for wet chines and for exit is not done.
+
+**The side drag, read first-hand.** `faltinsen2005` eq. 10.61: `0.5 rho C_D D v |v|` for each metre.
+Section 10.6.1 states that it needs a sideways speed larger than the forward speed. Section 10.6.2
+gives less than about 60 % of it for `V L / (U R) < 5`. A MiniPOC contact in flight is there: at 6 m/s
+and 0.3 m/s sideways, `L / R` is about 15 and the ratio is below 1.
