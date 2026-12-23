@@ -302,8 +302,8 @@ def actuator_sheet(kind):
         P("e0", 0.14 * math.sin(math.radians(15)), "m", "rod extension at flap 0 deg (rod 0 at +15 deg, retract = + flap)")
         P("q_nom", 20 / 60000, "m^3/s", "valve rated flow at 35 bar per land (D636 size 08, 20 l/min)")
         P("q_leak", 0.6 / 60000, "m^3/s", "valve null leakage at 140 bar (D636 catalog, 20 l/min size)")
-        P("kv", 26.0, "1/s", f"position loop gain ({BENCH}: half of 52 1/s, where a 345 Hz cycle starts)")
-        P("kpf", 3e-12, "m/Pa", f"valve-port pressure feedback gain (DPF) ({BENCH})")
+        P("kv", 27.0, "1/s", f"position loop gain ({BENCH}: half of 55 1/s, where a 94 Hz cycle starts)")
+        P("kpf", 1e-12, "m/Pa", f"valve-port pressure feedback gain (DPF) ({BENCH}: a 246 Hz cycle starts at 2.75e-12)")
         P("m_eq", 50.0, "kg", "flap inertia at the rod (placeholder)")
         P("l_pline", 1.0, "m", "branch pressure line length (placeholder)")
         P("l_hose", 0.5, "m", "1/4in hose at the valve"); P("d_hose", 6.3e-3, "m", "hose inner diameter")
@@ -320,10 +320,10 @@ def actuator_sheet(kind):
         P("e0", lev * math.sin(math.radians(-amin)), "m", f"rod extension at {kind} 0 deg (rod 0 at {amin} deg)")
         P("q_nom", 10 / 60000, "m^3/s", "valve rated flow at 35 bar per land (D636 size 04, 10 l/min; 20 l/min is the option)")
         P("q_leak", 0.3 / 60000, "m^3/s", "valve null leakage at 140 bar (D636 catalog, 10 l/min size)")
-        P("kv", 11.0, "1/s", f"position loop gain ({BENCH}: " + ("less than half of 25 1/s, where a 70 Hz" if yaw else
-          "half of 22 1/s, where a 47 Hz") + " cycle starts)")
-        P("kpf", 5e-12 if yaw else 3e-12, "m/Pa", f"valve-port pressure feedback gain (DPF) ({BENCH}" + (
-          ": a 500 Hz cycle starts between 7e-12 and 8e-12)" if yaw else ")"))
+        P("kv", 11.0 if yaw else 7.0, "1/s", f"position loop gain ({BENCH}: " + ("less than half of 24 1/s, where a 70 Hz" if yaw else
+          "half of 14 1/s, where a 52 Hz") + " cycle starts)")
+        P("kpf", 5e-12 if yaw else 3e-12, "m/Pa", f"valve-port pressure feedback gain (DPF) ({BENCH}: " + (
+          "a 188 Hz cycle starts at 7e-12)" if yaw else "a 143 Hz cycle starts at 6e-12)"))
         P("m_eq", 100.0, "kg", f"{kind} inertia at the rod (placeholder)")
         P("l_pline", 4.0, "m", "branch pressure line length (placeholder)")
         P("l_tube", 0.5, "m", "tube valve -> cylinder"); P("d_tube", 4.5e-3, "m", "tube inner diameter")
