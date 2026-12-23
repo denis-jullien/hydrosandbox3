@@ -1,0 +1,2 @@
+# hopsancli writes its log into the current folder
+hopsan_logfile.txt
