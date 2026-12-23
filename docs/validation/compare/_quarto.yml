@@ -1,0 +1,22 @@
+project:
+  type: website
+  output-dir: build
+
+website:
+  title: "hydrosandbox3: comparisons"
+  navbar:
+    left:
+      - href: index.qmd
+        text: "All cases"
+      - href: wadlin1955.qmd
+        text: "Wadlin 1955"
+
+format:
+  html:
+    toc: true
+    code-fold: true
+    fig-width: 8
+    fig-height: 4.5
+
+execute:
+  echo: false

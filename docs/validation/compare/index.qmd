@@ -1,0 +1,25 @@
+---
+title: "Comparisons: measurement, HS and LL"
+---
+
+Each page compares three columns for the same geometry, water and motion:
+
+- **Measurement**: points read from the figures of the paper, with their reading uncertainty.
+- **HS**: the vortex lattice of hydrosandbox3.
+- **LL**: the lifting line of fcs-sandbox2 (`fcs_sim`, `LLCore`).
+
+The measurement is the judge. That HS and LL agree does not show that they are correct.
+
+A page runs no solver. It reads JSON files and draws them:
+
+| File | Made by |
+|---|---|
+| `tests/validation/data/<case>*.json` | read from the paper (each file gives the calibration) |
+| `docs/validation/*.json` | the HS validation scripts (`scripts/validate_*.py`) |
+| `docs/validation/compare/<case>_ll.json` | `scripts/compare_ll_<case>.py`, with the Python of fcs-sandbox2 |
+
+`pixi run -e docs compare-pages` writes the pages to `docs/validation/compare/build` (not in git).
+
+| Case | What it tests |
+|---|---|
+| [Wadlin 1955](wadlin1955.qmd) | a rectangular foil: lift slope, zero-lift angle, loss of lift near the surface |
