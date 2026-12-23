@@ -79,6 +79,8 @@ The shape of the reference:
 
 ## 4. Design
 
+This section is the design as approved. The loop that was built differs in some points: section 10, "As built".
+
 At each tick of 1 ms, for each actuator, on the M7:
 
 ```
@@ -203,6 +205,29 @@ time, at the end.
 
 Date: 2026-12-23. The record is `docs/validation/poc_actuator_loop.md`. All values are for this model.
 
+**As built.** This block takes the place of the equations of section 4. `A1` is the full bore, `A2` the rod side.
+
+```
+ref_speed  = clip((clip(ref, 0, stroke) - ref_shaped) / t_ref, -v_max, v_max)
+ref_shaped = integral of ref_speed, from e0
+speed_cmd  = kff ref_speed + kv (ref_shaped - x)
+load_est   = LP(pA A1 - pB A2)                                  low-pass, corner w_load
+v_ext_full = q_nom sqrt(max(ps_design A1 - pt_design A2 - load_est, n_min ps_design A2) / (dp_land (A1^3 + A2^3)))
+v_ret_full = q_nom sqrt(max(ps_design A2 - pt_design A1 + load_est, n_min ps_design A2) / (dp_land (A1^3 + A2^3)))
+v_full     = v_ext_full if speed_cmd >= 0, else v_ret_full
+xv         = xv_max speed_cmd / v_full - kpf HP(pA - pB)        high-pass, corner w_dpf
+```
+
+The differences from section 4:
+
+- The lower limit is on the net force in the root (`n_min ps_design A2`), and not on the speed (`V_min`).
+- `kv` and `kpf` are not as before: the bench gave new values (table below).
+- The feedforward has a gain `kff`, with the value 1.
+- `ref_shaped` starts at `e0`, the rod at 0 deg, and not at the measured rod position. In the model the rod starts there too.
+- Not all runs at 1 ms: the whole loop runs at the internal step of the model (50 us in the plant and on the bench), and only `xv` is held at 1 kHz. Then come the latency of 0.2 ms and the valve.
+
+What this means for the firmware: `vessels/poc/hydraulics/README.md`, "For the M7".
+
 Values found (first plan):
 
 | Parameter | Flap | Rake | Yaw |
@@ -214,7 +239,7 @@ Values found (first plan):
 | Corner of the low-pass, Hz | 20 | 20 | 20 |
 | Limit of the net force, in place of `V_min` (`n_min`) | 0.1 | 0.1 | 0.1 |
 
-- **Goal 1 is met:** `lqi`, not changed, flies the POC with the hydraulics, and the commands are calm in each flight flown: straight flight, a height step, a speed step, and turns of 2 and 6 deg/s (calm water, 25 kt). The oscillation of today is lateral (roll and yaw), and only the turns excite that mode by more than 0.001 deg of command. In straight flight the rms change in one period is 0.000033 deg or less (today up to 1.37 deg, limit 0.05), and it does not grow. The junction pressure is 249.6 bar (today 108, mean),
+- **Goal 1 is met:** `lqi`, not changed, flies the POC with the hydraulics, and the commands are calm in each flight flown: straight flight, a height step, a speed step, and turns of 2 and 6 deg/s (calm water, 25 kt). The oscillation of today is lateral (roll and yaw), and only the turns move the boat in roll and yaw (roll up to 2.95 and 8.55 deg); they were flown in one direction and in lockstep. In straight flight the rms change in one period is 0.000033 deg or less (today up to 1.37 deg, limit 0.05), and it does not grow. The junction pressure is 249.6 bar (today 108, mean),
   the pump flow 2.98 l/min (today 25.6, mean).
 - The oscillation came from the actuator loop of the FMU with `lqi`: only that loop changed. That its speed is the cause is supported, but not proved, because more than the speed changed.
 - After the turns the 10 Hz part of the lateral mode decays with a time constant of 0.3 to 0.5 s, about as with the lags, and none stays. With today's loop it stays, and at 6 deg/s the boat falls to the water.

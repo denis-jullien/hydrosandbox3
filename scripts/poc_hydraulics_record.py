@@ -87,8 +87,8 @@ DEFINITION: Final = {
         "start: before_settle is true when the rate ends before settle_s of the gate."),
     "one_step": (
         "The difference of two successive angles over one step. It is the raw value, with no "
-        "filter. The rakes of the POC FMU have a limit cycle at 82 Hz (design 4), so for a small "
-        "move this rate shows the ripple and not the move. In step 1 it also has the small move "
+        "filter. If the drive has an oscillation of its own, for a small move this rate shows the "
+        "ripple and not the move. In step 1 it also has the small move "
         "from the trim angle to the angle of the settled drive."),
     "one_period": (
         "The difference of two angles over the time of one controller period, for each start "
@@ -106,8 +106,8 @@ DEFINITION: Final = {
         "controller period. Its peak to peak and its root mean square over the settled part. It "
         "has all the fast motion: the oscillation of the drive and the motion that the commands "
         "cause. Only with a small command_change is it the oscillation of the drive alone. The "
-        "samples are one step apart (10 ms on the POC), so an 82 Hz oscillation is aliased; its "
-        "size is seen only approximately."),
+        "samples are one step apart (10 ms on the POC), so an oscillation above half of the step "
+        "rate (50 Hz on the POC) is aliased; its size is seen only approximately."),
     "load_nm": (
         "The load that the plant gave to the drive, N m, positive toward a positive angle. It is "
         "the load of the end of the step before, held for the step. For a rate over many steps: "
@@ -138,12 +138,12 @@ HOLD_WHAT: Final = (
     "loads as the plant gave them (held for one step). linear_loads: exchange of 1 ms, each load "
     "linear between two plant steps, its value at the middle of each 1 ms. held_loads: exchange "
     "of 1 ms with the held loads: the effect of the exchange step alone. largest_difference_deg "
-    "compares sample with sample. The oscillation of the rakes can take another phase in two "
-    "runs; then this difference has a part that is only the phase, up to the peak to peak of the "
-    "oscillation. So largest_difference_of_the_period_mean_deg compares the means over one "
-    "controller period, in which that part is much smaller. The references are held over a plant "
-    "step in each run. The loads are those of the flight: the boat does not react to the other "
-    "angles.")
+    "compares sample with sample. If the drive has an oscillation of its own, it can take another "
+    "phase in two runs; then this difference has a part that is only the phase, up to the peak to "
+    "peak of the oscillation. So largest_difference_of_the_period_mean_deg compares the means over "
+    "one controller period, in which that part is much smaller. The references are held over a "
+    "plant step in each run. The loads are those of the flight: the boat does not react to the "
+    "other angles.")
 
 CYLINDERS_WHAT: Final = (
     "The drive alone with the references and the held loads of the flight, at an exchange of 1 ms, "

@@ -2,10 +2,38 @@
 
 Design: `docs/superpowers/specs/2026-12-23-poc-actuator-loop-design.md`. Plan:
 `docs/superpowers/plans/2026-12-23-poc-actuator-loop.md`, Tasks 3 and 4. Date: 2026-12-23. Sections 1 to 7 are the bench:
-the FMU alone, with no boat and no controller. Section 8 is the flights. "Today" is the FMU of `main` before this work. "New" is the
+the FMU alone, with no boat and no controller. Section 8 is the flights. Section 9 has the corrections of earlier versions. "Today" is the FMU of `main` before this work. "New" is the
 FMU of the sheets with the loop and the values below (SHA-256 starts with `8ba84a0f`).
 
-## 1. The result
+## Summary
+
+All is for this model, with its placeholder values, and not for the boat.
+
+**In flight (section 8).** With the new loop the 10 Hz oscillation of the commands of `lqi` stops, in each flight flown. `lqi` is not changed.
+
+- Flights: straight, a height step, a speed step, turns of 2 and 6 deg/s. Calm water, 25 kt.
+- Straight flight, rms change of a command in one period: 0.000033 deg or less (today up to 1.37, limit 0.05). Junction pressure 249.6 bar (today 108), pump flow 2.98 l/min (today 25.6).
+- Turn of 6 deg/s: the boat holds, with a roll overshoot of 1.09 deg (lags 0.71). With today's loop it falls to the water.
+
+**On the bench (sections 1 to 6).** A step of 0.5 deg takes 85 to 101 ms to 63 % (today 15 to 36; aim 100). At the points of `hold`, which are not near the ends of the travel, no cycle was found.
+
+**Limits.**
+
+- **The one point where the new loop has a worse cycle than `main`:** at rest near the retracted end, the rake has a cycle from -3.6 deg on, up to 38 kN. On `main` it starts at -3.95 deg, with 21 kN (section 3). The flights did not go there (lowest -2.69 deg), but `lqi` commands -4 deg for a short time in the
+  turn of 6 deg/s (section 8.11). Denis decided on 2026-12-23 to tune the rake again with the MPC work.
+- The yaw has cycles from -33.5 deg on and at 34.9 deg; on `main` they are worse (section 3).
+- `v_max` is 17.8 (flap), 5.7 (rake) and 22.1 deg/s (yaw), and `lqi` does not know it (sections 4 and 8.4).
+- The flap and the yaw are at the edge of the limits for the step time (section 1). The `kpf` margin of the yaw is 1.33 (section 2).
+
+**Open points.**
+
+- After the start the 10 Hz part decays with 2.8 s only. The cause is not known, and the margin of the lateral mode was not measured (section 8.3).
+- Real time was flown for a boat at trim only (section 8.8). The turns were flown in one direction and in lockstep (section 8.11).
+- Not tested: sensor noise, a sea, a fault, a large fall of the supply in flight (section 8.9).
+- Not tested: a bad pressure sensor, and the whole loop at 1 kHz (`vessels/poc/hydraulics/README.md`, "For the M7").
+- The gains need a step test on the real cylinders (section 7).
+
+## 1. The result of the bench
 
 - A step of 0.5 deg takes 85 to 101 ms to 63 % for each surface, up and down, with no load and with the trim
   load. Today it takes 15 to 36 ms. The aim is 100 ms, the lag that `lqi` assumes.
@@ -21,15 +49,6 @@ FMU of the sheets with the loop and the values below (SHA-256 starts with `8ba84
   - The `kpf` of the yaw has a small margin: with an empty chamber, a cycle starts at 1.33 times the value (hold of 80 s).
   - In the start `loaded`, a chamber of a cylinder can be empty for tens of seconds. When it fills, the flap gets one jolt (section 3).
 
-**Correction.** The first version of this record said "no surface has a cycle". That was wrong for the values of that version
-(flap `kv` 26, `kpf` 3e-12). Its `hold` had one angle for each surface. The review found a 246 Hz cycle of the flap at other angles with
-8 to 9 kN m, up to 37 kN. The `hold` of now finds it at 6 of 56 points. It is there only with an empty chamber: with the start `unloaded` the same FMU has
-no cycle. The flap has new gains, and they have no cycle at the points of `hold`, with the two starts.
-
-**Second correction.** The second version said "no cycle at 116 points", with a yaw `kpf` of 5e-12 and a margin of 1.4. That was true for 10 s only. The review found that the yaw
-at -30 deg with -6 kN m and an empty chamber has a cycle that starts late: below 5 N at first, 1.6 kN at 22 s, 5.6 kN at 38 s, 10.6 kN at 78 s, about 140 Hz. At -34 deg it had
-23 kN at 20 s. The bench now has a hold of 80 s, and the yaw has `kpf` 3e-12.
-
 These results are for this model, with its placeholder lines, masses and accumulator. They are not properties
 of the boat. The bench does not show that `lqi` flies calmly; the flights do that (section 8: it does).
 
@@ -39,7 +58,7 @@ of the boat. The bench does not show that `lqi` flies calmly; the flights do tha
 |---|---|---|---|---|
 | `t_ref`, s | 0.1 | 0.1 | 0.1 | Choice: the lag that `lqi` assumes |
 | `kff` | 1 | 1 | 1 | Choice: the full speed of the shaped reference |
-| `kv`, 1/s | 27 | 7 | 11 | Flap, rake: half of the lowest value with a cycle. Yaw: 1.5 times below it. Sections 5.1 and 5.5 |
+| `kv`, 1/s | 27 | 7 | 11 | Flap, rake: half of the lowest value with a cycle. Yaw: 1.5 times below it. The factors 2 and 1.5 are choices. Sections 5.1 and 5.5 |
 | `kpf`, m/Pa | 1e-12 | 3e-12 | 3e-12 | The pair with the largest margins that meets the limits. Sections 5.2 and 5.5 |
 | `v_max`, m/s at the rod | 0.0436 | 0.0983 | 0.0966 | Half of the speed alone. Section 4 |
 | `w_load`, Hz | 20 | 20 | 20 | From the first tuning. Section 5.3 |
@@ -122,12 +141,13 @@ What it covers: one kind of surface at a time, both sides together, at 7 angles 
 the loads 0, trim, the largest of the flights (7, 7 and 0.65 kN m), 8 kN m for the flap, and the margin loads, each with the two signs. The
 other surfaces are at the trim. The reference moves by 0.1 deg for 50 ms, and the last 5 s of 10 s are judged. A cycle is a ripple of
 the rod force above 20 Hz that is more than 20 N, or that grows by more than 1.5 times in 2.5 s. The limits are 446 N for the flap (1 % of the trim force)
-and today's value + 5 % for the rake and the yaw. The part below 20 Hz is the drift; it is reported.
+and today's value + 5 % for the rake and the yaw. The 20 N, the 1.5 times, the 1 % and the 5 % are choices. The part below 20 Hz is the drift; it is reported.
 
 **The two starts.** With the start `loaded` the load is there at the time 0, when the two chambers have the same pressure. A large load then moves the
 rod so fast that one chamber becomes empty. The cavitation check of the Hopsan blocks then keeps that chamber at 0 bar with no flow, while the line beside it is at 50 to
 100 bar. This lasts tens of seconds. It is an effect of the model and of the start, and not a normal state of the actuator. With the start `unloaded` the load comes on in 0.5 s,
-and the two chambers stay full. The two are reported, because a fast motion in flight could also make a chamber empty. The flights of section 8 show no sign of it.
+and the two chambers stay full. The two are reported, because a fast motion in flight could also make a chamber empty. In the flights of section 8 no chamber stays empty,
+but in the turn of 6 deg/s the valve port A of each flap is at 0 bar for 2 to 3 ms (section 8.11).
 
 | Surface, start | Points | With an empty chamber, today / new | With a cycle, today / new | Largest ripple, today | Largest ripple, new | Largest drift, new |
 |---|---|---|---|---|---|---|
@@ -235,6 +255,8 @@ Two kinds away from the trim at the same time, different loads port and starboar
 | `flip`, lowest junction, bar | all | 66 | 219 | none |
 | `all_six`, lowest junction, bar | all | 51 | 135 | none |
 
+The yaw error after 1 s of `load` is 8 to 15 times that of today, but only 0.003 deg. The cause is the lower `kv` (11 against 60 1/s), with no integral term that takes the rest away. It is not noise of the samples.
+
 ## 4. The speed limit of each surface
 
 For the rate limit of the MPC, take the bold column.
@@ -262,6 +284,8 @@ For the rate limit of the MPC, take the bold column.
 | 0.4 | 0.99 | 0.98 | 1.00 | 198 |
 
   The numbers under flap, rake and yaw are the lowest rate as a part of `v_max`. The result is `f` = 0.5.
+- The loads of the flights with the new loop are larger than those above: -7663, -7189 and 1376 N m (section 8.11). With them the six hold 0.955 (flap), 0.961 (rake) and 0.988 (yaw) of `v_max`, so the rule of 0.95 is
+  still met, with little margin for the flap. The one common part and the 0.95 are choices, and they cost speed: `f` = 0.6 gives 0.94. (`six.py` of the final review, `<W>/bench/final_review/`; `<W>` is in section 8.10.)
 - At the margin loads the rakes do not hold `v_max` when the six move: 3.5 deg/s at 25 kN m (README of the hydraulics,
   "Margin cases").
 
@@ -357,9 +381,10 @@ No corner gives a cycle in `hold` (start `loaded`), and the corner now makes no 
 ### 5.4 `n_min` and a low supply
 
 - `n_min` 0.05, 0.1 and 0.2: no cycle, and the same step times at the trim load. At 25 kN m, 0.2 makes the rake slower in one direction (86 ms, not 78).
-- These two checks have the yaw `kpf` of the second version, 5e-12, and holds of 10 s.
-- Supply at 150 bar with the loop at 250 bar, start `loaded`: nothing grows. The steps are slower: flap at trim 143 and 95 ms at 0.5 deg. At the margin loads the pressure is too
-  low to hold: at -9 kN m the flap is 1.06 deg from its reference after the 2 s of the start. Two points have a ripple while the surface creeps: the flap at 10 deg with +9 kN m
+  This check has the yaw `kpf` of the second version, 5e-12, and holds of 10 s.
+- Supply at 150 bar with the loop at 250 bar, with the gains of section 2 (run of the final review, `<W>/bench/final_review/low.json`): no cycle in the long hold of 80 s, at its 46 points with the two starts, and the ripple at the end is 0.0 N.
+  In `hold` no ripple grows. The steps are slower: flap at trim 143 and 95 ms at 0.5 deg, rake 131 to 147, yaw 108 to 111. At the margin loads the pressure is too
+  low to hold: at -9 kN m the flap is 1.07 deg from its reference after the 2 s of the start. Two points of `hold`, start `loaded`, have a ripple while the surface creeps: the flap at 10 deg with +9 kN m
   (1.5 kN at 23 Hz) and the rake at 6 deg with +25 kN m (0.5 kN at 24 Hz).
 
 ### 5.5 The yaw, in the long hold
@@ -384,9 +409,11 @@ A pair is taken only if it has no cycle at the angles of `hold` in 80 s and with
 
 ## 6. Extreme inputs
 
-- **A load above the stall load:** flap at +30 and -30 kN m for 1 s. Each value stays finite, the flap moves about 1.3 deg, and 2 s after the
-  load is back at trim it is within 0.005 deg of its reference.
-- **A reference that changes side each 50 ms:** the case `flip` above. The motion is 0.15 to 0.17 of the reference.
+- **A load above the stall load:** flap at +30 and -30, rake at +60 and -60, yaw at +20 and -20 kN m, for 1 s. Each value stays finite. The flap moves 1.2 to 1.4 deg, the rake 0.3 to 0.7 and the yaw 2.4 to 3.5. 2 s after the
+  load is back at trim, each is within 0.005 deg of its reference.
+- **A start far from 0 deg.** The shaped reference starts at 0 deg, and the start lasts 2 s. With a rake above about 9.7 deg, and the flap and the yaw far from 0 deg too, this is not enough: the rake is then 0.022 deg from its reference at 9.8 deg (flap -8,
+  yaw 30 deg), and 0.11 deg at 9.9 deg (flap -8.9, yaw 34.5 deg). After 3 s the last one is 0.001 deg. The rake alone at 10 deg is within 0.002 deg after 2 s. The boat starts at the trim, so this has no effect on the flights.
+- **A reference that changes side each 50 ms:** the case `flip` above. The motion is 0.15 to 0.17 of the reference. The limit of the test, 0.3, is a choice; from 0 deg, `main` gives 0.34 to 0.71.
 - **A reference outside the travel: the clip.** The reference is clipped to the travel, 0 to `stroke`, before the shaped reference.
   This is an addition of 2026-12-23 to the design. Reason: without it, the shaped reference goes on past the end stop, and the rod
   waits until it is back. The reference was outside the travel for 4 s, then went to 0 deg:
@@ -425,7 +452,10 @@ in calm water at 25 kt. In flight `a` the rms change of each command in one peri
 |---|---|---|
 | `a`, `b`, `rt` | below 0.001 | Only by the start: about 0.001 deg of command |
 | Height step, speed step | 0.0003 | Hardly: they are symmetric |
-| Turns of 2 and 6 deg/s (section 8.11) | 2.95 and 8.55 | Yes: 0.03 to 0.21 deg of 10 Hz in the commands in the first second, and command changes of up to 37 deg |
+| Turns of 2 and 6 deg/s (section 8.11) | 2.95 and 8.55 | Yes: command changes of up to 37 deg. The 10 Hz part in the first second is at most 0.02 deg (below) |
+
+**The 10 Hz part in the first second of a turn.** The commands have one sample each 50 ms, so 10 Hz is a part that changes its sign at each sample. A difference of the order n, over 2^n, with the sign turned at each sample, keeps this part and makes a slow move smaller. With the order 7, on the samples from the set on, mean over 1 s, the new loop has 0.007 to 0.011 deg (flap), 0.002 to 0.008 (rake) and
+0.0004 to 0.017 (yaw); the lags have up to 0.009, 0.008 and 0.041. The order 3 of the table in section 8.11 gives 0.03 to 0.21 deg for the flap and the yaw: that is mostly the move itself. With the order 15 most values are smaller again (0.011 deg at most), so these are upper limits, and the true 10 Hz part was not separated from the move. Script: `<W>/tmp/tenhz.py`.
 
 What is not perfect:
 
@@ -537,7 +567,7 @@ At the height step the flap and the rake are at `v_max`. The rates over one peri
 | Largest pump flow, l/min | 27.6 | 27.6 | 27.6 | 2.99 | 26.7 at 20.58 s | 4.20 |
 | Relief flow | 0 | 0 | 0 | 0 | 0 | 0 |
 
-The flap load of the new height flight, -7643 N m, is above the -6986 N m that the bench used for `v_max` (section 4). It is below the margin load of 9 kN m.
+The flap load of the new height flight, -7643 N m, is above the -6986 N m that the bench used for `v_max`. With a larger load, -7663 N m, the six still hold 0.955 of it (section 4). It is below the margin load of 9 kN m.
 
 Largest difference of a surface from its reference, deg (flap / rake / yaw): flight `a`: lags 0.000 / 0.000 / 0.006, today 1.95 / 0.91 / 2.60, new 0.013 / 0.002 / 0.009. Height step: lags 11.7 / 3.2 / 0.09,
 today 14.1 / 4.0 / 2.60, new 12.9 / 3.5 / 0.09.
@@ -613,7 +643,7 @@ The limits of design section 7 hold for these results:
 - The line lengths, the masses, the accumulator and the pump regulator are placeholders. The gains, pressures, flows and times are those of this model, not of the boat. The gains need a step test on the real cylinders.
 - The return pressure of 4 bar is the value of the sheets, and no sensor measures it. pA and pB are at the valve, so the pressure drop of the lines goes into the load estimate in fast moves.
 - The model has no noise and no resolution of the sensors. A real sensor gives small command changes all the time, in roll and yaw too. How the lateral mode reacts to them was not tested (section 8.3).
-- When the supply pressure falls much, the rod does not follow its reference. The lowest junction pressure here was 204.9 bar, so this was not tested.
+- When the supply pressure falls much, the rod does not follow its reference. The lowest junction pressure in the flights was 196.1 bar (section 8.11), so this was not tested in flight.
 
 - The oscillation is lateral, and only the two turns excite roll and yaw. They were flown at 25 kt and 1.0 m, one direction, up to 6 deg/s, in lockstep.
 
@@ -693,7 +723,7 @@ So the new loop is slower in turn rate than the lags and has more overshoot in r
 | | flap | 0.089 | 0.00038 | 0.000021 | 0.0000001 | 0.0000001 | 0.0000005 |
 
 - Time constant of the new loop from these steps: 0.3 to 0.5 s between 1 and 2 s after the set, where the values fall evenly. At the end of the turn of 6 deg/s the yaw stays at 0.000035 deg from 1 to 2 s, and is at 0.0000049 deg at 3 s, 0.5 s again. The lags have about 0.3 s. These are estimates: the slow
-  part of the move is also in the values of the first two seconds. After 5 s there is only the level of the noise, so no time constant can be given.
+  part of the move is also in the values of the first two seconds. After 5 s there is almost only the level of the noise, so no time constant can be given. In the turn of 6 deg/s there are small bursts of 0.000001 to 0.000002 deg from 28.5 to 31 s and near 37 s (means over 0.5 s; the lags have 0.0000004 or less there). They do not stay, and their cause is not known.
 - Today's loop has no decay: the amplitude is the same 5, 10 and 15 s after each set.
 
 **The actuators.** Angles, `v_max` and pressures of the new loop, at 1 ms, port and starboard together. "On `v_max`" is the time in the 5 s after a set where the shaped reference is at its speed limit. It was calculated from the references with the equations of design section 4; the larger surface, start / end.
@@ -713,8 +743,19 @@ So the new loop is slower in turn rate than the lags and has more overshoot in r
   With today's loop the rakes are below -3.4 deg for 0.87 s and 1.32 s in the turn of 6 deg/s.
 - **The empty port.** pA of the two flaps is at 0 bar for 2 to 3 ms, 0.25 to 0.30 s after a set of 6 deg/s. The flap moves toward a negative angle at `v_max`, so the rod extends with the load, and at that moment a new command stops this motion (port: the reference changes from -3.75 to -1.76 deg). No chamber stays empty: at the end of the flight the force balance is within 1.8 N. Today's loop has this for up to 9 ms, again and again (3.9 to 4.3 s in total for each flap).
 - The lowest junction pressure is 196.1 bar in each turn.
-- The rake and yaw loads of the turn of 6 deg/s are above those that the bench used for `v_max` (6941 and 633 N m), and the flap load too (6986). All are below the margin loads.
+- The rake and yaw loads of the turn of 6 deg/s are above those that the bench used for `v_max` (6941 and 633 N m), and the flap load too (6986). With them the six still hold 0.955 to 0.988 of `v_max` (section 4). All are below the margin loads.
 - **Ripple above 20 Hz:** it dies out. The largest, after a set, is 57 kN for a flap, 12 kN for a rake and 12 kN for a yaw. It falls with the slow end of the move: for a flap at 6 deg/s, peak to peak over 1 s, 372 N at 4 s, 114 N at 10 s and 39 N at 16 s after the start of the turn. In the last 5 s of the flight it
   is 19 N or less (flap), 6 N (rake) and 0.1 N (yaw), and it still falls. After the turn of 2 deg/s it is below 2 N. Today it is 47 to 101 kN for the flaps all the time.
 
 The turns were flown with the start at 25 kt and 1.0 m, one direction, and lockstep. The scripts are `turn.py` and `turn1ms.py` in `<W>/tmp/`, the flights `<W>/runs/turn2_*` and `turn6_*`.
+
+## 9. Corrections of earlier versions
+
+**First correction (sections 3 and 5).** The first version of this record said "no surface has a cycle". That was wrong for the values of that version
+(flap `kv` 26, `kpf` 3e-12). Its `hold` had one angle for each surface. The review found a 246 Hz cycle of the flap at other angles with
+8 to 9 kN m, up to 37 kN. The `hold` of now finds it at 6 of 56 points. It is there only with an empty chamber: with the start `unloaded` the same FMU has
+no cycle. The flap has new gains, and they have no cycle at the points of `hold`, with the two starts.
+
+**Second correction (sections 3 and 5.5).** The second version said "no cycle at 116 points", with a yaw `kpf` of 5e-12 and a margin of 1.4. That was true for 10 s only. The review found that the yaw
+at -30 deg with -6 kN m and an empty chamber has a cycle that starts late: below 5 N at first, 1.6 kN at 22 s, 5.6 kN at 38 s, 10.6 kN at 78 s, about 140 Hz. At -34 deg it had
+23 kN at 20 s. The bench now has a hold of 80 s, and the yaw has `kpf` 3e-12.

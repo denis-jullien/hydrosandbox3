@@ -123,9 +123,11 @@ At a stop the angle of the hydraulics can be a little outside the travel of the 
 limits it and gives the line "the command ... is ... outside its limits", also when the command of
 the controller was inside.
 
-The record of its flights is `docs/validation/poc_hydraulics.md`. Read its section 1 first: with the
-FS2 strategy `lqi` the boat holds its height and pitch, but the commands oscillate during the whole
-flight and the supply pressure is low.
+The record of its flights is `docs/validation/poc_actuator_loop.md`. Read its summary first: with the
+actuator loop of 2026-12-23 and the FS2 strategy `lqi`, the commands do not oscillate in the flights
+flown (calm water, 25 kt, a height step, a speed step, turns up to 6 deg/s). Real time was flown at
+the trim only. `docs/validation/poc_hydraulics.md` is the record of the loop before it, with which the
+commands oscillated during the whole flight and the supply pressure was low.
 
 The topics and their QoS, for a node that subscribes (`hs_plant/plant_node.py`):
 

@@ -42,8 +42,9 @@ LINKS = tuple(
 
 def hydraulics() -> fmu_drive.FmuDrive:
     """A new drive. The internal step of 50 us and the settling of 2 s come from the measurement
-    of the design, section 4: against 20 us the angles differ by 0.06 deg or less, and after 2 s
-    each surface is within 0.003 deg of its reference."""
+    of the design, section 4: against 20 us the angles differ by 0.06 deg or less (measured with the
+    actuator loop before 2026-12-23). After 2 s at the trim each surface is within 0.005 deg of its
+    reference (`docs/validation/poc_actuator_loop.md`, section 3)."""
     return fmu_drive.FmuDrive(HERE / "hydraulics" / "poc_fmu.fmu", LINKS,
                               internal_step_s=5e-5, settle_s=2.0)
 
