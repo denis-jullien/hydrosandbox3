@@ -1,6 +1,6 @@
 # The hull, step 1: contact and floating
 
-Date: 2026-12-23. State: APPROVED by Denis 2026-12-23 ("yes", D1 to D4 as proposed). Build steps 1 to 4 are done (section 11).
+Date: 2026-12-23. State: APPROVED by Denis 2026-12-23 ("yes", D1 to D4 as proposed). The build is done (section 11); the results are in `docs/validation/hull.md`.
 
 Denis, 2026-12-23: "could you look into adding hull support ? in fcs-sandbox we had an
 implemetation, whith care on handling dynamics effect". Then "ok" to: contact during flight
