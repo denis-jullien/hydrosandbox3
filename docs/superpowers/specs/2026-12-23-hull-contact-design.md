@@ -1,6 +1,6 @@
 # The hull, step 1: contact and floating
 
-Date: 2026-12-23. State: APPROVED by Denis 2026-12-23 ("yes", D1 to D4 as proposed). Nothing is built.
+Date: 2026-12-23. State: APPROVED by Denis 2026-12-23 ("yes", D1 to D4 as proposed). Build step 1 is done (section 11).
 
 Denis, 2026-12-23: "could you look into adding hull support ? in fcs-sandbox we had an
 implemetation, whith care on handling dynamics effect". Then "ok" to: contact during flight
@@ -179,3 +179,22 @@ FS2 has 9 % median error in lift on the 22 cases. This is a comparison, not a ta
 
 1. Section added mass and tables, C2. 2. `hs.Hull` and the MiniPOC file. 3. Forces and the time
 scheme on a hull alone, C3 to C6. 4. `advance`, health lines, output, C1, C7, C8. 5. The record page.
+
+## 11. Build notes
+
+**Step 1, 2026-12-23.** `hydrosandbox.hull.section` and `hydrosandbox.hull.tables`.
+
+- C2 passes: half circle, wedges of 5 to 70 deg and the square are within 0.2 % of the closed
+  forms (`korotkin2009` section 5.7.3, `faltinsen2005` eq. 9.63).
+- MiniPOC hull (one demihull, closed mesh, 124.307 l): the volume of 60 stations is 124.313 l. The
+  wet areas are those of the FS2 table to all printed digits, the added mass is within
+  approximately 1 % at 21 points at 0.02 to 0.1 m of immersion, upright only. Tables of 30
+  stations, 7 heel angles and 32 immersions take 50 s.
+
+**Open: the pile-up of the water (found in step 1, not in sections 4 and 9).** `garme2005` reads
+the added mass at the draught times a factor `C_pu = pi/2 - beta (1 - 2/pi)` (`garme2004` eq. 3,
+`beta` the deadrise angle). This design reads it at the undisturbed surface, as FS2 does. For a
+dry-chine wedge the added mass goes with the square of the draught, so the entry force of the
+source is `C_pu^2` times larger: 2.1 times at 20 deg. `tveitnes2001` section 9.1 measured a factor
+of pi/2 and 0.89 times the Wagner-Sydow added mass. The formula has no `beta` for a round section
+(gap). Proposed: run C3 with the factor and without it, then Denis decides.
