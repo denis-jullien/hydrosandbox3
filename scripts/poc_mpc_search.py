@@ -18,7 +18,9 @@ error, no hydraulics, no noise and no sea.
 
 The steady-state target of the MPC is solved in a thread of its own, so its time of arrival
 depends on the load of the computer. Here it always arrives one period after it was asked for, so
-that a flight does not depend on the other processes.
+that a flight does not depend on the other processes. This is optimistic: in the model flights of
+Task 2 of the plan the target came two periods after it was asked for. It is equal for all
+settings.
 
 **The choice rule** (`judge`, `choose`), written before the results:
 
@@ -41,6 +43,12 @@ changes its sign each period), and the change in one period, which shows a cycle
 Each must die out: its largest value in the last 10 s is at most its floor, or at most half of the
 largest value in the 10 s before. The floors are choices: 1e-5 deg for the 10 Hz part (the HS
 flights of the MPC have up to 6e-7 deg) and 1e-3 deg for the change (the floor of "calm").
+
+**What "good" does not show.** In the search of 2026-12-24 all 36 settings were good, and 338 of
+the 432 flights passed the check of the 10 Hz part only by its floor. So "good" did not separate
+the settings there: it only says that none of them has a cycle on the model. The check can fail:
+today's setting in `turn6` fails it at a real lag of 1 s (10 times T), and at 2 s the hull is in
+the water too.
 
 The other columns (steps, lowest heights, refused plans, solve time) are not in the rule.
 """
@@ -71,7 +79,9 @@ SERVO_RATE_DEG_S = (5.0, 10.0, 20.0)
 LAGS = (0.5, 1.0, 2.0)                     # the real lag of the plant, over T
 
 PERIOD_S, PLANT_STEP_S, END_S = 0.05, 0.0125, 65.0
-SUBSTEPS = 4                               # of RK4 in one plant step, a choice: see `fly`
+# RK4 steps in one plant step, a choice: 3.1 ms, about 1/5 of the shortest real lag (15 ms). The
+# flights agree with those of an implicit integrator (Task 2 of the plan) within 0.7 mm of height.
+SUBSTEPS = 4
 DEG = math.pi / 180.0
 
 # The flights of the plan: (time in s, set, value added to the start value in SI units).
@@ -91,7 +101,7 @@ AFTER_TURN_S = 5.0
 CALM_DEG = 0.05        # of the plan
 
 FCS_SANDBOX2 = Path(os.environ.get(
-    "FCS_SANDBOX2", "/home/denis/claude-scratch/2026-12-17/controller/fcs-sandbox2-merge"))
+    "FCS_SANDBOX2", "/home/denis/chGit/fcs-sandbox2"))     # the default of vessel_loop_gate.py
 
 
 @dataclass(frozen=True)
@@ -307,6 +317,35 @@ class _NextPeriod:
         del wait
 
 
+def reset(thing: Any, **values: Any) -> None:
+    """Set attributes that `thing` already has. An AttributeError, and nothing set, for a name that
+    it does not have: a plain assignment would make a new one and leave the old value in use."""
+    gone = [name for name in values if not hasattr(thing, name)]
+    if gone:
+        raise AttributeError(f"{type(thing).__name__} has no {', '.join(gone)}: FS2 or pycontrol "
+                             "changed, and a flight would start with the state of the one before")
+    for name, value in values.items():
+        setattr(thing, name, value)
+
+
+def check_plant(servos: Sequence[Any], flap_rates: Sequence[Any], lag_s: float,
+                limits: Mapping[str, float]) -> None:
+    """ValueError if the six servos and the flap rates of the plant do not have the real lag
+    `lag_s` and the hard speed limits (rad/s by kind: flap, rake, yaw)."""
+    gone = set(THINGS) - {servo.name for servo in servos}
+    if gone or not flap_rates:
+        raise ValueError(f"the plant has no servo {', '.join(sorted(gone))}" if gone
+                         else "no flap of the plant has a FlapRate")
+    parts = [(servo.name, servo, limits[servo.name.split("_")[0]]) for servo in servos]
+    parts += [("FlapRate", rate, limits["flap"]) for rate in flap_rates]
+    for name, part, limit in parts:
+        if part.time_constant != lag_s:
+            raise ValueError(f"{name} of the plant has the lag {part.time_constant}, not {lag_s}")
+        if getattr(part, "hard_limit", None) != limit:
+            raise ValueError(f"{name} of the plant has the hard limit "
+                             f"{getattr(part, 'hard_limit', None)}, not {limit}")
+
+
 def _module(name: str) -> Any:
     """A module of FS2: the default environment, where the rest of this file runs, has none."""
     return importlib.import_module(name)
@@ -322,8 +361,12 @@ def _plant_craft(lag_s: float) -> Any:
     limit = hs.HS_VALUES.rate_limits["flap"]
 
     class LimitedServo(servo_class):
+        @property
+        def hard_limit(self) -> float:
+            return self.rate_limit
+
         def contribute(self, s: Any) -> Any:
-            top = self.rate_limit
+            top = self.hard_limit
             rate = ca.fmax(-top, ca.fmin(top, (s[self.command] - s[self.angle])
                                          / self.time_constant))
             return contributor.Contribution(states_dot={self.angle: rate},
@@ -331,11 +374,15 @@ def _plant_craft(lag_s: float) -> Any:
                                             limits={self.angle: self.angle_limits})
 
     class LimitedFlapRate(flap_rate_class):
+        @property
+        def hard_limit(self) -> float:
+            return limit
+
         def normal_lift(self, rho: Any, chord: Any, span: Any, in_plane_speed: Any,
                         beta_dot: Any) -> Any:
             """As the parent, with no acceleration at the speed limit."""
             b = 0.5 * chord
-            free = ca.fabs(beta_dot) < limit * (1.0 - 1e-9)
+            free = ca.fabs(beta_dot) < self.hard_limit * (1.0 - 1e-9)
             beta_ddot = ca.if_else(free, -beta_dot / self.time_constant, 0.0)
             return -rho * b * b * (in_plane_speed * self.T4 * beta_dot
                                    + b * self.T1 * beta_ddot) * span
@@ -343,9 +390,13 @@ def _plant_craft(lag_s: float) -> Any:
     before = physical.SERVO_TAU
     try:
         physical.SERVO_TAU, rom.Servo, rom.FlapRate = lag_s, LimitedServo, LimitedFlapRate
-        return hs.craft()
+        craft = hs.craft()
     finally:
         physical.SERVO_TAU, rom.Servo, rom.FlapRate = before, servo_class, flap_rate_class
+    check_plant(rom.servos_of(craft.parts),
+                [s.flap.unsteady for s in craft.parts.surfaces if s.flap], lag_s,
+                hs.HS_VALUES.rate_limits)
+    return craft
 
 
 def fly(out: Path, setting: Setting, build: Path) -> None:
@@ -387,7 +438,8 @@ def fly(out: Path, setting: Setting, build: Path) -> None:
     strategy = plan.build(subject, build)
     driver = strategy._driver
     driver._executor.shutdown()
-    driver._executor = targets = _NextPeriod()
+    targets = _NextPeriod()
+    reset(driver, _executor=targets)
     plants = {lag: pycontrol.Plant(_plant_craft(lag * setting.lag_s), PLANT_STEP_S, SUBSTEPS)
               for lag in {lag for lag, _ in todo}}
     for plant in plants.values():
@@ -402,8 +454,8 @@ def fly(out: Path, setting: Setting, build: Path) -> None:
         began, plant = time.perf_counter(), plants[lag]
         targets.solve_s.clear()
         # a new flight: no target of the flight before
-        driver._last = driver._pending = driver._attempted_at = driver._attempted = None
-        strategy._clock = 0.0
+        reset(driver, _last=None, _pending=None, _attempted_at=None, _attempted=None)
+        reset(strategy, _clock=0.0)
         x, u = x0.copy(), u0.copy()
         strategy.start(x, u)
         start, states, sets, commands, accepted, solve = (dict(poc.default_setpoint), [x], [], [],

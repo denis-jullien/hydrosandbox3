@@ -3,6 +3,7 @@ on made-up series. No flight is flown here."""
 
 import json
 from dataclasses import replace
+from types import SimpleNamespace
 
 import numpy as np
 import pytest
@@ -16,12 +17,14 @@ from scripts.poc_mpc_search import (
     SETTINGS,
     TODAY,
     Series,
+    check_plant,
     choose,
     dies_out,
     hull_height,
     judge,
     missing,
     numbers,
+    reset,
     save_numbers,
     step_answer,
     ten_hz,
@@ -257,3 +260,53 @@ def test_a_stopped_run_goes_on_with_the_flights_that_are_missing(tmp_path):
     rest = missing(tmp_path, TODAY)
     assert set(whole) - set(rest) == {(2.0, "kick")}
     assert json.loads((tmp_path / f"{TODAY.name}_lag2_kick.json").read_text())["in_the_air"]
+
+
+# --- the checks before a flight --------------------------------------------------------------------
+
+def test_a_reset_sets_the_attributes_that_exist():
+    driver = SimpleNamespace(_last=1, _pending=2, other=3)
+    reset(driver, _last=None, _pending=None)
+    assert vars(driver) == {"_last": None, "_pending": None, "other": 3}
+
+
+def test_a_reset_of_a_renamed_attribute_is_refused():
+    """A plain assignment makes a new attribute, and the old target goes into the next flight."""
+    driver = SimpleNamespace(_latest=1, _pending=2)
+    with pytest.raises(AttributeError, match="_last"):
+        reset(driver, _pending=None, _last=None)
+    assert vars(driver) == {"_latest": 1, "_pending": 2}      # nothing is half done
+
+
+LIMITS = {"flap": 0.31, "rake": 0.10, "yaw": 0.39}
+
+
+def plant_parts():
+    servos = [SimpleNamespace(name=name, time_constant=0.2, hard_limit=LIMITS[name[:-2]])
+              for name in ("flap_P", "flap_S", "rake_P", "rake_S", "yaw_P", "yaw_S")]
+    return servos, [SimpleNamespace(time_constant=0.2, hard_limit=0.31) for _ in range(4)]
+
+
+def test_a_plant_with_the_real_lag_and_the_limits_is_accepted():
+    check_plant(*plant_parts(), 0.2, LIMITS)
+
+
+@pytest.mark.parametrize("which", [0, 1], ids=["servo", "flap rate"])
+@pytest.mark.parametrize(("name", "value"), [("time_constant", 0.1), ("hard_limit", 0.5),
+                                             ("hard_limit", None)])
+def test_a_plant_with_another_lag_or_no_limit_is_refused(which, name, value):
+    parts = plant_parts()
+    if value is None:
+        delattr(parts[which][0], name)            # the class of the model, without the limit
+    else:
+        setattr(parts[which][0], name, value)
+    with pytest.raises(ValueError, match="lag" if name == "time_constant" else "limit"):
+        check_plant(*parts, 0.2, LIMITS)
+
+
+def test_a_plant_with_no_flap_rate_or_a_missing_servo_is_refused():
+    servos, rates = plant_parts()
+    with pytest.raises(ValueError, match="flap"):
+        check_plant(servos, [], 0.2, LIMITS)
+    with pytest.raises(ValueError, match="yaw_S"):
+        check_plant(servos[:-1], rates, 0.2, LIMITS)
