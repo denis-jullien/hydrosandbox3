@@ -619,7 +619,7 @@ head sea of 0.25 m. This is at 6 m/s, straight, in lockstep, with true states (n
 
 ### 9.1 Setup
 
-- HS `11bd31b4` with `ros/scripts/minipoc_disturbed.py` added; FS2 `83e0c99d` for the MiniPOC
+- HS `11bd31b4` with `ros/scripts/disturbed_flight.py` added; FS2 `83e0c99d` for the MiniPOC
   (checkout `d9ceb307`, which changes only the SiFly).
 - The default pitch of the FS2 `lqi` is -2.9 deg, and its table is made at trims at that pitch.
   In sections 3 and 4 it was 0 deg. The run file still starts at its trim at pitch 0.
@@ -632,7 +632,7 @@ head sea of 0.25 m. This is at 6 m/s, straight, in lockstep, with true states (n
 ```
 FCS_SANDBOX2=~/chgit/fcs-sandbox-hs3 HS_STORE=<store with the drag and hull tables> \
   systemd-run --user --scope -q -p MemoryMax=12G -p MemorySwapMax=0 \
-  pixi run -e ros python ros/scripts/minipoc_disturbed.py fly --folder <folder>
+  pixi run -e ros python ros/scripts/disturbed_flight.py fly --vessel minipoc --folder <folder>
 ```
 
 The store of these flights is `~/claude-scratch/2026-12-23/desk-water/store`; the results are in

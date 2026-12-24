@@ -25,6 +25,10 @@ of the hull base line above calm water.
 | 10 | 12.9 | 0.37 m | -0.03 m |
 | 16 | 20.1 | 0.06 m | -0.34 m |
 
+**Corrected in the build:** `lqi` holds the turn of 8 deg/s for each larger value (`poc_loop.md`,
+6.5; flown: 7.85 deg/s, bit-equal for 8, 10 and 12). So with `lqi` the rows of 10 and 16 deg/s do not
+occur, and the low hull stays dry in calm water. It touches in a push and in a sea.
+
 FS2 accepts turn rates to 16 deg/s and flight heights from 0.6 to 1.4 m. FS2 states 0.04 m of
 clearance for its model at 25 kt and 15.4 deg/s (`poc/control.py`). In a sea the margin is less.
 
@@ -149,3 +153,21 @@ the code and not tested: check P2.
 1. The hull file, `hs.Hull` in `poc.py`, P1 and P3. 2. `scripts/validate_hull.py` for the two
 crafts, P4 and P5. 3. The flights P6 to P8, with P2 and P9. 4. The POC section in `hull.md`, the
 correction in the step 1 design.
+
+## 10. The build, 2026-12-24
+
+| Check | Result |
+|---|---|
+| P1 | bit-equal, both run files |
+| P2 | hulls 0.27 m deep in 33 steps, no fault |
+| P3 | -3.07 mm, -0.017 deg: pass |
+| P4 | as section 4 |
+| P5 | 43 wet cases: lift +8.6 % (median with sign), 18.2 % (median size), drag 53 % low |
+| P6 | hulls 0.24 m deep, back in 1.81 s (3.25 s with no hulls) |
+| P7 | calm water: no touch, `lqi` stops at 8 deg/s. In a sea: 0.59 m deep, the turn holds |
+| P8 | touches of 0.07 and 0.10 m, 0.01 of the weight |
+| P9 | **not kept**: 14.7 ms on the laptop, also with no hulls; the hulls add nothing |
+
+- P6 to P8 fly at the flight height 0.6 m: a push of 400 kN for 0.5 s from 1.0 m did not touch.
+- P7 has a turn in a sea in place of a faster turn, which `lqi` does not fly.
+- `ros/scripts/minipoc_disturbed.py` is now `disturbed_flight.py`, for the two vessels.

@@ -63,7 +63,7 @@ The limit is 5 %: **not a full pass**. The mean over the 8 places is within 5 % 
 the contact with 8 deg of heel has -6.9 %. One single contact can be 12 % off. The motion after
 the contact is much better: 0.07 deg.
 
-At 12.5 ms (the step of the POC) the error goes to -27 %. The POC needs smaller steps in contact.
+At 12.5 ms the error of the MiniPOC goes to -27 %. The hull of the POC is longer: section 7.
 
 ## 4. The CFD of the two hulls
 
@@ -170,3 +170,117 @@ controller. A flight with dry hulls is bit-equal to one with no hulls (60 steps)
 On the laptop (i9-12900H, RTX A2000), median: 9.6 ms with wet or dry hulls in calm water; 11.6 ms
 wet and 11.2 ms dry in a sea of 225 components. The hull work runs while the GPU works. **Not
 measured:** the limit of 4 ms on the record machine (Ryzen 9 5900X, RTX 5060 Ti).
+
+## 7. The POC
+
+2026-12-24. Design: `docs/superpowers/specs/2026-12-24-poc-hull-contact-design.md`. Two hulls at
+3.029 m to each side, 30 t, each hull 32.95 m3 and 15.04 m long. The laws are those of the MiniPOC.
+Commands: `scripts/validate_hull.py float|steps|cfd --vessel poc`.
+
+**What you can use it for:** a hull that touches the water in flight, and what the boat does then.
+**Not good:** the first load of a contact with the bow down (18 % too small), and the load of a hull
+at 0.2 to 0.5 m of depth (7.2 below).
+
+### 7.1 Floating position and dry flight
+
+- Mesh: the body origin 1.00173 m below the water, bow down 0.0705 deg. The tables: -3.07 mm and
+  -0.017 deg. The limit is 5 mm and 0.05 deg: **pass**.
+- 60 steps with dry hulls are bit-equal to 60 steps with no hulls, in `plant.py` and in
+  `plant_hydraulic.py`. In a push with the hulls 0.27 m deep the hydraulics have no fault.
+
+### 7.2 The RANS cases
+
+66 StarCCM cases of one hull (`hull_cfd_poc.csv`). **They are not a pass test:** the geometry is not
+exactly ours, and there is no record of the setup. The table has the 43 cases with a lift of more
+than 1 kN. All rows: the command prints them.
+
+| Cases | Count | Median error, lift | Lift (with sign) | Drag (with sign) |
+|---|---|---|---|---|
+| poc | 43 | 18.2 % | +8.6 % | -53 % |
+| C_v 2 and more | 21 | 18.2 % | +7.1 % | -33 % |
+| C_v below 2 | 22 | 17.1 % | +11.2 % | -68 % |
+
+- At 1.0 m of depth the lift is within 8 %. At 0.5 m it is 7 to 60 % high, at 0.2 to 0.4 m from
+  73 % low to 97 % high. At 0.1 m and less HS does not have the lift of the CFD at all; it is then
+  1.6 kN or less. A small depth has a small load, so a small error of the depth is a large part.
+- 32 of the MiniPOC cases of section 4 are also POC runs, at other scale. Where the two sets have
+  the same pose they differ by 3 to 9 % where the lift is more than 1 kN, so the data have their own
+  spread. The cause is not known.
+- The drag has the same gap as in section 4: no wave drag.
+
+### 7.3 The length of the step
+
+Steps of 12.5 ms against 0.5 ms, 0.5 s, the weight carried by the foils. The value is the largest
+mean over 50 ms (4 steps). The errors of the last three columns are at the end.
+
+| Down m/s | Trim deg | Forward m/s | Heel deg | Side m/s | Mean of 50 ms, g | Error, mean of 8 | Error, range | Roll error deg | Pitch error deg | Height error mm |
+|---|---|---|---|---|---|---|---|---|---|---|
+| 1 | 0 | 0 | 0 | 0 | 0.138 | -1.5 % | -2.0 to -1.2 % | 0.000 | 0.006 | 6.6 |
+| 2 | 0 | 0 | 0 | 0 | 0.386 | -1.9 % | -2.0 to -1.8 % | 0.000 | 0.006 | 9.2 |
+| 0.5 | 0 | 12.86 | 0 | 0 | 0.042 | +1.5 % | +0.2 to +2.9 % | 0.000 | 0.025 | 7.9 |
+| 1 | 0 | 12.86 | 0 | 0 | 0.227 | -5.9 % | -6.6 to -5.5 % | 0.000 | 0.041 | 12.1 |
+| 2 | 0 | 12.86 | 0 | 0 | 0.420 | -4.7 % | -5.0 to -4.6 % | 0.000 | 0.031 | 12.5 |
+| 1 | 2 | 12.86 | 0 | 0 | 0.193 | -5.0 % | -5.3 to -4.5 % | 0.000 | 0.016 | 4.3 |
+| 1 | -2 | 12.86 | 0 | 0 | 0.218 | -18.4 % | -24.3 to -8.9 % | 0.000 | 0.080 | 19.0 |
+| 0.5 | 0 | 12.86 | 8 | 0 | 0.016 | +8.2 % | +7.4 to +9.0 % | 0.019 | 0.012 | 6.8 |
+| 0.5 | 0 | 12.86 | 20 | 0 | 0.030 | +0.4 % | -1.1 to +1.9 % | 0.012 | 0.009 | 6.7 |
+| 0.5 | 0 | 12.86 | 20 | 1 | 0.031 | +0.8 % | -0.7 to +2.3 % | 0.011 | 0.009 | 6.8 |
+| 1 | 0 | 18 | 0 | 0 | 0.272 | -8.3 % | -9.7 to -7.4 % | 0.000 | 0.065 | 16.1 |
+| 1 | 3 | 7.7 | 0 | 0 | 0.180 | -5.9 % | -7.6 to -4.4 % | 0.000 | 0.035 | 1.4 |
+
+11 of the 12 cases are within 8.3 %. **A stated limit:** the contact with the bow down 2 deg is 18 %
+too soft, and one single contact 24 %. The motion is still within 19 mm and 0.08 deg.
+
+### 7.4 Flights with the FS2 controller
+
+`lqi` of FS2 `d9ceb307`, `vessels/poc/plant_hydraulic.py`, 25 kt, lockstep. All cases fly at the
+least height of the controller, with the hull base line 0.6 m above calm water (the height of the
+table is that of the controller point, 1.729 m more). Each case flies with hulls and with no hulls.
+The push is 500 kN for 0.5 s at the centre of gravity. The turn is 8 deg/s from 15 to 25 s. The sea
+is JONSWAP from ahead, 1.0 m and 5 s, with two seeds. These values are chosen; no source.
+
+```sh
+FCS_SANDBOX2=<FS2 checkout> HS_STORE=<store> \
+  pixi run -e ros python ros/scripts/disturbed_flight.py fly --vessel poc --folder <folder>
+```
+
+`--no-hulls` flies the cases with no hull load. Records:
+`~/claude-scratch/2026-12-24/poc-loop/a`.
+
+| Case | Span, s | Height, m | Height error, mm rms | Pitch, deg | Roll, deg | Speed, m/s | Hull steps in water | Deepest, mm | Hull lift, 4 steps, weights |
+|---|---|---|---|---|---|---|---|---|---|
+| push, before | 12 to 15 | 2.329 to 2.329 | 0.1 | -0.11 to -0.06 | 0.00 | 12.81 to 12.85 | 0 of 240 | 0 | 0.00 to 0.00 |
+| push, after | 15 to 35 | 1.507 to 2.329 | 151.3 | -1.70 to 5.19 | 0.02 | 12.67 to 13.57 | 57 of 1600 | 235 | -0.19 to 0.32 |
+| push, no hulls, before | 12 to 15 | 2.329 to 2.329 | 0.1 | -0.11 to -0.06 | 0.00 | 12.81 to 12.85 | 0 of 240 | 0 | 0.00 to 0.00 |
+| push, no hulls, after | 15 to 35 | 1.472 to 2.329 | 164.4 | -2.13 to 4.69 | 0.02 | 12.79 to 13.71 | 0 of 1600 | 0 | 0.00 to 0.00 |
+| turn, before | 12 to 15 | 2.329 to 2.329 | 0.1 | -0.11 to -0.06 | 0.00 | 12.81 to 12.85 | 0 of 240 | 0 | 0.00 to 0.00 |
+| turn, after | 15 to 35 | 2.320 to 2.339 | 3.0 | -0.90 to 0.20 | 9.95 | 12.83 to 12.95 | 0 of 1600 | 0 | 0.00 to 0.00 |
+| turn, no hulls, before | 12 to 15 | 2.329 to 2.329 | 0.1 | -0.11 to -0.06 | 0.00 | 12.81 to 12.85 | 0 of 240 | 0 | 0.00 to 0.00 |
+| turn, no hulls, after | 15 to 35 | 2.320 to 2.339 | 3.0 | -0.90 to 0.20 | 9.95 | 12.83 to 12.95 | 0 of 1600 | 0 | 0.00 to 0.00 |
+| turn_sea, before | 12 to 15 | 2.302 to 2.481 | 46.8 | -3.31 to -0.79 | 0.45 | 12.71 to 12.89 | 0 of 240 | 0 | 0.00 to 0.00 |
+| turn_sea, after | 15 to 35 | 2.147 to 2.443 | 57.9 | -3.17 to 1.87 | 10.76 | 12.61 to 13.11 | 540 of 1600 | 592 | -0.03 to 0.07 |
+| turn_sea, no hulls, before | 12 to 15 | 2.302 to 2.481 | 46.8 | -3.31 to -0.79 | 0.45 | 12.71 to 12.89 | 0 of 240 | 0 | 0.00 to 0.00 |
+| turn_sea, no hulls, after | 15 to 35 | 2.177 to 2.443 | 54.3 | -3.29 to 1.24 | 10.66 | 12.63 to 13.15 | 0 of 1600 | 0 | 0.00 to 0.00 |
+| sea1, flight | 12 to 35 | 2.164 to 2.622 | 80.6 | -3.31 to 2.57 | 1.00 | 12.55 to 13.02 | 35 of 1840 | 99 | -0.01 to 0.01 |
+| sea1, no hulls, flight | 12 to 35 | 2.163 to 2.623 | 81.7 | -3.31 to 2.61 | 1.01 | 12.55 to 13.02 | 0 of 1840 | 0 | 0.00 to 0.00 |
+| sea2, flight | 12 to 35 | 1.981 to 2.514 | 86.5 | -4.00 to 1.02 | 1.60 | 12.73 to 13.15 | 43 of 1840 | 67 | -0.01 to 0.01 |
+| sea2, no hulls, flight | 12 to 35 | 1.975 to 2.470 | 80.4 | -3.52 to 1.18 | 1.65 | 12.74 to 13.14 | 0 of 1840 | 0 | 0.00 to 0.00 |
+
+- **Push:** the hulls go 0.24 m deep and carry up to 0.32 of the weight. The boat is back within
+  50 mm after 1.81 s, and after 3.25 s with no hulls.
+- **Turn in calm water:** no touch. `lqi` holds 8 deg/s (7.85 flown) for a larger setpoint, so a
+  faster turn was not flown.
+- **Turn in the sea:** the low hull is up to 0.59 m deep, in 540 of 1600 steps, with 0.07 of the
+  weight at most. The boat goes 30 mm lower than with no hulls, and the turn holds.
+- **Sea, straight:** the crests touch the hulls in 35 and 43 of 1840 steps, with 0.01 of the weight.
+  In seed 2 the height error is larger with hulls (86.5 against 80.4 mm). One small touch changes
+  the rest of the flight.
+- The flight with 8 deg/s was made six times in all, with and without hulls and beside other
+  flights: bit-equal.
+
+### 7.5 The time of a step
+
+On the laptop (i9-12900H, RTX A2000), `plant.py`, median: 14.7 ms with dry hulls and with no hulls.
+In a push, the same 50 steps: 13.7 ms with wet hulls and 13.8 ms with no hulls. So the hulls add no
+time that can be seen. **The limit of 12.5 ms is not kept on this laptop, with or without hulls.**
+**Not measured:** the record machine (Ryzen 9 5900X, RTX 5060 Ti).
