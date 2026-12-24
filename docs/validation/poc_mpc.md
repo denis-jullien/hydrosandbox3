@@ -1,11 +1,11 @@
 # The MPC of the POC on the HS plant
 
-Design: `docs/superpowers/specs/2026-12-23-poc-actuator-loop-design.md`, section 5. Plan: `docs/superpowers/plans/2026-12-23-poc-mpc.md`, Tasks 3 and 4. Dates: 2026-12-23 (sections 1 to 3), 2026-12-24 (section 4).
-This record has the solve time beside the plant, the first flights with the lag boat, and the flights with the hydraulics (section 4).
+Design: `docs/superpowers/specs/2026-12-23-poc-actuator-loop-design.md`, section 5. Plan: `docs/superpowers/plans/2026-12-23-poc-mpc.md`, Tasks 3 to 5. Dates: 2026-12-23 (sections 1 to 3), 2026-12-24 (sections 4 and 5).
+This record has the solve time beside the plant, the first flights with the lag boat, the flights with the hydraulics (section 4), and a search for other settings (section 5).
 
 ## Summary
 
-All is for the model of the boat in HS, in calm water, at 25 kt and a flight height of 1.0 m. In the first points the flight controls are six lags of 0.1 s (vessel `poc`); the last points are for the hydraulics (vessel `poc_hydraulic`).
+All is for the model of the boat in HS, in calm water, at 25 kt and a flight height of 1.0 m. In the first points the flight controls are six lags of 0.1 s (vessel `poc`); the later points are for the hydraulics (vessel `poc_hydraulic`), and the last two for the settings.
 
 - **The five flights pass the rule of the plan:** each ends in the air, each is calm, and the MPC accepted its plan in each of the 1301 steps of each flight. No weight was changed.
 - **Solve time beside the plant, real time, on this computer:** mean 13.2 ms, 99 % 17.9 ms, largest 18.7 ms in straight flight. With a turn of 6 deg/s: 14.9, 18.1 and 19.1 ms. The period is 50 ms. The plant had no late step. **This is not the target computer.** The value for the target is 50 ms (Denis, 2026-12-23).
@@ -16,6 +16,8 @@ All is for the model of the boat in HS, in calm water, at 25 kt and a flight hei
 - **The hydraulics, `mpc`: the five flights pass**, with the old and with the new rake gains, and are almost those of the lag boat: 1.0 s to 90 % of the height step, 16 mm overshoot, 25 and 50 mm below the set height in `turn6`. It accepted its plan in each of the 1301 steps of each flight.
 - **The hydraulics, `lqi`: four of the five flights are calm. `speed` is not:** at 27 kt a 10 Hz oscillation of the lateral commands grows and stays at 0.0036 deg. The old rake gains give the same. `mpc` does not have it (section 4.4).
 - **New rake gains:** `kv` 5 and `kpf` 1.5e-12, before 7 and 3e-12. The cycle at rest from -3.6 deg on is gone; one at -4.0 deg, the end of the travel, stays (section 4.1).
+- **The settings of the MPC stay.** A search on the model of the MPC (36 settings) gave no setting that is better for the boat: the one that its rule takes is better only when the real lag is two times the lag that the MPC knows, and it needs a loop of 0.03 s. The search has no hydraulics and is no evidence of stability (section 5.3).
+- **An option, not taken: `servo_rate` 5** (today 10). On the hydraulics the dip after `turn6` is 38 mm and not 50 mm, but the mean height error of `height` and `turn6` is 21 % larger, and the steps are slower (section 5.4).
 
 ## 1. What was flown
 
@@ -360,7 +362,100 @@ Bold is the worse value of `mpc` and `lqi` on the hydraulics, where the differen
 <W>/tmp/fly.sh poc_hydraulic mpc|lqi hold|height|speed|kick|turn6 <file.fmu> <S> <out folder>
 ```
 
-## 5. Limits
+## 5. The search for other settings, and flights with one of them
+
+The question: does a shorter lag of the loop, or another weight, make the MPC better? **Decision, 2026-12-24: today's values stay** (`T` 0.1 s, `command` 5 deg, `servo_rate` 10 deg/s).
+
+### 5.1 What was searched
+
+`scripts/poc_mpc_search.py`. No hydraulics and no HS plant: the MPC flies its own model.
+
+| Variable | Values |
+|---|---|
+| `T`, the lag of the servos in the model of the MPC, s | 0.1, 0.07, 0.05, 0.03 |
+| `command`: what counts as a large distance of a command from its target, deg | 2.5, 5, 10 |
+| `servo_rate`: what counts as a large speed of a servo, deg/s | 5, 10, 20 |
+| Real lag of the plant, over `T` | 0.5, 1, 2 |
+
+- 36 settings, 3 real lags, 4 flights (`height`, `speed`, `kick`, `turn6`, 65 s): 432 flights.
+- The plant is the model of the MPC with the real lag and a hard speed limit of the servos. The command is one period late.
+- The steady-state target arrives one period after it was asked for. In the first model flights it took two periods. This is optimistic, and equal for all settings.
+- Check: today's setting at real lag 1 agrees with the first model flights, moved by one period: the height differs by at most 0.002 mm (`height`) and 0.7 mm (`turn6`).
+
+**The rule**, written before the results. A setting is good when each flight ends in the air and its lateral commands die out, at the three real lags. Its error is the mean height error of `height` and `turn6` (20 to 65 s) at the worst real lag. It takes the place of today's when it is at least 10 % better. Settings within 10 % of the best are equal (a choice), and the one with the smallest sum of the angle speeds is taken.
+
+### 5.2 The results
+
+Today's setting and the best five by the rule. The error is at the real lags 0.5 / 1 / 2 times `T`; the worst is 2 for all 36. The last three columns are at real lag 2.
+
+| `T`, `command`, `servo_rate` | Error, mm | Sum of the angle speeds, deg/s (largest of the three lags) | `turn6`: lowest height, in the turn / in the 5 s after, mm | 90 % of `height` / `speed` / turn in, s | Overshoot of `height`, % |
+|---|---|---|---|---|---|
+| 0.1, 5, 10 (today) | 2.185 / 2.309 / 2.903 | 0.811 | -32.9 / -57.6 | 1.00 / 7.54 / 1.31 | 14.2 |
+| 0.03, 2.5, 20 (the rule takes it) | 2.445 / 2.472 / 2.567 | 0.742 | -31.5 / -58.1 | 1.00 / 7.54 / 1.49 | 4.7 |
+| 0.03, 5, 20 | 2.403 / 2.444 / 2.587 | 0.862 | -31.5 / -65.7 | 0.95 / 7.54 / 1.34 | 7.5 |
+| 0.05, 2.5, 20 | 2.319 / 2.368 / 2.588 | 0.770 | -34.1 / -61.7 | 0.96 / 7.54 / 1.41 | 6.9 |
+| 0.03, 10, 20 | 2.400 / 2.447 / 2.608 | 0.939 | -32.2 / -67.6 | 0.94 / 7.55 / 1.29 | 8.6 |
+| 0.07, 2.5, 20 | 2.264 / 2.321 / 2.634 | 0.802 | -35.5 / -63.4 | 0.95 / 7.55 / 1.38 | 8.6 |
+
+- **Edges:** the setting that the rule takes is at the end of the range in all three variables. The range was not extended.
+- The speed step does not change: 7.54 to 7.61 s to 90 % in all flights.
+- With `T` 0.1 s the best is `command` 2.5, `servo_rate` 20: 2.714 mm, 6.5 % better than today's, so below the 10 %.
+
+**Why the setting of the rule is not taken:**
+
+- It is 11.6 % better at real lag 2, but 7 % worse at 1 and 12 % worse at 0.5.
+- The real lag is relative to `T`, so the rule compares different actuators: two times `T` is 0.2 s for today's and 0.06 s for `T` 0.03 s.
+- At the same real lag in seconds, with today's weights, the longer `T` in the model is better: at 0.05 s, `T` 0.1 has 2.185 mm and `T` 0.05 has 2.417 mm; at 0.1 s, 2.309 and 2.721 mm. So the search shows no gain from a faster loop.
+- It does not make the dip after `turn6` smaller.
+- It needs an FMU with a loop of 0.03 s, which does not exist.
+
+### 5.3 What the search cannot judge
+
+- **"36 of 36 good" is no evidence of stability.** 338 of the 432 flights pass the check of the 10 Hz part only because it is below the floor of 0.00001 deg. The check can fail: with today's setting and a real lag of 1 s (10 times `T`), `turn6` does not die out (10 Hz part 0.0083 deg, change of a command in one period 0.35 deg, height error 168 mm). With 2 s the hull is also in the water. But `kick` at 1 s still counts as good, with a height error of 13.5 mm: the check reads the lateral commands only.
+- **It has no hydraulics and no error of the model** but the lag and the speed limit. So it has no constant errors, and a difference of some millimetres in the mean error is not a result for the boat. Section 5.4 shows this.
+
+### 5.4 Flights with `servo_rate` 5 on the hydraulics
+
+In the search `servo_rate` 5 made the dip after `turn6` smaller, so it was flown: `mpc`, `poc_hydraulic`, the FMU `0b0bd0c2`, the five flights, one time each. The setting was read back from the solver in flight. The columns `mpc` 10 and `lqi` are the flights of section 4.4 with the new gains.
+
+| | `mpc` 10 (today) | `mpc` 5 | `lqi` |
+|---|---|---|---|
+| Calm flights / plans not accepted | 5 of 5 / 0 | 5 of 5 / 0 | 4 of 5 / - |
+| `turn6`: lowest height, in the turn / in the 5 s after, mm | -24.6 / -49.7 | -21.8 / -37.9 | -12.3 / -14.4 |
+| Mean height error, 20 to 65 s, `height` / `turn6`, mm | 3.43 / 3.48 | 4.32 / 4.05 | 3.87 / 1.09 |
+| `hold`: height error at the end, mm | -0.15 | -0.33 | 0.00 |
+| Largest height error in the first 5 s, mm | 3.7 | 5.5 | 0.06 |
+| `turn6`, 35 to 40 s: height error, mm / turn rate, deg/s | -4.5 / 6.129 | -6.1 / 6.168 | 0.0 / 5.983 |
+| 90 % of `height` / `speed` / turn in / turn out, s | 1.04 / 7.71 / 1.39 / 1.60 | 1.26 / 7.79 / 1.49 / 1.70 | 0.71 / 2.76 / 0.50 / 0.50 |
+| Overshoot, the same order, % | 7.9 / 1.9 / 2.2 / 0 | 7.6 / 1.9 / 2.8 / 0 | 30.6 / 14.6 / 9.6 / 3.9 |
+| Largest pitch, `height` / `turn6`, deg | 0.34 / 0.21 | 0.30 / 0.22 | 1.19 / 0.74 |
+| Largest roll, `kick` / `turn6`, deg | 2.11 / 7.39 | 1.88 / 7.46 | 2.76 / 8.54 |
+| Largest speed asked, times the limit, flap / rake / yaw | 1.02 / 1.05 / 1.04 | 0.69 / 1.05 / 1.04 | 7.3 / 16.8 / 16.9 |
+| Largest pump flow, `height` / `kick` / `turn6`, l/min | 25.0 / 26.6 / 26.6 | 10.9 / 18.6 / 26.6 | 26.7 / 26.6 / 26.7 |
+| Lowest junction pressure, the same order, bar | 226 / 214 / 208 | 242 / 226 / 209 | 208 / 200 / 198 |
+| Solve time in `turn6`, mean / 99 % / largest, ms | 17.5 / 19.0 / 47.4 | 17.5 / 19.3 / 20.9 | - |
+
+- The largest solve time with `servo_rate` 5 is 48.8 ms, one tick in `hold` (47.4 ms with 10, in `turn6`).
+- **Gain:** the dip after the turn is 11.8 mm smaller, the dip in the turn 2.8 mm. `height` and `kick` need less pump flow, and the junction pressure falls less there.
+- **Price:** the mean height error of `height` and `turn6` is 21 % larger. The height step takes 0.22 s longer and the turn 0.10 s. The constant errors in straight flight and in the turn, and the error at the start, are larger.
+- **No change** in `turn6` in the largest pump flow and in the rake and yaw speeds. The dip after the turn stays 2.6 times that of `lqi`.
+- **Against the search** at real lag 1: the times of the steps agree within 0.07 s for `height` and the turn in. The dip after the turn was to be 15.9 mm smaller; it is 11.8 mm. The mean error of `turn6` was to be 11 % smaller; it is 17 % larger. The flights have constant errors that the search does not have.
+
+**An option for Denis: `servo_rate` 5.** It is a change of one weight and needs no new FMU. It is worth its price only if the dip after a turn is more important than the height error in general and the speed of the steps. It is not taken now.
+
+### 5.5 Files
+
+`<W>/task5/`: `table.txt` (all 36 settings), `details.txt` (the best five at each real lag), `search/` (each flight: numbers and series), `bad/` (the flights with a real lag of 5, 10 and 20 times `T`, `extra.py`), `check_task2.txt`, `compare_sr5.txt` (all numbers of section 5.4), `node_sr5.py` and `fly_sr5.sh` (how `servo_rate` 5 was set). The flights with `servo_rate` 5 are in `<W>/runs/hyd_mpc_sr5`. Search: 20 min on 12 processes, largest memory 8.9 GB.
+
+```
+FCS_SANDBOX2=<FS2 checkout> pixi run python scripts/poc_mpc_search.py run --out <folder> --workers 12
+pixi run python scripts/poc_mpc_search.py table --out <folder>
+<W>/task5/fly_sr5.sh hold height speed kick turn6
+```
+
+Commits: HS `3fb28480` and `e77f1571` (the search), `0e87152b` (its checks; today's `turn6` flown again gives equal numbers), FS2 `c0f987f4`.
+
+## 6. Limits
 
 - The true state goes to the controller. There is no noise, no sea and no wind.
 - One speed, one height and one direction of turn. The steps are those of section 1.
@@ -368,4 +463,5 @@ Bold is the worse value of `mpc` and `lqi` on the hydraulics, where the differen
 - **Open: the time of the whole tick**, with the update of the target and the reference governor, was not measured. The whole tick must fit in the 50 ms of the target, not only the solve time.
 - `lqi` and `mpc` are not compared at the same delay: only the `mpc` command is 0.05 s late.
 - The lag boat has no hydraulics. The hydraulic boat is in section 4: calm water, lockstep, the same five flights.
+- The flights with `servo_rate` 5 were made one time each.
 - The hydraulics are a model with placeholder values. The gains fit this model and not the boat.
