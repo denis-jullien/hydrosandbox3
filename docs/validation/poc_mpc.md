@@ -1,11 +1,11 @@
 # The MPC of the POC on the HS plant
 
-Design: `docs/superpowers/specs/2026-12-23-poc-actuator-loop-design.md`, section 5. Plan: `docs/superpowers/plans/2026-12-23-poc-mpc.md`, Tasks 3 to 5. Dates: 2026-12-23 (sections 1 to 3), 2026-12-24 (sections 4 and 5).
-This record has the solve time beside the plant, the first flights with the lag boat, the flights with the hydraulics (section 4), and a search for other settings (section 5).
+Design: `docs/superpowers/specs/2026-12-23-poc-actuator-loop-design.md`, section 5. Plan: `docs/superpowers/plans/2026-12-23-poc-mpc.md`, Tasks 3 to 7. Dates: 2026-12-23 (sections 1 to 3), 2026-12-24 (sections 4 to 6).
+This record has the solve time beside the plant, the first flights with the lag boat, the flights with the hydraulics (section 4), a search for other settings (section 5), and flights with a weaker flap (section 6).
 
 ## Summary
 
-All is for the model of the boat in HS, in calm water, at 25 kt and a flight height of 1.0 m. In the first points the flight controls are six lags of 0.1 s (vessel `poc`); the later points are for the hydraulics (vessel `poc_hydraulic`), and the last two for the settings.
+All is for the model of the boat in HS, in calm water, at 25 kt and a flight height of 1.0 m. In the first points the flight controls are six lags of 0.1 s (vessel `poc`); the later points are for the hydraulics (vessel `poc_hydraulic`), then two for the settings, and the last one for a weaker flap.
 
 - **The five flights pass the rule of the plan:** each ends in the air, each is calm, and the MPC accepted its plan in each of the 1301 steps of each flight. No weight was changed.
 - **Solve time beside the plant, real time, on this computer:** mean 13.2 ms, 99 % 17.9 ms, largest 18.7 ms in straight flight. With a turn of 6 deg/s: 14.9, 18.1 and 19.1 ms. The period is 50 ms. The plant had no late step. **This is not the target computer.** The value for the target is 50 ms (Denis, 2026-12-23).
@@ -18,6 +18,7 @@ All is for the model of the boat in HS, in calm water, at 25 kt and a flight hei
 - **New rake gains:** `kv` 5 and `kpf` 1.5e-12, before 7 and 3e-12. The cycle at rest from -3.6 deg on is gone; one at -4.0 deg, the end of the travel, stays (section 4.1).
 - **The settings of the MPC stay.** A search on the model of the MPC (36 settings) gave no reason to change them: the one that its rule takes is better only when the real lag is two times the lag that the MPC knows, and it needs a loop of 0.03 s. The search has no hydraulics and is no evidence of stability (section 5.3).
 - **An option, not taken: `servo_rate` 5** (today 10). On the hydraulics the dip after `turn6` is 38 mm and not 50 mm, but the mean height error of `height` and `turn6` is 21 % larger, and the steps are slower (section 5.4).
+- **A weaker flap:** with 80 and 65 % of the flap lift, and no change of the controllers, `mpc` and `lqi` stay good in the five flights. The limit was not found. The largest price of `mpc` is at the start: 19 and 39 mm too low, with the full flap 3.7 mm. The drag, `cm` and the hinge moment stay those of a sealed flap (section 6).
 
 ## 1. What was flown
 
@@ -455,7 +456,158 @@ pixi run python scripts/poc_mpc_search.py table --out <folder>
 
 Commits: HS `3fb28480` and `e77f1571` (the search), `0e87152b` (its checks; today's `turn6` flown again gives equal numbers), FS2 `c0f987f4`.
 
-## 6. Limits
+## 6. A weaker flap
+
+Date: 2026-12-24. The question: how much flap lift can the boat lose before the controllers stop to be good? The controllers do not change and do not know of the loss. Only the plant has the weaker flap.
+
+**Result:** on the POC, `mpc` and `lqi` do not stop to be good down to a factor of 0.65, the lowest that was flown. The limit was not found.
+
+### 6.1 The method, and what it does not change
+
+`scripts/weak_flap_store.py` makes the section tables of the plant again: `cl(flap) = cl(0) + factor (cl(flap) - cl(0))` at each setting, Reynolds number and incidence. In the HS solver the lift slope of the flap of the front foil falls by the same factor:
+
+| Factor | POC, 25 kt, N/rad | Ratio | MiniPOC, 6 m/s, N/rad | Ratio |
+|---|---|---|---|---|
+| 1 | 1.729e6 | 1 | 7162 | 1 |
+| 0.8 | 1.383e6 | 0.800 | 5730 | 0.800 |
+| 0.65 | 1.124e6 | 0.650 | 4656 | 0.650 |
+
+- **Not changed: the drag, the moment `cm` and the hinge moment of the flap.** They stay those of a sealed flap at each node of the table. A real gap changes them too. So these flights say nothing about the drag of the gap or about the load of the flap actuators with a gap.
+- The plant starts from a new trim with the weaker flap. The controllers start from their own trim, for the full flap.
+- **Where the real boat is:** the plan took 80 to 85 %. This is an estimate from the Toll table in `grumman1965` (Table 3.3.1.5-1), not a measurement. The table gives open gap over sealed gap, -10 to 10 deg: 0.82 at a flap chord of 0.15, 0.86 at 0.20, 0.88 at 0.25 and 0.89 at 0.30, its last row. The flap chord of the POC is 0.35 to 0.36 of the chord, outside the table. So for this flap the table points to 0.89 or a little more, not to 80 to 85 %. The gap of the boat is not in the table and was not measured.
+
+### 6.2 The flights of the POC
+
+`poc_hydraulic`, FMU `0b0bd0c2`, the five flights of section 1, one time each: 15 with `mpc`, 15 with `lqi`.
+
+- The flights with factor 1 are those of section 4.4 with the new gains. Check, flown again with a store of factor 1: `lqi` `speed` is bit equal (5201 true states, 1301 commands). `mpc` `turn6` is equal up to 32.1 s, and then within 0.17 mm in position: two `mpc` flights are not bit equal, because the target has its own thread.
+- Each log has the factor, the hash of the tables and the trim.
+
+The rule is that of section 3.1. "Calm" is that of the plan.
+
+| | `mpc` 1 | `mpc` 0.8 | `mpc` 0.65 | `lqi` 1 | `lqi` 0.8 | `lqi` 0.65 |
+|---|---|---|---|---|---|---|
+| In the air at 65 s | 5 of 5 | 5 of 5 | 5 of 5 | 5 of 5 | 5 of 5 | 5 of 5 |
+| Calm | 5 of 5 | 5 of 5 | 5 of 5 | 4 of 5 (`speed`) | 5 of 5 | 5 of 5 |
+| Plans not accepted | 0 | 0 | 0 | - | - | - |
+| Largest height error in the first 5 s, mm | 3.7 | 19.3 | 38.9 | 0.06 | 0.06 | 0.05 |
+| `hold`, 60 to 65 s: height error, mm | -0.15 | -0.15 | -0.15 | 0.00 | 0.00 | 0.00 |
+| `height`: 90 % after, s | 1.04 | 1.18 | 1.36 | 0.71 | 0.75 | 0.79 |
+| `height`: overshoot, mm | 15.7 | 14.6 | 16.1 | 61.3 | 63.1 | 64.8 |
+| `height`: last time outside 5 % of the step, s | 1.80 | 2.25 | 3.88 | 2.95 | 3.00 | 3.09 |
+| `height`: mean height error, 20 to 65 s, mm | 3.43 | 4.01 | 4.84 | 3.87 | 4.10 | 4.31 |
+| `speed`: 90 % after, s | 7.71 | 7.63 | 7.49 | 2.76 | 2.78 | 2.79 |
+| `speed`: height error, lowest / highest, mm | -3.2 / -0.1 | -0.7 / 4.2 | -0.5 / 14.2 | -2.3 / 0.5 | -1.3 / 3.3 | -0.6 / 9.1 |
+| `kick`: largest roll, deg | 2.11 | 2.12 | 2.13 | 2.76 | 2.75 | 2.75 |
+| `turn6`: lowest height, in the turn / in the 5 s after, mm | -24.6 / -49.7 | -24.9 / -46.1 | -24.8 / -42.1 | -12.3 / -14.4 | -17.3 / -14.5 | -23.8 / -15.1 |
+| `turn6`, 35 to 40 s: height error, mm | -4.5 | -4.6 | -4.6 | 0.00 | 0.05 | 0.12 |
+| `turn6`: mean height error, 20 to 65 s, mm | 3.47 | 3.95 | 4.49 | 1.09 | 1.19 | 1.46 |
+| `turn6`: turn rate, 90 % after, start / end, s | 1.39 / 1.60 | 1.56 / 1.76 | 1.70 / 1.93 | 0.50 / 0.50 | 0.49 / 0.49 | 0.48 / 0.48 |
+| `turn6`: overshoot of the roll, start / end, deg | 0.43 / 0.38 | 0.58 / 0.53 | 0.73 / 0.68 | 1.08 / 0.72 | 1.08 / 0.68 | 1.07 / 0.63 |
+| Largest pitch from 5 s on, `height` / `speed` / `turn6`, deg | 0.34 / 0.15 / 0.21 | 0.22 / 0.21 / 0.16 | 0.22 / 0.30 / 0.14 | 1.19 / 0.04 / 0.74 | 1.11 / 0.04 / 0.74 | 1.03 / 0.06 / 0.77 |
+
+**What gets worse with `mpc`:**
+
+- **The start.** The boat goes 19.3 mm down (at 1.25 s) and 38.9 mm down (at 1.46 s). It is again within 1 mm after 4.5 and 7.1 s (3.4 s with the full flap). The observer starts at zero and must first find the missing lift.
+- The steps of the height and of the turn are 0.3 s slower at 0.65, and the height step swings longer.
+- The overshoot of the roll grows by 0.3 deg.
+- The dip after the turn gets smaller, 49.7 to 42.1 mm. The cause was not looked for.
+
+**What gets worse with `lqi`:** the dip in the turn, 12.3 to 23.8 mm, and the height error in `speed`. It has almost no error at the start, because it starts from the command that flies.
+
+### 6.3 The travel and the speed that are left
+
+The flap travel is -9 to 15 deg. The smallest distance to each end, in the whole flight, deg, lower end / upper end:
+
+| | `mpc` 1 | `mpc` 0.8 | `mpc` 0.65 | `lqi` 1 | `lqi` 0.8 | `lqi` 0.65 |
+|---|---|---|---|---|---|---|
+| Flap angle in `hold` | 10.2 / 13.7 | 10.3 / 13.2 | 10.4 / 12.4 | 10.2 / 13.8 | 10.5 / 13.5 | 10.9 / 13.1 |
+| Flap angle in `height` | 10.1 / 11.3 | 10.3 / 10.8 | 10.4 / 10.3 | 9.6 / 9.5 | 10.1 / 9.1 | 10.6 / 8.4 |
+| Flap angle in `speed` | 8.8 / 13.7 | 8.8 / 13.2 | 8.7 / 12.4 | 8.7 / 13.8 | 8.7 / 13.5 | 8.6 / 13.1 |
+| Flap angle in `kick` | 9.2 / 12.9 | 9.4 / 12.5 | 9.7 / 12.1 | 8.4 / 11.9 | 8.6 / 11.5 | 8.7 / 11.0 |
+| Flap angle in `turn6` | 7.3 / 11.6 | 7.4 / 11.1 | 7.6 / 10.5 | 6.5 / 9.4 | 6.4 / 8.7 | 6.4 / 7.9 |
+| Flap command, smallest of the five flights | 7.1 / 11.1 | 7.2 / 10.7 | 7.5 / 10.2 | 0.0 / 0.8 | 0.5 / 0.5 | 1.1 / 0.2 |
+| Rake angle in `turn6` (travel -4 to 10) | 1.4 / 7.5 | 1.2 / 7.3 | 0.9 / 7.2 | 1.3 / 5.3 | 0.9 / 5.3 | 0.7 / 5.1 |
+| `turn6`: at the speed limit, flap / rake / yaw, s | 0 / 0 / 0 | 0 / 0 / 0 | 0 / 0 / 0 | 0.49 / 1.73 / 0.91 | 0.50 / 2.00 / 0.88 | 0.54 / 2.12 / 0.88 |
+| `turn6`: command at an end, flap / rake / yaw, s | 0 / 0 / 0 | 0 / 0 / 0 | 0 / 0 / 0 | 0.05 / 0.75 / 0.10 | 0 / 0.85 / 0.10 | 0 / 0.95 / 0.10 |
+
+- No surface angle is at an end of its travel. The flap angle of `mpc` keeps at least 7.3 deg to each end, that of `lqi` 6.4 deg. So in these flights the travel of the flap is not what limits.
+- The rake goes nearer to its lower end in `turn6`: -3.06 deg with `mpc` and -3.32 deg with `lqi` at 0.65. The model has a cycle at -4.0 deg (section 4.1).
+
+### 6.4 What the observer finds
+
+The mean of 15 to 20 s, straight flight. Heave is positive down, so a positive value is missing lift.
+
+| | 1 | 0.8 | 0.65 |
+|---|---|---|---|
+| Flap angle, deg | 1.219 | 1.528 | 1.883 |
+| Factor times flap angle, deg | 1.219 | 1.222 | 1.224 |
+| Observer, heave, N | 1367 | 9368 | 18538 |
+| More than with factor 1, N | - | 8001 | 17171 |
+| Missing lift, (1 - factor) x slope of section 6.1 x flap angle, N | 0 | 9219 | 19891 |
+| Observer over missing lift | - | 0.87 | 0.86 |
+| Observer, pitch, N m | -2933 | -8107 | -13985 |
+
+- The boat needs the same lift, so the flap goes to 1/factor of its angle. This also shows that the plant had the weaker flap.
+- The observer finds 86 to 87 % of the missing lift of the front foil. The two are not the same quantity: the observer sees the whole boat through its own model. Its heave grows by 25.9 kN for each deg that the flap goes further, and the slope of section 6.1 is 30.2 kN/deg. The cause of the difference was not looked for.
+- The estimate leaves the constant height error as it was: -0.15 mm at each factor.
+- The limit of the observer in heave is 73.6 kN (FS2). The largest value in these flights is 27.0 kN (`height`, 0.65).
+
+### 6.5 The lateral mode
+
+- **`mpc`:** no 10 Hz cycle at any factor: below 0.000001 deg at the end of each flight.
+- **`lqi` in `speed`:** the 10 Hz cycle of section 4.4 is there with the full flap, so it is not an effect of the weaker flap. It gets smaller:
+
+| Factor | 10 Hz part at the end, deg | Growth, 45 to 64 s, 1/s |
+|---|---|---|
+| 1 | 0.0036 | 0.00: it stays |
+| 0.8 | 0.00006 | 0.10: it still grows |
+| 0.65 | 0.00000006 | dies out |
+
+  At 0.8 the flight counts as calm only because the change is below the floor of 0.001 deg. It still grows at 65 s, so a longer flight can have the cycle.
+- In `hold` with `lqi` the 10 Hz part of the start dies out faster: the time constant is 20, 3.7 and 2.5 s. Inference: less flap lift is less gain in the loop.
+
+### 6.6 The solve time
+
+Mean 17.5 to 17.9 ms in the ten flights with 0.8 and 0.65. One tick is above the period of 50 ms: 51.0 ms in `turn6` at 0.65, at 5.6 s. It is the long tick of section 2 with the phase `prepare` (33 ms), which made 47 to 49 ms in six other `mpc` flights of this section (one of them with factor 1). In lockstep it does no harm. In real time it would be late.
+
+### 6.7 The MiniPOC: a mild test
+
+`tracking`, the lag plant, 65 s, 6 m/s, controller point at 0.20 m. `height` is +0.05 m and `speed` is +1 m/s at 20 s, as in `minipoc_loop.md`. With factor 1 the flight `hold` is bit equal to one with the normal tables.
+
+| Factor | 1 | 0.8 | 0.65 |
+|---|---|---|---|
+| In the air / calm, of 3 flights | 3 / 3 | 3 / 3 | 3 / 3 |
+| Plans not accepted, `hold` / `height` / `speed`, of 1301 | 0 / 1 / 1 | 0 / 1 / 1 | 0 / 1 / 1 |
+| Flap angle at the start, deg (end of the travel -7) | -4.25 | -5.31 | -6.53 |
+| Largest height error in the first 5 s, mm | 2.2 | 11.7 | 23.3 |
+| `height`: 90 % after, s / overshoot, mm | 0.44 / 2.2 | 0.49 / 1.2 | 0.57 / 3.0 |
+| `speed`: height error, lowest / highest, mm | -12.1 / 1.7 | -8.1 / 1.1 | -4.8 / 4.6 |
+
+- `tracking` is good at each factor. **But it is a mild test:** `tracking` pulls the flap to 0 and carries the boat with the pitch (-2.9 deg). In steady flight at 6 m/s the flap is within 0.01 deg of 0, and at flap 0 the factor changes nothing. Only the start and the steps use the flap, at most 2.5 deg from 5 s on.
+- **Open: the MiniPOC with `lqi`.** It holds pitch 0, so it needs the flap of the trim: -6.53 of -7 deg at 0.65. It was not flown with a weaker flap.
+
+### 6.8 Limits
+
+- Calm water, 25 to 27 kt, one height, one direction of turn, one flight for each case. No waves: there the flap works more.
+- The factor is the same for all flap angles, up and down, and for the two sides. A real gap can have another effect at large angles.
+- A factor below 0.65 was not flown.
+
+### 6.9 `lqi` keeps its gains
+
+`T` stays 0.1 s (section 5), so the gains of `lqi` do not change (Task 7 of the plan).
+
+### 6.10 Files
+
+`<W>/weak-flap/`: `stores/` (the tables with `weak_flap.json`), `runs/poc_*` and `runs/mini_*` (the flights; `*.proof` and the logs name the factor), `runs/poc_table.txt`, `runs/more.txt` and `runs/mini_table.txt` (all numbers), `runs/bits_poc.txt`, `slopes.txt`. Commits: HS `8eff6529`, FS2 `c0f987f4`.
+
+```
+pixi run python scripts/weak_flap_store.py --store <S> --out <new store> --factor 0.8
+<W>/weak-flap/fly_poc.sh mpc|lqi 1|0.8|0.65 hold|height|speed|kick|turn6
+<W>/weak-flap/fly_mini.sh hold|height|speed <store> <out folder>
+```
+
+## 7. Limits
 
 - The true state goes to the controller. There is no noise, no sea and no wind.
 - One speed, one height and one direction of turn. The steps are those of section 1.
