@@ -293,6 +293,7 @@ def actuator_sheet(kind):
     P("pt_design", 4e5, "Pa", "return pressure used for the valve gain of the loop (no sensor)")
     DECK = "design review 2026-12-15"
     BENCH = "bench 2026-12-23, this model only"      # docs/validation/poc_actuator_loop.md
+    BENCH_RAKE = "bench 2026-12-24, this model only"      # docs/validation/poc_mpc.md
     # Half of the speed of the kind alone, slower direction (35.7, 11.5 and 44.3 deg/s): the six can hold it together.
     v_max = {"flap": 0.0436, "rake": 0.0983, "yaw": 0.0966}[kind]
     if flap:
@@ -320,11 +321,11 @@ def actuator_sheet(kind):
         P("e0", lev * math.sin(math.radians(-amin)), "m", f"rod extension at {kind} 0 deg (rod 0 at {amin} deg)")
         P("q_nom", 10 / 60000, "m^3/s", "valve rated flow at 35 bar per land (D636 size 04, 10 l/min; 20 l/min is the option)")
         P("q_leak", 0.3 / 60000, "m^3/s", "valve null leakage at 140 bar (D636 catalog, 10 l/min size)")
-        P("kv", 11.0 if yaw else 7.0, "1/s", f"position loop gain ({BENCH}: " + ("a 63 Hz cycle starts at 17 1/s in a hold of 80 s with an empty chamber" if yaw else
-          "half of 14 1/s, where a 52 Hz cycle starts in a hold of 10 s with an empty chamber") + ")")
-        P("kpf", 3e-12, "m/Pa", f"valve-port pressure feedback gain (DPF) ({BENCH}: " + (
+        P("kv", 11.0 if yaw else 5.0, "1/s", f"position loop gain ({BENCH if yaw else BENCH_RAKE}: " + ("a 63 Hz cycle starts at 17 1/s in a hold of 80 s with an empty chamber" if yaw else
+          "half of 10 1/s, where a 52 Hz cycle starts in a hold of 80 s with an empty chamber") + ")")
+        P("kpf", 3e-12 if yaw else 1.5e-12, "m/Pa", f"valve-port pressure feedback gain (DPF) ({BENCH if yaw else BENCH_RAKE}: " + (
           "a 139 Hz cycle starts at 4e-12 in a hold of 80 s with an empty chamber; at 3e-12 there is a cycle at -34 deg, near the end of the travel)" if yaw else
-          "a 143 Hz cycle starts at 6e-12 in a hold of 10 s with an empty chamber; at 3e-12 there is a cycle at -3.6 deg, near the end of the travel)"))
+          "half of 3e-12, where a 160 Hz cycle starts at -3.6 deg in a hold of 80 s; at 1.5e-12 there is a cycle at -4.0 deg, the end of the travel, and none at -3.9 deg)"))
         P("m_eq", 100.0, "kg", f"{kind} inertia at the rod (placeholder)")
         P("l_pline", 4.0, "m", "branch pressure line length (placeholder)")
         P("l_tube", 0.5, "m", "tube valve -> cylinder"); P("d_tube", 4.5e-3, "m", "tube inner diameter")

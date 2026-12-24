@@ -155,9 +155,12 @@ def test_a_load_above_the_stall_load_gives_finite_values(thing, load_nm):
     assert abs(angles[-1]) < 0.02
 
 
-def test_a_rake_at_rest_has_no_cycle():
-    # The loop before 2026-12-23 has a cycle of 19 kN at 76 Hz here. The limit of 20 N is a choice.
-    rows = hold_point(FMU, "rake", math.radians(3.0), "trim", hold_loads("rake")["trim"],
+@pytest.mark.parametrize("angle_deg", [3.0, -3.6])
+def test_a_rake_at_rest_has_no_cycle(angle_deg):
+    # At 3 deg the loop before 2026-12-23 has a cycle of 19 kN at 76 Hz. At -3.6 deg, near the
+    # retracted end, the rake gains before 2026-12-24 (`kv` 7, `kpf` 3e-12) have one of 10 kN at
+    # 160 Hz. The limit of 20 N is a choice.
+    rows = hold_point(FMU, "rake", math.radians(angle_deg), "trim", hold_loads("rake")["trim"],
                       "unloaded")
     assert {row["surface"] for row in rows} == {"rake_port", "rake_stbd"}
     for row in rows:
