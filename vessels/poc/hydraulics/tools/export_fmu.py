@@ -5,7 +5,7 @@
 2. run the headless exporter (fmu/export_fmu, HopsanCore + libhopsangenerator) in the Hopsan flatpak with the
    org.kde.Sdk compiler; fmu/cc/g++ adds -O2 (Hopsan compiles FMUs without optimisation: 2-3x slower) and patches the
    generated wrapper so that the inputs set before fmi2EnterInitializationMode are the start values (Hopsan 2.24.4
-   initialises with every input at 0). Set the inputs before initialisation; check with fmu/validate_fmu.py.
+   initialises with every input at 0), and so that fmi2FreeInstance deletes the model. Set the inputs before initialisation; check with fmu/validate_fmu.py.
 Output: ../poc_fmu.fmu (the FMU of the repository) and ../SOURCES.md (SHA-256 of the FMU and of the six sheets).
 The build files go to a temporary folder of hscratch.py (in the cache folder of the user, which the flatpak sees).
 Usage: python3 export_fmu.py [../models/poc_fmu.hmf] [out.fmu]
@@ -93,6 +93,17 @@ def flatten(hmf, out):
         f.write("\n")
 
 
+PATCHES = {"POC_INPUT_START_PATCH": "the FMU would start with all inputs at 0",
+           "POC_FREE_MODEL_PATCH": "each start of the FMU would leave its model in the memory"}
+
+
+def check_patches(source):
+    """Raise an error if `source`, the text of fmu2_model.c, does not have each patch of fmu/cc/g++."""
+    for marker, effect in PATCHES.items():
+        if marker not in source:
+            raise RuntimeError(f"fmu/cc/g++ did not patch fmu2_model.c, {marker} is missing (Hopsan wrapper changed?): {effect}")
+
+
 def export(hmf, out_fmu):
     """Export `hmf` to `out_fmu`. Build files and export.log go to a temporary folder that is deleted at the end."""
     name = os.path.splitext(os.path.basename(hmf))[0]
@@ -110,8 +121,7 @@ def export(hmf, out_fmu):
         fmu = os.path.join(build, name + ".fmu")
         if r.returncode or not os.path.exists(fmu):
             raise RuntimeError("export failed:\n" + r.stdout + r.stderr)
-        if "POC_INPUT_START_PATCH" not in open(os.path.join(build, "fmu-build", "fmu2_model.c")).read():
-            raise RuntimeError("fmu/cc/g++ did not patch fmu2_model.c (Hopsan wrapper changed?): the FMU would start with all inputs at 0")
+        check_patches(open(os.path.join(build, "fmu-build", "fmu2_model.c")).read())
         fix_names(fmu)
         shutil.copyfile(fmu, out_fmu)
     finally:

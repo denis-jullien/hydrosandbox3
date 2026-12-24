@@ -411,6 +411,25 @@ def test_a_start_that_fails_leaves_nothing(folder, instances, monkeypatch):
     drive.close()
 
 
+def test_a_closed_drive_leaves_no_model_in_the_memory():
+    # The wrapper that Hopsan makes keeps its model after `fmi2FreeInstance`: 2.7 MB for each start.
+    # `tools/fmu/cc/g++` of the hydraulics patches it: 0.002 MB (200 starts, 2026-12-24).
+    def anonymous_mb() -> float:
+        [line] = [text for text in Path("/proc/self/status").read_text().splitlines()
+                  if text.startswith("RssAnon:")]
+        return int(line.split()[1]) / 1024.0
+
+    def starts(count: int) -> None:
+        for _ in range(count):
+            for _started_drive in _started(settle_s=0.01):
+                pass
+
+    starts(5)   # the first library stays loaded, and the allocator gets its first blocks
+    before = anonymous_mb()
+    starts(15)
+    assert (anonymous_mb() - before) / 15 < 0.5
+
+
 def test_a_drive_prints_nothing(capfd):
     for drive, _ in _started(settle_s=0.05):
         drive.step(TRIM, LOADS, 0.01)

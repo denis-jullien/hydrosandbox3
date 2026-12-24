@@ -137,8 +137,10 @@ class FmuDrive:
     - FMPy changes the current folder of the process for a moment while `start` loads the library
       of the FMU. So do not start two drives at the same time in two threads: the process can stay
       in a folder that is then removed.
-    - Each start and close leaves about 2 MB of memory in the process (measured with 40 starts,
-      2026-12-22): the FMU of Hopsan does not free its model. One reset of a plant is one start."""
+    - The wrapper that Hopsan writes does not free its model: each start and close then leaves
+      2.7 MB of memory in the process. The export of `vessels/poc/hydraulics` patches the wrapper;
+      with it, a start leaves 0.002 MB (200 starts each, 2026-12-24). An FMU that is exported in
+      another way can have the leak. One reset of a plant is one start."""
 
     def __init__(self, fmu: str | os.PathLike[str], links: Sequence[RodLink], *,
                  internal_step_s: float, settle_s: float) -> None:
