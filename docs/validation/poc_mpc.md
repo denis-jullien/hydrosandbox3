@@ -18,7 +18,7 @@ All is for the model of the boat in HS, in calm water, at 25 kt and a flight hei
 - **New rake gains:** `kv` 5 and `kpf` 1.5e-12, before 7 and 3e-12. The cycle at rest from -3.6 deg on is gone; one at -4.0 deg, the end of the travel, stays (section 4.1).
 - **The settings of the MPC stay.** A search on the model of the MPC (36 settings) gave no reason to change them: the one that its rule takes is better only when the real lag is two times the lag that the MPC knows, and it needs a loop of 0.03 s. The search has no hydraulics and is no evidence of stability (section 5.3).
 - **An option, not taken: `servo_rate` 5** (today 10). On the hydraulics the dip after `turn6` is 38 mm and not 50 mm, but the mean height error of `height` and `turn6` is 21 % larger, and the steps are slower (section 5.4).
-- **A weaker flap:** with 80 and 65 % of the flap lift, and no change of the controllers, `mpc` and `lqi` stay good in the five flights. The limit was not found. The largest price of `mpc` is at the start: 19 and 39 mm too low, with the full flap 3.7 mm. The drag, `cm` and the hinge moment stay those of a sealed flap (section 6).
+- **A weaker flap:** with 80 and 65 % of the flap lift, and no change of the controllers, there is no new failure down to 65 % in calm water, one flight each. The limit was not found. **Open: `lqi` in `speed`**, which is not calm with the full flap and still grows at 80 %. The largest price of `mpc` is at the start: 19 and 39 mm too low, with the full flap 3.7 mm. `lqi` does not show this price, because it is given the steady command of the plant at the start. The tables of the drag, `cm` and the hinge moment stay those of a sealed flap (section 6).
 
 ## 1. What was flown
 
@@ -107,7 +107,7 @@ Bold is the worse value, where the difference has a meaning.
 | | `mpc` | `lqi` |
 |---|---|---|
 | `hold`: largest rms change of a command, deg | 0.000027 | 0.00000086 |
-| `hold`: largest height error in the first 5 s, mm | **3.6** | 0.001 |
+| `hold`: largest height error in the first 5 s, mm (`lqi` is given the trim of the plant, section 6.1) | **3.6** | 0.001 |
 | `hold`: largest height error after 5 s, mm | 0.27 | below 0.001 |
 | `height`: 90 % of the step after, s | **1.08** | 0.65 |
 | `height`: overshoot, mm | 17 | **44** |
@@ -137,7 +137,7 @@ Bold is the worse value, where the difference has a meaning.
 
 - The roll in `turn6` has no set value, so its times and overshoot are relative to the steady value of each strategy. The turn rate is relative to the set value.
 - The slow speed step: the reference of the speed is at its end 1.5 s after the set. The shaft command then stays at 25.0 to 25.2 rev/s and falls to its own steady reference of 24.4 rev/s, and the speed comes slowly after it. Inference: the weights hold the shaft near its reference. No weight was changed to test this.
-- The 3.6 mm at the start: the observer of the MPC starts at zero and must first find the error of the model at the trim (1.27 kN in heave, -2.9 kN m in pitch). `lqi` starts from the command that flies.
+- The 3.6 mm at the start: the observer of the MPC starts at zero and must first find the error of the model at the trim (1.27 kN in heave, -2.9 kN m in pitch). `lqi` starts from the command that flies, which is the trim of the plant (section 6.1). So this row does not compare how the two find an error of the model: `lqi` is given the answer.
 - Overshoot and largest values of the MPC are with its delay of 0.05 s.
 - On its own model the MPC had 4.7 % overshoot in the height step (Task 2). On the HS plant it has 8.6 %.
 
@@ -301,7 +301,7 @@ Bold is the worse value of `mpc` and `lqi` on the hydraulics, where the differen
 
 | | Lag boat, `mpc` | Hydraulics, `mpc`, before | Hydraulics, `mpc`, new | Hydraulics, `lqi`, new | Lag boat, `lqi` |
 |---|---|---|---|---|---|
-| Largest height error in the first 5 s, mm | 3.55 | 3.68 | **3.68** | 0.06 | 0.001 |
+| Largest height error in the first 5 s, mm (`lqi` is given the trim of the plant, section 6.1) | 3.55 | 3.68 | **3.68** | 0.06 | 0.001 |
 | `hold`: height error at the end, mm | 0.000 | -0.152 | **-0.152** | 0.000 | 0.000 |
 | `height`: 90 % after, s | 1.08 | 1.04 | **1.04** | 0.71 | 0.65 |
 | `height`: overshoot, mm | 17.3 | 15.7 | 15.7 | **61.3** | 43.8 |
@@ -326,7 +326,7 @@ Bold is the worse value of `mpc` and `lqi` on the hydraulics, where the differen
 - `mpc`: 0.6 mm (start) and 0.7 mm (end) lower in `turn6`. It also keeps small constant errors in straight flight: 0.15 mm too low, 0.0006 deg of roll and 0.0006 deg/s of turn rate; the lag boat has none. In `hold` the flaps stay 0.004 deg and the yaws 0.003 deg from their commands (the rakes 0.0003). Inference: this small error makes them. `lqi` has none of the three.
 - `lqi`: 1.4 times the overshoot in the height step, more pitch there, about 0.33 s later at 90 % of the turn rate, more than two times the overshoot of the turn rate, 1.5 times that of the roll, and the 10 Hz cycle in `speed`.
 
-**Where `mpc` is worse than `lqi`, on the hydraulics:** it is slower in each step, 12 and 35 mm lower at the start and the end of `turn6`, has the steady errors of section 3.4 and of straight flight, a height error of 3.7 mm at the start, and more pitch in `speed` and `kick` (0.048 deg against 0.012).
+**Where `mpc` is worse than `lqi`, on the hydraulics:** it is slower in each step, 12 and 35 mm lower at the start and the end of `turn6`, has the steady errors of section 3.4 and of straight flight, a height error of 3.7 mm at the start (not a fair comparison: `lqi` is given the trim of the plant, section 6.1), and more pitch in `speed` and `kick` (0.048 deg against 0.012).
 
 **Where `mpc` is better:** less overshoot in each step, less pitch in `height` and `turn6`, no 10 Hz cycle, and less load on the hydraulics:
 
@@ -425,7 +425,7 @@ In the search `servo_rate` 5 made the dip after `turn6` smaller, so it was flown
 | `turn6`: lowest height, in the turn / in the 5 s after, mm | -24.6 / -49.7 | -21.8 / -37.9 | -12.3 / -14.4 |
 | Mean height error, 20 to 65 s, `height` / `turn6`, mm | 3.43 / 3.48 | 4.32 / 4.05 | 3.87 / 1.09 |
 | `hold`: height error at the end, mm | -0.15 | -0.33 | 0.00 |
-| Largest height error in the first 5 s, mm | 3.7 | 5.5 | 0.06 |
+| Largest height error in the first 5 s, mm (`lqi` is given the trim of the plant, section 6.1) | 3.7 | 5.5 | 0.06 |
 | `turn6`, 35 to 40 s: height error, mm / turn rate, deg/s | -4.5 / 6.129 | -6.1 / 6.168 | 0.0 / 5.983 |
 | 90 % of `height` / `speed` / turn in / turn out, s | 1.04 / 7.71 / 1.39 / 1.60 | 1.26 / 7.79 / 1.49 / 1.70 | 0.71 / 2.76 / 0.50 / 0.50 |
 | Overshoot, the same order, % | 7.9 / 1.9 / 2.2 / 0 | 7.6 / 1.9 / 2.8 / 0 | 30.6 / 14.6 / 9.6 / 3.9 |
@@ -460,7 +460,7 @@ Commits: HS `3fb28480` and `e77f1571` (the search), `0e87152b` (its checks; toda
 
 Date: 2026-12-24. The question: how much flap lift can the boat lose before the controllers stop to be good? The controllers do not change and do not know of the loss. Only the plant has the weaker flap.
 
-**Result:** on the POC, `mpc` and `lqi` do not stop to be good down to a factor of 0.65, the lowest that was flown. The limit was not found.
+**Result:** on the POC there is no new failure down to a factor of 0.65, the lowest that was flown, in calm water, one flight each. The limit was not found. `mpc` passes the rule in all its flights. **`lqi` in `speed` is open at 1 and 0.8:** at 1 it is not calm, and at 0.8 its 10 Hz part still grows (0.10 1/s) and passes only by the floor of 0.001 deg. That floor is a choice of the script and is not in the rule of the plan.
 
 ### 6.1 The method, and what it does not change
 
@@ -472,9 +472,12 @@ Date: 2026-12-24. The question: how much flap lift can the boat lose before the 
 | 0.8 | 1.383e6 | 0.800 | 5730 | 0.800 |
 | 0.65 | 1.124e6 | 0.650 | 4656 | 0.650 |
 
-- **Not changed: the drag, the moment `cm` and the hinge moment of the flap.** They stay those of a sealed flap at each node of the table. A real gap changes them too. So these flights say nothing about the drag of the gap or about the load of the flap actuators with a gap.
-- The plant starts from a new trim with the weaker flap. The controllers start from their own trim, for the full flap.
-- **Where the real boat is:** the plan took 80 to 85 %. This is an estimate from the Toll table in `grumman1965` (Table 3.3.1.5-1), not a measurement. The table gives open gap over sealed gap, -10 to 10 deg: 0.82 at a flap chord of 0.15, 0.86 at 0.20, 0.88 at 0.25 and 0.89 at 0.30, its last row. The flap chord of the POC is 0.35 to 0.36 of the chord, outside the table. So for this flap the table points to 0.89 or a little more, not to 80 to 85 %. The gap of the boat is not in the table and was not measured.
+- **Not changed: the tables of the drag, of the moment `cm` and of the hinge moment of the flap.** They stay those of a sealed flap at each node. A real gap changes them too. The hinge moment that the solver reads does change: it reads it by the lift, and the lift at one incidence and flap angle is another one. Main foil, incidence 0, factor 0.65: about 3 % smaller at 5 deg, 45 % larger at -9 deg (`runs/hinge.txt`). This is an effect of the method, not of a gap. So these flights say nothing about the drag of the gap or about the load of the flap actuators with a gap.
+- The plant starts from a new trim with the weaker flap. **What the controllers get of this trim is not the same** (`runs/first.txt`, `hold`, port flap, factor 0.65; the plant starts at 1.886 deg):
+  - `lqi` gets the steady correction. Its first commands are 1.887, 1.895 and 1.889 deg. The controller node gives the command of the plant at the first tick to the strategy (FS2 `ros/controller.py:333`, from `compositions/plant_link.py:247`). `LqiStrategy.start` (`compositions/strategies.py:146`) gives it to the law, which sets its integrators to it (pycontrol `control/lqi.py:310`).
+  - `mpc` does not. It sends the command of the plant one time, as its late command (`strategies.py:419`), and then its own: 1.886, 1.311, 1.293 deg. Its observer starts at zero (pycontrol `control/mpc/live.py:62`) and must find the missing lift.
+  - `tracking` (MiniPOC) does not. It drops the command of the plant (pycontrol `control/mpc/tracking/controller.py:113`), and its observer starts at zero too. Its first command is -4.291 deg, the plant starts at -6.529 deg.
+- **Where the real boat is:** the plan took 80 to 85 %. This is an estimate from the Toll table in `grumman1965` (Table 3.3.1.5-1), not a measurement. The table gives the flap effectiveness d(alpha)/d(delta), not the lift of the flap. Open gap over sealed gap is the ratio of the lift only if the gap does not change the lift slope with incidence. From -10 to 10 deg it is 0.82 at a flap chord of 0.15, 0.86 at 0.20, 0.88 at 0.25 and 0.89 at 0.30, the last row with a gap. The flap chord of the POC is 0.35 to 0.36, so the value for it is an extrapolation: about 0.89. The source gives a nominal accuracy of +-10 %. So 0.80 to 0.85 is not excluded. The gap of the boat was not measured.
 
 ### 6.2 The flights of the POC
 
@@ -488,9 +491,9 @@ The rule is that of section 3.1. "Calm" is that of the plan.
 | | `mpc` 1 | `mpc` 0.8 | `mpc` 0.65 | `lqi` 1 | `lqi` 0.8 | `lqi` 0.65 |
 |---|---|---|---|---|---|---|
 | In the air at 65 s | 5 of 5 | 5 of 5 | 5 of 5 | 5 of 5 | 5 of 5 | 5 of 5 |
-| Calm | 5 of 5 | 5 of 5 | 5 of 5 | 4 of 5 (`speed`) | 5 of 5 | 5 of 5 |
+| Calm | 5 of 5 | 5 of 5 | 5 of 5 | 4 of 5 (`speed`) | 5 of 5, `speed` only by the floor (6.5) | 5 of 5 |
 | Plans not accepted | 0 | 0 | 0 | - | - | - |
-| Largest height error in the first 5 s, mm | 3.7 | 19.3 | 38.9 | 0.06 | 0.06 | 0.05 |
+| Largest height error in the first 5 s, mm (`lqi` is given the trim of the plant) | 3.7 | 19.3 | 38.9 | 0.06 | 0.06 | 0.05 |
 | `hold`, 60 to 65 s: height error, mm | -0.15 | -0.15 | -0.15 | 0.00 | 0.00 | 0.00 |
 | `height`: 90 % after, s | 1.04 | 1.18 | 1.36 | 0.71 | 0.75 | 0.79 |
 | `height`: overshoot, mm | 15.7 | 14.6 | 16.1 | 61.3 | 63.1 | 64.8 |
@@ -513,7 +516,9 @@ The rule is that of section 3.1. "Calm" is that of the plan.
 - The overshoot of the roll grows by 0.3 deg.
 - The dip after the turn gets smaller, 49.7 to 42.1 mm. The cause was not looked for.
 
-**What gets worse with `lqi`:** the dip in the turn, 12.3 to 23.8 mm, and the height error in `speed`. It has almost no error at the start, because it starts from the command that flies.
+**What gets worse with `lqi`:** the dip in the turn, 12.3 to 23.8 mm, and the height error in `speed`. Its small error at the start does not show that it can find the missing lift, because it is given the steady correction (section 6.1).
+
+What `lqi` finds itself is the change of the correction after a step (`runs/speed_end.txt`). In `turn6` at 0.65 the flap is at 1.89 deg before the turn and at 3.30 deg in it (1.22 and 2.19 deg with the full flap), so it adds 0.44 deg more, and the steady height error is 0.12 mm. The full correction from zero, as `mpc` must find it, was not flown with `lqi`.
 
 ### 6.3 The travel and the speed that are left
 
@@ -564,7 +569,7 @@ The mean of 15 to 20 s, straight flight. Heave is positive down, so a positive v
 | 0.8 | 0.00006 | 0.10: it still grows |
 | 0.65 | 0.00000006 | dies out |
 
-  At 0.8 the flight counts as calm only because the change is below the floor of 0.001 deg. It still grows at 65 s, so a longer flight can have the cycle.
+  At 0.8 the flight counts as calm only because the change is below the floor of 0.001 deg, which the rule of the plan does not have. It still grows at 65 s, so a longer flight can have the cycle. `lqi` in `speed` is open at 1 and 0.8.
 - In `hold` with `lqi` the 10 Hz part of the start dies out faster: the time constant is 20, 3.7 and 2.5 s. Inference: less flap lift is less gain in the loop.
 
 ### 6.6 The solve time
@@ -584,6 +589,7 @@ Mean 17.5 to 17.9 ms in the ten flights with 0.8 and 0.65. One tick is above the
 | `height`: 90 % after, s / overshoot, mm | 0.44 / 2.2 | 0.49 / 1.2 | 0.57 / 3.0 |
 | `speed`: height error, lowest / highest, mm | -12.1 / 1.7 | -8.1 / 1.1 | -4.8 / 4.6 |
 
+- The error at the start is that of a controller which must find the missing lift: `tracking` is not given the trim of the plant (section 6.1). Compare it with `mpc`, not with `lqi`.
 - `tracking` is good at each factor. **But it is a mild test:** `tracking` pulls the flap to 0 and carries the boat with the pitch (-2.9 deg). In steady flight at 6 m/s the flap is within 0.01 deg of 0, and at flap 0 the factor changes nothing. Only the start and the steps use the flap, at most 2.5 deg from 5 s on.
 - **Open: the MiniPOC with `lqi`.** It holds pitch 0, so it needs the flap of the trim: -6.53 of -7 deg at 0.65. It was not flown with a weaker flap.
 
@@ -592,6 +598,8 @@ Mean 17.5 to 17.9 ms in the ten flights with 0.8 and 0.65. One tick is above the
 - Calm water, 25 to 27 kt, one height, one direction of turn, one flight for each case. No waves: there the flap works more.
 - The factor is the same for all flap angles, up and down, and for the two sides. A real gap can have another effect at large angles.
 - A factor below 0.65 was not flown.
+- **The start does not compare `mpc` and `lqi`.** `lqi` is given the trim of the plant with the weak flap, `mpc` and `tracking` are not (section 6.1). Not flown: `lqi` from a wrong first command.
+- `lqi` in `speed` is open at 1 and 0.8 (section 6.5).
 
 ### 6.9 `lqi` keeps its gains
 
