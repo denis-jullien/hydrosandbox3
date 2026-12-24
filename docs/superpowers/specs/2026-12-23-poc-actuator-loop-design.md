@@ -264,3 +264,30 @@ Values found (first plan):
 - Height step of 0.2 m: 0.71 s to 90 % and 0.062 m overshoot (today 1.32 s and 0.099 m, lags 0.65 s and 0.044 m). The flap and the rake are at `v_max` in it; `lqi` does not know this limit.
 - Real time, boat at trim only: 0 late steps in 60 s, slowest step 8.97 of 10 ms.
 - Open: cycles near the ends of the travel of the rake and the yaw (record, section 3). The flights did not go there: lowest rake angle -2.69 deg, in the turn of 6 deg/s; but `lqi` commands the ends for a short time in that turn.
+
+### Results of the MPC (second plan)
+
+Date: 2026-12-24. The record is `docs/validation/poc_mpc.md`; the numbers in brackets are its sections. All values are for this model: calm water, 25 kt, the hydraulics with the new rake gains. Each MPC command goes out one period (0.05 s) late.
+
+**As built:** the rake has `kv` 5 and `kpf` 1.5e-12, in place of 7 and 3e-12 in the table above (4.1). All else stays: `T` 0.1 s, the weights of the MPC, the gains of `lqi`.
+
+| Step of section 5 | Result |
+|---|---|
+| 1. The MPC flies the lag boat, then the hydraulics | It passes the five flights on both, with 0 of 1301 plans refused in each (3.1, 4.4) |
+| 2. It gets the speed limits | It asks for at most 1.05 times a limit; `lqi` for up to 17 times (4.4) |
+| 3. The search | 36 settings on the model; today's stay. The search has no hydraulics and is no evidence of stability (5) |
+| 4. New gains of `lqi` for the chosen `T` | Not necessary: `T` stays (6.9) |
+| A weaker flap, 80 and 65 % | No new failure, one flight each; the limit was not found (6) |
+
+| | `mpc` | `lqi` |
+|---|---|---|
+| Calm flights, of 5 | 5 | 4 (`speed` has a 10 Hz cycle of 0.0036 deg) |
+| Height step of 0.2 m: 90 % after, s / overshoot, mm | 1.04 / 15.7 | 0.71 / 61.3 |
+| Speed step of 2 kt: 90 % after, s / overshoot, m/s | 7.71 / 0.020 | 2.76 / 0.150 |
+| Turn of 6 deg/s: turn rate, 90 % after, s / overshoot of the roll, deg | 1.39 / 0.43 | 0.50 / 1.08 |
+| The same turn: lowest height in it / after it, mm | -24.6 / -49.7 | -12.3 / -14.4 |
+| The same turn, steady: height error, mm / turn rate, deg/s | -4.5 / 6.129 | 0.0 / 5.983 |
+
+- **Real time on this computer**, 60 s straight and 60 s with the turn: 0 late steps, 0 lost commands. Whole tick 17.8 ms (mean), 19.5 ms (99 %), 48.4 ms (largest) of 50 ms (2.2). The target computer was not measured.
+- The largest value is one tick with a full garbage collection of Python, 32 ms. `gc.freeze()` at the end of the start of the node takes it away (2.3); this is a proposal.
+- **Open** (list in the summary of the record): the rake pair, `servo_rate` 5, the side force that the model lacks in a turn, yaw `kv` 10, `lqi` in `speed`, the long tick, the "no command" text in fcs-webgui, the flap lift that the open gaps cost.
