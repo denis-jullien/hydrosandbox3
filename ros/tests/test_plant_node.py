@@ -651,6 +651,10 @@ def test_a_refused_sea_just_after_a_message_is_on_diagnostics_exactly_one_time(l
     now_ns = lp.plant._now_ns()
     monkeypatch.setattr(lp.plant, "_now_ns", lambda: now_ns)
     lp.plant._publish_diagnostics(lp.plant.plant.record)
+    reasons: list[Any] = []
+    real = lp.plant.plant.set_sea
+    monkeypatch.setattr(lp.plant.plant, "set_sea",
+                        lambda sea: (reasons.append(real(sea)), reasons[-1])[1])
     n = SEA_ROWS + 1
     lp.plant._on_sea(SeaTable(amplitude_m=[0.001] * n, omega_rads=[2.0] * n, toward_rad=[0.0] * n,
                               phase_rad=[0.0] * n, depth_m=math.nan))
@@ -660,8 +664,8 @@ def test_a_refused_sea_just_after_a_message_is_on_diagnostics_exactly_one_time(l
         assert lp.call(Trigger, "/fcs/plant/reset", Trigger.Request()).success
     lp.spin_for(0.1)
 
-    def refusals() -> int:
-        return sum(note.count("sea refused: ") for note in lp.notes())
+    def refusals() -> int:  # by the reason: it also finds a note of the core with another start
+        return sum(note.count(reasons[0]) for note in lp.notes())
 
     assert refusals() == 0  # held: the last message is 0 ms old
     now_ns += DIAGNOSTICS_MIN_INTERVAL_NS
