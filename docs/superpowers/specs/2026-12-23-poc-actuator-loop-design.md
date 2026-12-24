@@ -267,9 +267,9 @@ Values found (first plan):
 
 ### Results of the MPC (second plan)
 
-Date: 2026-12-24. The record is `docs/validation/poc_mpc.md`; the numbers in brackets are its sections. All values are for this model: calm water, 25 kt, the hydraulics with the new rake gains. Each MPC command goes out one period (0.05 s) late.
+Date: 2026-12-24. The record is `docs/validation/poc_mpc.md`; the numbers in brackets are its sections. All values are for this model: calm water, 25 kt, the hydraulics with the rake gains `kv` 5 and `kpf` 1.5e-12. Each MPC command goes out one period (0.05 s) late.
 
-**As built:** the rake has `kv` 5 and `kpf` 1.5e-12, in place of 7 and 3e-12 in the table above (4.1). All else stays: `T` 0.1 s, the weights of the MPC, the gains of `lqi`.
+**As built:** the rake has `kv` 4 and `kpf` 1e-12, in place of 7 and 3e-12 in the table above. Denis chose this pair on 2026-12-24, after the flights below, which have 5 and 1.5e-12: no cycle at any angle on the bench, for 1.25 times the error at rest under load (4.1). No flight was made with it yet. All else stays: `T` 0.1 s, the weights of the MPC, the gains of `lqi`.
 
 | Step of section 5 | Result |
 |---|---|
@@ -290,4 +290,4 @@ Date: 2026-12-24. The record is `docs/validation/poc_mpc.md`; the numbers in bra
 
 - **Real time on this computer**, 60 s straight and 60 s with the turn: 0 late steps, 0 lost commands. Whole tick 17.8 ms (mean), 19.5 ms (99 %), 48.4 ms (largest) of 50 ms (2.2). The target computer was not measured.
 - The largest value is one tick with a full garbage collection of Python, 32 ms. One `gc.collect()` before the flight takes it away for the 300 s flown; `gc.freeze()` makes a later full collection 0.3 ms long and not 27 (2.3). The two in `main` of the node are a proposal.
-- **Open** (list in the summary of the record): the rake pair, `servo_rate` 5, the side force that the model lacks in a turn, yaw `kv` 10, `lqi` in `speed`, the long tick, the time of the tick on the target, the "no command" text in fcs-webgui, `mpc` as the default of a POC node, the flap lift that the open gaps cost, the MiniPOC with `lqi` and a weaker flap.
+- **Open** (list in the summary of the record): the flights with the chosen rake pair, `servo_rate` 5, the side force that the model lacks in a turn, yaw `kv` 10, `lqi` in `speed`, the long tick, the time of the tick on the target, the "no command" text in fcs-webgui, `mpc` as the default of a POC node, the flap lift that the open gaps cost, the MiniPOC with `lqi` and a weaker flap.

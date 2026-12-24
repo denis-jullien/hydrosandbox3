@@ -4,7 +4,7 @@ Design: `docs/superpowers/specs/2026-12-23-poc-actuator-loop-design.md`, section
 
 ## Summary
 
-`mpc` flies the POC on the HS plant with the hydraulics, in lockstep and in real time: calm water, 25 kt, 1.0 m, each command one period (0.05 s) late. Against `lqi`, on the hydraulics with the new rake gains (4.4):
+`mpc` flies the POC on the HS plant with the hydraulics, in lockstep and in real time: calm water, 25 kt, 1.0 m, each command one period (0.05 s) late. Against `lqi`, on the hydraulics with the rake gains `kv` 5 and `kpf` 1.5e-12 (4.4):
 
 | | `mpc` | `lqi` |
 |---|---|---|
@@ -21,12 +21,12 @@ On the lag boat all five flights of both are calm (3).
 
 - **Real time on this computer** (2): no late plant step and no lost command. The solve takes 16.7 ms (mean); its largest value is 22.3 ms in the two plain flights and 47.2 ms in the flights with a clock in the node. The whole tick takes 17.8 ms (mean), 48.4 ms (largest) of 50 ms.
 - **The long tick** is a full garbage collection of Python, 32 ms (2.3).
-- **Settings:** the rake has new gains, `kv` 5 and `kpf` 1.5e-12. They keep a cycle of 20.5 kN at -4.0 deg, the end of the travel (4.1). The weights and the lag of the MPC stay after a search of 36 settings (5), so `lqi` keeps its gains.
+- **Settings:** the rake has new gains, `kv` 4 and `kpf` 1e-12, chosen by Denis on 2026-12-24: no cycle at any angle on the bench (4.1). **No flight was made with them yet.** All flights with new rake gains in this record have `kv` 5 and `kpf` 1.5e-12. The weights and the lag of the MPC stay after a search of 36 settings (5), so `lqi` keeps its gains.
 - **Weaker flap**, 80 and 65 % of the lift: no new failure, one flight each, limit not found. `mpc` starts 19 and 39 mm low; `lqi` is given the steady command, so this does not compare them. Drag, `cm` and hinge moment stay those of a sealed flap (6).
 
 ### Open points for Denis
 
-1. Rake pair: `kv` 5 with `kpf` 1.5e-12 (now), or 4 with 1e-12: no cycle at any angle, more margin, 1.25 times the error under load (4.1).
+1. Rake pair: decided on 2026-12-24, `kv` 4 with `kpf` 1e-12 in place of 5 with 1.5e-12. No cycle at any angle, more margin, 1.25 times the error at rest under load (4.1). Still to do: the flights with it.
 2. `servo_rate` 5 (now 10): 38 and not 50 mm low after the turn, but 21 % more mean height error (5.4).
 3. The side force of 4.5 kN that the model lacks in the turn: a sway axis of the observer, or a better model (3.4).
 4. Yaw `kv` 10 (now 11): more margin, step time 0.5 ms below its limit (4.2).
@@ -163,7 +163,7 @@ With the prediction, 1301 ticks, mean / 99 % / largest, ms. The values above 40 
 | | `hold` | `height` | `speed` | `kick` | `turn6` |
 |---|---|---|---|---|---|
 | Lag boat | 13.5 / 17.0 / 44.2 | 13.8 / 17.5 / 43.1 | 14.0 / 17.1 / 43.5 | 13.8 / 17.8 / 45.8 | 15.1 / 18.4 / 45.3 |
-| Hydraulics, new rake gains | 17.4 / 18.6 / 20.0 | 17.5 / 19.1 / 19.8 | 17.4 / 18.6 / 19.5 | 17.4 / 18.9 / 24.1 | 17.5 / 19.0 / 47.4 |
+| Hydraulics, new rake gains (`kv` 5, `kpf` 1.5e-12) | 17.4 / 18.6 / 20.0 | 17.5 / 19.1 / 19.8 | 17.4 / 18.6 / 19.5 | 17.4 / 18.9 / 24.1 | 17.5 / 19.0 / 47.4 |
 
 - The second `turn6` on the lag boat: 15.1 / 18.4 / 20.2.
 - The largest of all flights is 51.0 ms, above the period: `turn6` with 65 % of the flap lift (section 6).
@@ -317,6 +317,9 @@ Date: 2026-12-24. Vessel `poc_hydraulic`, lockstep; real time is in section 2. C
 | before | `8ba84a0f` | 7 | 3e-12 | no |
 | leak patch only | `614ba0ec` | 7 | 3e-12 | yes |
 | new | `0b0bd0c2` | 5 | 1.5e-12 | yes |
+| chosen, in the repository now | `aa510528` | 4 | 1e-12 | yes |
+
+"New" is the pair 5 with 1.5e-12 in all of this record. The chosen pair has bench results only (4.1).
 
 ### 4.1 The rake gains
 
@@ -329,18 +332,19 @@ The bench: the FMU alone, 40 pairs of `kpf` (1 to 3e-12) and `kv` (4 to 14). Eac
 | 3 (before) | 7 | 100.5 to 101.2 | 220.6 to 221.2 | below 1 | below 1 | -4.0 to -3.6 deg, 39.4 to 10.4 kN; 10 deg, 10.1 kN |
 | **1.5 (new)** | **5** | 100.7 to 101.8 | 221.0 to 221.7 | 1.80 to 2.00 | 1.67 to 2.00 | -4.0 deg only, 20.5 kN at 187 Hz |
 | 1.5 | 4 | 101.0 to 102.3 | 221.3 to 222.1 | 2.25 to 2.50 | 1.67 to 2.00 | -4.0 deg only, 21.6 kN |
-| 1 | 4 | 100.9 to 102.2 | 221.2 to 222.0 | 1.88 to 2.00 | 2.50 to 3.00 | none at any angle |
+| **1 (chosen)** | **4** | 100.9 to 102.2 | 221.2 to 222.0 | 1.88 to 2.00 | 2.50 to 3.00 | none at any angle |
 | 1 | 5 | 100.5 to 101.7 | 220.9 to 221.6 | 1.50 to 1.60 | 2.50 to 3.00 | none at any angle |
 
 - With the upper bounds, three pairs have the largest smaller margin, 2.00. This tie comes partly from the steps of the grid: with the lower bounds the smaller margin is 1.67 for the new pair and 1.88 for `kpf` 1e-12 with `kv` 4. The tie rule was set before the results: take the pair nearest to that before. This gives `kpf` 1.5e-12 and `kv` 5.
-- **The alternative is `kpf` 1e-12 with `kv` 4.** It has no cycle at -4.0 deg either. Its price is a larger error under load, below. The decision between the two pairs is open with Denis; the FMU has the new pair until then.
+- **Denis chose `kpf` 1e-12 with `kv` 4 on 2026-12-24.** It has no cycle at -4.0 deg either, and margins of at least 1.88 (`kv`) and 2.50 (`kpf`). Its price is a larger error under load, below.
+- The first cycle with this pair: `kv` 8 (46 Hz at 0.43 deg with +25 kN m, load on from the start), or `kpf` 3e-12 (160 Hz at -3.6 deg). None at `kv` 7.5 or `kpf` 2.5e-12.
 - `kv` 4 is the end of the tested range. A lower value was not tested.
-- The exported FMU is bit equal to that of the bench with this pair (1601 steps, 41 values).
-- The reference of `check.py` (short-sea replay) is changed: with the new gains 12 of its 19 signals moved. With the old gains and the leak patch none did.
+- The exported FMU is bit equal to that of the bench with the same pair (1601 steps, 41 values), for the new and for the chosen pair. For the chosen pair the holds from -4.0 to -3.6 deg, the steps and the error at 0.43 deg were run again with the exported FMU: equal to the bench.
+- The reference of `check.py` (short-sea replay) is changed two times: 12 of its 19 signals moved with the new gains, and 10 with the chosen ones. With the old gains and the leak patch none did.
 
 **The load stiffness of the rake.** The angle error of the port rake at rest, with the load of the two rakes, in 0.001 deg (at 0.43 deg, start `unloaded`, mean of the 10th second). The last two rows are a load that comes in 1 ms: the largest error.
 
-| Load | before: 7, 3e-12 | new: 5, 1.5e-12 | alternative: 4, 1e-12 |
+| Load | before: 7, 3e-12 | new: 5, 1.5e-12 | chosen: 4, 1e-12 |
 |---|---|---|---|
 | 0 | 1.09 | 1.52 | 1.90 |
 | trim, -4.3 kN m | -0.25 | -0.35 | -0.44 |
@@ -349,8 +353,9 @@ The bench: the FMU alone, 40 pairs of `kpf` (1 to 3e-12) and `kv` (4 to 14). Eac
 | trim load comes on | -19.1 | -16.2 | -15.7 |
 | +25 / -25 kN m comes on | 153 / -104 | 152 / -101 | 152 / -100 |
 
-- The error at rest is 1.4 times that before (7 / 5), and at most 0.007 deg. At -3 and 6 deg it is the same within 0.0001 deg.
-- With an empty chamber (6 deg, +25 kN m, load on from the start) it is 0.024 deg after 10 s, before 0.017.
+- The error at rest goes with 1 / `kv`. New: 1.4 times that before (7 / 5), at most 0.007 deg. Chosen: 1.75 times that before (7 / 4), at most 0.0083 deg. At -3 and 6 deg it is the same within 0.0001 deg.
+- A second price of the chosen pair: the plant lets the drive settle for 2 s at the start. From 0 to 8 deg, far from the trim, the rake is then still 0.023 deg from its reference (new: 0.008), and 0.005 deg at 2.25 s. The limit of the test for this start is now 0.03 deg for the rake (before 0.02).
+- With an empty chamber (6 deg, +25 kN m, load on from the start) it is 0.017 deg (before), 0.024 (new) and 0.030 (chosen) after 10 s.
 
 ### 4.2 The yaw: an offer, not taken
 
@@ -447,7 +452,7 @@ Bold is the worse value of `mpc` and `lqi` on the hydraulics, where the differen
 
 ### 4.5 Files
 
-`<W>/task4/bench/` and `<W>/task4/table.py` (the 40 pairs), `<W>/task4/stiffness.txt`, `<W>/task4/leak/` (growth: `growth_8ba84a0f.log` and `growth_0b0bd0c2.log`; long run, equal outputs, AddressSanitizer), `<W>/runs/hyd_mpc_base`, `hyd_mpc_new`, `hyd_lqi_new`, `hyd_lqi_oldgains` (the flights), and the tables `<W>/runs/hyd_base_table.txt`, `hyd_new_table.txt` and `hyd_compare.txt`. The 10 Hz part over the time: `<W>/task4/lateral.py`. A flight:
+The chosen pair: `<W>/task9/` (the logs of the export and the checks, `compare_bench.log`). The others: `<W>/task4/bench/` and `<W>/task4/table.py` (the 40 pairs), `<W>/task4/stiffness.txt`, `<W>/task4/leak/` (growth: `growth_8ba84a0f.log` and `growth_0b0bd0c2.log`; long run, equal outputs, AddressSanitizer), `<W>/runs/hyd_mpc_base`, `hyd_mpc_new`, `hyd_lqi_new`, `hyd_lqi_oldgains` (the flights), and the tables `<W>/runs/hyd_base_table.txt`, `hyd_new_table.txt` and `hyd_compare.txt`. The 10 Hz part over the time: `<W>/task4/lateral.py`. A flight:
 
 ```
 <W>/tmp/fly.sh poc_hydraulic mpc|lqi hold|height|speed|kick|turn6 <file.fmu> <S> <out folder>
@@ -623,7 +628,7 @@ The flap travel is -9 to 15 deg. The smallest distance to each end, in the whole
 | `turn6`: command at an end, flap / rake / yaw, s | 0 / 0 / 0 | 0 / 0 / 0 | 0 / 0 / 0 | 0.05 / 0.75 / 0.10 | 0 / 0.85 / 0.10 | 0 / 0.95 / 0.10 |
 
 - No surface angle is at an end of its travel. The flap angle of `mpc` keeps at least 7.3 deg to each end, that of `lqi` 6.4 deg. So in these flights the travel of the flap is not what limits.
-- The rake goes nearer to its lower end in `turn6`: -3.06 deg with `mpc` and -3.32 deg with `lqi` at 0.65. The model has a cycle at -4.0 deg (section 4.1).
+- The rake goes nearer to its lower end in `turn6`: -3.06 deg with `mpc` and -3.32 deg with `lqi` at 0.65. With these gains (`kv` 5, `kpf` 1.5e-12) the model has a cycle at -4.0 deg; with the chosen ones it has none (section 4.1).
 
 ### 6.4 What the observer finds
 

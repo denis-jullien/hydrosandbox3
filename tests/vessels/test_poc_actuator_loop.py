@@ -87,7 +87,10 @@ def test_the_two_directions_take_the_same_time():
 
 def test_the_start_far_from_the_middle():
     # The shaped reference starts at 0 deg, so the start moves each surface to its reference.
-    assert all(abs(off) < 0.02 for off in off_deg_after_start().values())
+    # The rake needs 1.4 of the 2 s for its 8 deg at `v_max`. The rest goes down with `kv`: 0.023 deg
+    # is left with 4 1/s (0.008 with 5), and 0.005 at 2.25 s. The limits are a choice.
+    for name, off in off_deg_after_start().items():
+        assert abs(off) < (0.03 if name.startswith("rake") else 0.02), name
 
 
 def moved_deg(thing: str, legs: list[tuple[float, float, float]], loads: dict[str, float]
@@ -155,12 +158,13 @@ def test_a_load_above_the_stall_load_gives_finite_values(thing, load_nm):
     assert abs(angles[-1]) < 0.02
 
 
-@pytest.mark.parametrize("angle_deg", [3.0, -3.6])
-def test_a_rake_at_rest_has_no_cycle(angle_deg):
+@pytest.mark.parametrize(("angle_deg", "load"), [(3.0, "trim"), (-3.6, "trim"), (-4.0, "zero")])
+def test_a_rake_at_rest_has_no_cycle(angle_deg, load):
     # At 3 deg the loop before 2026-12-23 has a cycle of 19 kN at 76 Hz. At -3.6 deg, near the
     # retracted end, the rake gains before 2026-12-24 (`kv` 7, `kpf` 3e-12) have one of 10 kN at
-    # 160 Hz. The limit of 20 N is a choice.
-    rows = hold_point(FMU, "rake", math.radians(angle_deg), "trim", hold_loads("rake")["trim"],
+    # 160 Hz. At -4.0 deg, the end of the travel, `kv` 5 with `kpf` 1.5e-12 has one of 20 kN at
+    # 187 Hz. The limit of 20 N is a choice.
+    rows = hold_point(FMU, "rake", math.radians(angle_deg), load, hold_loads("rake")[load],
                       "unloaded")
     assert {row["surface"] for row in rows} == {"rake_port", "rake_stbd"}
     for row in rows:
