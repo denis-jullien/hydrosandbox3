@@ -11,7 +11,7 @@ All is for the model of the boat in HS, in calm water, at 25 kt and a flight hei
 - **Solve time beside the plant, real time, on this computer:** mean 13.2 ms, 99 % 17.9 ms, largest 18.7 ms in straight flight. With a turn of 6 deg/s: 14.9, 18.1 and 19.1 ms. The period is 50 ms. The plant had no late step. **This is not the target computer.** The value for the target is 50 ms (Denis, 2026-12-23).
 - **Each command acts from its tick on.** The plant used the new command in the first step after the tick, in 1200 of 1200 ticks.
 - **Where the MPC is worse than `lqi`:** it is slower in each step (speed: 7.8 s to 90 %, `lqi` 2.8 s). In `turn6` it goes further below the set height: 24 mm, 1.2 s after the start of the turn (`lqi` 18 mm), and 49 mm, 1.0 s after the end of the turn (`lqi` 22 mm). It keeps a steady error in the turn: 4.4 mm too low, and 0.13 deg/s too fast.
-- **Where it is better:** less overshoot, and less pitch in the height step and in the turn (not in `speed`: 0.15 deg against 0.05, and not in `kick`: 0.04 against 0.02). It stays at the speed limits of the hydraulics (at most 0.7 % above). `lqi` asks for up to 17 times these limits, and commands the rake and the yaw to their ends.
+- **Where it is better:** less overshoot, and less pitch in the height step and in the turn (not in `speed`: 0.15 deg against 0.05, and not in `kick`: 0.04 against 0.02). It asks for little more than the speed limits of the hydraulics: at most 0.7 % above on the lag boat, and 5.3 % above on the hydraulic boat. `lqi` asks for up to 17 times these limits, and commands the rake and the yaw to their ends.
 - The steady error in the turn comes from a side force that the model does not have. The observer has no sway axis, so it cannot find it (section 3.4).
 - **The hydraulics, `mpc`: the five flights pass**, with the old and with the new rake gains, and are almost those of the lag boat: 1.0 s to 90 % of the height step, 16 mm overshoot, 25 and 50 mm below the set height in `turn6`. It accepted its plan in each of the 1301 steps of each flight.
 - **The hydraulics, `lqi`: four of the five flights are calm. `speed` is not:** at 27 kt a 10 Hz oscillation of the lateral commands grows and stays at 0.0036 deg. The old rake gains give the same. `mpc` does not have it (section 4.4).
@@ -219,22 +219,23 @@ Date: 2026-12-24. Vessel `poc_hydraulic`: the lag boat with the FMU of the hydra
 
 ### 4.1 The rake gains
 
-The bench: the FMU alone, 40 pairs of `kpf` (1 to 3e-12) and `kv` (4 to 14). Each pair has 216 holds of 80 s: 18 angles from -4 to 10 deg, with one at each 0.1 deg from -4.0 to -3.0, six loads (0, trim, +-7 and +-25 kN m) and two starts. A cycle is a ripple of the rod force above 20 N that lasts more than 2 s, or is there at the end. The margin is the first tested value with a cycle at -3.6 deg or above, over the value.
+The bench: the FMU alone, 40 pairs of `kpf` (1 to 3e-12) and `kv` (4 to 14). Each pair has 216 holds of 80 s: 18 angles from -4 to 10 deg, with one at each 0.1 deg from -4.0 to -3.0, six loads (0, trim, +-7 and +-25 kN m) and two starts. A cycle is a ripple of the rod force above 20 N that lasts more than 2 s, or is there at the end. The margin is the first tested value with a cycle at -3.6 deg or above, over the value. So it is an upper bound. The lower bound is the last tested value with no cycle there, over the value. The true margin is between the two.
 
 **A change of the rule.** The plan asked for 85 to 115 ms to 63 % at the steps of 0.5 and of 2 deg. At 2 deg no gain can do this: 63 % of 2 deg at the speed limit of 5.7 deg/s takes 221 ms. So the band holds at 0.5 deg only. At 2 deg the time must be within 5 % of that before, 220 ms (a choice).
 
-| `kpf`, 1e-12 | `kv` | 63 % at 0.5 deg, ms | at 2 deg, ms | Margin `kv` / `kpf` | Cycles in 80 s |
-|---|---|---|---|---|---|
-| 3 (before) | 7 | 100.5 to 101.2 | 220.6 to 221.2 | 1.00 / 1.00 | -4.0 to -3.6 deg, 39.4 to 10.4 kN; 10 deg, 10.1 kN |
-| **1.5 (new)** | **5** | 100.7 to 101.8 | 221.0 to 221.7 | 2.00 / 2.00 | -4.0 deg only, 20.5 kN at 187 Hz |
-| 1.5 | 4 | 101.0 to 102.3 | 221.3 to 222.1 | 2.50 / 2.00 | -4.0 deg only, 21.6 kN |
-| 1 | 4 | 100.9 to 102.2 | 221.2 to 222.0 | 2.00 / 3.00 | none at any angle |
-| 1 | 5 | 100.5 to 101.7 | 220.9 to 221.6 | 1.60 / 3.00 | none at any angle |
+| `kpf`, 1e-12 | `kv` | 63 % at 0.5 deg, ms | at 2 deg, ms | Margin `kv`, lower to upper bound | Margin `kpf`, lower to upper bound | Cycles in 80 s |
+|---|---|---|---|---|---|---|
+| 3 (before) | 7 | 100.5 to 101.2 | 220.6 to 221.2 | below 1 | below 1 | -4.0 to -3.6 deg, 39.4 to 10.4 kN; 10 deg, 10.1 kN |
+| **1.5 (new)** | **5** | 100.7 to 101.8 | 221.0 to 221.7 | 1.80 to 2.00 | 1.67 to 2.00 | -4.0 deg only, 20.5 kN at 187 Hz |
+| 1.5 | 4 | 101.0 to 102.3 | 221.3 to 222.1 | 2.25 to 2.50 | 1.67 to 2.00 | -4.0 deg only, 21.6 kN |
+| 1 | 4 | 100.9 to 102.2 | 221.2 to 222.0 | 1.88 to 2.00 | 2.50 to 3.00 | none at any angle |
+| 1 | 5 | 100.5 to 101.7 | 220.9 to 221.6 | 1.50 to 1.60 | 2.50 to 3.00 | none at any angle |
 
-- Three pairs have the largest smaller margin, 2.00. The tie rule was set before the results: take the pair nearest to that before. This gives `kpf` 1.5e-12 and `kv` 5.
-- **The alternative is `kpf` 1e-12 with `kv` 4.** It has no cycle at -4.0 deg either. Its price is a larger error under load, below.
+- With the upper bounds, three pairs have the largest smaller margin, 2.00. This tie comes partly from the steps of the grid: with the lower bounds the smaller margin is 1.67 for the new pair and 1.88 for `kpf` 1e-12 with `kv` 4. The tie rule was set before the results: take the pair nearest to that before. This gives `kpf` 1.5e-12 and `kv` 5.
+- **The alternative is `kpf` 1e-12 with `kv` 4.** It has no cycle at -4.0 deg either. Its price is a larger error under load, below. **The decision between the two pairs is open with Denis.** The FMU has the new pair until then.
 - `kv` 4 is the end of the tested range. A lower value was not tested.
 - The exported FMU is bit equal to that of the bench with this pair (1601 steps, 41 values).
+- The reference of `check.py` (short-sea replay) is changed: with the new gains 12 of its 19 signals moved. With the old gains and the leak patch none did.
 
 **The load stiffness of the rake.** The angle error of the port rake at rest, with the load of the two rakes, in 0.001 deg (at 0.43 deg, start `unloaded`, mean of the 10th second). The last two rows are a load that comes in 1 ms: the largest error.
 
@@ -267,7 +268,7 @@ The wrapper that Hopsan writes did not free its model. The export now patches it
 
 | | `8ba84a0f` | with the patch |
 |---|---|---|
-| Growth for each start and close, 200 starts, MB | 2.71 | 0.002 |
+| Growth for each start and close, 200 starts, MB (`0b0bd0c2` for the patch) | 2.71 | 0.001 |
 | Growth in one run of 1200 s with no restart, MB | 0.00 | 0.00 |
 | Outputs, 20 s with moving references and loads (1601 steps, 41 values) | | bit equal |
 
@@ -289,8 +290,8 @@ The five flights of section 1, in lockstep. "Before" and "new" are the FMU. The 
 - As on the lag boat, the gate gives "holds False" for `height`, also for `lqi`.
 - **`lqi` in `speed`: a 10 Hz cycle.** After the step to 27 kt the 10 Hz part of the lateral commands grows from 0.00002 deg (25 s) by about 0.33 1/s (1.7 % for each period), and stays at 0.0036 deg from 45 s to the end. The boat does not show it: height within 0.0001 mm and turn rate within 0.0003 deg/s (standard deviation in the last 5 s).
   - **The new gains are not the cause.** A flight with the leak patch only (old gains) has the same: 0.31 1/s, and 0.0035 deg.
-  - The flight of 2026-12-23 with the old gains does not have it: 0.0000005 deg at 61 s (`poc_actuator_loop.md`, made again from its file). Its plant step was 10 ms, and it is now 12.5 ms. Inference, not tested: the longer step takes the rest of the margin of the lateral mode. Other changes between the two flights are not excluded.
-  - At 25 kt the same part dies out, but more slowly than on 2026-12-23: 0.00072 deg at 5 s with the old gains and 0.00075 with the new ones, then 0.00009. In `hold` it is below 0.000002 deg from 21 s on.
+  - The flight of 2026-12-23 with the old gains does not have it: 0.0000005 deg at 61 s (`poc_actuator_loop.md`, made again from its file). Its plant step was 10 ms, and it is now 12.5 ms. Inference, not tested: the longer step takes the rest of the margin of the lateral mode. The step alone is not enough: `lqi` on the lag boat flies `speed` calm at the same 12.5 ms (0.00000003 deg at the end). Other changes between the two flights are not excluded.
+  - At 25 kt the same part dies out, but more slowly than on 2026-12-23: 0.00072 deg at 5 s with the old gains and 0.00075 with the new ones; on 2026-12-23: 0.00009. In `hold` it is below 0.000002 deg from 21 s on.
   - `mpc` stays below 0.000002 deg in `speed` and `hold`.
 
 Bold is the worse value of `mpc` and `lqi` on the hydraulics, where the difference has a meaning.
@@ -337,7 +338,8 @@ Bold is the worse value of `mpc` and `lqi` on the hydraulics, where the differen
 | `turn6`: largest speed asked, times the limit | 0.89 / 1.05 / 1.04 | 6.3 / 16.8 / 16.9 |
 | `turn6`: command at an end of the travel, s | 0 / 0 / 0 | 0.05 / 0.75 / 0.10 |
 
-- "At the speed limit" is here the time in which the shaped reference in the actuator has at least 0.99 times its largest speed, calculated from the commands. This is not the measure of section 3.3.
+- "At the speed limit" is here the time in which the shaped reference in the actuator has at least 0.99 times its largest speed, calculated from the commands. This is not the measure of section 3.3. The largest speed of the shaped reference of `mpc` is 0.97 times the limit (rake, `kick`).
+- `mpc` asks for up to 1.05 times a speed limit on the hydraulics (rake, `turn6`), and up to 1.007 times on the lag boat. "Asked" is (command - angle) / 0.1 s, as in section 3.3.
 - No surface angle is at an end of its travel. The lowest rake angle is -2.7 deg, so no flight came near the cycle at -4.0 deg, or near the old one at -3.6 deg.
 
 | New FMU | `hold` | `height` | `speed` | `kick` | `turn6` |
@@ -352,7 +354,7 @@ Bold is the worse value of `mpc` and `lqi` on the hydraulics, where the differen
 
 ### 4.5 Files
 
-`<W>/task4/bench/` and `<W>/task4/table.py` (the 40 pairs), `<W>/task4/stiffness.txt`, `<W>/task4/leak/` (growth, long run, equal outputs, AddressSanitizer), `<W>/runs/hyd_mpc_base`, `hyd_mpc_new`, `hyd_lqi_new`, `hyd_lqi_oldgains` (the flights), and the tables `<W>/runs/hyd_base_table.txt`, `hyd_new_table.txt` and `hyd_compare.txt`. The 10 Hz part over the time: `<W>/task4/lateral.py`. A flight:
+`<W>/task4/bench/` and `<W>/task4/table.py` (the 40 pairs), `<W>/task4/stiffness.txt`, `<W>/task4/leak/` (growth: `growth_8ba84a0f.log` and `growth_0b0bd0c2.log`; long run, equal outputs, AddressSanitizer), `<W>/runs/hyd_mpc_base`, `hyd_mpc_new`, `hyd_lqi_new`, `hyd_lqi_oldgains` (the flights), and the tables `<W>/runs/hyd_base_table.txt`, `hyd_new_table.txt` and `hyd_compare.txt`. The 10 Hz part over the time: `<W>/task4/lateral.py`. A flight:
 
 ```
 <W>/tmp/fly.sh poc_hydraulic mpc|lqi hold|height|speed|kick|turn6 <file.fmu> <S> <out folder>
