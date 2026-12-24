@@ -6,7 +6,8 @@
 Run it in the default environment of this repository. Each setting is one process in the
 environment `ros` of FS2, started as `vessel_loop_gate.py` starts the node; that process runs `fly`
 of this file. `FCS_SANDBOX2` must name an FS2 checkout that has the late command (`late=True` in
-`fcs_apps/compositions/poc.py`) and the speed limits (`rate_limits` in `fcs_vessels/poc/hs.py`).
+`fcs_apps/compositions/poc.py`), the speed limits (`rate_limits` in `fcs_vessels/poc/hs.py`) and
+a new target driver at each start (FS2 `d2321a56` or later).
 No file of FS2 is changed: the process sets
 `fcs_vessels.poc.physical.SERVO_TAU` and two entries of `fcs_vessels.poc.control.LARGE` before the
 model is made. `SERVO_TAU` is the lag of the servos and that of the flap acceleration (`FlapRate`).
@@ -330,6 +331,20 @@ def reset(thing: Any, **values: Any) -> None:
         setattr(thing, name, value)
 
 
+def start_flight(strategy: Any, x: np.ndarray, u: np.ndarray) -> _NextPeriod:
+    """Start a flight and give the executor of its targets. `MpcStrategy.start` makes a new target
+    driver, with a thread, so the executor is put in after each start. A ValueError if the driver
+    is still the old one: then the flight would start with the target of the one before."""
+    before = strategy._driver
+    strategy.start(x, u)
+    driver, targets = strategy._driver, _NextPeriod()
+    if driver is before:
+        raise ValueError("MpcStrategy.start kept the old target driver: FS2 is older than d2321a56")
+    driver._executor.shutdown()
+    reset(driver, _executor=targets)
+    return targets
+
+
 def check_plant(servos: Sequence[Any], flap_rates: Sequence[Any], lag_s: float,
                 limits: Mapping[str, float]) -> None:
     """ValueError if the six servos and the flap rates of the plant do not have the real lag
@@ -438,10 +453,6 @@ def fly(out: Path, setting: Setting, build: Path) -> None:
     x0, u0 = np.asarray(level.x, float), np.asarray(level.u, float)
 
     strategy = plan.build(subject, build)
-    driver = strategy._driver
-    driver._executor.shutdown()
-    targets = _NextPeriod()
-    reset(driver, _executor=targets)
     plants = {lag: pycontrol.Plant(_plant_craft(lag * setting.lag_s), PLANT_STEP_S, SUBSTEPS)
               for lag in {lag for lag, _ in todo}}
     for plant in plants.values():
@@ -454,12 +465,8 @@ def fly(out: Path, setting: Setting, build: Path) -> None:
     corner = hs.HS_ORIGIN_M
     for lag, flight in todo:
         began, plant = time.perf_counter(), plants[lag]
-        targets.solve_s.clear()
-        # a new flight: no target of the flight before
-        reset(driver, _last=None, _pending=None, _attempted_at=None, _attempted=None)
-        reset(strategy, _clock=0.0)
         x, u = x0.copy(), u0.copy()
-        strategy.start(x, u)
+        targets = start_flight(strategy, x, u)
         start, states, sets, commands, accepted, solve = (dict(poc.default_setpoint), [x], [], [],
                                                           [], [])
         setpoint = dict(start)
@@ -485,7 +492,7 @@ def fly(out: Path, setting: Setting, build: Path) -> None:
         values = numbers(series)
         values["target_ms"] = [1e3 * float(np.mean(targets.solve_s)),
                                1e3 * float(np.max(targets.solve_s)), len(targets.solve_s)]
-        values["target_error"] = driver.error
+        values["target_error"] = strategy._driver.error
         values["wall_s"] = time.perf_counter() - began
         np.savez_compressed(file_of(out, setting, lag, flight).with_suffix(".npz"),
                             **{f.name: getattr(series, f.name) for f in fields(series)})

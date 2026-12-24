@@ -2,6 +2,7 @@
 on made-up series. No flight is flown here."""
 
 import json
+from concurrent.futures import ThreadPoolExecutor
 from dataclasses import replace
 from types import SimpleNamespace
 
@@ -26,6 +27,7 @@ from scripts.poc_mpc_search import (
     numbers,
     reset,
     save_numbers,
+    start_flight,
     step_answer,
     ten_hz,
 )
@@ -276,6 +278,45 @@ def test_a_reset_of_a_renamed_attribute_is_refused():
     with pytest.raises(AttributeError, match="_last"):
         reset(driver, _pending=None, _last=None)
     assert vars(driver) == {"_latest": 1, "_pending": 2}      # nothing is half done
+
+
+class Driver:
+    """The target driver of pycontrol, as far as the start of a flight uses it."""
+
+    def __init__(self):
+        self._executor, self.error = ThreadPoolExecutor(max_workers=1), None
+
+
+class Strategy:
+    """`MpcStrategy` of FS2: `start` closes the target driver and makes a new one."""
+
+    def __init__(self):
+        self._driver, self.starts = Driver(), 0
+
+    def start(self, x, u):
+        self._driver._executor.shutdown(wait=True)
+        self._driver, self.starts = Driver(), self.starts + 1
+
+
+def test_each_flight_has_the_executor_that_answers_in_the_next_period():
+    """Not a thread, whose time depends on the load; also in the second flight of a process."""
+    strategy, seen = Strategy(), []
+    for flight in (1, 2):
+        targets = start_flight(strategy, np.zeros(2), np.zeros(2))
+        assert strategy.starts == flight
+        assert strategy._driver._executor is targets and targets.solve_s == []
+        assert strategy._driver._executor.submit(lambda: "a target").done()
+        assert len(targets.solve_s) == 1
+        seen.append(targets)
+    assert seen[0] is not seen[1]
+
+
+def test_a_start_that_keeps_the_old_driver_is_refused():
+    """FS2 before `d2321a56`: the target of the flight before would go into the next one."""
+    strategy = Strategy()
+    strategy.start = lambda x, u: None
+    with pytest.raises(ValueError, match="d2321a56"):
+        start_flight(strategy, np.zeros(2), np.zeros(2))
 
 
 LIMITS = {"flap": 0.31, "rake": 0.10, "yaw": 0.39}
