@@ -115,6 +115,29 @@ def test_the_trim_is_not_copied_and_the_record_names_the_factor(store, tmp_path)
     assert {p: p.read_bytes() for p in store.rglob("*") if p.is_file()} == before
 
 
+def test_a_table_that_is_refused_leaves_no_folder(store, tmp_path):
+    """The refused table comes after a good one: no weakened table may stay behind."""
+    np.savez(store / "drag_table" / f"{'c' * 16}.npz", **table(np.zeros(1)).file_arrays())
+    (store / "drag_table" / f"{'c' * 16}.json").write_text("{}")
+    with pytest.raises(ValueError, match="one flap angle"):
+        run(store, tmp_path / "out", 0.8)
+    assert not (tmp_path / "out").exists()
+
+
+def test_a_stop_while_the_tables_are_written_leaves_the_mark(store, tmp_path, monkeypatch):
+    save = np.savez
+
+    def stopped(file, **arrays):
+        save(file, **arrays)
+        raise KeyboardInterrupt
+
+    monkeypatch.setattr(np, "savez", stopped)
+    with pytest.raises(KeyboardInterrupt):
+        run(store, tmp_path / "out", 0.8)
+    assert list((tmp_path / "out" / "drag_table").glob("*.npz"))
+    assert json.loads((tmp_path / "out" / RECORD).read_text())["factor"] == 0.8
+
+
 @pytest.mark.parametrize("factor", [-0.01, 1.01, math.nan])
 def test_it_refuses_a_factor_outside_0_to_1(store, tmp_path, capsys, factor):
     with pytest.raises(SystemExit):

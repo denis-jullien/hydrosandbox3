@@ -13,15 +13,16 @@ Design: `docs/superpowers/specs/2026-12-23-poc-actuator-loop-design.md`, section
 | Largest pitch: height step / turn of 6 deg/s, deg | 0.34 / 0.21 | 1.19 / 0.74 |
 | Largest speed asked of a surface, times its limit | 1.05 | 17 |
 | **Worse:** 90 % of the height / speed / turn step, s | 1.04 / 7.7 / 1.44 | 0.71 / 2.8 / 0.50 |
-| Lowest height in the turn / after it, mm | -25 / -50 | -12 / -14 |
+| Lowest height in the turn / after it / in `kick`, mm | -25 / -50 / -3.8 | -12 / -14 / -0.9 |
 | Largest pitch: `speed` / `kick`, deg | 0.15 / 0.05 | 0.04 / 0.01 |
-| Error in the steady turn, mm / deg/s | -4.5 / +0.13 | 0.0 / -0.02 |
+| Error in the steady turn, mm / deg/s; in `hold`, mm | -4.5 / +0.13; -0.15 | 0.0 / -0.02; 0.00 |
 
 On the lag boat all five flights of both are calm (3).
 
-- **Real time on this computer** (2): no late plant step and no lost command. The solve takes 16.7 ms (mean); its largest value is 22.3 ms in the two plain flights and 47.2 ms in the flights with a clock in the node. The whole tick takes 17.8 ms (mean), 48.4 ms (largest) of 50 ms.
+- **Real time on this computer** (2): no late plant step and no lost command. The solve takes 16.7 ms (mean); its largest value is 22.3 ms in the two plain flights and 47.2 ms in the flights with a clock in the node. The whole tick takes 17.8 ms (mean), 48.4 ms (largest) of 50 ms. In lockstep one solve was above the period: 51.0 ms, with 65 % of the flap lift, before the clean-up (6.6).
   These numbers are of the rake pair `kv` 5, `kpf` 1.5e-12, before the clean-up below. With the pair of today and the clean-up, 300 s: solve 16.8 ms (mean), 22.0 ms (largest), no late plant step, no lost command (2.3).
-- **The long tick** was a full garbage collection of Python, 32 ms. The controller program now cleans up one time before the flight (FS2 `d045e461`): no full collection in 300 s, longest tick 24.1 and not 49.0 ms (2.3).
+- **The long tick** was a full garbage collection of Python, 32 ms. The controller program now cleans up one time before the flight (FS2 `d045e461`): no full collection in 300 s, longest tick 24.1 and not 49.0 ms. Two ticks, at 158.80 and 158.85 s, are left out of the 24.1: they have no valid measured length (2.3).
+- **The first tick** is not shorter with the clean-up: 49.2 ms, with the start of the solver. The plant waits for it. On a slower computer it can be longer than the period (2.3).
 - **Settings:** the rake has the chosen gains, `kv` 4 and `kpf` 1e-12 (Denis, 2026-12-24): no cycle at any angle on the bench. The margin of `kv` is 1.88 to 2.00 on the full travel. That of `kpf` is 2.5 to 3.0 from -3.6 deg up, but only 1.0 to 1.5 with the end at -4.0 deg (4.1). In flight they are as good as `kv` 5 with `kpf` 1.5e-12, and `lqi` in `speed` has the same cycle (4.4). Measured with the old pair 5 / 1.5e-12 only: the real-time flights of 2.1 and 2.2, `servo_rate` 5 (5.4) and the weaker flap (6). The search (5) has no hydraulics. The weights and the lag of the MPC stay after a search of 36 settings (5), so `lqi` keeps its gains.
 - **Weaker flap**, 80 and 65 % of the lift: no new failure, one flight each, limit not found. `mpc` starts 19 and 39 mm low; `lqi` is given the steady command, so this does not compare them. Drag, `cm` and hinge moment stay those of a sealed flap (6).
 
@@ -32,12 +33,15 @@ On the lag boat all five flights of both are calm (3).
 3. Yaw `kv` 10 (now 11): more margin, step time 0.5 ms below its limit (4.2).
 4. `lqi` in `speed` is not calm on the hydraulics; cause not proved (4.4, 6.5).
 5. The time of the tick on the target computer: not measured. The limit is 50 ms.
-6. When a solve raises an error after the late command of its tick went out, fcs-webgui shows "no command" for that tick. It did not occur in the real-time flights (2.1).
+6. When a solve raises an error after the late command of its tick went out, fcs-webgui and the desk of this repository show "no command" for that tick, which is false. It did not occur in the real-time flights (2.1).
 7. A POC node with no `strategy:=` flies `mpc` (1).
 8. The flap lift that the open gaps cost: about 0.89 by extrapolation, +-10 %; not measured (6.1).
 9. The MiniPOC with `lqi` and a weaker flap: not flown (6.7).
+10. At the next export of the FMU: the text of `kpf` in the rake sheet must also name the cycle at -4.0 deg with 1.5e-12. An edit now breaks the hash of the FMU; the README of the sheets has it.
 
 Decided and done on 2026-12-24: the rake pair, `kv` 4 with `kpf` 1e-12 (4.1, 4.4), and the clean-up in `main` of the controller program (2.3).
+
+A fault found in the review of the branch: after a reset of the plant, `mpc` kept the target of the old flight for up to 1 s; the correction is a separate commit in FS2. The flights of this record do not show it (1).
 
 ## 1. What was flown
 
@@ -53,8 +57,9 @@ Decided and done on 2026-12-24: the rake pair, `kv` 4 with `kpf` 1e-12 (4.1, 4.4
 
 - `mpc`: period 0.05 s, 20 stages. Each command goes out one period (0.05 s) late, with a prediction of the state. The speed limits of the servos (17.8, 5.7 and 22.1 deg/s) are soft limits of the plan.
 - A POC node that is started with no `strategy:=` flies `mpc`, the default of its composition.
-- `lqi`: not changed. Its command has no added delay, and it does not know the speed limits.
+- `lqi`: not changed. Its command has no added delay, and it does not know the speed limits. That this branch gives the same bits as before was shown for one step of the strategy, from two states (the trim and one away from it), and not for a flight.
 - Plant step 12.5 ms, 4 steps in one period, for the two strategies.
+- **The reset.** `MpcStrategy.start` (FS2 `compositions/strategies.py`) did not clear the target of the steady state, so a new flight in the same program began with that of the old flight, for up to 1 s. Calculated in the review, not flown: a flap target of 1.85 deg and not 1.15 after a flight with 65 % of the flap lift. Found in the review of the branch; the correction is a separate commit in FS2. The gate also resets the plant one time before each flight, so all `mpc` flights here had such a start. But the time before the reset was 0.06 s (lockstep) or 0.15 s (real time), with the same setpoint, and a target is solved again only after 1 s or for a new setpoint. So the kept target was the one that a new program solves at its first tick. This comes from the code and the files of 54 flights; no flight was made again.
 - Two vessels. The lag boat (`poc`): the flight controls are six lags of 0.1 s, with no speed limit and no hydraulics. The hydraulic boat (`poc_hydraulic`): the FMU of the hydraulics in their place.
 - Commits of the lag boat flights: HS `6d7e03ad`, FS2 `b85493e0`. The other sections name their own.
 
@@ -93,7 +98,7 @@ Computer: 24 threads, RTX 5060 Ti. This is not the target computer. No other wor
 
 - The first command of the epoch came 35 to 39 ms after its state: the controller starts its solver in that tick. The plant waits for this command, so nothing is late.
 - These flights have no clock in the node, and no solve of them is long. The three flights with the clock and the default collector (2.2) have one long solve each: 47.2, 46.8 and 47.2 ms, with means of 16.7 to 16.8 ms.
-- When a solve raises after its command was sent, the field `no_command` of the step message has a text although the command went out. fcs-webgui then shows "no command". It did not occur in these flights, and fcs-webgui was not changed.
+- When a solve raises after its command was sent, the field `no_command` of the step message has a text although the command went out. fcs-webgui then shows "no command", and so does the desk of this repository (`desk/web/src/lib/inspect`: `ControllerPanel.svelte`, `BlockNode.svelte`, `blockRows.ts`, `stepStore.ts`). This is false. It did not occur in these flights, and the two were not changed.
 - The prediction is about 40 % of the solve time. It is a CasADi function that is not compiled.
 
 **Against lockstep** (hydraulics, the same cases of section 4.4, up to 60 s):
@@ -164,7 +169,9 @@ The solve time does not have the reading of the records, the target update, the 
 | Full collections in the flight | 1, 32.4 ms | 0 | **0** |
 | Collections of generation 1 in the flight / longest, ms | 32 / 1.19 | 32 / 0.47 | 32 / 0.45 |
 | Solve time: mean / 99 % / largest, ms | 16.8 / 18.5 / 47.2 | 16.7 / 18.4 / 23.7 | 16.8 / 18.6 / 22.0 |
-| Record sent by the plant to the end of the tick: mean / 99 % / largest, ms | 18.3 / 20.3 / 49.0 | 18.3 / 20.1 / 25.9 | 18.4 / 20.7 / 24.1, seen at the probe |
+| How the tick was measured | clock in the node | clock in the node | arrivals at the probe, without 2 ticks (below) |
+| Record sent by the plant to the end of the tick: mean / 99 % / largest, ms | 18.3 / 20.3 / 49.0 | 18.3 / 20.1 / 25.9 | 18.4 / 20.7 / 24.1 |
+| The first tick, not in the row above, ms | 50.6 | 47.8 | 49.2 |
 | Command after its true state, at the probe: mean / largest, ms | 0.43 / 3.33 | 0.43 / 2.56 | 0.44 / 3.25 |
 | Commands that act in the first plant step after the tick | 6000 of 6000 | 6000 of 6000 | 6000 of 6000 |
 | Late plant steps / ticks with no command / plans not accepted | 0 / 0 / 0 | 0 / 0 / 0 | 0 of 24065 / 0 / 0 |
@@ -172,7 +179,12 @@ The solve time does not have the reading of the records, the target update, the 
 - **How the collections were counted.** The program was started without a change. After its node was built, 0.6 s before the first plant step, the flight script (its parent process) ran a small script in it with `sys.remote_exec` of Python 3.14. This script added one function to `gc.callbacks`, which writes a line for each collection of generation 1 or 2, and wrote `gc.get_stats()` then and at the end. So the count of Python itself is there too: one full collection up to the hook, the `gc.collect()` of `main`, and still one at the end of the flight. The function acts only in a collection; its cost was not measured.
 - 154 135 objects are frozen. **The solver instance that `strategy.start` makes later is not frozen.** It made no full collection in the flight: at the end only 545 objects are in generation 2. The one full collection after the start came when the program closed (302.4 s, after the last plant step); it took 0.5 ms with this instance in it.
 - Not shown: that no full collection comes in a longer flight. Inference: if one comes, it takes about 0.5 ms.
-- **The end of the tick was measured from outside:** the arrival of the step message at the probe less the arrival of the record there. The mean is 18.4 ms, as with the clock (18.3). One tick, at 158.80 s, reads 80.1 ms, and it is not in the table: the probe itself stopped there for 68 ms. All four real-time flights of 300 s, also the three with the old program, have this gap of 64 to 68 ms at the same sample (158.81 s). The records of the plant came late to the probe in the same moment, the solves of the two ticks in the gap took 16.7 and 17.1 ms, and their commands acted in time.
+- **The end of the tick was measured from outside:** the arrival of the step message at the probe less the arrival of the record there. The mean is 18.4 ms, as with the clock (18.3).
+- **Two ticks have no valid measured length and are not in the row:** those at 158.80 and 158.85 s, which read 80.1 and -0.5 ms. The probe took no message for 68 ms there; the records of the plant came late to it in the same moment. What stopped it is not known. Three things say that the node was not long there:
+  - All four real-time flights of 300 s have this gap, 64 to 68 ms, at the same sample (158.81 s). In the three older ones the clock in the node was on, and it gives 17.5 to 20.2 ms for these two ticks.
+  - The solves of the two ticks took 16.7 and 17.1 ms.
+  - Their commands acted in the first plant step after the tick.
+- **The first tick takes 49.2 ms**, as before the clean-up (48 to 51 ms): the solver starts in it. The plant waits for its command, so nothing is late here. On a slower computer it can be longer than the period.
 
 ### 2.4 The solve time in lockstep
 
@@ -600,7 +612,7 @@ Date: 2026-12-24. The question: how much flap lift can the boat lose before the 
 
 ### 6.2 The flights of the POC
 
-`poc_hydraulic`, FMU `0b0bd0c2` (`kv` 5, `kpf` 1.5e-12), the five flights of section 1, one time each. The weaker flap was not flown with the rake pair of today: 15 with `mpc`, 15 with `lqi`.
+`poc_hydraulic`, FMU `0b0bd0c2` (`kv` 5, `kpf` 1.5e-12), the five flights of section 1, one time each: 15 with `mpc`, 15 with `lqi`. The weaker flap was not flown with the rake pair of today.
 
 - The flights with factor 1 are those of section 4.4 with the new gains. Check, flown again with a store of factor 1: `lqi` `speed` is bit equal (5201 true states, 1301 commands). `mpc` `turn6` is equal up to 32.1 s, and then within 0.17 mm in position: two `mpc` flights are not bit equal, because the target has its own thread.
 - Each log has the factor, the hash of the tables and the trim.

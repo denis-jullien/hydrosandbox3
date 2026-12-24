@@ -27,7 +27,8 @@ The new folder has `drag_table/` (the same keys and records: the solver finds a 
 and the key does not hold the lift) and `weak_flap.json`: the factor, the store that was read, and
 the digest of each table before and after. The folder `trim` is not copied: a trim of the full flap
 is false for the weaker one. Never copy the new tables into a normal store: only `weak_flap.json`
-says that they are changed.
+says that they are changed. It is written before the tables. After a stop the folder can be
+incomplete: compare its tables with those that `weak_flap.json` names, or delete it.
 
 It refuses a factor outside 0 to 1, an output folder that exists or is inside the repository, a
 store with no section tables, and a table with a hinge and only one flap angle.
@@ -71,21 +72,26 @@ def weaker(table: SectionTable, factor: float) -> SectionTable:
 
 
 def write_store(store: Path, out: Path, factor: float) -> dict[str, object]:
-    """Write the new folder `out` and give its record."""
+    """Write the new folder `out` and give its record. All tables are calculated first, so a table
+    that is refused leaves no folder. The record is written before the tables, so a stop leaves no
+    changed table without its mark."""
     tables: dict[str, object] = {}
-    (out / KIND).mkdir(parents=True)
+    changed: dict[Path, SectionTable | None] = {}   # None: a table with no flap, copied as it is
     for file in sorted((store / KIND).glob("*.npz")):
         old = SectionTable.read(file)
         new = weaker(old, factor)
-        if new is old:
-            shutil.copyfile(file, out / KIND / file.name)
-        else:
-            np.savez(out / KIND / file.name, **new.file_arrays())
-        shutil.copyfile(file.with_suffix(".json"), out / KIND / f"{file.stem}.json")
+        changed[file] = None if new is old else new
         tables[file.stem] = {"name": old.name, "flap": old.hinge_x_over_c is not None,
                              "digest_before": old.digest, "digest": new.digest}
     record: dict[str, object] = {"factor": factor, "store": str(store), "tables": tables}
+    (out / KIND).mkdir(parents=True)
     (out / RECORD).write_text(json.dumps(record, indent=1) + "\n", encoding="utf-8")
+    for file, table in changed.items():
+        if table is None:
+            shutil.copyfile(file, out / KIND / file.name)
+        else:
+            np.savez(out / KIND / file.name, **table.file_arrays())
+        shutil.copyfile(file.with_suffix(".json"), out / KIND / f"{file.stem}.json")
     return record
 
 
