@@ -6,8 +6,10 @@ of the plan. Each number comes from the JSON file that the section names.
 
 What was flown: the FS2 controller node flew the HS MiniPOC plant in straight flight at 6 m/s in
 calm water, with `lqi` and `tracking` in lockstep, and with `lqi` in real time; and, with
-`lqi` in real time, one height step (0.20 to 0.25 m) and one speed step (6 to 7 m/s). Turns,
-8 m/s, the lateral dynamics and waves were not flown, so this document does not validate them.
+`lqi` in real time, one height step (0.20 to 0.25 m) and one speed step (6 to 7 m/s). Section 9
+(2026-12-24) adds a push and a head sea with `lqi`, with the hull contact and with the new default
+pitch of `lqi`. Sections 1 to 8 stay as they were on 2026-12-20. Turns, 8 m/s, the lateral
+dynamics and other wave directions were not flown on HS, so this document does not validate them.
 
 ## 1. The before set
 
@@ -571,7 +573,8 @@ Stated gaps (spec 5.2 and 7):
 - The model has the Coriolis term of the added mass of the pods; the HS record has none
   (`hs_comparison.json`, `stated.added_mass_coriolis`).
 - Gravity: the record has 9.80665 m/s2, the model 9.81 m/s2 (0.186 N of weight).
-- HS has no hull force. The HS body origin of the MiniPOC (transom, base line) is 0.065 m above
+- HS had no hull force on 2026-12-20 (it has one since 2026-12-23: section 9 and `hull.md`). The
+  HS body origin of the MiniPOC (transom, base line) is 0.065 m above
   calm water at the run-file trim; a touch gives no force and no health line. In the flights the
   HS body origin was 0.0650 m (`lqi`), 0.108 m (`tracking`) and at least 0.0626 m (the speed
   step). The lowest point of the hull reference mesh was 0.0674 m (`lqi`) and 0.0537 m
@@ -589,7 +592,7 @@ Stated gaps (spec 5.2 and 7):
 - The contract gate `gate_first_loop` (`vessel_loop_gate.py`) keeps the order "reset, then
   marks". This is the same race as the defect that `fd2f6a22` repaired in the direct lockstep
   gate. It is not repaired; the contract loop is parked.
-- Not flown: turns, 8 m/s, the lateral dynamics, a sea, the sensors path; the SiFly contract
+- Not flown: turns, 8 m/s, the lateral dynamics, a sea (now section 9), the sensors path; the SiFly contract
   loop, `desk_gate.py --sifly` and the SiFly in real time (on the code of this work).
 - The loop with the trim controller (`ros/scripts/loop_gate.py realtime`, the stand-in and the
   trim controller of HS, no FS2 node) on the run file of this work: one flight, `mp_loop_rt`
@@ -604,7 +607,81 @@ Stated gaps (spec 5.2 and 7):
 
 Open after this work (spec 8):
 - `mpc` and `pid` on the HS plant.
-- The sensors path; flight in a sea.
+- The sensors path; flight in a sea (a head sea: section 9).
 - The weighed mass of the boat.
 - When fcs-sim loses its MiniPOC plant, the old set of values goes with it.
 - The terms of the model that are still measurements of fcs-sim.
+
+## 9. A push and a head sea with `lqi` (2026-12-24)
+
+The FS2 `lqi` keeps the MiniPOC in flight in a push that puts the hulls into the water and in a
+head sea of 0.25 m. This is at 6 m/s, straight, in lockstep, with true states (no sensors).
+
+### 9.1 Setup
+
+- HS `11bd31b4` with `ros/scripts/disturbed_flight.py` added; FS2 `83e0c99d` for the MiniPOC
+  (checkout `d9ceb307`, which changes only the SiFly).
+- The default pitch of the FS2 `lqi` is -2.9 deg, and its table is made at trims at that pitch.
+  In sections 3 and 4 it was 0 deg. The run file still starts at its trim at pitch 0.
+- The hull contact of HS is on (`hull.md` gives its errors: at flight speed the lift is 15 % low).
+- Start from the trim, 25 s. No height or speed step.
+- **Push:** 2000 N down at the centre of gravity for 0.15 s, at 15 s, in calm water.
+- **Sea:** JONSWAP from ahead, significant height 0.25 m, peak period 2.5 s, two seeds (1 and 2).
+- These values are chosen; they have no source. They are not limits of the boat.
+
+```
+FCS_SANDBOX2=~/chgit/fcs-sandbox-hs3 HS_STORE=<store with the drag and hull tables> \
+  systemd-run --user --scope -q -p MemoryMax=12G -p MemorySwapMax=0 \
+  pixi run -e ros python ros/scripts/disturbed_flight.py fly --vessel minipoc --folder <folder>
+```
+
+The store of these flights is `~/claude-scratch/2026-12-23/desk-water/store`; the results are in
+`~/claude-scratch/2026-12-24/minipoc-loop/a`.
+
+### 9.2 Results
+
+Heights are of the FS2 origin above calm water (section 2); the target is 0.20 m. "Hull steps in
+water" counts the plant steps of 5 ms with a part of a hull in the water. "Hull lift" is the force
+up on the two hulls, a mean over 20 ms, in weights of the boat; a negative value pulls down.
+
+| Case | Span, s | Height, m | Height error, mm rms | Pitch, deg | Roll, deg | Speed, m/s | Hull steps in water | Deepest, mm | Hull lift, 20 ms, weights |
+|---|---|---|---|---|---|---|---|---|---|
+| push, calm | 0 to 15 | 0.200 to 0.206 | 2.3 | -2.88 to 0.00 | 0.02 | 5.99 to 6.00 | 0 of 3000 | 0 | 0.00 to 0.00 |
+| push, push | 15 to 25 | 0.088 to 0.230 | 17.9 | -3.32 to 0.54 | 0.02 | 5.84 to 6.14 | 50 of 2000 | 52 | -0.77 to 0.39 |
+| sea1, start | 0 to 5 | 0.145 to 0.253 | 25.7 | -3.58 to 1.75 | 1.13 | 5.88 to 6.09 | 101 of 1000 | 66 | -0.10 to 0.02 |
+| sea1, flight | 5 to 25 | 0.130 to 0.276 | 26.4 | -4.99 to 0.52 | 2.09 | 5.86 to 6.10 | 1296 of 4000 | 75 | -0.11 to 0.06 |
+| sea2, start | 0 to 5 | 0.149 to 0.241 | 23.7 | -3.50 to 0.62 | 1.14 | 5.90 to 6.10 | 169 of 1000 | 40 | -0.08 to 0.05 |
+| sea2, flight | 5 to 25 | 0.137 to 0.297 | 26.6 | -5.11 to 0.26 | 1.37 | 5.76 to 6.11 | 879 of 4000 | 78 | -0.27 to 0.14 |
+
+- **Start:** the change from pitch 0 to -2.9 deg moves the height by at most 6 mm.
+- **Push:** the boat goes down 0.112 m, the hulls touch, and the height is back within 10 mm after
+  1.97 s.
+- **Sea:** the height error stays near 26 mm rms with both seeds. The hulls are in the water in
+  22 to 32 % of the steps, but with small loads.
+- Each of the 501 controller instants of each flight has its command and its tick; the FS2 node
+  log has no error. The gate says `holds` False, because its band of 0.05 m about the trim height
+  is for calm water.
+- The three flights are bit equal (true states and commands) to three flights of the same code
+  some hours before.
+
+### 9.3 Why the default pitch changed
+
+The numbers of this part come from scratch flights with the same push and seas; the FS2 commit
+messages keep them (`ca8abb4a`, `83e0c99d`). Their sea errors are for 11 to 20 s, so they are not
+the same as in the table above.
+
+- **Pitch 0:** at 6 m/s the trim flap is at -4.3 deg and the stop is at -7 deg. In the 0.25 m sea
+  the flaps reach the stop: height error 222 mm rms.
+- **Pitch -2.9 deg, table still made at pitch 0** (`ca8abb4a`): trim flap +0.2 deg, 25 mm rms in
+  the same sea. The start dips by 55 mm.
+- **Pitch -2.9 deg, table made at that pitch** (`83e0c99d`): 24 and 27 mm rms for the two seeds,
+  and no dip at the start.
+
+### 9.4 Not shown
+
+- Other speeds, turns, other wave directions, periods and heights; more than two seeds; a longer
+  flight than 25 s.
+- `tracking` and the other strategies in these cases with the hull contact.
+- Real time, and the sensors path: the controller reads the true states.
+- The real flap effect. The section tables of HS are for a sealed flap. The flaps of the boat have
+  an open hinge gap, so their effect is probably smaller, and the margin to the stop too.

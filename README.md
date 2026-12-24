@@ -3042,7 +3042,7 @@ reference has no `"references"` key in its document. `hs.reference.read(referenc
 `hs.Hull(name, path, placement=hs.Placement())` is a hull body: one closed STL mesh that the water
 can touch, fixed to the body. `hs.Craft(..., hulls=[...])` holds them, by the rules of the
 references; they are in the `hull` layer of `craft.ids`. Two hulls can have one file. `hs hull
-<path>` makes the station tables of each hull (the MiniPOC: about 15 s with 8 workers) and keeps
+<path>` makes the station tables of each hull (one hull of the MiniPOC or the POC: about 15 s with 8 workers) and keeps
 them. A free flight then has the contact of the hulls with the water: see "The hulls in the
 water" below. A captive case, a prescribed march, a trim and `linearize` do not read a hull.
 
@@ -3056,7 +3056,7 @@ health line `hull_in_water`. With no tables, or with `free_surface="none"`, each
 with no hulls. The load is a strip method (`hydrosandbox.hull.forces`): the weight of the
 displaced water, the momentum of the water (slamming, lift from forward speed), friction and side
 drag. It has no wave drag: do not use it for the drag of a boat that sits on its hulls. The first
-touch depends on the length of the step: use the mean over 20 ms, not one step.
+touch depends on the length of the step: use the mean over 4 steps, not one step.
 
 `hs.reference.distances(craft, mesh, tolerance_m=...)` measures each foil, strut and pod of the
 mesh against the references of the craft. With a craft, a foil or a strut that `match` does not
@@ -3096,8 +3096,9 @@ folder holds `assets/`, the source files (see `assets/SOURCES.md`); the craft fi
   with two flaps and two struts; two aft units, each an elevator and a rudder on a yaw joint
   that carries a rake joint), two propellers and two pods, from its two Gomboc `.foil` files
   (byte copies, clone head 4be11b2, beam C), its propeller CFD curve and the numbers of the
-  Gomboc project (`vessels/poc/poc.py`). Foilborne only: the craft has no hull force. The solve
-  has a step of 12.5 ms, a band of 15 to 35 kt and the kept section tables. The run file
+  Gomboc project (`vessels/poc/poc.py`). Its two hulls touch the water in flight when the store has
+  their tables (`hs hull vessels/poc/poc.py --kept <folder>`; `docs/validation/hull.md`, section 7).
+  The solve has a step of 12.5 ms, a band of 15 to 35 kt and the kept section tables. The run file
   `vessels/poc/plant.py` needs `HS_STORE`, a store with the kept section tables of the POC. It
   has 21 states (the true state, the angle of each flap and joint and the speed of each
   propeller) and 8 controls; controller period 50 ms. The record is

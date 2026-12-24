@@ -486,8 +486,8 @@ Gaps of the HS set (spec 5.3; `hs_comparison.json`, `stated`):
   7.29 N m. Cause not measured.
 
 Gaps of the plant and of the flights:
-- HS has no hull force. A touch of the water gives no force and no health line. The touch rule of
-  the gate reads the body origin only (the base line at the transom).
+- These flights had no hull force. The POC has its hulls since 2026-12-24 (`hull.md`, section 7).
+  The touch rule of the gate reads the body origin only (the base line at the transom).
 - The limits of the flights are in section 3, of the lateral rows in 6.2, of the grid in 6.5.
 - The weights of the LQI and `SPEED_SLEW` are those of the fcs-sim POC. They were not changed.
 - The five records, the step flights and the grid are in calm water.

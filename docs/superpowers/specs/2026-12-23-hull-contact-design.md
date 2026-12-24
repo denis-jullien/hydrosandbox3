@@ -265,7 +265,9 @@ Changes to sections 4 and 5:
 
 The pile-up does not make C6 better or worse (lift 4.5 against 4.2 %, 7.4 against 8.4 %): these
 cases are steady. The FS2 value for the 22 cases is 9 %, with constants that were fitted on CFD.
-At 12.5 ms the 20 ms mean is up to 27 % low: the POC needs smaller steps in contact.
+At 12.5 ms the 20 ms mean of the MiniPOC is up to 27 % low. Corrected 2026-12-24: this does not
+apply to the POC, whose hull is 7.5 times longer. It needs no smaller steps
+(`2026-12-24-poc-hull-contact-design.md`, section 4).
 
 **Step 4, 2026-12-23.** `hydrosandbox.sim.hulls`: `flight_hulls(craft, solve, store)` gives the
 hulls of a flight when the store has the tables of each hull and the solve has a free surface,

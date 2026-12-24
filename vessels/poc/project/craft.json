@@ -115,6 +115,52 @@
  },
  "declared_at": "vessels/poc/poc.py",
  "format": 1,
+ "hulls": [
+  {
+   "declared_at": "vessels/poc/poc.py, turned to body axes",
+   "name": "hull_stbd",
+   "path": "assets/poc_demihull.stl",
+   "placement": {
+    "at_m": [
+     0.0,
+     3.0288125,
+     0.0
+    ],
+    "axes": [
+     "+x",
+     "-y",
+     "-z"
+    ],
+    "declared_at": "vessels/poc/poc.py, turned to body axes",
+    "type": "Placement",
+    "unit": "m"
+   },
+   "sha256": "13ef3de949fde59345631e39a450cca9c1cc683155c1071a25a055c8e09eba76",
+   "type": "Hull"
+  },
+  {
+   "declared_at": "vessels/poc/poc.py, turned to body axes",
+   "name": "hull_port",
+   "path": "assets/poc_demihull.stl",
+   "placement": {
+    "at_m": [
+     0.0,
+     -3.0288125,
+     0.0
+    ],
+    "axes": [
+     "+x",
+     "-y",
+     "-z"
+    ],
+    "declared_at": "vessels/poc/poc.py, turned to body axes",
+    "type": "Placement",
+    "unit": "m"
+   },
+   "sha256": "13ef3de949fde59345631e39a450cca9c1cc683155c1071a25a055c8e09eba76",
+   "type": "Hull"
+  }
+ ],
  "name": "poc",
  "parts": [
   {
