@@ -1,10 +1,10 @@
 # The MPC of the POC on the HS plant
 
-Design: `docs/superpowers/specs/2026-12-23-poc-actuator-loop-design.md`, sections 5 and 10. Plan: `docs/superpowers/plans/2026-12-23-poc-mpc.md`, Tasks 3 to 8. Dates: 2026-12-23 (lag boat), 2026-12-24 (all else). Numbers in brackets are sections.
+Design: `docs/superpowers/specs/2026-12-23-poc-actuator-loop-design.md`, sections 5 and 10. Plan: `docs/superpowers/plans/2026-12-23-poc-mpc.md`, Tasks 3 to 9. Dates: 2026-12-23 (lag boat), 2026-12-24 (all else). Numbers in brackets are sections.
 
 ## Summary
 
-`mpc` flies the POC on the HS plant with the hydraulics, in lockstep and in real time: calm water, 25 kt, 1.0 m, each command one period (0.05 s) late. Against `lqi`, on the hydraulics with the rake gains `kv` 5 and `kpf` 1.5e-12 (4.4):
+`mpc` flies the POC on the HS plant with the hydraulics, in lockstep and in real time: calm water, 25 kt, 1.0 m, each command one period (0.05 s) late. Against `lqi`, on the hydraulics with the rake gains of today, `kv` 4 and `kpf` 1e-12 (4.4):
 
 | | `mpc` | `lqi` |
 |---|---|---|
@@ -12,7 +12,7 @@ Design: `docs/superpowers/specs/2026-12-23-poc-actuator-loop-design.md`, section
 | Overshoot: height step, mm / speed step, m/s | 16 / 0.02 | 61 / 0.15 |
 | Largest pitch: height step / turn of 6 deg/s, deg | 0.34 / 0.21 | 1.19 / 0.74 |
 | Largest speed asked of a surface, times its limit | 1.05 | 17 |
-| **Worse:** 90 % of the height / speed / turn step, s | 1.04 / 7.7 / 1.39 | 0.71 / 2.8 / 0.50 |
+| **Worse:** 90 % of the height / speed / turn step, s | 1.04 / 7.7 / 1.44 | 0.71 / 2.8 / 0.50 |
 | Lowest height in the turn / after it, mm | -25 / -50 | -12 / -14 |
 | Largest pitch: `speed` / `kick`, deg | 0.15 / 0.05 | 0.04 / 0.01 |
 | Error in the steady turn, mm / deg/s | -4.5 / +0.13 | 0.0 / -0.02 |
@@ -20,23 +20,24 @@ Design: `docs/superpowers/specs/2026-12-23-poc-actuator-loop-design.md`, section
 On the lag boat all five flights of both are calm (3).
 
 - **Real time on this computer** (2): no late plant step and no lost command. The solve takes 16.7 ms (mean); its largest value is 22.3 ms in the two plain flights and 47.2 ms in the flights with a clock in the node. The whole tick takes 17.8 ms (mean), 48.4 ms (largest) of 50 ms.
-- **The long tick** is a full garbage collection of Python, 32 ms (2.3).
-- **Settings:** the rake has new gains, `kv` 4 and `kpf` 1e-12, chosen by Denis on 2026-12-24: no cycle at any angle on the bench (4.1). **No flight was made with them yet.** All flights with new rake gains in this record have `kv` 5 and `kpf` 1.5e-12. The weights and the lag of the MPC stay after a search of 36 settings (5), so `lqi` keeps its gains.
+  These numbers are of the rake pair `kv` 5, `kpf` 1.5e-12, before the clean-up below. With the pair of today and the clean-up, 300 s: solve 16.8 ms (mean), 22.0 ms (largest), no late plant step, no lost command (2.3).
+- **The long tick** was a full garbage collection of Python, 32 ms. The controller program now cleans up one time before the flight (FS2 `d045e461`): no full collection in 300 s, longest tick 24.1 and not 49.0 ms (2.3).
+- **Settings:** the rake has new gains, `kv` 4 and `kpf` 1e-12, chosen by Denis on 2026-12-24: no cycle at any angle on the bench (4.1). In flight they are as good as `kv` 5 with `kpf` 1.5e-12, and `lqi` in `speed` has the same cycle (4.4). Measured with the old pair 5 / 1.5e-12 only: the real-time flights of 2.1 and 2.2, `servo_rate` 5 (5.4) and the weaker flap (6). The search (5) has no hydraulics. The weights and the lag of the MPC stay after a search of 36 settings (5), so `lqi` keeps its gains.
 - **Weaker flap**, 80 and 65 % of the lift: no new failure, one flight each, limit not found. `mpc` starts 19 and 39 mm low; `lqi` is given the steady command, so this does not compare them. Drag, `cm` and hinge moment stay those of a sealed flap (6).
 
 ### Open points for Denis
 
-1. Rake pair: decided on 2026-12-24, `kv` 4 with `kpf` 1e-12 in place of 5 with 1.5e-12. No cycle at any angle, more margin, 1.25 times the error at rest under load (4.1). Still to do: the flights with it.
-2. `servo_rate` 5 (now 10): 38 and not 50 mm low after the turn, but 21 % more mean height error (5.4).
-3. The side force of 4.5 kN that the model lacks in the turn: a sway axis of the observer, or a better model (3.4).
-4. Yaw `kv` 10 (now 11): more margin, step time 0.5 ms below its limit (4.2).
-5. `lqi` in `speed` is not calm on the hydraulics; cause not proved (4.4, 6.5).
-6. The long tick: `gc.collect()` and `gc.freeze()` in `main` of the node (2.3).
-7. The time of the tick and of the collection on the target computer: not measured. The limit is 50 ms.
-8. When a solve raises an error after the late command of its tick went out, fcs-webgui shows "no command" for that tick. It did not occur in the real-time flights (2.1).
-9. A POC node with no `strategy:=` flies `mpc` (1).
-10. The flap lift that the open gaps cost: about 0.89 by extrapolation, +-10 %; not measured (6.1).
-11. The MiniPOC with `lqi` and a weaker flap: not flown (6.7).
+1. `servo_rate` 5 (now 10): 38 and not 50 mm low after the turn, but 21 % more mean height error (5.4).
+2. The side force of 4.5 kN that the model lacks in the turn: a sway axis of the observer, or a better model (3.4).
+3. Yaw `kv` 10 (now 11): more margin, step time 0.5 ms below its limit (4.2).
+4. `lqi` in `speed` is not calm on the hydraulics; cause not proved (4.4, 6.5).
+5. The time of the tick on the target computer: not measured. The limit is 50 ms.
+6. When a solve raises an error after the late command of its tick went out, fcs-webgui shows "no command" for that tick. It did not occur in the real-time flights (2.1).
+7. A POC node with no `strategy:=` flies `mpc` (1).
+8. The flap lift that the open gaps cost: about 0.89 by extrapolation, +-10 %; not measured (6.1).
+9. The MiniPOC with `lqi` and a weaker flap: not flown (6.7).
+
+Decided and done on 2026-12-24: the rake pair, `kv` 4 with `kpf` 1e-12 (4.1, 4.4), and the clean-up in `main` of the controller program (2.3).
 
 ## 1. What was flown
 
@@ -74,7 +75,7 @@ Computer: 24 threads, RTX 5060 Ti. This is not the target computer. No other wor
 
 ### 2.1 The solve and the commands
 
-60 s, 1200 ticks after the first. Lag boat: 2026-12-23, HS `6d7e03ad`. Hydraulics: 2026-12-24, HS `06d6a6e6`, FS2 `c0f987f4`, FMU `0b0bd0c2`.
+60 s, 1200 ticks after the first. Lag boat: 2026-12-23, HS `6d7e03ad`. Hydraulics: 2026-12-24, HS `06d6a6e6`, FS2 `c0f987f4`, FMU `0b0bd0c2` (`kv` 5, `kpf` 1.5e-12). Sections 2.1 and 2.2 were not flown again with the rake pair of today; 2.3 has one flight with it.
 
 | | Lag boat, `rt` | Lag boat, `rt_turn6` | Hydraulics, `rt` | Hydraulics, `rt_turn6` |
 |---|---|---|---|---|
@@ -109,7 +110,7 @@ The windows of `turn6` are 5 to 20, 30 to 40 and 50 to 60 s. The lockstep value 
 
 ### 2.2 The whole tick
 
-The solve time does not have the reading of the records, the target update, the reference governor and the step message. So the FS2 node was flown with a clock around each part (`<W>/tmp/node_tick.py`; no file of FS2 is changed). Hydraulics, ms, the first tick not counted:
+The solve time does not have the reading of the records, the target update, the reference governor and the step message. So the FS2 node was flown with a clock around each part (`<W>/tmp/node_tick.py`; no file of FS2 is changed). Hydraulics with the old rake pair (`kv` 5, `kpf` 1.5e-12), before the clean-up of 2.3, ms, the first tick not counted:
 
 | Mean / 99 % / largest | Real time, `hold` | Real time, `turn6` | Real time, straight, 300 s | Lockstep, `turn6` |
 |---|---|---|---|---|
@@ -154,7 +155,24 @@ The solve time does not have the reading of the records, the target update, the 
 - Not the cause: the thread of the target. It did not run in any of the long ticks.
 - In the flights where no solve is long (the four of 2.1 and 19 in lockstep), the collection was not seen, because only the solve time was recorded there. In the four of 2.1 it delayed no command: the largest delay is 3.1 ms.
 - **What it can do.** In lockstep the record after the long tick waited, and its command went out after 17.5 ms and not 0.5. In real time this occurs when the node is busy for more than 50 ms: in the flight with a forced collection of 26.3 ms (and the counting of the objects) after a tick, the next command was 8.0 ms late; no plant step was late. Estimate: together with the longest normal tick (25.2 ms) it is 58 ms. If the collection starts just before a command, that command is up to 32 ms late and acts in the third plant step after the tick, not in the first. The time on the target was not measured; a slower computer needs longer.
-- **Proposal, not built in:** `gc.collect()` and `gc.freeze()` in `main` of the node (FS2 `ros/controller.py`), in the factory that `run_node` gets, after the constructor returns. Not in the constructor: freeze acts on the whole process, and the ROS tests make many nodes in one process. The collector stays on.
+- **Built in on 2026-12-24** (FS2 `d045e461`, decided by Denis): `gc.collect()` and `gc.freeze()` in `main` of the node (`ros/controller.py`), in the factory that `run_node` gets, after the constructor returns. Not in the constructor: freeze acts on the whole process, and the ROS tests make many nodes in one process. The collector stays on.
+
+**The flight with the clean-up in the program.** Real time, straight, 300 s, the rake pair of today (FMU `aa510528`), HS `921a5e71`, FS2 `d045e461`, the plain program `ros2 run fcs_controller_node poc`, no clock and no wrapper. The flights before have the old pair, (`kv` 5, `kpf` 1.5e-12):
+
+| Real time, 300 s | default | clean-up by the wrapper | **clean-up in the program** |
+|---|---|---|---|
+| Full collections in the flight | 1, 32.4 ms | 0 | **0** |
+| Collections of generation 1 in the flight / longest, ms | 32 / 1.19 | 32 / 0.47 | 32 / 0.45 |
+| Solve time: mean / 99 % / largest, ms | 16.8 / 18.5 / 47.2 | 16.7 / 18.4 / 23.7 | 16.8 / 18.6 / 22.0 |
+| Record sent by the plant to the end of the tick: mean / 99 % / largest, ms | 18.3 / 20.3 / 49.0 | 18.3 / 20.1 / 25.9 | 18.4 / 20.7 / 24.1, seen at the probe |
+| Command after its true state, at the probe: mean / largest, ms | 0.43 / 3.33 | 0.43 / 2.56 | 0.44 / 3.25 |
+| Commands that act in the first plant step after the tick | 6000 of 6000 | 6000 of 6000 | 6000 of 6000 |
+| Late plant steps / ticks with no command / plans not accepted | 0 / 0 / 0 | 0 / 0 / 0 | 0 of 24065 / 0 / 0 |
+
+- **How the collections were counted.** The program was started without a change. After its node was built, 0.6 s before the first plant step, the flight script (its parent process) ran a small script in it with `sys.remote_exec` of Python 3.14. This script added one function to `gc.callbacks`, which writes a line for each collection of generation 1 or 2, and wrote `gc.get_stats()` then and at the end. So the count of Python itself is there too: one full collection up to the hook, the `gc.collect()` of `main`, and still one at the end of the flight. The function acts only in a collection; its cost was not measured.
+- 154 135 objects are frozen. **The solver instance that `strategy.start` makes later is not frozen.** It made no full collection in the flight: at the end only 545 objects are in generation 2. The one full collection after the start came when the program closed (302.4 s, after the last plant step); it took 0.5 ms with this instance in it.
+- Not shown: that no full collection comes in a longer flight. Inference: if one comes, it takes about 0.5 ms.
+- **The end of the tick was measured from outside:** the arrival of the step message at the probe less the arrival of the record there. The mean is 18.4 ms, as with the clock (18.3). One tick, at 158.80 s, reads 80.1 ms, and it is not in the table: the probe itself stopped there for 68 ms. All four real-time flights of 300 s, also the three with the old program, have this gap of 64 to 68 ms at the same sample (158.81 s). The records of the plant came late to the probe in the same moment, the solves of the two ticks in the gap took 16.7 and 17.1 ms, and their commands acted in time.
 
 ### 2.4 The solve time in lockstep
 
@@ -164,14 +182,16 @@ With the prediction, 1301 ticks, mean / 99 % / largest, ms. The values above 40 
 |---|---|---|---|---|---|
 | Lag boat | 13.5 / 17.0 / 44.2 | 13.8 / 17.5 / 43.1 | 14.0 / 17.1 / 43.5 | 13.8 / 17.8 / 45.8 | 15.1 / 18.4 / 45.3 |
 | Hydraulics, new rake gains (`kv` 5, `kpf` 1.5e-12) | 17.4 / 18.6 / 20.0 | 17.5 / 19.1 / 19.8 | 17.4 / 18.6 / 19.5 | 17.4 / 18.9 / 24.1 | 17.5 / 19.0 / 47.4 |
+| Hydraulics, chosen rake gains (`kv` 4, `kpf` 1e-12), with the clean-up of 2.3 | 17.9 / 20.2 / 21.4 | 17.5 / 18.9 / 20.8 | 17.6 / 19.1 / 20.2 | 18.2 / 20.7 / 23.0 | 17.5 / 19.1 / 20.5 |
 
+- With the clean-up no solve of the five flights is longer than 23.0 ms. In `hold` and `kick` the mean is 0.5 and 0.8 ms longer than before; the cause was not looked for, and in the 300 s in real time it is not there (2.3).
 - The second `turn6` on the lag boat: 15.1 / 18.4 / 20.2.
 - The largest of all flights is 51.0 ms, above the period: `turn6` with 65 % of the flap lift (section 6).
 - With the hydraulics the solve is 2 to 4 ms longer. The cause is not known.
 
 ### 2.5 Files
 
-`<W>/runs/`: `rt_hyd_mpc`, `rt_hyd_mpc_turn6` (2.1); `tick_rt`, `tick_rt_turn6`, `tick_rt_300s`, `tick_default` (2.2); `tick_rt_300s_collect`, `tick_rt_300s_freeze`, `tick_rt_forced_collect`, `tick_rt_forced_freeze`, `tick_off`, `tick_rt_freeze`, `tick_freeze` (2.3). Tables: `<W>/task8/tick.txt`, `full.txt` and `compare.txt`.
+`<W>/runs/`: `rt_hyd_mpc`, `rt_hyd_mpc_turn6` (2.1); `tick_rt`, `tick_rt_turn6`, `tick_rt_300s`, `tick_default` (2.2); `tick_rt_300s_collect`, `tick_rt_300s_freeze`, `tick_rt_forced_collect`, `tick_rt_forced_freeze`, `tick_off`, `tick_rt_freeze`, `tick_freeze` (2.3); `rt_kv4_300s` (the clean-up in the program: `gc_rt.jsonl`, `table.txt`) and `rt_kv4_trial` (the same for 60 s). How: `<W>/task9/b/rt/` (`fly.sh`, `fly.py`, `hook.py`), `rt300.py` and `stall.py` in `<W>/task9/b/`. Tables: `<W>/task8/tick.txt`, `full.txt` and `compare.txt`.
 
 ```
 <W>/tmp/fly.sh poc_hydraulic mpc rt - <S> <out folder> [--set turn_rate=0.104719755@20 --set turn_rate=0@40]
@@ -310,7 +330,7 @@ Two `mpc` flights are not bit equal, because the target runs in a second thread.
 
 ## 4. The hydraulics
 
-Date: 2026-12-24. Vessel `poc_hydraulic`, lockstep; real time is in section 2. Commits: HS `dedd04aa` (old gains, `mpc`) and `ea9b8302` (all others), FS2 `c0f987f4`.
+Date: 2026-12-24. Vessel `poc_hydraulic`, lockstep; real time is in section 2. Commits: HS `dedd04aa` (old gains, `mpc`) and `ea9b8302` (new gains), FS2 `c0f987f4`; HS `921a5e71` (chosen gains), FS2 `d045e461`.
 
 | Name of the FMU | SHA-256 starts with | Rake `kv`, 1/s | Rake `kpf`, m/Pa | Patch of the memory leak |
 |---|---|---|---|---|
@@ -319,7 +339,7 @@ Date: 2026-12-24. Vessel `poc_hydraulic`, lockstep; real time is in section 2. C
 | new | `0b0bd0c2` | 5 | 1.5e-12 | yes |
 | chosen, in the repository now | `aa510528` | 4 | 1e-12 | yes |
 
-"New" is the pair 5 with 1.5e-12 in all of this record. The chosen pair has bench results only (4.1).
+"New" is the pair 5 with 1.5e-12 in all of this record, and "chosen" the pair 4 with 1e-12, the pair of today.
 
 ### 4.1 The rake gains
 
@@ -382,19 +402,20 @@ The wrapper that Hopsan writes did not free its model. The export now patches it
 
 ### 4.4 The flights
 
-The five flights of section 1, in lockstep. "Before" and "new" are the FMU. The rule is that of section 3.1.
+The five flights of section 1, in lockstep. "Before", "new" and "chosen" are the FMU. The rule is that of section 3.1.
 
-| Largest rms change of a command in one period, deg | `mpc`, before | `mpc`, new | `lqi`, new |
-|---|---|---|---|
-| `hold` | 0.000025, passes | 0.000024, passes | 0.00052, calm |
-| `height` | 0.000050, passes | 0.000047, passes | 0.0010, calm |
-| `speed` | 0.00017, passes | 0.00017, passes | 0.0058, **grows: not calm** |
-| `kick` | 0.000050, passes | 0.000047, passes | 0.0010, calm |
-| `turn6` | 0.000058, passes | 0.000058, passes | 0.0010, calm |
+| Largest rms change of a command in one period, deg | `mpc`, before | `mpc`, new | `mpc`, chosen | `lqi`, new | `lqi`, chosen |
+|---|---|---|---|---|---|
+| `hold` | 0.000025, passes | 0.000024, passes | 0.000022, passes | 0.00052, calm | 0.00052, calm |
+| `height` | 0.000050, passes | 0.000047, passes | 0.000044, passes | 0.0010, calm | 0.0010, calm |
+| `speed` | 0.00017, passes | 0.00017, passes | 0.00017, passes | 0.0058, **grows: not calm** | 0.0055, **grows: not calm** |
+| `kick` | 0.000050, passes | 0.000047, passes | 0.000044, passes | 0.0010, calm | 0.0010, calm |
+| `turn6` | 0.000058, passes | 0.000058, passes | 0.000059, passes | 0.0010, calm | 0.0010, calm |
 
-- Each of the 15 flights is in the air at 65 s. The MPC accepted its plan in each of the 1301 steps of each of its ten flights. This says nothing about other sets or longer flights.
+- Each of the 25 flights is in the air at 65 s. The MPC accepted its plan in each of the 1301 steps of each of its 15 flights. This says nothing about other sets or longer flights.
 - As on the lag boat, the gate gives "holds False" for `height`, also for `lqi`.
 - **`lqi` in `speed`: a 10 Hz cycle.** After the step to 27 kt the 10 Hz part of the lateral commands grows from 0.00002 deg (25 s) by about 0.33 1/s (1.7 % for each period), and stays at 0.0036 deg from 45 s to the end. The boat does not show it: height within 0.0001 mm and turn rate within 0.0003 deg/s (standard deviation in the last 5 s).
+  - **The chosen gains do not take it away.** It grows at the same rate (0.33 1/s) to the same 0.0036 deg. It starts from a smaller value (0.000006 deg at 25 s), so it is there about 3 s later, from about 49 s on.
   - **The new gains are not the cause.** A flight with the leak patch only (old gains) has the same: 0.31 1/s, and 0.0035 deg.
   - The flight of 2026-12-23 with the old gains does not have it: 0.0000005 deg at 61 s (`poc_actuator_loop.md`, made again from its file). Its plant step was 10 ms, and it is now 12.5 ms. Inference, not tested: the longer step takes the rest of the margin of the lateral mode. The step alone is not enough: `lqi` on the lag boat flies `speed` calm at the same 12.5 ms (0.00000003 deg at the end). Other changes between the two flights are not excluded.
   - At 25 kt the same part dies out, but more slowly than on 2026-12-23: 0.00072 deg at 5 s with the old gains and 0.00075 with the new ones; on 2026-12-23: 0.00009. In `hold` it is below 0.000002 deg from 21 s on.
@@ -402,33 +423,35 @@ The five flights of section 1, in lockstep. "Before" and "new" are the FMU. The 
 
 Bold is the worse value of `mpc` and `lqi` on the hydraulics, where the difference has a meaning.
 
-| | Lag boat, `mpc` | Hydraulics, `mpc`, before | Hydraulics, `mpc`, new | Hydraulics, `lqi`, new | Lag boat, `lqi` |
-|---|---|---|---|---|---|
-| Largest height error in the first 5 s, mm (`lqi` is given the trim of the plant, section 6.1) | 3.55 | 3.68 | **3.68** | 0.06 | 0.001 |
-| `hold`: height error at the end, mm | 0.000 | -0.152 | **-0.152** | 0.000 | 0.000 |
-| `height`: 90 % after, s | 1.08 | 1.04 | **1.04** | 0.71 | 0.65 |
-| `height`: overshoot, mm | 17.3 | 15.7 | 15.7 | **61.3** | 43.8 |
-| `height`: pitch, deg | -0.04 to 0.34 | -0.04 to 0.34 | -0.04 to 0.34 | **-0.22 to 1.19** | -0.14 to 0.89 |
-| `speed`: 90 % after, s | 7.76 | 7.71 | **7.71** | 2.76 | 2.76 |
-| `speed`: overshoot, m/s | 0.019 | 0.020 | 0.020 | **0.150** | 0.150 |
-| `speed`: largest pitch, deg | 0.148 | 0.147 | **0.146** | 0.044 | 0.047 |
-| `kick`: largest roll, deg | 2.13 | 2.11 | 2.11 | **2.76** | 2.73 |
-| `kick`: lowest height error, mm | -3.7 | -3.8 | **-3.8** | -0.9 | -1.1 |
-| `turn6`: turn rate, 90 % after, start / end, s | 1.43 / 1.61 | 1.39 / 1.60 | **1.39 / 1.60** | 0.50 / 0.50 | 0.18 / 0.16 |
-| `turn6`: turn rate past the set value, start / end, deg/s | 0.13 / 0.00 | 0.13 / 0.00 | 0.13 / 0.00 | **0.57 / 0.23** | 0.26 / 0.06 |
-| `turn6`: overshoot of the roll, start / end, deg | 0.45 / 0.41 | 0.43 / 0.38 | 0.43 / 0.38 | **1.08 / 0.72** | 0.71 / 0.45 |
-| `turn6`: lowest height, start / end, mm | -24.0 / -49.0 | -24.6 / -49.7 | **-24.6 / -49.7** | -12.3 / -14.4 | -17.8 / -21.8 |
-| `turn6`: pitch, deg | -0.21 to 0.14 | -0.21 to 0.15 | -0.21 to 0.15 | **-0.74** to 0.10 | -1.06 to 0.00 |
-| `turn6`, 35 to 40 s: height error, mm | -4.4 | -4.5 | **-4.5** | 0.0 | 0.0 |
-| `turn6`, 35 to 40 s: turn rate, deg/s (6.000 asked) | 6.129 | 6.129 | **6.129** | 5.983 | 5.984 |
+|  | Lag boat, `mpc` | Hydraulics, `mpc`, before | Hydraulics, `mpc`, new | **Hydraulics, `mpc`, chosen** | **Hydraulics, `lqi`, chosen** | Hydraulics, `lqi`, new | Lag boat, `lqi` |
+|---|---|---|---|---|---|---|---|
+| Largest height error in the first 5 s, mm (`lqi` is given the trim of the plant, section 6.1) | 3.55 | 3.68 | 3.68 | **3.68** | 0.06 | 0.06 | 0.001 |
+| `hold`: height error at the end, mm | 0.000 | -0.152 | -0.152 | **-0.153** | 0.000 | 0.000 | 0.000 |
+| `height`: 90 % after, s | 1.08 | 1.04 | 1.04 | **1.04** | 0.71 | 0.71 | 0.65 |
+| `height`: overshoot, mm | 17.3 | 15.7 | 15.7 | 15.7 | **61.4** | 61.3 | 43.8 |
+| `height`: pitch, deg | -0.04 to 0.34 | -0.04 to 0.34 | -0.04 to 0.34 | -0.04 to 0.34 | **-0.22 to 1.19** | -0.22 to 1.19 | -0.14 to 0.89 |
+| `speed`: 90 % after, s | 7.76 | 7.71 | 7.71 | **7.71** | 2.76 | 2.76 | 2.76 |
+| `speed`: overshoot, m/s | 0.019 | 0.020 | 0.020 | 0.020 | **0.150** | 0.150 | 0.150 |
+| `speed`: largest pitch, deg | 0.148 | 0.147 | 0.146 | **0.146** | 0.044 | 0.044 | 0.047 |
+| `kick`: largest roll, deg | 2.13 | 2.11 | 2.11 | 2.11 | **2.76** | 2.76 | 2.73 |
+| `kick`: lowest height error, mm | -3.7 | -3.8 | -3.8 | **-3.8** | -0.9 | -0.9 | -1.1 |
+| `turn6`: turn rate, 90 % after, start / end, s | 1.43 / 1.61 | 1.39 / 1.60 | 1.39 / 1.60 | **1.44 / 1.65** | 0.50 / 0.50 | 0.50 / 0.50 | 0.18 / 0.16 |
+| `turn6`: turn rate past the set value, start / end, deg/s | 0.13 / 0.00 | 0.13 / 0.00 | 0.13 / 0.00 | 0.13 / 0.00 | **0.57 / 0.23** | 0.57 / 0.23 | 0.26 / 0.06 |
+| `turn6`: overshoot of the roll, start / end, deg | 0.45 / 0.41 | 0.43 / 0.38 | 0.43 / 0.38 | 0.43 / 0.38 | **1.08 / 0.72** | 1.08 / 0.72 | 0.71 / 0.45 |
+| `turn6`: lowest height, start / end, mm | -24.0 / -49.0 | -24.6 / -49.7 | -24.6 / -49.7 | **-24.6 / -49.7** | -12.4 / -14.4 | -12.3 / -14.4 | -17.8 / -21.8 |
+| `turn6`: pitch, deg | -0.21 to 0.14 | -0.21 to 0.15 | -0.21 to 0.15 | -0.21 to 0.15 | **-0.74 to 0.10** | -0.74 to 0.10 | -1.06 to 0.00 |
+| `turn6`, 35 to 40 s: height error, mm | -4.4 | -4.5 | -4.5 | **-4.5** | 0.0 | 0.0 | 0.0 |
+| `turn6`, 35 to 40 s: turn rate, deg/s (6.000 asked) | 6.129 | 6.129 | 6.129 | **6.129** | 5.983 | 5.983 | 5.984 |
 
-**The new gains change nothing that matters in the flights of `mpc`:** the numbers differ by less than 0.1 mm in height and 0.002 deg in pitch.
+**The gains change nothing that matters in the flights:** with `mpc` the numbers of the three pairs differ by less than 0.1 mm in height and 0.002 deg in pitch. With `lqi` the chosen pair differs from the new one by at most 0.2 mm (overshoot of `height`) and 0.005 deg of pitch.
+
+- **`turn6` with `mpc`, chosen: the turn rate is one period (0.05 s) later, and this is not the gain.** The target is solved in a second thread, and its first command goes out 0.15 or 0.20 s after the set. The two values occur with the new pair too (0.20 s after the set at 40 s in the flight with the clock, 2.3) and on the lag boat. Moved by one period, the commands of the two flights agree within 0.015 deg from 20.5 to 26 s.
 
 **Constant errors of `mpc` that the lag boat does not have.** The hydraulic boat keeps small constant errors in straight flight: 0.15 mm too low, 0.0006 deg of roll and 0.0006 deg/s of turn rate. In `hold` the flaps stay 0.004 deg and the yaws 0.003 deg from their commands (the rakes 0.0003). Inference: this small error makes them. `lqi` has none of the three. `lqi` overshoots more on the hydraulics than on the lag boat, in each step but `speed`.
 
 **The surfaces.** `mpc` puts less load on the hydraulics:
 
-| New FMU | `mpc`: flap / rake / yaw | `lqi`: flap / rake / yaw |
+| New FMU (`kv` 5, `kpf` 1.5e-12) | `mpc`: flap / rake / yaw | `lqi`: flap / rake / yaw |
 |---|---|---|
 | `height`: angle, deg | 1.09 to 3.71 / 0.38 to 1.46 / -0.01 to 0.01 | 0.63 to 5.52 / -0.69 to 2.71 / -0.07 to 0.07 |
 | `kick`: angle, deg | 0.20 to 2.08 / -0.91 to 1.59 / -1.34 to 2.26 | -0.60 to 3.08 / -1.24 to 2.07 / -3.02 to 4.28 |
@@ -441,9 +464,10 @@ Bold is the worse value of `mpc` and `lqi` on the hydraulics, where the differen
 
 - "At the speed limit" is here the time in which the shaped reference in the actuator has at least 0.99 times its largest speed, calculated from the commands. This is not the measure of section 3.3. The largest speed of the shaped reference of `mpc` is 0.97 times the limit (rake, `kick`).
 - `mpc` asks for up to 1.05 times a speed limit on the hydraulics (rake, `turn6`), and up to 1.007 times on the lag boat. "Asked" is (command - angle) / 0.1 s, as in section 3.3.
-- No surface angle is at an end of its travel. The lowest rake angle is -2.7 deg, so no flight came near the cycle at -4.0 deg, or near the old one at -3.6 deg.
+- No surface angle is at an end of its travel. The lowest rake angle is -2.7 deg, so no flight came near the cycle at -4.0 deg of the new pair, or near the old one at -3.6 deg.
+- With the chosen pair the values of this table are the same within 0.03 deg and 0.02 s, and the largest speed asked by `mpc` is 1.05 times the limit too. The lowest junction pressures of the next table are the same within 0.3 bar, and the pump flows within 0.01 l/min.
 
-| New FMU | `hold` | `height` | `speed` | `kick` | `turn6` |
+| New FMU (`kv` 5, `kpf` 1.5e-12) | `hold` | `height` | `speed` | `kick` | `turn6` |
 |---|---|---|---|---|---|
 | Lowest junction pressure, bar, `mpc` / `lqi` | 249.6 / 249.6 | 225.9 / 208.3 | 249.4 / 248.5 | 213.5 / 200.4 | 208.3 / 197.5 |
 | Largest pump flow, l/min, `mpc` / `lqi` | 3.0 / 3.0 | 25.0 / 26.7 | 3.1 / 4.2 | 26.6 / 26.6 | 26.6 / 26.7 |
@@ -452,7 +476,7 @@ Bold is the worse value of `mpc` and `lqi` on the hydraulics, where the differen
 
 ### 4.5 Files
 
-The chosen pair: `<W>/task9/` (the logs of the export and the checks, `compare_bench.log`). The others: `<W>/task4/bench/` and `<W>/task4/table.py` (the 40 pairs), `<W>/task4/stiffness.txt`, `<W>/task4/leak/` (growth: `growth_8ba84a0f.log` and `growth_0b0bd0c2.log`; long run, equal outputs, AddressSanitizer), `<W>/runs/hyd_mpc_base`, `hyd_mpc_new`, `hyd_lqi_new`, `hyd_lqi_oldgains` (the flights), and the tables `<W>/runs/hyd_base_table.txt`, `hyd_new_table.txt` and `hyd_compare.txt`. The 10 Hz part over the time: `<W>/task4/lateral.py`. A flight:
+The chosen pair: `<W>/task9/` (the logs of the export and the checks, `compare_bench.log`), the flights `<W>/runs/hyd_mpc_kv4` and `hyd_lqi_kv4`, the tables `hyd_kv4_table.txt` and `hyd_kv4_compare.txt`, and `<W>/task9/b/rows.py`. The others: `<W>/task4/bench/` and `<W>/task4/table.py` (the 40 pairs), `<W>/task4/stiffness.txt`, `<W>/task4/leak/` (growth: `growth_8ba84a0f.log` and `growth_0b0bd0c2.log`; long run, equal outputs, AddressSanitizer), `<W>/runs/hyd_mpc_base`, `hyd_mpc_new`, `hyd_lqi_new`, `hyd_lqi_oldgains` (the flights), and the tables `<W>/runs/hyd_base_table.txt`, `hyd_new_table.txt` and `hyd_compare.txt`. The 10 Hz part over the time: `<W>/task4/lateral.py`. A flight:
 
 ```
 <W>/tmp/fly.sh poc_hydraulic mpc|lqi hold|height|speed|kick|turn6 <file.fmu> <S> <out folder>
@@ -512,7 +536,7 @@ Today's setting and the best five by the rule. The error is at the real lags 0.5
 
 ### 5.4 Flights with `servo_rate` 5 on the hydraulics
 
-In the search `servo_rate` 5 made the dip after `turn6` smaller, so it was flown: `mpc`, `poc_hydraulic`, the FMU `0b0bd0c2`, the five flights, one time each. The setting was read back from the solver in flight. The columns `mpc` 10 and `lqi` are the flights of section 4.4 with the new gains.
+In the search `servo_rate` 5 made the dip after `turn6` smaller, so it was flown: `mpc`, `poc_hydraulic`, the FMU `0b0bd0c2` (`kv` 5, `kpf` 1.5e-12), the five flights, one time each. It was not flown with the rake pair of today. The setting was read back from the solver in flight. The columns `mpc` 10 and `lqi` are the flights of section 4.4 with the new gains.
 
 | | `mpc` 10 (today) | `mpc` 5 | `lqi` |
 |---|---|---|---|
@@ -573,7 +597,7 @@ Date: 2026-12-24. The question: how much flap lift can the boat lose before the 
 
 ### 6.2 The flights of the POC
 
-`poc_hydraulic`, FMU `0b0bd0c2`, the five flights of section 1, one time each: 15 with `mpc`, 15 with `lqi`.
+`poc_hydraulic`, FMU `0b0bd0c2` (`kv` 5, `kpf` 1.5e-12), the five flights of section 1, one time each. The weaker flap was not flown with the rake pair of today: 15 with `mpc`, 15 with `lqi`.
 
 - The flights with factor 1 are those of section 4.4 with the new gains. Check, flown again with a store of factor 1: `lqi` `speed` is bit equal (5201 true states, 1301 commands). `mpc` `turn6` is equal up to 32.1 s, and then within 0.17 mm in position: two `mpc` flights are not bit equal, because the target has its own thread.
 - Each log has the factor, the hash of the tables and the trim.
@@ -628,7 +652,7 @@ The flap travel is -9 to 15 deg. The smallest distance to each end, in the whole
 | `turn6`: command at an end, flap / rake / yaw, s | 0 / 0 / 0 | 0 / 0 / 0 | 0 / 0 / 0 | 0.05 / 0.75 / 0.10 | 0 / 0.85 / 0.10 | 0 / 0.95 / 0.10 |
 
 - No surface angle is at an end of its travel. The flap angle of `mpc` keeps at least 7.3 deg to each end, that of `lqi` 6.4 deg. So in these flights the travel of the flap is not what limits.
-- The rake goes nearer to its lower end in `turn6`: -3.06 deg with `mpc` and -3.32 deg with `lqi` at 0.65. With these gains (`kv` 5, `kpf` 1.5e-12) the model has a cycle at -4.0 deg; with the chosen ones it has none (section 4.1).
+- The rake goes nearer to its lower end in `turn6`: -3.06 deg with `mpc` and -3.32 deg with `lqi` at 0.65. With these gains (`kv` 5, `kpf` 1.5e-12) the model has a cycle at -4.0 deg; with those of today it has none (section 4.1).
 
 ### 6.4 What the observer finds
 

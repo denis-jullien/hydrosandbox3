@@ -267,9 +267,9 @@ Values found (first plan):
 
 ### Results of the MPC (second plan)
 
-Date: 2026-12-24. The record is `docs/validation/poc_mpc.md`; the numbers in brackets are its sections. All values are for this model: calm water, 25 kt, the hydraulics with the rake gains `kv` 5 and `kpf` 1.5e-12. Each MPC command goes out one period (0.05 s) late.
+Date: 2026-12-24. The record is `docs/validation/poc_mpc.md`; the numbers in brackets are its sections. All values are for this model: calm water, 25 kt, the hydraulics with the rake gains `kv` 4 and `kpf` 1e-12, if not said otherwise. Each MPC command goes out one period (0.05 s) late.
 
-**As built:** the rake has `kv` 4 and `kpf` 1e-12, in place of 7 and 3e-12 in the table above. Denis chose this pair on 2026-12-24, after the flights below, which have 5 and 1.5e-12: no cycle at any angle on the bench, for 1.25 times the error at rest under load (4.1). No flight was made with it yet. All else stays: `T` 0.1 s, the weights of the MPC, the gains of `lqi`.
+**As built:** the rake has `kv` 4 and `kpf` 1e-12, in place of 7 and 3e-12 in the table above. Denis chose this pair on 2026-12-24, in place of 5 with 1.5e-12: no cycle at any angle on the bench, for 1.25 times the error at rest under load (4.1). In the five flights the two pairs give the same results (4.4). The weaker flap and `servo_rate` 5 were flown with 5 and 1.5e-12 only. All else stays: `T` 0.1 s, the weights of the MPC, the gains of `lqi`.
 
 | Step of section 5 | Result |
 |---|---|
@@ -282,12 +282,12 @@ Date: 2026-12-24. The record is `docs/validation/poc_mpc.md`; the numbers in bra
 | | `mpc` | `lqi` |
 |---|---|---|
 | Calm flights, of 5 | 5 | 4 (`speed` has a 10 Hz cycle of 0.0036 deg) |
-| Height step of 0.2 m: 90 % after, s / overshoot, mm | 1.04 / 15.7 | 0.71 / 61.3 |
+| Height step of 0.2 m: 90 % after, s / overshoot, mm | 1.04 / 15.7 | 0.71 / 61.4 |
 | Speed step of 2 kt: 90 % after, s / overshoot, m/s | 7.71 / 0.020 | 2.76 / 0.150 |
-| Turn of 6 deg/s: turn rate, 90 % after, s / overshoot of the roll, deg | 1.39 / 0.43 | 0.50 / 1.08 |
-| The same turn: lowest height in it / after it, mm | -24.6 / -49.7 | -12.3 / -14.4 |
+| Turn of 6 deg/s: turn rate, 90 % after, s / overshoot of the roll, deg | 1.44 / 0.43 (1.39 with the pair before: the start of the target, not the gain) | 0.50 / 1.08 |
+| The same turn: lowest height in it / after it, mm | -24.6 / -49.7 | -12.4 / -14.4 |
 | The same turn, steady: height error, mm / turn rate, deg/s | -4.5 / 6.129 | 0.0 / 5.983 |
 
-- **Real time on this computer**, 60 s straight and 60 s with the turn: 0 late steps, 0 lost commands. Whole tick 17.8 ms (mean), 19.5 ms (99 %), 48.4 ms (largest) of 50 ms (2.2). The target computer was not measured.
-- The largest value is one tick with a full garbage collection of Python, 32 ms. One `gc.collect()` before the flight takes it away for the 300 s flown; `gc.freeze()` makes a later full collection 0.3 ms long and not 27 (2.3). The two in `main` of the node are a proposal.
-- **Open** (list in the summary of the record): the flights with the chosen rake pair, `servo_rate` 5, the side force that the model lacks in a turn, yaw `kv` 10, `lqi` in `speed`, the long tick, the time of the tick on the target, the "no command" text in fcs-webgui, `mpc` as the default of a POC node, the flap lift that the open gaps cost, the MiniPOC with `lqi` and a weaker flap.
+- **Real time on this computer**, 60 s straight and 60 s with the turn: 0 late steps, 0 lost commands. Whole tick 17.8 ms (mean), 19.5 ms (99 %), 48.4 ms (largest) of 50 ms (2.2). These are of the rake pair 5 / 1.5e-12, before the clean-up below. The target computer was not measured.
+- The largest value is one tick with a full garbage collection of Python, 32 ms. One `gc.collect()` before the flight takes it away for the 300 s flown; `gc.freeze()` makes a later full collection 0.3 ms long and not 27 (2.3). The two are now in `main` of the node (FS2 `d045e461`). With them and the rake pair of today, 300 s in real time have no full collection, a largest solve of 22.0 ms (before: 47.2) and a longest tick of 24.1 ms (before: 49.0) (2.3).
+- **Open** (list in the summary of the record): `servo_rate` 5, the side force that the model lacks in a turn, yaw `kv` 10, `lqi` in `speed`, the time of the tick on the target, the "no command" text in fcs-webgui, `mpc` as the default of a POC node, the flap lift that the open gaps cost, the MiniPOC with `lqi` and a weaker flap.
