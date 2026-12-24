@@ -14,13 +14,14 @@ Design: `docs/superpowers/specs/2026-12-23-poc-actuator-loop-design.md`, section
 | Largest speed asked of a surface, times its limit | 1.05 | 17 |
 | **Worse:** 90 % of the height / speed / turn step, s | 1.04 / 7.7 / 1.39 | 0.71 / 2.8 / 0.50 |
 | Lowest height in the turn / after it, mm | -25 / -50 | -12 / -14 |
+| Largest pitch: `speed` / `kick`, deg | 0.15 / 0.05 | 0.04 / 0.01 |
 | Error in the steady turn, mm / deg/s | -4.5 / +0.13 | 0.0 / -0.02 |
 
 On the lag boat all five flights of both are calm (3).
 
 - **Real time on this computer** (2): no late plant step and no lost command. The solve takes 16.7 ms (mean); its largest value is 22.3 ms in the two plain flights and 47.2 ms in the flights with a clock in the node. The whole tick takes 17.8 ms (mean), 48.4 ms (largest) of 50 ms.
 - **The long tick** is a full garbage collection of Python, 32 ms (2.3).
-- **Settings:** the rake has new gains, `kv` 5 and `kpf` 1.5e-12 (4.1). The weights and the lag of the MPC stay after a search of 36 settings (5), so `lqi` keeps its gains.
+- **Settings:** the rake has new gains, `kv` 5 and `kpf` 1.5e-12. They keep a cycle of 20.5 kN at -4.0 deg, the end of the travel (4.1). The weights and the lag of the MPC stay after a search of 36 settings (5), so `lqi` keeps its gains.
 - **Weaker flap**, 80 and 65 % of the lift: no new failure, one flight each, limit not found. `mpc` starts 19 and 39 mm low; `lqi` is given the steady command, so this does not compare them. Drag, `cm` and hinge moment stay those of a sealed flap (6).
 
 ### Open points for Denis
@@ -32,7 +33,7 @@ On the lag boat all five flights of both are calm (3).
 5. `lqi` in `speed` is not calm on the hydraulics; cause not proved (4.4, 6.5).
 6. The long tick: `gc.collect()` and `gc.freeze()` in `main` of the node (2.3).
 7. The time of the tick and of the collection on the target computer: not measured. The limit is 50 ms.
-8. fcs-webgui shows "no command" although the late command went out (2.1).
+8. When a solve raises an error after the late command of its tick went out, fcs-webgui shows "no command" for that tick. It did not occur in the real-time flights (2.1).
 9. A POC node with no `strategy:=` flies `mpc` (1).
 10. The flap lift that the open gaps cost: about 0.89 by extrapolation, +-10 %; not measured (6.1).
 11. The MiniPOC with `lqi` and a weaker flap: not flown (6.7).
