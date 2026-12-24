@@ -22,7 +22,7 @@ On the lag boat all five flights of both are calm (3).
 - **Real time on this computer** (2): no late plant step and no lost command. The solve takes 16.7 ms (mean); its largest value is 22.3 ms in the two plain flights and 47.2 ms in the flights with a clock in the node. The whole tick takes 17.8 ms (mean), 48.4 ms (largest) of 50 ms.
   These numbers are of the rake pair `kv` 5, `kpf` 1.5e-12, before the clean-up below. With the pair of today and the clean-up, 300 s: solve 16.8 ms (mean), 22.0 ms (largest), no late plant step, no lost command (2.3).
 - **The long tick** was a full garbage collection of Python, 32 ms. The controller program now cleans up one time before the flight (FS2 `d045e461`): no full collection in 300 s, longest tick 24.1 and not 49.0 ms (2.3).
-- **Settings:** the rake has new gains, `kv` 4 and `kpf` 1e-12, chosen by Denis on 2026-12-24: no cycle at any angle on the bench (4.1). In flight they are as good as `kv` 5 with `kpf` 1.5e-12, and `lqi` in `speed` has the same cycle (4.4). Measured with the old pair 5 / 1.5e-12 only: the real-time flights of 2.1 and 2.2, `servo_rate` 5 (5.4) and the weaker flap (6). The search (5) has no hydraulics. The weights and the lag of the MPC stay after a search of 36 settings (5), so `lqi` keeps its gains.
+- **Settings:** the rake has the chosen gains, `kv` 4 and `kpf` 1e-12 (Denis, 2026-12-24): no cycle at any angle on the bench. The margin of `kv` is 1.88 to 2.00 on the full travel. That of `kpf` is 2.5 to 3.0 from -3.6 deg up, but only 1.0 to 1.5 with the end at -4.0 deg (4.1). In flight they are as good as `kv` 5 with `kpf` 1.5e-12, and `lqi` in `speed` has the same cycle (4.4). Measured with the old pair 5 / 1.5e-12 only: the real-time flights of 2.1 and 2.2, `servo_rate` 5 (5.4) and the weaker flap (6). The search (5) has no hydraulics. The weights and the lag of the MPC stay after a search of 36 settings (5), so `lqi` keeps its gains.
 - **Weaker flap**, 80 and 65 % of the lift: no new failure, one flight each, limit not found. `mpc` starts 19 and 39 mm low; `lqi` is given the steady command, so this does not compare them. Drag, `cm` and hinge moment stay those of a sealed flap (6).
 
 ### Open points for Denis
@@ -157,7 +157,7 @@ The solve time does not have the reading of the records, the target update, the 
 - **What it can do.** In lockstep the record after the long tick waited, and its command went out after 17.5 ms and not 0.5. In real time this occurs when the node is busy for more than 50 ms: in the flight with a forced collection of 26.3 ms (and the counting of the objects) after a tick, the next command was 8.0 ms late; no plant step was late. Estimate: together with the longest normal tick (25.2 ms) it is 58 ms. If the collection starts just before a command, that command is up to 32 ms late and acts in the third plant step after the tick, not in the first. The time on the target was not measured; a slower computer needs longer.
 - **Built in on 2026-12-24** (FS2 `d045e461`, decided by Denis): `gc.collect()` and `gc.freeze()` in `main` of the node (`ros/controller.py`), in the factory that `run_node` gets, after the constructor returns. Not in the constructor: freeze acts on the whole process, and the ROS tests make many nodes in one process. The collector stays on.
 
-**The flight with the clean-up in the program.** Real time, straight, 300 s, the rake pair of today (FMU `aa510528`), HS `921a5e71`, FS2 `d045e461`, the plain program `ros2 run fcs_controller_node poc`, no clock and no wrapper. The flights before have the old pair, (`kv` 5, `kpf` 1.5e-12):
+**The flight with the clean-up in the program.** Real time, straight, 300 s, the rake pair of today (FMU `aa510528`), HS `921a5e71`, FS2 `d045e461`, the plain program `ros2 run fcs_controller_node poc`, no clock and no wrapper. The two flights before have the pair `kv` 5, `kpf` 1.5e-12:
 
 | Real time, 300 s | default | clean-up by the wrapper | **clean-up in the program** |
 |---|---|---|---|
@@ -337,7 +337,7 @@ Date: 2026-12-24. Vessel `poc_hydraulic`, lockstep; real time is in section 2. C
 | before | `8ba84a0f` | 7 | 3e-12 | no |
 | leak patch only | `614ba0ec` | 7 | 3e-12 | yes |
 | new | `0b0bd0c2` | 5 | 1.5e-12 | yes |
-| chosen, in the repository now | `aa510528` | 4 | 1e-12 | yes |
+| chosen, in the repository now (commit `921a5e71`) | `aa510528` | 4 | 1e-12 | yes |
 
 "New" is the pair 5 with 1.5e-12 in all of this record, and "chosen" the pair 4 with 1e-12, the pair of today.
 
@@ -347,7 +347,7 @@ The bench: the FMU alone, 40 pairs of `kpf` (1 to 3e-12) and `kv` (4 to 14). Eac
 
 **A change of the rule.** The plan asked for 85 to 115 ms to 63 % at the steps of 0.5 and of 2 deg. At 2 deg no gain can do this: 63 % of 2 deg at the speed limit of 5.7 deg/s takes 221 ms. So the band holds at 0.5 deg only. At 2 deg the time must be within 5 % of that before, 220 ms (a choice).
 
-| `kpf`, 1e-12 | `kv` | 63 % at 0.5 deg, ms | at 2 deg, ms | Margin `kv`, lower to upper bound | Margin `kpf`, lower to upper bound | Cycles in 80 s |
+| `kpf`, 1e-12 | `kv` | 63 % at 0.5 deg, ms | at 2 deg, ms | Margin `kv` from -3.6 deg up, lower to upper bound | Margin `kpf` from -3.6 deg up, lower to upper bound | Cycles in 80 s |
 |---|---|---|---|---|---|---|
 | 3 (before) | 7 | 100.5 to 101.2 | 220.6 to 221.2 | below 1 | below 1 | -4.0 to -3.6 deg, 39.4 to 10.4 kN; 10 deg, 10.1 kN |
 | **1.5 (new)** | **5** | 100.7 to 101.8 | 221.0 to 221.7 | 1.80 to 2.00 | 1.67 to 2.00 | -4.0 deg only, 20.5 kN at 187 Hz |
@@ -356,8 +356,10 @@ The bench: the FMU alone, 40 pairs of `kpf` (1 to 3e-12) and `kv` (4 to 14). Eac
 | 1 | 5 | 100.5 to 101.7 | 220.9 to 221.6 | 1.50 to 1.60 | 2.50 to 3.00 | none at any angle |
 
 - With the upper bounds, three pairs have the largest smaller margin, 2.00. This tie comes partly from the steps of the grid: with the lower bounds the smaller margin is 1.67 for the new pair and 1.88 for `kpf` 1e-12 with `kv` 4. The tie rule was set before the results: take the pair nearest to that before. This gives `kpf` 1.5e-12 and `kv` 5.
-- **Denis chose `kpf` 1e-12 with `kv` 4 on 2026-12-24.** It has no cycle at -4.0 deg either, and margins of at least 1.88 (`kv`) and 2.50 (`kpf`). Its price is a larger error under load, below.
-- The first cycle with this pair: `kv` 8 (46 Hz at 0.43 deg with +25 kN m, load on from the start), or `kpf` 3e-12 (160 Hz at -3.6 deg). None at `kv` 7.5 or `kpf` 2.5e-12.
+- **Denis chose `kpf` 1e-12 with `kv` 4 on 2026-12-24.** It has no cycle at -4.0 deg either. Its price is a larger error under load, below.
+  - Margin of `kv`: 1.88 to 2.00, on the full travel.
+  - Margin of `kpf`: 2.50 to 3.00 from -3.6 deg up. **With the end of the travel, -4.0 deg, it is only 1.0 to 1.5.** At `kv` 4 the cycles near this end are: with 1.5e-12 at -4.0 deg (21.6 kN); with 2e-12 from -4.0 to -3.8 deg (up to 30.7 kN); with 2.5e-12 from -4.0 to -3.7 deg (up to 36.4 kN). No value between 1e-12 and 1.5e-12 was tested.
+- The first cycle with this pair: `kv` 8 (46 Hz at 0.43 deg with +25 kN m, load on from the start), none at 7.5. For `kpf`, from -3.6 deg up: 3e-12 (160 Hz at -3.6 deg), none at 2.5e-12; on the full travel: 1.5e-12 (187 Hz at -4.0 deg).
 - `kv` 4 is the end of the tested range. A lower value was not tested.
 - The exported FMU is bit equal to that of the bench with the same pair (1601 steps, 41 values), for the new and for the chosen pair. For the chosen pair the holds from -4.0 to -3.6 deg, the steps and the error at 0.43 deg were run again with the exported FMU: equal to the bench.
 - The reference of `check.py` (short-sea replay) is changed two times: 12 of its 19 signals moved with the new gains, and 10 with the chosen ones. With the old gains and the leak patch none did.
@@ -375,6 +377,7 @@ The bench: the FMU alone, 40 pairs of `kpf` (1 to 3e-12) and `kv` (4 to 14). Eac
 
 - The error at rest goes with 1 / `kv`. New: 1.4 times that before (7 / 5), at most 0.007 deg. Chosen: 1.75 times that before (7 / 4), at most 0.0083 deg. At -3 and 6 deg it is the same within 0.0001 deg.
 - A second price of the chosen pair: the plant lets the drive settle for 2 s at the start. From 0 to 8 deg, far from the trim, the rake is then still 0.023 deg from its reference (new: 0.008), and 0.005 deg at 2.25 s. The limit of the test for this start is now 0.03 deg for the rake (before 0.02).
+- A third price: with all six surfaces moving against their loads (rake 25 kN m) the rake is slower, 3.3 deg/s at 250 bar (new: 3.4) and 4.0 deg/s at 280 bar (new: 4.2).
 - With an empty chamber (6 deg, +25 kN m, load on from the start) it is 0.017 deg (before), 0.024 (new) and 0.030 (chosen) after 10 s.
 
 ### 4.2 The yaw: an offer, not taken
