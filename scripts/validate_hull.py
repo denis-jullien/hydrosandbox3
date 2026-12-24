@@ -1,20 +1,21 @@
 """The checks of the hull contact against measurements and CFD: the record
-`docs/validation/hull.md` (design `docs/superpowers/specs/2026-12-23-hull-contact-design.md`,
-section 7).
+`docs/validation/hull.md` (designs `docs/superpowers/specs/2026-12-23-hull-contact-design.md`,
+section 7, and `2026-12-24-poc-hull-contact-design.md`, section 6).
 
     pixi run python scripts/validate_hull.py wedges
-    pixi run python scripts/validate_hull.py float|steps|cfd --store <folder>
+    pixi run python scripts/validate_hull.py float|steps|cfd --store <folder> [--vessel poc]
     HS_STORE=<folder> pixi run python scripts/validate_hull.py flight
 
 Each check prints its table and ends in about 1 minute (`flight`: 2 minutes, a GPU). `<folder>` is
-a store with the hull tables of the MiniPOC (`hs hull vessels/minipoc/minipoc.py --kept <folder>`);
-for `flight` it has the drag tables too.
+a store with the hull tables of the vessel (`hs hull vessels/minipoc/minipoc.py --kept <folder>`,
+or `vessels/poc/poc.py`); for `flight`, of the MiniPOC only, it has the drag tables too.
 """
 
 import argparse
 import csv
 import os
 from concurrent.futures import ProcessPoolExecutor
+from dataclasses import dataclass
 from multiprocessing import get_context
 from pathlib import Path
 from typing import Any
@@ -30,16 +31,53 @@ from hydrosandbox.sim.statics import G_MS2
 from hydrosandbox.store import Store
 
 ROOT = Path(__file__).resolve().parents[1]
-CRAFT = ROOT / "vessels/minipoc/minipoc.py"
-CFD = ROOT / "docs/validation/hull_cfd_minipoc.csv"
 WATER = Fluid(1025.0, 1.2e-6, G_MS2)
-CFD_POINT_M = np.array([0.862667, 0.0, -0.266667])  # the moment point of the CFD, body axes
 # tveitnes2001 table 6-1: the slamming coefficient F / (rho w^2 z) of the drop tests; at 60 deg
 # there is no test, so the value is of his CFD.
 WEDGES = {5: 825.0, 10: 180.0, 15: 72.1, 30: 12.9, 45: 3.56, 60: 0.818}
-# (speed down m/s, trim deg, forward speed m/s, heel deg, side speed m/s)
-CONTACTS = ((0.5, 0, 0, 0, 0), (1, 0, 0, 0, 0), (2, 0, 0, 0, 0), (1, 3, 0, 0, 0),
-            (0.5, 3, 6, 0, 0), (1, -3, 6, 0, 0), (0.5, 1, 6, 8, 0), (0.5, 2, 6, 0, 1.0))
+
+
+@dataclass(frozen=True)
+class Vessel:
+    """One craft and the values of its checks."""
+
+    craft: Path
+    cfd: Path
+    cfd_point_m: tuple[float, float, float]
+    """The point of the CFD poses (and moments), body axes."""
+    cfd_hulls: tuple[str, ...]
+    """The hulls that the loads of the CFD are for."""
+    cfd_body_axes: bool
+    """The lift and the drag of the CFD are along the axes of the body, not level."""
+    float_from_m: float
+    """The depth of the origin from which `float` starts: near the answer, or the solution is a
+    boat that stands on its end."""
+    dt_s: float
+    fine_s: float
+    """The step of the reference of `steps`."""
+    mean_s: float
+    end_s: float
+    carried: bool
+    """In `steps` the foils carry the weight, so it is left out."""
+    contacts: tuple[tuple[float, ...], ...]
+    """(speed down m/s, trim deg, forward speed m/s, heel deg, side speed m/s)."""
+
+
+VESSELS = {
+    "minipoc": Vessel(
+        ROOT / "vessels/minipoc/minipoc.py", ROOT / "docs/validation/hull_cfd_minipoc.csv",
+        (0.862667, 0.0, -0.266667), ("hull_stbd", "hull_port"), False,
+        0.1, 5e-3, 2.5e-4, 0.02, 0.2, False,
+        ((0.5, 0, 0, 0, 0), (1, 0, 0, 0, 0), (2, 0, 0, 0, 0), (1, 3, 0, 0, 0), (0.5, 3, 6, 0, 0),
+         (1, -3, 6, 0, 0), (0.5, 1, 6, 8, 0), (0.5, 2, 6, 0, 1.0))),
+    "poc": Vessel(
+        ROOT / "vessels/poc/poc.py", ROOT / "docs/validation/hull_cfd_poc.csv",
+        (6.439597, 0.0, 0.0), ("hull_port",), True,
+        1.0, 12.5e-3, 5e-4, 0.05, 0.5, True,
+        ((1, 0, 0, 0, 0), (2, 0, 0, 0, 0), (0.5, 0, 12.86, 0, 0), (1, 0, 12.86, 0, 0),
+         (2, 0, 12.86, 0, 0), (1, 2, 12.86, 0, 0), (1, -2, 12.86, 0, 0), (0.5, 0, 12.86, 8, 0),
+         (0.5, 0, 12.86, 20, 0), (0.5, 0, 12.86, 20, 1), (1, 0, 18, 0, 0), (1, 3, 7.7, 0, 0))),
+}
 
 
 def wedges() -> None:
@@ -56,15 +94,17 @@ def wedges() -> None:
 
 
 class Boat:
-    """The MiniPOC on its hulls alone: its mass and inertia, no foil."""
+    """The vessel on its hulls alone: its mass and inertia, no foil."""
 
-    def __init__(self, store: Path) -> None:
-        self.craft = hs.load(CRAFT).craft
+    def __init__(self, vessel: Vessel, store: Path) -> None:
+        self.vessel = vessel
+        self.craft = hs.load(vessel.craft).craft
         self.strips = []
         for hull in self.craft.hulls:
             tables = kept_tables(hull, Store(store))
             if tables is None:
-                raise SystemExit(f"{store} has no tables of {hull.name}: run hs hull {CRAFT}")
+                raise SystemExit(f"{store} has no tables of {hull.name}: run hs hull "
+                                 f"{vessel.craft}")
             self.strips.append(HullStrips(tables, hull.placement.at_m, WATER))
         rigid = self.craft.body
         self.mass, self.cg = rigid.mass_kg, np.array(rigid.cg_m)
@@ -89,10 +129,10 @@ class Boat:
         return max(float(s.immersion_m(pose, calm).max()) for s in self.strips) * float(
             np.hypot(rotation[2, 1], rotation[2, 2]))
 
-    def drop(self, contact: tuple[float, ...], dt: float, gap_m: float,
-             end_s: float = 0.2) -> tuple[float, float, float]:
-        """A free contact: the largest upward acceleration (20 ms mean, g), and the roll and the
-        pitch (deg) at the end."""
+    def drop(self, contact: tuple[float, ...], dt: float,
+             gap_m: float) -> tuple[float, float, float, float]:
+        """A free contact: the largest upward acceleration (mean over `mean_s`, g), and the roll,
+        the pitch (deg) and the depth of the origin (m) at the end."""
         down, trim, forward, heel, side = contact
         q = body.quaternion(np.radians(heel), np.radians(trim))
         r = body.rotation(q)
@@ -100,7 +140,7 @@ class Boat:
         p = np.array([0.0, 0.0, -self.lowest_m(r) - gap_m])
         last: list[Any] = [None] * len(self.strips)
         up = []
-        for _ in range(round(end_s / dt)):
+        for _ in range(round(self.vessel.end_s / dt)):
             r = body.rotation(q)
             q1, p1 = body.pose_step(q, p, nu, dt)
             last = [s.load(start=Pose(r, p), end=Pose(body.rotation(q1), p1), nu=nu, dt_s=dt,
@@ -109,14 +149,15 @@ class Boat:
                 mass=self.matrix, inertia=sum(x.added for x in last),
                 momentum_before=self.matrix @ nu, relative_now=np.zeros(6), nu=nu,
                 accel_before=np.zeros(6), held=(), dt_s=dt,
-                wrench=sum(x.wrench for x in last) + self.weight(r))
+                wrench=sum(x.wrench for x in last) + self.weight(r) * (not self.vessel.carried))
             nu, a = out.nu, out.accel
             q, p = body.pose_step(q, p, nu, dt)
             up.append(-body.rotation(q)[2] @ (a[:3] + np.cross(a[3:], self.cg)
                                               + np.cross(nu[3:], nu[:3])) / G_MS2)
-        n = round(0.02 / dt)
+        n = round(self.vessel.mean_s / dt)
         roll, pitch = np.degrees(body.roll_pitch(q))
-        return float(np.convolve(up, np.ones(n) / n, "valid").max()), float(roll), float(pitch)
+        return float(np.convolve(up, np.ones(n) / n, "valid").max()), float(roll), float(
+            pitch), float(p[2])
 
 
 def _wet_volume(tri: np.ndarray) -> tuple[float, np.ndarray]:
@@ -136,9 +177,9 @@ def _wet_volume(tri: np.ndarray) -> tuple[float, np.ndarray]:
     return float(v.sum()), (v[:, None] * q.sum(axis=1) / 4).sum(axis=0) / v.sum()
 
 
-def floating(store: Path) -> None:
+def floating(vessel: Vessel, store: Path) -> None:
     """C4: the floating position of the hulls alone, from the tables and from the mesh."""
-    boat = Boat(store)
+    boat = Boat(vessel, store)
     tri = [triangles(h) + np.array(h.placement.at_m) for h in boat.craft.hulls]
 
     def by_tables(z: float, pitch: float) -> np.ndarray:
@@ -155,7 +196,7 @@ def floating(store: Path) -> None:
         return np.array([1 - lift, lift * x - (r @ boat.cg)[0]])
 
     def solve(f: Any) -> np.ndarray:
-        at = np.array([0.1, 0.0])
+        at = np.array([vessel.float_from_m, 0.0])
         for _ in range(12):
             here = f(*at)
             slope = np.column_stack([(f(*(at + d)) - f(*(at - d))) / 2e-4
@@ -169,64 +210,79 @@ def floating(store: Path) -> None:
           f"{np.degrees(tables[1] - mesh[1]):+.4f} deg")
 
 
-def _contact(args: tuple[Path, tuple[float, ...]]) -> str:
-    store, contact = args
-    boat = Boat(store)
-    g0, roll0, pitch0 = boat.drop(contact, 2.5e-4, 2e-4)
-    runs = np.array([boat.drop(contact, 5e-3, 2e-4 + contact[0] * 5e-3 * f)
+def _contact(args: tuple[Vessel, Path, tuple[float, ...]]) -> str:
+    vessel, store, contact = args
+    boat, dt = Boat(vessel, store), vessel.dt_s
+    g0, *end0 = boat.drop(contact, vessel.fine_s, 2e-4)
+    runs = np.array([boat.drop(contact, dt, 2e-4 + contact[0] * dt * f)
                      for f in np.arange(0.0, 1.0, 0.125)])
     error = 100 * (runs[:, 0] / g0 - 1)
+    roll, pitch, depth = abs(runs[:, 1:] - end0).max(axis=0)
     down, trim, forward, heel, side = contact
-    return (f"| {down} | {trim} | {forward} | {heel} | {side} | {g0:.2f} | {error.mean():+.1f} % | "
-            f"{error.min():+.1f} to {error.max():+.1f} % | {abs(runs[:, 1] - roll0).max():.3f} | "
-            f"{abs(runs[:, 2] - pitch0).max():.3f} |")
+    return (f"| {down} | {trim} | {forward} | {heel} | {side} | {g0:.3f} | {error.mean():+.1f} % "
+            f"| {error.min():+.1f} to {error.max():+.1f} % | {roll:.3f} | {pitch:.3f} | "
+            f"{1e3 * depth:.1f} |")
 
 
-def steps(store: Path) -> None:
-    """C5: contacts at 5 ms steps, at 8 places of the contact in a step, against 0.25 ms."""
-    print("| Down m/s | Trim deg | Forward m/s | Heel deg | Side m/s | Mean of 20 ms, g | Error, "
-          "mean of 8 | Error, range | Roll error deg | Pitch error deg |")
-    print("|" + "---|" * 10)
+def steps(vessel: Vessel, store: Path) -> None:
+    """C5 and P4: contacts at the step of the vessel, at 8 places of the contact in a step,
+    against a fine step."""
+    print(f"Steps of {1e3 * vessel.dt_s:g} ms against {1e3 * vessel.fine_s:g} ms, "
+          f"{vessel.end_s:g} s; the weight is {'carried' if vessel.carried else 'free'}.\n")
+    print("| Down m/s | Trim deg | Forward m/s | Heel deg | Side m/s | Mean of "
+          f"{1e3 * vessel.mean_s:g} ms, g | Error, mean of 8 | Error, range | Roll error deg | "
+          "Pitch error deg | Height error mm |")
+    print("|" + "---|" * 11)
     with ProcessPoolExecutor(4, mp_context=get_context("spawn")) as pool:
-        for row in pool.map(_contact, [(store, contact) for contact in CONTACTS]):
+        for row in pool.map(_contact, [(vessel, store, c) for c in vessel.contacts]):
             print(row)
 
 
-def cfd(store: Path) -> None:
-    """C6: the steady loads of the two hulls against the CFD of the Gomboc project."""
-    boat = Boat(store)
-    with CFD.open(newline="") as file:
+def cfd(vessel: Vessel, store: Path) -> None:
+    """C6 and P5: the steady loads of the hulls against the CFD. A case is in the medians when the
+    lift of the CFD is more than 0.7 % of the weight of its hulls."""
+    boat = Boat(vessel, store)
+    names = [h.name for h in boat.craft.hulls]
+    boat.strips = [boat.strips[names.index(name)] for name in vessel.cfd_hulls]
+    weight = boat.mass * G_MS2 * len(boat.strips) / len(names)
+    with vessel.cfd.open(newline="") as file:
         rows = list(csv.DictReader(line for line in file if not line.startswith("#")))
+    point = np.array(vessel.cfd_point_m)
     beam = float(boat.strips[0].tables.beam_m.max())
     found, given, froude = [], [], []
-    print("| Set | Speed kt | Trim deg | CG height m | C_v | Lift CFD, N | Lift HS | Pitch moment "
-          "CFD, N m | HS | Drag CFD, N | HS |")
+    print("| Set | Speed kt | Trim deg | Point height m | C_v | Lift CFD, N | Lift HS | "
+          "Drag CFD, N | HS | Pitch moment CFD, N m | HS |")
     print("|" + "---|" * 11)
     for row in rows:
-        speed, trim, high = (float(row[k]) for k in ("speed_kts", "trim_deg", "cg_height_m"))
+        speed, trim, high = (float(row[k]) for k in ("speed_kts", "trim_deg", "point_height_m"))
         ms = speed * 1852 / 3600
         r = body.rotation(body.quaternion(0.0, np.radians(trim)))
-        pose = Pose(r, np.array([0.0, 0.0, -high - (r @ CFD_POINT_M)[2]]))
+        pose = Pose(r, np.array([0.0, 0.0, -high - (r @ point)[2]]))
         w = boat.water(pose, np.r_[r.T @ [ms, 0.0, 0.0], 0.0, 0.0, 0.0])
-        level = r @ w[:3]
-        hs_value = (-level[2], w[4] - np.cross(CFD_POINT_M, w[:3])[1], -level[0])
-        value = (float(row["lift_n"]), float(row["pitch_moment_nm"]), float(row["drag_n"]))
+        force = w[:3] if vessel.cfd_body_axes else r @ w[:3]
+        hs_value = (-force[2], -force[0], w[4] - np.cross(point, w[:3])[1])
+        value = tuple(float(row[k] or "nan") for k in ("lift_n", "drag_n", "pitch_moment_nm"))
         found.append(hs_value)
         given.append(value)
         froude.append(ms / np.sqrt(G_MS2 * beam))
-        pairs = " | ".join(f"{b:.0f} | {a:.0f}" for a, b in zip(hs_value, value, strict=True))
+        pairs = " | ".join("no value | " + f"{a:.0f}" if np.isnan(b) else f"{b:.0f} | {a:.0f}"
+                           for a, b in zip(hs_value, value, strict=True))
         print(f"| {row['set']} | {speed:.2f} | {trim:g} | {high:.3f} | {froude[-1]:.1f} | "
               f"{pairs} |")
-    weight = boat.mass * G_MS2
-    least = np.array([0.05 * weight, 0.05 * weight * 2.0, 0.01 * weight])
+    lift = np.array(given)[:, 0]
+    least = np.array([0.05 * weight, 0.01 * weight, 0.05 * weight * 2.0])
     share = 100 * (np.array(found) - given) / np.maximum(np.abs(given), least)
-    fast, new = np.array(froude) >= 2.0, np.array([row["set"] == "new" for row in rows])
-    print("\n| Cases | Count | Median error, lift | Pitch moment | Drag (with sign) |")
-    print("|---|---|---|---|---|")
-    for name, pick in (("new", new), ("scaled", ~new), ("C_v 2 and more", fast),
-                       ("C_v below 2", ~fast)):
-        print(f"| {name} | {pick.sum()} | {np.median(abs(share[pick, 0])):.1f} % | "
-              f"{np.median(abs(share[pick, 1])):.0f} % | {np.median(share[pick, 2]):+.0f} % |")
+    fast, sets = np.array(froude) >= 2.0, np.array([row["set"] for row in rows])
+    wet = np.abs(lift) > 0.007 * weight if vessel.cfd_body_axes else np.full(len(rows), True)
+    print("\n| Cases | Count | Median error, lift | Lift (with sign) | Drag (with sign) | "
+          "Pitch moment |")
+    print("|---|---|---|---|---|---|")
+    picks = [(name, sets == name) for name in dict.fromkeys(sets)]
+    for name, pick in (*picks, ("C_v 2 and more", fast), ("C_v below 2", ~fast)):
+        at = share[pick & wet]
+        moment = f"{np.median(abs(at[:, 2])):.0f} %" if not np.isnan(at).any() else "no value"
+        print(f"| {name} | {len(at)} | {np.median(abs(at[:, 0])):.1f} % | "
+              f"{np.median(at[:, 0]):+.1f} % | {np.median(at[:, 1]):+.0f} % | {moment} |")
 
 
 def _lqr(a: np.ndarray, b: np.ndarray, cost: np.ndarray, price: np.ndarray) -> np.ndarray:
@@ -306,6 +362,7 @@ def flight() -> None:
 def main() -> None:
     parser = argparse.ArgumentParser(description=__doc__.split("\n\n")[0])
     parser.add_argument("check", choices=("wedges", "float", "steps", "cfd", "flight"))
+    parser.add_argument("--vessel", choices=tuple(VESSELS), default="minipoc")
     parser.add_argument("--store", type=Path, default=os.environ.get("HS_STORE"))
     args = parser.parse_args()
     if args.check == "wedges":
@@ -313,8 +370,11 @@ def main() -> None:
     if args.store is None:
         parser.error("give --store or HS_STORE")
     if args.check == "flight":
+        if args.vessel != "minipoc":
+            parser.error("flight is for the minipoc only")
         return flight()
-    return {"float": floating, "steps": steps, "cfd": cfd}[args.check](Path(args.store))
+    return {"float": floating, "steps": steps, "cfd": cfd}[args.check](
+        VESSELS[args.vessel], Path(args.store))
 
 
 if __name__ == "__main__":

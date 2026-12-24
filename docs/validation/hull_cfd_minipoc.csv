@@ -1,8 +1,8 @@
 # CFD of the two hulls of the MiniPOC, from the Gomboc project (minipoc_sim, Hull/Hull01_MINIPOC:
 # 260302_merged_scaled_matrix_and_CFD_new_matrix.pz.csv). set: scaled = a POC case scaled by 7.5 (Froude), new = the
 # new matrix (no record of its CFD setup). Level axes. The pitch moment is about the CFD CG, bow up positive.
-# cg_height_m: the height of the CFD CG above calm water.
-set,speed_kts,trim_deg,cg_height_m,lift_n,drag_n,pitch_moment_nm
+# point_height_m: the height of the CFD CG above calm water.
+set,speed_kts,trim_deg,point_height_m,lift_n,drag_n,pitch_moment_nm
 new,5.477226,2.5,0.133336666666667,659.655126751835,52.8046506987879,-17.8722899370172
 new,3.651484,-2.5,0.133336666666667,582.020911295085,23.5740659436684,84.4238213300727
 new,2.0,6.0,0.106666666666667,914.505816051921,12.132662724904,-187.801651881423
