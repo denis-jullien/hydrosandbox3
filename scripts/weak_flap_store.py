@@ -11,9 +11,17 @@ tables of such a flap in the simplest way: at each setting, Reynolds number and 
 flap 0 does not change. A table with no flap does not change. With factor 1 each array has the same
 bits.
 
-What does not change: `cd`, `cm` and the hinge moment `ch` at each node. A real gap changes them
-too. The solver reads `cd` by the lift of the strip, so at one lift and one flap angle the drag can
-change a little.
+What does not change: `cd`, `cm`, the hinge moment `ch` and its lift `ch_cl` at each node. A real
+gap changes them too. Two results of this:
+
+- The solver reads `cd` by the lift of the strip, with the changed `cl`. So at one lift and one flap
+  angle the drag can change a little.
+- The solver reads `ch` by the lift of the strip, with `ch_cl`, which does not change. So at one
+  lift and one flap angle the hinge moment stays, but at one incidence and one flap angle it
+  changes, as the lift there is another one.
+
+`ch_cl_gap` is copied and is out of date in a changed table: it is the largest difference between
+`ch_cl` and the `cl` before the change. The solver uses it only for a note of the build.
 
 The new folder has `drag_table/` (the same keys and records: the solver finds a table by its key,
 and the key does not hold the lift) and `weak_flap.json`: the factor, the store that was read, and
@@ -21,8 +29,8 @@ the digest of each table before and after. The folder `trim` is not copied: a tr
 is false for the weaker one. Never copy the new tables into a normal store: only `weak_flap.json`
 says that they are changed.
 
-It refuses a factor outside 0 to 1, an output folder that exists or is inside the repository, and a
-store with no section tables.
+It refuses a factor outside 0 to 1, an output folder that exists or is inside the repository, a
+store with no section tables, and a table with a hinge and only one flap angle.
 """
 
 from __future__ import annotations
@@ -49,6 +57,9 @@ def weaker(table: SectionTable, factor: float) -> SectionTable:
     if table.hinge_x_over_c is None:
         return table
     flap = table.flap_rad
+    if flap.size < 2:
+        raise ValueError(f"the table of {table.name} has a hinge but only one flap angle: there is "
+                         "no flap lift to change")
     if not flap[0] <= 0.0 <= flap[-1]:
         raise ValueError(f"the flap axis of {table.name} does not hold 0: {flap.tolist()} rad")
     high = min(int(np.searchsorted(flap, 0.0, side="right")), flap.size - 1)

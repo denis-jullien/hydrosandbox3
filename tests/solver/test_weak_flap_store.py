@@ -85,6 +85,12 @@ def test_the_flap_part_of_the_lift_has_the_factor_at_each_node(flaps, factor):
     np.testing.assert_allclose(cl_at_zero(new), cl_at_zero(old), rtol=0, atol=1e-13)
 
 
+def test_a_flap_with_one_node_is_refused():
+    """With one flap angle there is no flap lift to change (it gave NaN with no error)."""
+    with pytest.raises(ValueError, match="one flap angle"):
+        weaker(table(np.zeros(1)), 0.8)
+
+
 def test_only_the_lift_of_a_table_with_a_flap_changes(store, tmp_path):
     run(store, tmp_path / "out", 0.8)
     for key, changed in (("a" * 16, {"cl"}), ("b" * 16, set())):
