@@ -149,6 +149,16 @@ def ten_hz(m: np.ndarray, n: int = 11, width: int = 8) -> np.ndarray:
     return np.abs((c[width:] - c[:-width]) / width)
 
 
+def hull_height(height: Any, roll_deg: Any, pitch_deg: Any, origin_in_hs: Sequence[float]) -> Any:
+    """The height of the origin of the HS body axes (transom, centre line, base line), when the
+    model origin, at `origin_in_hs` (m) in those axes, is at `height`. x forward, y starboard, z
+    down."""
+    roll, pitch = np.asarray(roll_deg) * DEG, np.asarray(pitch_deg) * DEG
+    x, y, z = (-v for v in origin_in_hs)      # the HS origin seen from the model origin
+    return height - (-np.sin(pitch) * x + np.sin(roll) * np.cos(pitch) * y
+                     + np.cos(roll) * np.cos(pitch) * z)
+
+
 def dies_out(before: float, late: float, floor: float) -> bool:
     """`late` is at most `floor`, or at most half of `before`. False for a NaN."""
     return bool(late <= floor or late <= 0.5 * before)
@@ -387,7 +397,7 @@ def fly(out: Path, setting: Setting, build: Path) -> None:
     print(f"{setting.name}: ready after {time.perf_counter() - began:.1f} s", flush=True)
 
     steps = round(PERIOD_S / PLANT_STEP_S)
-    corner = np.asarray(hs.HS_ORIGIN_M, float)
+    corner = hs.HS_ORIGIN_M
     for lag, flight in todo:
         began, plant = time.perf_counter(), plants[lag]
         targets.solve_s.clear()
@@ -432,15 +442,14 @@ def fly(out: Path, setting: Setting, build: Path) -> None:
 
 def _series(flight: str, x: np.ndarray, sets: np.ndarray, command: np.ndarray, accepted: np.ndarray,
             solve: np.ndarray, euler: Any, attitude: slice, velocity: slice, down: slice,
-            angles: Sequence[int], corner: np.ndarray) -> Series:
+            angles: Sequence[int], corner: Sequence[float]) -> Series:
     """The series of the states `x` (rows; model axes: x forward, y starboard, z down)."""
     roll, pitch, _ = np.array([np.array(euler(q)).ravel() for q in x[:, attitude]]).T
     nu, z = x[:, velocity], x[:, down].ravel()
-    hull = z + (-np.sin(pitch) * corner[0] + np.sin(roll) * np.cos(pitch) * corner[1]
-                + np.cos(roll) * np.cos(pitch) * corner[2])
     turn = (nu[:, 4] * np.sin(roll) + nu[:, 5] * np.cos(roll)) / np.cos(pitch)
     return Series(flight=flight, t=np.arange(len(x)) * PLANT_STEP_S, height=-z, height_set=sets,
-                  lowest_hull=-hull, surge=nu[:, 0], turn=turn / DEG, roll=roll / DEG,
+                  lowest_hull=hull_height(-z, roll / DEG, pitch / DEG, corner),
+                  surge=nu[:, 0], turn=turn / DEG, roll=roll / DEG,
                   pitch=pitch / DEG, angle=x[:, angles] / DEG,
                   tick=np.arange(len(command)) * PERIOD_S, command=command, accepted=accepted,
                   solve_s=solve)

@@ -18,6 +18,7 @@ from scripts.poc_mpc_search import (
     Series,
     choose,
     dies_out,
+    hull_height,
     judge,
     missing,
     numbers,
@@ -149,6 +150,15 @@ def test_a_flight_ends_in_the_air_or_not():
     out = numbers(short)
     assert not out["in_the_air"] and out["end_s"] == pytest.approx(25.0)
     assert not out["lateral_decays"]
+
+
+def test_the_height_of_the_hull_at_the_transom():
+    """The model origin is 6.495 m forward of the transom and 1.72875 m over the base line: level
+    at 2.72875 m the hull is 1.0 m over the water, and with the nose up the transom is lower."""
+    origin_in_hs = (6.495, 0.0, -1.72875)
+    assert hull_height(2.72875, 0.0, 0.0, origin_in_hs) == pytest.approx(1.0)
+    up = hull_height(2.72875, 0.0, np.degrees(0.1), origin_in_hs)
+    assert up == pytest.approx(2.72875 - 6.495 * np.sin(0.1) - 1.72875 * np.cos(0.1))
 
 
 def test_the_refused_plans_are_counted():
