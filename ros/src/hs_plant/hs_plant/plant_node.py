@@ -36,9 +36,11 @@ Pacing:
 - `/diagnostics`: when the health kinds or the notes of the record change, at most 10 messages
   per second (`DiagnosticsPace`, ruling P20): a change inside 0.1 s of the message before is
   held and goes out with the newest record when the 0.1 s are done (a change that lasts less
-  can thus not be seen); a fault (an ERROR status) goes out at once. With no change, one time
-  per second of wall time. The status "timing" has the counts and the sums of the wall times of
-  the steps from the start, and the largest wall time of one step since the message before.
+  can thus not be seen); a fault (an ERROR status) goes out at once. The note "sea refused" is
+  for one event: the node keeps it for the next message, so it goes out exactly one time. With no
+  change, one time per second of wall time. The status "timing" has the counts and the sums of the
+  wall times of the steps from the start, and the largest wall time of one step since the message
+  before.
 
 Topics: `/clock`; `/fcs/sensors/<sensor name>` (a sample in the step that gives it, stamped with
 its `t_sample_s`); `/fcs/plant/truth`; `/fcs/actuators/state`; `/fcs/plant/run` (transient
@@ -140,6 +142,8 @@ later gets the last message."""
 _VIEW = QoSProfile(depth=1, reliability=ReliabilityPolicy.RELIABLE)
 """The QoS of `/fcs/view/loads`: a slow page gets the newest message only."""
 _MODES = ("realtime", "lockstep")
+_SEA_REFUSED = "sea refused: "
+"""The start of the note of a refused sea, of the core (`Plant.set_sea`) and of the node."""
 POSE_REPEAT_S = 1.0
 """The wall time between two repeats of the pose on `/tf` while the plant is paused (no source;
 the value of R-T8 of `hs_scene`). Also the wall time between two repeats of the record of a
@@ -346,9 +350,8 @@ class PlantNode(Node):
             self._publish_diagnostics(record)
 
     def _publish_diagnostics(self, record: StepRecord) -> None:
-        if self._node_notes:
-            record = replace(record, notes=(*record.notes, *self._node_notes))
-            self._node_notes = ()
+        record = replace(record, notes=(*_state_notes(record), *self._node_notes))
+        self._node_notes = ()
         timing = Timing(self._steps, self._late_steps, self._step_ns / 1e9,
                         self._publish_ns / 1e9, _seconds(self._worst_step_ns),
                         _seconds(self._worst_publish_ns))
@@ -373,16 +376,18 @@ class PlantNode(Node):
     def _on_sea(self, message: SeaTable) -> None:
         try:
             sea = sea_of(message)
-        except HsError as error:
-            # The core does not see a table that is not a sea: the note is the node's. It goes
-            # out with the next message (at once when the pace allows it).
-            self._node_notes = (*self._node_notes, f"sea refused: {error.message}")
-            if self._pace.change(self._now_ns(), fault=False):
-                self._publish_diagnostics(self._plant.record)
-            return
-        if self._plant.set_sea(sea) is None:
+        except HsError as error:  # a table that is not a sea: the core does not see it
+            reason = error.message
+        else:
+            reason = self._plant.set_sea(sea)
+        if reason is None:
             self._publish_sea()
-        self._diagnostics_on_change(self._plant.record)
+            return
+        # The core keeps its note for one step only, so the node keeps the note for the next
+        # message (at once when the pace allows it).
+        self._node_notes = (*self._node_notes, f"{_SEA_REFUSED}{reason}")
+        if self._pace.change(self._now_ns(), fault=False):
+            self._publish_diagnostics(self._plant.record)
 
     def _on_reset(self, request: Trigger.Request, response: Trigger.Response
                   ) -> Trigger.Response:
@@ -453,10 +458,16 @@ def _waits_above_step_0(plant: Plant) -> tuple[int, int] | None:
     return record.epoch, step
 
 
+def _state_notes(record: StepRecord) -> tuple[str, ...]:
+    """The notes of a record without those of a refused sea, which the node sends itself."""
+    return tuple(note for note in record.notes if not note.startswith(_SEA_REFUSED))
+
+
 def _diagnostics_key(record: StepRecord) -> object:
-    """The health kinds and the notes of a record: a change of them sends `/diagnostics` at once."""
+    """The health kinds and the state notes of a record: a change of them sends `/diagnostics` at
+    once."""
     kinds = tuple(dict.fromkeys((line.kind.name, line.kind.fault) for line in record.health_lines))
-    return kinds, record.notes
+    return kinds, _state_notes(record)
 
 
 def main(args: list[str] | None = None) -> int:

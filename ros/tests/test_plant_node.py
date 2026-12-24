@@ -637,6 +637,42 @@ def test_diagnostics_go_out_at_most_10_times_per_second_and_the_newest_change_is
     assert len(burst) <= 10 * (last_change - start) + 2, (len(burst), last_change - start)
 
 
+@pytest.mark.parametrize("then", ["step", "reset", "pause"])
+def test_a_refused_sea_just_after_a_message_is_on_diagnostics_exactly_one_time(loop, monkeypatch,
+                                                                               then):
+    # The core keeps its note for one step, and a reset drops it: the pace must not lose it. In a
+    # pause the core keeps it, and the repeat of 1 s must not send it again. The clock of the
+    # pace stands still here, so the test does not depend on the speed of the computer.
+    lp = loop(realtime_factor=2.0)
+    lp.spin_until(lambda: len(lp.truths) >= 1)
+    lp.command()
+    lp.spin_until(lambda: lp.truths[-1].step >= 5)
+    _pause(lp, True)
+    now_ns = lp.plant._now_ns()
+    monkeypatch.setattr(lp.plant, "_now_ns", lambda: now_ns)
+    lp.plant._publish_diagnostics(lp.plant.plant.record)
+    n = SEA_ROWS + 1
+    lp.plant._on_sea(SeaTable(amplitude_m=[0.001] * n, omega_rads=[2.0] * n, toward_rad=[0.0] * n,
+                              phase_rad=[0.0] * n, depth_m=math.nan))
+    if then == "step":
+        assert lp.call(Step, "/fcs/plant/step", Step.Request(steps=1)).success
+    elif then == "reset":
+        assert lp.call(Trigger, "/fcs/plant/reset", Trigger.Request()).success
+    lp.spin_for(0.1)
+
+    def refusals() -> int:
+        return sum(note.count("sea refused: ") for note in lp.notes())
+
+    assert refusals() == 0  # held: the last message is 0 ms old
+    now_ns += DIAGNOSTICS_MIN_INTERVAL_NS
+    lp.spin_until(lambda: refusals() > 0, 5.0)
+    for _ in range(2):
+        count = len(lp.notes())
+        now_ns += DIAGNOSTICS_PERIOD_NS
+        lp.spin_until(lambda count=count: len(lp.notes()) > count, 5.0)
+    assert refusals() == 1
+
+
 def _listen_tf(lp: Loop) -> list[Any]:
     """A subscriber of `/tf` that starts now; the list gets each `map` to `base_link`."""
     got: list[Any] = []
