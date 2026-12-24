@@ -17,6 +17,8 @@ The expected values come from the README of the sheets and from the sheets
 import functools
 import math
 import os
+import subprocess
+import sys
 import tempfile
 from collections.abc import Iterator, Mapping
 from pathlib import Path
@@ -28,7 +30,8 @@ from hydrosandbox.errors import InvalidDefinition
 from hydrosandbox.plant import DriveFault, DriveStep
 from hydrosandbox.plant.fmu_drive import FmuDrive, RodLink
 
-FMU = Path(__file__).resolve().parents[2] / "vessels/poc/hydraulics/poc_fmu.fmu"
+ROOT = Path(__file__).resolve().parents[2]
+FMU = ROOT / "vessels/poc/hydraulics/poc_fmu.fmu"
 
 FLAP = RodLink("flap_port", "flap_P", 0.14, math.radians(15.0), True)
 RAKE = RodLink("rake_port", "rake_P", 0.98, math.radians(4.0), False)
@@ -411,23 +414,40 @@ def test_a_start_that_fails_leaves_nothing(folder, instances, monkeypatch):
     drive.close()
 
 
+GROWTH = """
+import sys
+from pathlib import Path
+from hydrosandbox.plant.fmu_drive import FmuDrive
+from tests.plant.test_fmu_drive import LOADS, SIX, TRIM
+
+def anonymous_mb():
+    [line] = [text for text in Path("/proc/self/status").read_text().splitlines()
+              if text.startswith("RssAnon:")]
+    return int(line.split()[1]) / 1024.0
+
+def starts(count):
+    for _ in range(count):
+        drive = FmuDrive(sys.argv[1], SIX, internal_step_s=5e-5, settle_s=0.01)
+        drive.start(TRIM, LOADS)
+        drive.close()
+
+starts(5)   # the first library stays loaded, and the allocator gets its first blocks
+before = anonymous_mb()
+starts(15)
+print((anonymous_mb() - before) / 15)
+"""
+"""It prints the growth of the memory in MB for each start and close of the FMU `argv[1]`."""
+
+
 def test_a_closed_drive_leaves_no_model_in_the_memory():
     # The wrapper that Hopsan makes keeps its model after `fmi2FreeInstance`: 2.7 MB for each start.
-    # `tools/fmu/cc/g++` of the hydraulics patches it: 0.002 MB (200 starts, 2026-12-24).
-    def anonymous_mb() -> float:
-        [line] = [text for text in Path("/proc/self/status").read_text().splitlines()
-                  if text.startswith("RssAnon:")]
-        return int(line.split()[1]) / 1024.0
-
-    def starts(count: int) -> None:
-        for _ in range(count):
-            for _started_drive in _started(settle_s=0.01):
-                pass
-
-    starts(5)   # the first library stays loaded, and the allocator gets its first blocks
-    before = anonymous_mb()
-    starts(15)
-    assert (anonymous_mb() - before) / 15 < 0.5
+    # `tools/fmu/cc/g++` of the hydraulics patches it: 0.001 MB (200 starts, 2026-12-24). The limit
+    # is a choice. A new process: in a used one, free blocks can hide a leak, and other threads can
+    # add memory.
+    done = subprocess.run([sys.executable, "-c", GROWTH, str(FMU)], cwd=ROOT, capture_output=True,
+                          text=True, check=False)
+    assert done.returncode == 0, done.stderr
+    assert float(done.stdout) < 0.5
 
 
 def test_a_drive_prints_nothing(capfd):

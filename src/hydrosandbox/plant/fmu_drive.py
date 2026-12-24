@@ -139,7 +139,7 @@ class FmuDrive:
       in a folder that is then removed.
     - The wrapper that Hopsan writes does not free its model: each start and close then leaves
       2.7 MB of memory in the process. The export of `vessels/poc/hydraulics` patches the wrapper;
-      with it, a start leaves 0.002 MB (200 starts each, 2026-12-24). An FMU that is exported in
+      with it, a start leaves 0.001 MB (200 starts each, 2026-12-24). An FMU that is exported in
       another way can have the leak. One reset of a plant is one start."""
 
     def __init__(self, fmu: str | os.PathLike[str], links: Sequence[RodLink], *,
