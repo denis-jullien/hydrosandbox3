@@ -289,5 +289,5 @@ Date: 2026-12-24. The record is `docs/validation/poc_mpc.md`; the numbers in bra
 | The same turn, steady: height error, mm / turn rate, deg/s | -4.5 / 6.129 | 0.0 / 5.983 |
 
 - **Real time on this computer**, 60 s straight and 60 s with the turn: 0 late steps, 0 lost commands. Whole tick 17.8 ms (mean), 19.5 ms (99 %), 48.4 ms (largest) of 50 ms (2.2). The target computer was not measured.
-- The largest value is one tick with a full garbage collection of Python, 32 ms. `gc.freeze()` at the end of the start of the node takes it away (2.3); this is a proposal.
-- **Open** (list in the summary of the record): the rake pair, `servo_rate` 5, the side force that the model lacks in a turn, yaw `kv` 10, `lqi` in `speed`, the long tick, the "no command" text in fcs-webgui, the flap lift that the open gaps cost.
+- The largest value is one tick with a full garbage collection of Python, 32 ms. One `gc.collect()` before the flight takes it away for the 300 s flown; `gc.freeze()` makes a later full collection 0.3 ms long and not 27 (2.3). The two in `main` of the node are a proposal.
+- **Open** (list in the summary of the record): the rake pair, `servo_rate` 5, the side force that the model lacks in a turn, yaw `kv` 10, `lqi` in `speed`, the long tick, the time of the tick on the target, the "no command" text in fcs-webgui, `mpc` as the default of a POC node, the flap lift that the open gaps cost, the MiniPOC with `lqi` and a weaker flap.

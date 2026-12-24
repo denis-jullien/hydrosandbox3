@@ -1,48 +1,41 @@
 # The MPC of the POC on the HS plant
 
-Design: `docs/superpowers/specs/2026-12-23-poc-actuator-loop-design.md`, sections 5 and 10. Plan: `docs/superpowers/plans/2026-12-23-poc-mpc.md`, Tasks 3 to 8. Dates: 2026-12-23 (lag boat), 2026-12-24 (all else).
+Design: `docs/superpowers/specs/2026-12-23-poc-actuator-loop-design.md`, sections 5 and 10. Plan: `docs/superpowers/plans/2026-12-23-poc-mpc.md`, Tasks 3 to 8. Dates: 2026-12-23 (lag boat), 2026-12-24 (all else). Numbers in brackets are sections.
 
 ## Summary
 
-`mpc` flies the POC on the HS plant with the hydraulics, in lockstep and in real time. All is for the model of the boat in calm water, at 25 kt and a flight height of 1.0 m, with commands that go out one period (0.05 s) late. The five flights are a hold, a height step of 0.2 m, a speed step of 2 kt, a short turn (`kick`) and a turn of 6 deg/s for 20 s (`turn6`). The numbers below are for the hydraulics with the new rake gains, `mpc` against `lqi`.
+`mpc` flies the POC on the HS plant with the hydraulics, in lockstep and in real time: calm water, 25 kt, 1.0 m, each command one period (0.05 s) late. Against `lqi`, on the hydraulics with the new rake gains (4.4):
 
-**Better than `lqi`**
+| | `mpc` | `lqi` |
+|---|---|---|
+| **Better:** calm flights, of 5 | 5, no plan refused | 4 (10 Hz cycle in `speed`) |
+| Overshoot: height step, mm / speed step, m/s | 16 / 0.02 | 61 / 0.15 |
+| Largest pitch: height step / turn of 6 deg/s, deg | 0.34 / 0.21 | 1.19 / 0.74 |
+| Largest speed asked of a surface, times its limit | 1.05 | 17 |
+| **Worse:** 90 % of the height / speed / turn step, s | 1.04 / 7.7 / 1.39 | 0.71 / 2.8 / 0.50 |
+| Lowest height in the turn / after it, mm | -25 / -50 | -12 / -14 |
+| Error in the steady turn, mm / deg/s | -4.5 / +0.13 | 0.0 / -0.02 |
 
-- Calm in 5 of 5 flights, with no plan refused in 1301 steps each (on the lag boat too); `lqi` in 4 of 5. In `speed` `lqi` has a 10 Hz cycle of 0.0036 deg (4.4).
-- Less overshoot: height step 16 against 61 mm, speed step 0.02 against 0.15 m/s, roll at the start of the turn 0.43 against 1.08 deg.
-- Less pitch: 0.34 against 1.19 deg in the height step, 0.21 against 0.74 deg in `turn6`.
-- It respects the speed limits of the surfaces: it asks for at most 1.05 times a limit, `lqi` for up to 17 times. No time at a limit; `lqi` has the rakes there for 1.7 s in `turn6`.
+On the lag boat all five flights of both are calm (3).
 
-**Worse than `lqi`**
-
-- Slower: 90 % of the height step after 1.04 against 0.71 s, of the speed step after 7.7 against 2.8 s, of the turn rate after 1.39 against 0.50 s.
-- Lower in `turn6`: 25 mm below the set height in the turn (`lqi` 12), and 50 mm 1.0 s after its end (`lqi` 14).
-- A steady error in the turn: 4.5 mm too low and 0.13 deg/s too fast. The model lacks a side force of 4.5 kN, and the observer has no sway axis (3.4). In straight flight 0.15 mm too low.
-- A little more pitch in `speed` (0.15 against 0.04 deg) and `kick` (0.05 against 0.01 deg).
-- With a weaker flap it starts lower: 19 mm at 80 % and 39 mm at 65 % of the flap lift, 3.7 mm with the full flap. This is not a fair comparison: `lqi` is given the steady command of the plant, `mpc` is not (6.1).
-
-**Real time, on this computer** (2)
-
-- With the hydraulics, 60 s of `hold` and of `turn6`: no late plant step, no lost command, each command acts in the first plant step after its tick, no plan refused, calm. The commands are within 0.001 deg of the lockstep flights.
-- Solve time 16.7 ms (mean), 18.7 ms (99 %), 22.3 ms (largest). The whole tick, from the record of the state to the end: 17.8, 19.5 and 48.4 ms. The period is 50 ms. **This is not the target computer**, where the value is 50 ms (Denis, 2026-12-23).
-- The 48.4 ms are one tick at 4.75 s, with a full garbage collection of Python (32 ms) in it (2.3).
-
-**Settings**
-
-- The rake has new gains: `kv` 5 and `kpf` 1.5e-12, before 7 and 3e-12. The cycle at rest from -3.6 deg on is gone; one at -4.0 deg, the end of the travel, stays (4.1).
-- The weights and the lag of the MPC stay: a search over 36 settings gave no reason to change them (5). So `lqi` keeps its gains too.
-- With 80 and 65 % of the flap lift there is no new failure, one flight each. The limit was not found (6).
+- **Real time on this computer** (2): no late plant step and no lost command. The solve takes 16.7 ms (mean); its largest value is 22.3 ms in the two plain flights and 47.2 ms in the flights with a clock in the node. The whole tick takes 17.8 ms (mean), 48.4 ms (largest) of 50 ms.
+- **The long tick** is a full garbage collection of Python, 32 ms (2.3).
+- **Settings:** the rake has new gains, `kv` 5 and `kpf` 1.5e-12 (4.1). The weights and the lag of the MPC stay after a search of 36 settings (5), so `lqi` keeps its gains.
+- **Weaker flap**, 80 and 65 % of the lift: no new failure, one flight each, limit not found. `mpc` starts 19 and 39 mm low; `lqi` is given the steady command, so this does not compare them. Drag, `cm` and hinge moment stay those of a sealed flap (6).
 
 ### Open points for Denis
 
-1. **The rake pair:** `kv` 5 with `kpf` 1.5e-12 (in the FMU now), or `kv` 4 with `kpf` 1e-12. The second has no cycle at any angle and larger lower bounds of the margin (1.88 / 2.50 against 1.80 / 1.67). Its error at rest under load is 1.25 times larger (4.1).
-2. **`servo_rate` 5** (today 10): the dip after `turn6` is 38 and not 50 mm, but the mean height error of `height` and `turn6` is 21 % larger and the steps are slower. An option, not taken (5.4).
-3. **The missing side force in the turn:** a sway axis of the observer, or a better side force in the model. Neither was tested (3.4).
-4. **Yaw `kv` 10** (today 11): more margin (1.70 against 1.55), and 0.5 ms below the lower limit of the step time. An offer, not taken (4.2).
-5. **`lqi` in `speed` on the hydraulics is not calm.** With 80 % of the flap lift the cycle still grows at the end of the flight. The cause is not proved (4.4, 6.5).
-6. **The long tick:** a garbage collection of 32 ms. Proposal: `gc.collect()` and `gc.freeze()` at the end of the start of the controller node. Tested from outside, not built in (2.3).
-7. **fcs-webgui shows "no command" although the late command went out.** This occurs when the solve raises after the send: the field `no_command` of the step message then has a text. fcs-webgui was not changed.
-8. **The flap lift that the open gaps cost** is not known: about 0.89 of the sealed flap by extrapolation, with +-10 %, so 0.80 to 0.85 is not excluded. The gap of the boat was not measured (6.1).
+1. Rake pair: `kv` 5 with `kpf` 1.5e-12 (now), or 4 with 1e-12: no cycle at any angle, more margin, 1.25 times the error under load (4.1).
+2. `servo_rate` 5 (now 10): 38 and not 50 mm low after the turn, but 21 % more mean height error (5.4).
+3. The side force of 4.5 kN that the model lacks in the turn: a sway axis of the observer, or a better model (3.4).
+4. Yaw `kv` 10 (now 11): more margin, step time 0.5 ms below its limit (4.2).
+5. `lqi` in `speed` is not calm on the hydraulics; cause not proved (4.4, 6.5).
+6. The long tick: `gc.collect()` and `gc.freeze()` in `main` of the node (2.3).
+7. The time of the tick and of the collection on the target computer: not measured. The limit is 50 ms.
+8. fcs-webgui shows "no command" although the late command went out (2.1).
+9. A POC node with no `strategy:=` flies `mpc` (1).
+10. The flap lift that the open gaps cost: about 0.89 by extrapolation, +-10 %; not measured (6.1).
+11. The MiniPOC with `lqi` and a weaker flap: not flown (6.7).
 
 ## 1. What was flown
 
@@ -57,6 +50,7 @@ Design: `docs/superpowers/specs/2026-12-23-poc-actuator-loop-design.md`, section
 | `rt_turn6` | as `turn6` | real time, 60 s, `mpc`, on the two vessels |
 
 - `mpc`: period 0.05 s, 20 stages. Each command goes out one period (0.05 s) late, with a prediction of the state. The speed limits of the servos (17.8, 5.7 and 22.1 deg/s) are soft limits of the plan.
+- A POC node that is started with no `strategy:=` flies `mpc`, the default of its composition.
 - `lqi`: not changed. Its command has no added delay, and it does not know the speed limits.
 - Plant step 12.5 ms, 4 steps in one period, for the two strategies.
 - Two vessels. The lag boat (`poc`): the flight controls are six lags of 0.1 s, with no speed limit and no hydraulics. The hydraulic boat (`poc_hydraulic`): the FMU of the hydraulics in their place.
@@ -75,7 +69,7 @@ pixi run -e ros python <W>/tmp/realtime.py <out folder>                 # the nu
 
 ## 2. Real time and the time of a tick
 
-Computer: 24 threads, RTX 5060 Ti. This is not the target computer. No other work, but the desktop. Load average before the flights: 0.11 (`rt`) and 0.83 (`rt_turn6`) on the lag boat, 2.04 and 2.46 on the hydraulics (work just before). Before the real-time flights with the clock (2.2, 2.3): 0.69 to 2.53. GPU load 0 %, 1.1 GB in use.
+Computer: 24 threads, RTX 5060 Ti. This is not the target computer. No other work, but the desktop. Load average before the flights: 0.11 (`rt`) and 0.83 (`rt_turn6`) on the lag boat, 2.04 and 2.46 on the hydraulics (work just before). Before the real-time flights with the clock (2.2, 2.3): 0.64 to 2.85. GPU load 0 %, 1.1 GB in use.
 
 ### 2.1 The solve and the commands
 
@@ -96,6 +90,8 @@ Computer: 24 threads, RTX 5060 Ti. This is not the target computer. No other wor
 | GPU memory of the plant, MiB | 808 | 808 | 808 | 808 |
 
 - The first command of the epoch came 35 to 39 ms after its state: the controller starts its solver in that tick. The plant waits for this command, so nothing is late.
+- These flights have no clock in the node, and no solve of them is long. The three flights with the clock and the default collector (2.2) have one long solve each: 47.2, 46.8 and 47.2 ms, with means of 16.7 to 16.8 ms.
+- When a solve raises after its command was sent, the field `no_command` of the step message has a text although the command went out. fcs-webgui then shows "no command". It did not occur in these flights, and fcs-webgui was not changed.
 - The prediction is about 40 % of the solve time. It is a CasADi function that is not compiled.
 
 **Against lockstep** (hydraulics, the same cases of section 4.4, up to 60 s):
@@ -119,12 +115,14 @@ The solve time does not have the reading of the records, the target update, the 
 | Record in the node to the command out | 0.19 / 0.27 / 0.33 | 0.19 / 0.27 / 0.32 | 0.19 / 0.27 / 0.36 | 0.19 / 0.28 / 0.30 |
 | Record sent by the plant to the command out | 0.61 / 1.04 / 1.59 | 0.59 / 1.03 / 2.50 | 0.58 / 1.38 / 1.68 | 0.49 / 0.96 / 17.5 |
 | **Record in the node to the end of the tick** | **17.8 / 19.5 / 48.4** | **17.9 / 19.7 / 47.9** | **17.9 / 19.8 / 48.3** | **19.0 / 20.9 / 47.2** |
+| Record sent by the plant to the end of the tick | 18.2 / 20.2 / 48.6 | 18.3 / 20.1 / 48.4 | 18.3 / 20.3 / 49.0 | 19.3 / 21.3 / 47.8 |
 | Second longest tick | 20.9 | 23.3 | 23.9 | 21.8 |
 | Prediction | 7.1 / 8.0 / 8.7 | 7.1 / 8.0 / 8.5 | 7.1 / 8.2 / 9.0 | 7.8 / 8.4 / 9.0 |
 | Step of the MPC (observer, solver, checks) | 9.6 / 10.8 / 40.2 | 9.7 / 11.1 / 39.7 | 9.7 / 11.1 / 40.1 | 10.1 / 11.6 / 38.2 |
 | Update of the target / governor, mean | 0.02 / 0.02 | 0.02 / 0.02 | 0.02 / 0.02 | 0.02 / 0.02 |
 | Step message, mean / largest | 0.52 / 1.91 | 0.52 / 1.92 | 0.53 / 1.73 | 0.54 / 1.95 |
 
+- "Record in the node" is the start of the Python callback. It leaves out the transport, the wait in the queue and the decoding of the message: 0.4 ms (mean) in real time. The rows "sent by the plant" have them.
 - **The whole tick is 1.1 ms longer than the solve.** After the first tick no tick was above 50 ms. No plant step was late and no command was lost.
 - The first tick takes 45 to 51 ms, with the start of the solver; the plant waits for its command.
 - The target is solved in a second thread, about one time each second, in 23 to 25 ms (mean). A tick with this solve beside it is about 1 ms longer.
@@ -136,21 +134,26 @@ The solve time does not have the reading of the records, the target update, the 
 
 - In each of the four flights of 2.2 there is one full collection, and it is in the longest tick: 12 to 13 ms after its start, in the step of the MPC. Without it the tick has its normal length.
 - Python starts it by a count of new objects, not by the time. With the clock it came at 4.80 s in lockstep and at 4.75 s in each of the three real-time flights. Without the clock 13 of the 32 lockstep `mpc` flights of this record have a long solve, each at 5.60 s and in the same phase (`prepare`, 30 to 33 ms). Inference: this is the same collection.
-- **Test:** with `gc.freeze()` after a collection at the end of the start of the node, or with the collector off, the long tick is gone. The mean of the whole tick changes by less than 0.5 ms.
+- **Tests**, on the hydraulics, by a wrapper around the node. "Collect" is one `gc.collect()` when the node is ready, before the flight; "freeze" is this and then `gc.freeze()`.
 
-| Hydraulics, with the clock | Full collections in flight | Longest tick, ms | Other collections, longest, ms |
+| Flight | Collector | Full collections, ms | Longest tick, ms |
 |---|---|---|---|
-| Lockstep, `turn6`, as today | 1 | 47.2 | 1.4 |
-| Lockstep, `turn6`, `gc.freeze()` | 0 | 21.8 | 0.4 |
-| Lockstep, `turn6`, collector off | 0 | 21.6 | - |
-| Real time, 60 s, as today | 1 | 48.4 | 1.4 |
-| Real time, 60 s, `gc.freeze()` | 0 | 20.5 | 0.5 |
-| Real time, 300 s, as today | 1 (at 4.75 s) | 48.3 | 1.2 |
+| Real time, 300 s | default | 1, at 4.8 s: 32.4 | 48.3 |
+| Real time, 300 s | collect | none | 21.6 |
+| Real time, 300 s | collect and freeze | none | 25.2 |
+| Real time, 60 s, forced after the ticks at 30 and 55 s | collect | 26.7 and 26.3 | 21.6 |
+| Real time, 60 s, forced after the ticks at 30 and 55 s | collect and freeze | 0.3 and 0.2 | 22.1 |
+| Lockstep, 65 s | default | 1, at 4.8 s: 30.3 | 47.2 |
+| Lockstep, 65 s | off | none | 21.6 |
 
+- **What is proven:**
+  - The long tick is the full collection. With one collection before the flight there is none in 300 s. `gc.freeze()` is not the cause of this: collect alone gives the same.
+  - What freeze does: it makes a full collection about 100 times shorter, 0.3 ms and not 27, because 154 000 objects of the start are no longer looked at.
+- **What is not shown:** when a full collection comes again by itself. In 300 s there were 32 collections of generation 1, and Python needs more than 10. It also needs that the new objects are more than a quarter of the old ones (rule of the Python documentation), and here almost none stay. So a later one is not excluded. Two shorter flights with freeze (60 s real time, 65 s lockstep) also had none, but they are too short to show it.
 - Not the cause: the thread of the target. It did not run in any of the long ticks.
 - In the flights where no solve is long (the four of 2.1 and 19 in lockstep), the collection was not seen, because only the solve time was recorded there. In the four of 2.1 it delayed no command: the largest delay is 3.1 ms.
-- **What it can do.** In lockstep the record after the long tick waited, and its command went out after 17.5 ms and not 0.5. In real time this occurs when the tick is longer than 50 ms. Estimate: together with the longest normal tick (23.9 ms) it is 56 ms. If the collection starts just before a command, that command is up to 32 ms late and acts in the third plant step after the tick, not in the first. The time on the target was not measured; a slower computer needs longer.
-- **Proposal, not built in:** `gc.collect()` and `gc.freeze()` at the end of `ControllerNode._start` (FS2 `ros/controller.py`). The collector stays on for new objects. It was flown for 60 s in real time and 65 s in lockstep, not longer.
+- **What it can do.** In lockstep the record after the long tick waited, and its command went out after 17.5 ms and not 0.5. In real time this occurs when the node is busy for more than 50 ms: in the flight with a forced collection of 26.3 ms (and the counting of the objects) after a tick, the next command was 8.0 ms late; no plant step was late. Estimate: together with the longest normal tick (25.2 ms) it is 58 ms. If the collection starts just before a command, that command is up to 32 ms late and acts in the third plant step after the tick, not in the first. The time on the target was not measured; a slower computer needs longer.
+- **Proposal, not built in:** `gc.collect()` and `gc.freeze()` in `main` of the node (FS2 `ros/controller.py`), in the factory that `run_node` gets, after the constructor returns. Not in the constructor: freeze acts on the whole process, and the ROS tests make many nodes in one process. The collector stays on.
 
 ### 2.4 The solve time in lockstep
 
@@ -167,11 +170,11 @@ With the prediction, 1301 ticks, mean / 99 % / largest, ms. The values above 40 
 
 ### 2.5 Files
 
-`<W>/runs/`: `rt_hyd_mpc`, `rt_hyd_mpc_turn6` (2.1); `tick_rt`, `tick_rt_turn6`, `tick_rt_300s`, `tick_default` (2.2); `tick_rt_freeze`, `tick_freeze`, `tick_off` (2.3). Tables: `<W>/task8/tick.txt` and `compare.txt`.
+`<W>/runs/`: `rt_hyd_mpc`, `rt_hyd_mpc_turn6` (2.1); `tick_rt`, `tick_rt_turn6`, `tick_rt_300s`, `tick_default` (2.2); `tick_rt_300s_collect`, `tick_rt_300s_freeze`, `tick_rt_forced_collect`, `tick_rt_forced_freeze`, `tick_off`, `tick_rt_freeze`, `tick_freeze` (2.3). Tables: `<W>/task8/tick.txt`, `full.txt` and `compare.txt`.
 
 ```
 <W>/tmp/fly.sh poc_hydraulic mpc rt - <S> <out folder> [--set turn_rate=0.104719755@20 --set turn_rate=0@40]
-<W>/tmp/fly_tick.sh default|freeze|off rt|turn6 <out folder> [--seconds 300]      # with the clock
+[FORCE=2400,4400] <W>/tmp/fly_tick.sh default|collect|freeze|off rt|turn6 <out folder> [--seconds 300]      # with the clock
 python3 <W>/tmp/tick.py <out folder>/tick_<flight>.npz
 ```
 
@@ -600,7 +603,7 @@ The rule is that of section 3.1. "Calm" is that of the plan.
 
 **What gets worse with `lqi`:** the dip in the turn, 12.3 to 23.8 mm, and the height error in `speed`. Its small error at the start does not show that it can find the missing lift, because it is given the steady correction (section 6.1).
 
-What `lqi` finds itself is the change of the correction after a step (`runs/speed_end.txt`). In `turn6` at 0.65 the flap is at 1.89 deg before the turn and at 3.30 deg in it (1.22 and 2.19 deg with the full flap), so it adds 0.44 deg more, and the steady height error is 0.12 mm. The full correction from zero, as `mpc` must find it, was not flown with `lqi`.
+What `lqi` finds itself is the change of the correction after a step (`runs/speed_end.txt`). In `turn6` at 0.65 the flap is at 1.89 deg before the turn and at 3.30 deg in it (1.22 and 2.19 deg with the full flap), so it adds 0.44 deg more, and the mean height error at 35 to 40 s is 0.12 mm. The full correction from zero, as `mpc` must find it, was not flown with `lqi`.
 
 ### 6.3 The travel and the speed that are left
 
