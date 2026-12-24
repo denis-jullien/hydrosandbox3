@@ -67,3 +67,46 @@ Both files are byte copies. Do not edit them. A test (`tests/vessels/test_poc_as
   (In the file, remove the two spaces at the start of each script line before the run.)
 - Size of `hull.glb`: 193504 bytes. Bounds (m): x 0 to 15.04377, y -4.02795 to 4.02795, z 0.00006
   to 2.14731. The test `tests/vessels/test_poc_assets.py` reads the glb with json and struct.
+
+## The demihull of the hull contact (2026-12-24)
+
+| file | made from | sha256 | bytes |
+|---|---|---|---|
+| `poc_demihull.stl` | `../hull.glb` (above) | `13ef3de949fde59345631e39a450cca9c1cc683155c1071a25a055c8e09eba76` | 267684 |
+
+- One hull about its own centre plane: the 5352 triangles of the port half of `hull.glb`, moved by
+  -3.0288125 m along y. Binary STL, metres, the Gomboc axes. `hs.Hull` in `poc.py` uses it two
+  times. Decision D1 of Denis, 2026-12-24
+  (`docs/superpowers/specs/2026-12-24-poc-hull-contact-design.md`): the source file
+  `hull_260513_hydrostatics.stl` was not on the machine.
+- The points can differ from those of the source file by the rounding of the two moves along y
+  (about 1e-7 m). The SHA-256 is not that of the source file.
+- Made with this script (NumPy only): `python make_demihull.py hull.glb poc_demihull.stl`
+
+```python
+import json, struct, sys
+from pathlib import Path
+import numpy as np
+
+data = Path(sys.argv[1]).read_bytes()
+length = struct.unpack("<I", data[12:16])[0]
+doc = json.loads(data[20:20 + length])
+def read(index):
+    access = doc["accessors"][index]
+    view = doc["bufferViews"][access["bufferView"]]
+    kind = {5126: "<f4", 5125: "<u4", 5123: "<u2"}[access["componentType"]]
+    width = {"SCALAR": 1, "VEC3": 3}[access["type"]]
+    start = 28 + length + view.get("byteOffset", 0) + access.get("byteOffset", 0)
+    return np.frombuffer(data, kind, access["count"] * width, start).reshape(-1, width)
+mesh = doc["meshes"][0]["primitives"][0]
+points = read(mesh["attributes"]["POSITION"]).astype(float)
+faces = points[read(mesh["indices"]).ravel()].reshape(-1, 3, 3)
+port = faces[faces[:, :, 1].mean(axis=1) > 0] - [0.0, 3.0288125, 0.0]
+normal = np.cross(port[:, 1] - port[:, 0], port[:, 2] - port[:, 0])
+size = np.linalg.norm(normal, axis=1, keepdims=True)
+normal = np.divide(normal, size, out=np.zeros_like(normal), where=size > 0)
+rows = np.zeros(len(port), dtype=[("n", "<f4", 3), ("v", "<f4", (3, 3)), ("a", "<u2")])
+rows["n"], rows["v"] = normal, port
+Path(sys.argv[2]).write_bytes(b"POC demihull, m, x forward, y port, z up".ljust(80)
+                              + struct.pack("<I", len(rows)) + rows.tobytes())
+```

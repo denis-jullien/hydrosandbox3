@@ -3,8 +3,8 @@
     loaded = hs.load("vessels/poc/poc.py")   # loaded.craft, loaded.solve, loaded.params
 
 The craft: the front foil with two flaps and its two struts, two aft units (a rudder with its
-elevator, on a yaw joint that carries a rake joint), two propellers and two pods. The beam
-version is C (the default value of the Gomboc project, `beam_versions.json:2`). Design:
+elevator, on a yaw joint that carries a rake joint), two propellers, two pods and two hulls. The
+beam version is C (the default value of the Gomboc project, `beam_versions.json:2`). Design:
 `docs/superpowers/specs/2026-12-21-poc-craft-design.md` section 6.5.
 
 Axes of this file: the axes of the Gomboc project of the boat, as in `vessels/minipoc/minipoc.py`.
@@ -24,6 +24,10 @@ import hydrosandbox as hs
 AXES = hs.Axes(forward="+x", starboard="-y", down="-z")
 FRONT = "assets/260723_elliptic_front_C.foil"
 AFT = "assets/aft_260706.foil"
+HULL = "assets/poc_demihull.stl"
+HULL_Y_M = 3.0288125
+"""Half of CLBeam (Parameters.bic, 6.057625 m): the centre plane of each hull. An inference
+(`assets/SOURCES.md`)."""
 KNOT_MS = 1852.0 / 3600.0
 """One knot in m/s (1852 m in one nautical mile, 3600 s in one hour)."""
 
@@ -163,6 +167,10 @@ def craft(p: hs.Params) -> hs.Craft:
                      gyradius_m=(0.338 * 8.1, 0.195 * 15.0, 0.191 * 15.0)),
         parts=parts,
         actuators=actuators,
+        # The two hulls that the water can touch (POC hull contact design, 2026-12-24): one file,
+        # a demihull about its own centre plane, at the lateral place of hull.glb below.
+        hulls=[hs.Hull(f"hull_{side}", HULL, hs.Placement((0, y_m, 0)))
+               for side, y_m in (("stbd", -HULL_Y_M), ("port", HULL_Y_M))],
         # The two hulls that the web desk shows (display only; no physics reads it): two copies
         # of the hull STL of the Gomboc project at y +-3.0288125 m, in the axes of this file
         # (assets/SOURCES.md; the lateral place is an inference).

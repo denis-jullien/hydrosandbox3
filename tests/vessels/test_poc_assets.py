@@ -35,6 +35,8 @@ KT_AT_J_1_35 = -0.004202936780540153
 # limits are the next round values.
 FIT_LIMIT_KT = 0.006
 FIT_LIMIT_KQ = 0.0065
+# Made from `hull.glb` (`assets/SOURCES.md`, the section of 2026-12-24).
+DEMIHULL_SHA256 = "13ef3de949fde59345631e39a450cca9c1cc683155c1071a25a055c8e09eba76"
 
 
 def test_the_torpedo_stl_is_the_gomboc_file():
@@ -102,3 +104,21 @@ def test_the_hull_glb_is_two_hulls_symmetric_about_the_centre_plane():
     # The hull STL: x 0 to 15.04377 m, z 0 to 2.14731 m (Gomboc axes, no turn).
     assert abs(low[0]) < 1e-4 and abs(high[0] - 15.04377) < 1e-4
     assert abs(low[2]) < 1e-4 and abs(high[2] - 2.14731) < 1e-4
+
+
+def test_the_demihull_is_the_port_half_of_the_display_hulls():
+    data = (ASSETS / "poc_demihull.stl").read_bytes()
+    assert hashlib.sha256(data).hexdigest() == DEMIHULL_SHA256
+    rows = np.frombuffer(data[84:], dtype=[("n", "<f4", 3), ("v", "<f4", (3, 3)), ("a", "<u2")])
+    assert len(rows) == 5352
+    shown = _glb_points()
+    port = shown[shown[:, 1] > 0] - [0.0, 3.0288125, 0.0]
+    points = rows["v"].reshape(-1, 3).astype(float)
+    assert np.abs(points.min(axis=0) - port.min(axis=0)).max() < 1e-6
+    assert np.abs(points.max(axis=0) - port.max(axis=0)).max() < 1e-6
+
+
+def test_the_craft_has_the_hulls_where_the_desk_shows_them():
+    craft = hs.load(ROOT / "vessels/poc/poc.py").craft
+    assert {h.name: h.placement.at_m for h in craft.hulls} == {
+        "hull_stbd": (0.0, 3.0288125, 0.0), "hull_port": (0.0, -3.0288125, 0.0)}
