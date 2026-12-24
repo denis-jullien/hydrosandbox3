@@ -4,8 +4,10 @@
     python scripts/poc_mpc_search.py table --out <folder>
 
 Run it in the default environment of this repository. Each setting is one process in the
-environment `ros` of FS2 (`FCS_SANDBOX2`, the FS2 checkout), started as `vessel_loop_gate.py`
-starts the node; that process runs `fly` of this file. No file of FS2 is changed: the process sets
+environment `ros` of FS2, started as `vessel_loop_gate.py` starts the node; that process runs `fly`
+of this file. `FCS_SANDBOX2` must name an FS2 checkout that has the late command (`late=True` in
+`fcs_apps/compositions/poc.py`) and the speed limits (`rate_limits` in `fcs_vessels/poc/hs.py`).
+No file of FS2 is changed: the process sets
 `fcs_vessels.poc.physical.SERVO_TAU` and two entries of `fcs_vessels.poc.control.LARGE` before the
 model is made. `SERVO_TAU` is the lag of the servos and that of the flap acceleration (`FlapRate`).
 

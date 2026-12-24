@@ -16,7 +16,7 @@ All is for the model of the boat in HS, in calm water, at 25 kt and a flight hei
 - **The hydraulics, `mpc`: the five flights pass**, with the old and with the new rake gains, and are almost those of the lag boat: 1.0 s to 90 % of the height step, 16 mm overshoot, 25 and 50 mm below the set height in `turn6`. It accepted its plan in each of the 1301 steps of each flight.
 - **The hydraulics, `lqi`: four of the five flights are calm. `speed` is not:** at 27 kt a 10 Hz oscillation of the lateral commands grows and stays at 0.0036 deg. The old rake gains give the same. `mpc` does not have it (section 4.4).
 - **New rake gains:** `kv` 5 and `kpf` 1.5e-12, before 7 and 3e-12. The cycle at rest from -3.6 deg on is gone; one at -4.0 deg, the end of the travel, stays (section 4.1).
-- **The settings of the MPC stay.** A search on the model of the MPC (36 settings) gave no setting that is better for the boat: the one that its rule takes is better only when the real lag is two times the lag that the MPC knows, and it needs a loop of 0.03 s. The search has no hydraulics and is no evidence of stability (section 5.3).
+- **The settings of the MPC stay.** A search on the model of the MPC (36 settings) gave no reason to change them: the one that its rule takes is better only when the real lag is two times the lag that the MPC knows, and it needs a loop of 0.03 s. The search has no hydraulics and is no evidence of stability (section 5.3).
 - **An option, not taken: `servo_rate` 5** (today 10). On the hydraulics the dip after `turn6` is 38 mm and not 50 mm, but the mean height error of `height` and `turn6` is 21 % larger, and the steps are slower (section 5.4).
 
 ## 1. What was flown
@@ -405,7 +405,7 @@ Today's setting and the best five by the rule. The error is at the real lags 0.5
 
 - It is 11.6 % better at real lag 2, but 7 % worse at 1 and 12 % worse at 0.5.
 - The real lag is relative to `T`, so the rule compares different actuators: two times `T` is 0.2 s for today's and 0.06 s for `T` 0.03 s.
-- At the same real lag in seconds, with today's weights, the longer `T` in the model is better: at 0.05 s, `T` 0.1 has 2.185 mm and `T` 0.05 has 2.417 mm; at 0.1 s, 2.309 and 2.721 mm. So the search shows no gain from a faster loop.
+- At the same real lag in seconds, with today's weights, the longer `T` in the model is better: at 0.05 s, `T` 0.1 has 2.185 mm and `T` 0.05 has 2.417 mm; at 0.1 s, 2.309 and 2.721 mm. So the search shows no gain from a shorter `T` in the model. A faster real loop helps a little: with `T` 0.1 s in the model, a real lag of 0.05 s gives 2.185 mm and 0.1 s gives 2.309 mm (5 %).
 - It does not make the dip after `turn6` smaller.
 - It needs an FMU with a loop of 0.03 s, which does not exist.
 
