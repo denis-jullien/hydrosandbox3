@@ -2,7 +2,9 @@
 
 2026-12-25. FS2 `4535edab`, not changed: the variants were made in a node outside the repository. HS `5cc811b4`. True states, head seas, 25 kt.
 
-**Result: the cause is the design of `mpc`, not its model. With a lower price on the speed of the servos and a weight on the vertical speed, the error is 27 % less in the two 0.5 m seas, 11.7 % less in the 1.0 m seas (mean of six seeds, +0.4 to -26.2 %) and the same in calm water. The push gets only a little better (709 mm in place of 746).**
+**Result: the cause is the design of `mpc`, not its model. A lower price on the speed of the servos and a weight on the vertical speed make the error smaller. The first value, a price of 1/100, is too low: at 21 kt the solver refused 15 plans in one sea (section 4). With a price of 1/9 the error is 19 % less in the two 0.5 m seas, 8.8 % less in the 1.0 m seas at 25 kt (mean of six seeds, +5.1 to -23.0 %), 19 % less at 21 kt and 14 % less at 29 kt (two seeds each). The push gets only a little better (713 mm in place of 746).**
+
+All flights in HS are on the hydraulics (`vessels/poc/plant_hydraulic.py`). Only section 1 has first-order lags.
 
 ## 1. Both controllers on the model of the `mpc`
 
@@ -40,10 +42,69 @@ Height error, mm rms. "Rate": `servo_rate` 10 times larger. "Rate and vertical s
 - No plan was refused, no command was missing, no flight was lost.
 - `mpc` as it is was flown again on this HS (new hull wave drag) in `push`, `h10_2` and `h10_6`: the same within 0.1 mm rms.
 
-## 3. Limits
+## 3. A smaller step: price 1/9
 
-- One flight for each case. The two values (10 times, 0.1 m/s) are a first choice, not a search.
-- No sensor noise. A lower price on the servo speed lets more noise through to the flaps. This must be flown before the change is used on the boat.
-- Not flown together with the wake delay (`poc_mpc_wake_delay.md`), at other speeds, or in seas from other directions.
+"1/9": `servo_rate` 3 times larger. "1/100": 10 times larger, as in section 2. The two have the weight on the vertical speed. Height error, mm rms:
 
-Files: `~/claude-scratch/2026-12-25/small-sea/` (`model.py`, `force.py`, `node_v.py`, `table.py`).
+| Case | `lqi` | `mpc` today | 1/9 | 1/100 | 1/9 and wake delay | 1/100 and wake delay |
+|---|---|---|---|---|---|---|
+| `h05_1` | 18.7 | 36.3 | 29.4 | 26.5 | 29.7 | 26.9 |
+| `h05_2` | 14.4 | 27.5 | 22.1 | 20.2 | - | - |
+| `h10_1` | 116.7 | 128.1 | 117.5 | 120.7 | - | - |
+| `h10_2` | 110.2 | 141.1 | 127.0 | 123.5 | 114.7 | 111.7 |
+| `h10_3` | 67.0 | 117.8 | 102.8 | 93.5 | - | - |
+| `h10_4` | 135.5 | 155.8 | 149.9 | 146.9 | - | - |
+| `h10_5` | 151.7 | 150.4 | 158.1 | 151.0 | - | - |
+| `h10_6` | 73.6 | 176.5 | 135.9 | 130.2 | 109.3 | 105.5 |
+| `kt21_1` | 128.9 | 143.5 | 126.1 | 128.3 | 150.5 | - |
+| `kt21_2` | 134.6 | 153.3 | 113.4 (1 refused) | 188.5 (15 refused) | 157.5 | 115.1 (9 refused) |
+| `kt29_1` | 87.9 | 100.3 | 91.7 | 84.7 | - | - |
+| `kt29_2` | 46.3 | 81.8 | 65.4 | 59.1 | - | - |
+| `push`, highest | 0 | 746 | 713 | 709 | 472 | 474 |
+
+- **Wake delay** (4 stages): it makes the push better (472 mm) and two of the 1.0 m seas at 25 kt, does nothing in 0.5 m, and is worse than 1/9 alone in the two seas at 21 kt. The cause of the last is not looked for.
+- Calm water with 1/9: `speed` and `turn` as good as today.
+
+## 4. The refused plans
+
+In `kt21_2` with 1/100 the solver stopped 15 times at its limit of 200 QP iterations; the last accepted plan was flown then. The boat was up to 513 mm too low and the hulls touched the water (0.16 m). `mpc` today has no refused plan in its 16 flights, 1/9 has one in 15.
+
+## 5. A weight on the servo step of `lqi`
+
+`lqi` has no weight on the speed of the servos and does not know their limits. `LqiSpec.step` of pycontrol weighs the distance from the command to the angle now; the POC does not use it. Flown with 2 deg as a large step on the six servos ("2 deg"). Share of the time with the port rake at its speed limit (above 95 % of 5.7 deg/s):
+
+| Seas | Height error, `lqi` today to 2 deg | Rake at the limit, today | 2 deg |
+|---|---|---|---|
+| 0.5 m (two) | +36 % | 30 % | 9 % |
+| 1.0 m, 25 kt (six) | +8 % (-13 to +46) | 52 % | 44 % |
+| 1.0 m, 21 kt (two) | +25 % (+15, +36) | 50 % | 41 % |
+| 1.0 m, 29 kt (two) | +20 % (-25, +64) | 48 % | 29 % |
+
+- The push: highest +296 mm in place of 0. The turn: up to 116 mm too low in place of 0.1 mm at its first event.
+- With 1 deg the push goes to +651 mm and the turn to -140 mm.
+- So the weight takes away actuator work in small seas. In 1.0 m the rakes stay near the limit for much of the time, and the height is worse.
+
+## 6. Sensor noise
+
+Added to the state in the node: the attitude, speed and gyro errors of `hs.Vn300Model` (datasheet; time constants of 10 s, no source), and white noise on the height at each tick: 3.4 mm (the 14.8 mm of one A121 frame, 380 Hz, over one period) or 14.8 mm (no filter). The filter and the sensors of the POC are not known. The angles of the servos have no noise.
+
+Calm water, speed of the port flap and rake, deg/s rms, and height error, mm rms:
+
+| Controller | 3.4 mm: flap / rake | 14.8 mm: flap / rake | Height error |
+|---|---|---|---|
+| `lqi` | 3.2 / 1.4 | 9.5 / 2.9 (flap at its limit 9 % of the time) | 7 to 8 |
+| `lqi`, 2 deg | 1.4 / 0.6 | 4.2 / 1.2 | 7 to 8 |
+| `mpc` today | 0.6 / 0.3 | 1.7 / 0.4 | 29 |
+| `mpc`, 1/9 | 1.4 / 0.8 | 3.7 / 1.5 | 30 to 31 |
+| `mpc`, 1/100 | 2.3 / 1.3 | 6.3 / 2.4 | 29 |
+
+- **`mpc` has a height error of 29 mm in calm water with this noise, today also; `lqi` has 7.** The white noise of the height is not the cause (29.0 and 29.2 mm with the two levels). So it is from the attitude, speed or gyro errors. Which one is not tested.
+- In the seas with 3.4 mm: `h05_1` `lqi` 20.2, `mpc` today 45.1, 1/9 39.7, 1/100 36.4; `h10_2` 100.2, 154.7, 133.4, 141.7 mm rms.
+
+## 7. Limits
+
+- One flight for each case. The values are a choice between two prices, not a search.
+- Head seas only.
+- The sensors of the POC are not known (section 6).
+
+Files: `~/claude-scratch/2026-12-25/small-sea/` (`model.py`, `force.py`, `node_v.py`, `table.py`; sections 3 to 6: `node_n.py`, `table2.py`).
