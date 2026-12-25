@@ -110,7 +110,14 @@ from hydrosandbox.case.result import (
 )
 from hydrosandbox.definition.craft import Craft, command_map_of, frame_tree_of
 from hydrosandbox.definition.parts import Pod, Propeller
-from hydrosandbox.errors import InvalidDefinition, LooksLikeDegrees, NoDevice, UnknownKeys, nearest
+from hydrosandbox.errors import (
+    InvalidDefinition,
+    LooksLikeDegrees,
+    MissingHullTables,
+    NoDevice,
+    UnknownKeys,
+    nearest,
+)
 from hydrosandbox.flight import flight
 from hydrosandbox.handles import Control, Quantity, Signal
 from hydrosandbox.health import HealthLine, Kind, at_step, build_notes
@@ -446,8 +453,8 @@ edit of a time constant keeps a trim (design 6.7)."""
 
 STATE_IDS = (*TRIM_IDS, "actuation")
 """The names of the ids in the `made_by` of a `State` and of a `Command`: those of the trim and
-the actuation id of the craft. The time march reads the laws of the actuators. A flight that can
-put its hulls in the water (`sim.hulls.flight_hulls`) has the id `hull` of the hull layer too."""
+the actuation id of the craft. The time march reads the laws of the actuators. A flight with its
+hulls in the water (`sim.hulls.flight_hulls`) has the id `hull` of the hull layer too."""
 
 RESULT_IDS = (*RESULT_LAYERS, "mesh", "flow", "viscous", "case", "engine", "platform", "code")
 """The names of the ids in the `made_by` of the `Result` of a captive or a prescribed case."""
@@ -804,7 +811,8 @@ class _ViscousLoads(NamedTuple):
 
 
 def build(craft: Craft, mesh: Mesh, solve: Solve, *, device: str | None = None,
-          store: Store | None = None, sensors: SensorSuite | None = None) -> Simulator:
+          store: Store | None = None, sensors: SensorSuite | None = None,
+          hulls: bool = True) -> Simulator:
     """The simulator of `craft` with `mesh` and `solve` on the engine `solve.engine` (design
     19.27, decision 1; design 6.8): `"warp"` (the default) runs the cases on the GPU in fp32, on
     the CUDA device `device` of Warp (None: `"cuda:0"`); `"reference"` runs them with the fp64
@@ -839,8 +847,16 @@ def build(craft: Craft, mesh: Mesh, solve: Solve, *, device: str | None = None,
     the ids and the identity of the simulator do not change. Refused (`InvalidDefinition`,
     field `sensors`): a value that is not a `SensorSuite`, and a suite with a model whose
     `part` is not the name of a part of `craft`. With None (the default): no sensor.
+
+    `hulls`: True (the default) puts the hulls of the craft (`hs.Hull`) in the water of each
+    flight; the store must then have their tables, else `state` and `rest_state` raise
+    `MissingHullTables`. False: the water touches no hull, and each step has the note
+    `hull_not_in_flight`. A captive case, a prescribed march, a trim and `linearize` read no hull,
+    so a simulator with `hulls=True` and one with `hulls=False` can fly the same trim. Refused
+    (`InvalidDefinition`, field `hulls`): a value that is not a bool.
     """
-    return Simulator(craft, mesh, solve, device=device, store=store, sensors=sensors)
+    return Simulator(craft, mesh, solve, device=device, store=store, sensors=sensors,
+                     hulls=hulls)
 
 
 def _cg_of(
@@ -878,8 +894,9 @@ class Simulator:
 
     def __init__(self, craft: Craft, mesh: Mesh, solve: Solve, *,
                  device: str | None = None, store: Store | None = None,
-                 sensors: SensorSuite | None = None) -> None:
+                 sensors: SensorSuite | None = None, hulls: bool = True) -> None:
         site = caller_site()
+        check_type("build", "hulls", hulls, bool, site)
         check_type("build", "craft", craft, Craft, site)
         check_type("build", "mesh", mesh, Mesh, site)
         check_type("build", "solve", solve, Solve, site)
@@ -1042,12 +1059,14 @@ class Simulator:
         self._march_notes: tuple[HealthLine, ...] = build_notes(
             (WAVE_PART_UNSTEADY_KIND.line(WAVE_UNSTEADY),) if solve.free_surface == "wave"
             else ())
-        # The hulls that a flight can put in the water, and the note when it cannot: only
-        # `state` and `advance` read them.
-        self._hulls, no_hulls = flight_hulls(craft, solve, store)
+        # The hulls of a flight, the note when it has none by choice, and the hulls with no
+        # tables: only `state`, `rest_state` and `advance` read them.
+        found = flight_hulls(craft, solve, store, hulls)
+        self._hulls, self._no_hull_tables = found.hulls, found.missing
         self._hull_notes: tuple[HealthLine, ...] = build_notes(
             (HULL_NOT_IN_FLIGHT_KIND.line(
-                no_hulls, subject=tuple(hull.name for hull in craft.hulls)),) if no_hulls else ())
+                found.note, subject=tuple(hull.name for hull in craft.hulls)),)
+            if found.note else ())
         self._id = _identity(self.document())
         # The ids of a trim and of a state or a command of this simulator (`TRIM_IDS`,
         # `STATE_IDS`): made one time, so that the check of `advance` is one comparison.
@@ -1302,9 +1321,11 @@ class Simulator:
         state of this simulator: its ids are those of the trim and the actuation id of this
         craft (`STATE_IDS`), its flow state is of this engine, and `advance` uses the actuators
         of this craft. With a sensor suite the state holds the state of each sensor at the start
-        of the flight (`SensorSuite.make_state`); `State.copy` copies it."""
+        of the flight (`SensorSuite.make_state`); `State.copy` copies it. A craft with hulls
+        whose tables are not in the store: `MissingHullTables` (`hs.build`, `hulls`)."""
         from hydrosandbox.sim.advance import make_state
 
+        self._check_hulls("state", caller_site())
         sensors = None if self._sensors is None else self._sensors.make_state(self._craft)
         return make_state(self._own_trim("state", trim), held, sensors, self._hulls)
 
@@ -1314,7 +1335,8 @@ class Simulator:
         each velocity, angle and propeller speed 0. The flight then starts with the straight
         wake (`hydrosandbox.sim.low_speed`), so the solve needs `straight_wake_below_ms`; with
         `free_surface="none"` there is no height. Each of the two is refused
-        (`InvalidDefinition`). The hulls, the sensors and the ids are as for `state`. Give the
+        (`InvalidDefinition`). The hulls (also `MissingHullTables`), the sensors and the ids are as
+        for `state`. Give the
         floating position, or let the craft find it: a floating hull has little damping."""
         from hydrosandbox.sim.advance import rest_state
 
@@ -1330,12 +1352,21 @@ class Simulator:
         if self._solve.free_surface == "none":
             raise refused("rest_state", 'free_surface="none" has no height', site,
                           field="free_surface")
-        made_by = {**self._trim_ids, "actuation": self._craft.ids.actuation}
-        if self._hulls is not None:
-            made_by["hull"] = self._craft.ids.hull
+        self._check_hulls("rest_state", site)
+        made_by = dict(self._state_ids)
         sensors = None if self._sensors is None else self._sensors.make_state(self._craft)
         return rest_state(self._trim_context(), made_by, float(height_m), float(pitch_rad),
                           sensors, self._hulls)
+
+    def _check_hulls(self, caller: str, site: str) -> None:
+        """No flight starts when a hull has no tables in the store (`hs.build`, `hulls`)."""
+        if self._no_hull_tables:
+            raise MissingHullTables(
+                f"{caller}: the store has no tables of the hulls "
+                f"{', '.join(self._no_hull_tables)}, declared at {site}; make them with "
+                "`hs hull <craft file> --kept <folder of the store>`, or build with hulls=False "
+                "for a flight in which the water touches no hull",
+                data={"hulls": list(self._no_hull_tables), "site": site})
 
     def measure_inertia(self, state: State) -> None:
         """`K` and `Ma` again, from the present `nu`, joint and flap angles and flow state of

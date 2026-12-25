@@ -272,7 +272,7 @@ def trim_case(variant: Variant, case: TrimCase, tables: bool) -> dict[str, Any]:
     craft = variant.craft
     made = hs.mesh_unchecked(craft, variant.solve, store=variant.store)
     solve = variant.solve.with_(tables=variant.tables if tables else None, engine="warp")
-    sim = hs.build(craft, made, solve, store=variant.store)
+    sim = hs.build(craft, made, solve, store=variant.store, hulls=False)
     names = adapter.neutral_names(craft)
 
     def key(handle: Any) -> str:

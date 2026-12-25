@@ -100,7 +100,8 @@ class Run:
     `drive`) a drive that moves a thing that is not in the craft, a propeller, a thing with an
     actuator (`Craft.without_actuators`), or a flap or a moving panel with no hinge load (a flap
     has one with the section tables of the solve, a moving panel has none), a `rest` with a
-    drive (a drive starts at the trim) and a `rest` that `Simulator.rest_state` refuses."""
+    drive (a drive starts at the trim) and a `rest` that `Simulator.rest_state` refuses. A craft
+    with hulls whose tables are not in the store: `MissingHullTables`."""
 
     simulator: Simulator
     trim: Trim
@@ -120,11 +121,10 @@ class Run:
         self._check_period(site)
         self._check_point(site)
         self._check_drive(site)
-        if self.rest is not None:
-            if self.drive is not None:
-                raise refused("run", "a run with a drive cannot start at rest: a drive starts at "
-                              "the trim", site, field="rest")
-            self.start_state()
+        if self.rest is not None and self.drive is not None:
+            raise refused("run", "a run with a drive cannot start at rest: a drive starts at "
+                          "the trim", site, field="rest")
+        self.start_state()
 
     def start_state(self) -> State:
         """A new state of the start: `rest`, or the trim."""

@@ -3057,8 +3057,10 @@ hull, and a solve with a free surface, gives flights whose hulls touch the water
 `advance` then gives `out.hulls`: for each hull an `hs.HullContact` with `wrench_body` (N and N m
 about the body origin, body axes), `immersion_m` (each station) and `clearance_m` (how far the
 lowest station is above the water; negative in it). A step with a hull in the water has the
-health line `hull_in_water`. With no tables, or with `free_surface="none"`, each step has the note
-`hull_not_in_flight` and the hulls give no force. A flight with dry hulls is bit-equal to a flight
+health line `hull_in_water`. With a missing table no flight starts: `sim.state`, `sim.rest_state` and
+`hs.plant.Run` raise `hs.MissingHullTables` with the command that makes the tables. For a flight
+without hulls give `hs.build(..., hulls=False)`; then, and with `free_surface="none"`, each step has
+the note `hull_not_in_flight` and the hulls give no force. A flight with dry hulls is bit-equal to a flight
 with no hulls. The load is a strip method (`hydrosandbox.hull.forces`): the weight of the
 displaced water, the momentum of the water (slamming, lift from forward speed), friction and side
 drag. A hull with `wave_drag=True` (the MiniPOC and the POC) also has the drag of its waves in steady
@@ -3106,7 +3108,7 @@ folder holds `assets/`, the source files (see `assets/SOURCES.md`); the craft fi
   `docs/validation/hull.md`, section 10 (`scripts/boat_take_off.py`).
 - `vessels/sifly/`: the SiFly, an eFoil board with one mast, a T main foil, a pod with a
   propeller and an elevator with two moving panels (`vessels/sifly/sifly.py`). The board is a hull
-  body: it touches the water when the store has its tables (`hs hull`). The parameter `elevator_way_a` chooses the elevator (0, the
+  body: a flight needs its tables in the store (`hs hull`). The parameter `elevator_way_a` chooses the elevator (0, the
   default: one welded foil with the moving panels `elevator_p` and `elevator_s`; 1: three foils
   not joined, the panels on joints), and `full_band` chooses the solve (0: 5 ms, 4.0 to
   11.2 m/s; 1: 2.5 ms, 4.2 to 15 m/s; 2: the take-off from rest, 5 ms, 1.0 to 11.2 m/s, slower

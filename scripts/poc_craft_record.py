@@ -91,7 +91,7 @@ class Poc:
             self.made = hs.mesh(self.craft, self.solve)
         self.mesh_warnings = [str(w.message) for w in caught]
         start = time.perf_counter()
-        self.sim = hs.build(self.craft, self.made, self.solve, store=Store(store))
+        self.sim = hs.build(self.craft, self.made, self.solve, store=Store(store), hulls=False)
         self.build_s = time.perf_counter() - start
         thing = self.craft.thing
         self.flaps = (thing("flap_port", hs.Flap), thing("flap_stbd", hs.Flap))

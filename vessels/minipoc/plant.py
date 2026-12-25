@@ -9,7 +9,8 @@ design trim of the FS2 controller (MiniPOC loop design 5.5,
 and tied, yaw 0, and the body origin at a height of 0.065 m, so that the origin of the FS2 model
 is 0.20 m above calm water. The controller period is 0.05 s (10 steps of 0.005 s), the period of
 the FS2 controller. The environment variable `HS_STORE` gives the folder of the store with the
-kept drag tables of the MiniPOC (the solve of the craft file has `tables="kept"`).
+kept drag tables of the MiniPOC (the solve of the craft file has `tables="kept"`) and the tables of
+its hulls (`hs hull vessels/minipoc/minipoc.py --kept <folder>`).
 
 This is a test craft only: no target craft flies today (design 9, "Still open"). The A121 and
 VN-300 values of the real boat are open (sensors design, section 9). Each value below has its

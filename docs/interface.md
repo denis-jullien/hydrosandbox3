@@ -168,6 +168,9 @@ and `hs.write_params`).
   - `def of(self, part: LiftingPart) -> LatticeMesh`
   - `def loft_of(self, part: Foil | Strut | Pod) -> Loft`
   - `def shape_of(self, part: LiftingPart) -> Shape`
+- `class MissingHullTables(message: str, *, data: dict[str, object] | None = None)`
+  - `property kind: str`
+  - `def document(self) -> dict[str, object]`
 - `class MissingKeys(message: str, *, data: dict[str, object] | None = None)`
   - `property kind: str`
   - `def document(self) -> dict[str, object]`
@@ -298,7 +301,7 @@ and `hs.write_params`).
   - `def flap_hinge(self, shape: Shape, eta: tuple[float, float]) -> float`
   - `def flap_range(self, shape: Shape, span_m: tuple[tuple[str, tuple[float, float]], ...]) -> tuple[float, float]`
 - `class Signal(part: str, name: str, unit: str | None = None)`
-- `class Simulator(craft: Craft, mesh: Mesh, solve: Solve, *, device: str | None = None, store: Store | None = None, sensors: SensorSuite | None = None)`
+- `class Simulator(craft: Craft, mesh: Mesh, solve: Solve, *, device: str | None = None, store: Store | None = None, sensors: SensorSuite | None = None, hulls: bool = True)`
   - `property id: str`
   - `property sensors: SensorSuite | None`
   - `property craft: Craft`
@@ -445,7 +448,7 @@ and `hs.write_params`).
 - `class WrenchMatrix(rows: tuple[Quantity, ...], columns: tuple[Handle, ...], matrix: NDArray[np.float64])`
   - `def of(self, row: Quantity, column: Handle) -> float`
 - `__version__`: str, `'0.1.0'`
-- `def build(craft: Craft, mesh: Mesh, solve: Solve, *, device: str | None = None, store: Store | None = None, sensors: SensorSuite | None = None) -> Simulator`
+- `def build(craft: Craft, mesh: Mesh, solve: Solve, *, device: str | None = None, store: Store | None = None, sensors: SensorSuite | None = None, hulls: bool = True) -> Simulator`
 - `cad`: module, `hydrosandbox.cad`
 - `def code_id() -> str`
 - `def compare(old: object, new: object) -> list[str]`

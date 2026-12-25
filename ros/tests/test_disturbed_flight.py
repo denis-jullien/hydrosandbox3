@@ -102,11 +102,11 @@ def test_a_flight_with_no_file_at_all_is_named(tmp_path, capsys):
 def test_a_store_with_no_hull_tables_stops_the_flights(tmp_path, monkeypatch):
     # The other cases would stop at the same place, with "no flight" as the only word about it.
     def gate(command, stdout, **_):
-        stdout.write("[plant-1] RuntimeError: " + disturbed.NO_HULL_TABLES + "\n")
+        stdout.write("[plant-1] MissingHullTables: " + disturbed.NO_HULL_TABLES + "\n")
         return subprocess.CompletedProcess(command, 1)
 
     monkeypatch.setattr(disturbed.subprocess, "run", gate)
-    with pytest.raises(SystemExit, match="no hull tables"):
+    with pytest.raises(SystemExit, match="no tables of the hulls"):
         disturbed.fly("poc", "push", "push", tmp_path, "lqi")
 
 

@@ -111,7 +111,7 @@ def _minipoc(store_folder: Path, speeds: Sequence[float], lift: str | None,
     if lift is not None:
         solve = solve.with_(lift=lift)
     solve = solve.with_(free_surface=free_surface)
-    sim = hs.build(craft, hs.mesh(craft, solve), solve, store=Store(store_folder))
+    sim = hs.build(craft, hs.mesh(craft, solve), solve, store=Store(store_folder), hulls=False)
     flap, yaw = craft.thing("flap_port", hs.Flap), craft.thing("yaw_port", hs.Joint)
     ties = {
         craft.thing("flap_stbd", hs.Flap).command: flap.command,
@@ -140,7 +140,7 @@ def _boat(lift: str | None) -> list[tuple[str, Case]]:
     if lift is not None:
         solve = solve.with_(tables=hs.read_section_tables(ROOT / "tests" / "data" / "tables"
                                                           / "boat"), lift=lift)
-    sim = hs.build(craft, hs.mesh(craft, solve), solve.with_(engine="warp"))
+    sim = hs.build(craft, hs.mesh(craft, solve), solve.with_(engine="warp"), hulls=False)
     pins = {
         hs.flight.speed: BOAT_SPEED_MS,
         craft.thing("flap_port", hs.Flap).command: 0.0,
@@ -161,7 +161,7 @@ def _kitefoil(store_folder: Path, lift: str | None) -> list[tuple[str, Case]]:
     if lift is not None:
         solve = solve.with_(tables=hs.read_section_tables(folder / "tables"), lift=lift)
     made = hs.mesh_unchecked(craft, solve, store=Store(store_folder))
-    sim = hs.build(craft, made, solve.with_(engine="warp"))
+    sim = hs.build(craft, made, solve.with_(engine="warp"), hulls=False)
     trim = sim.trim_problem(motion=hs.STRAIGHT, ties={}).solve({hs.flight.speed: KITEFOIL_SPEED_MS})
     return [(f"kitefoil {KITEFOIL_SPEED_MS:g} m/s",
              Case(sim, trim, sim.thrust_of(trim), KITEFOIL_SPEED_MS))]
@@ -179,7 +179,7 @@ def _poc(store_folder: Path) -> list[tuple[str, Case]]:
     if solve is None:
         raise ValueError("measure_step: the POC craft file has no solve")
     made = hs.mesh(craft, solve)
-    sim = hs.build(craft, made, solve, store=Store(store_folder))
+    sim = hs.build(craft, made, solve, store=Store(store_folder), hulls=False)
     # The trim of the run file: the starboard command of each pair follows the port command.
     pairs = [(craft.thing(f"{name}_port"), craft.thing(f"{name}_stbd"))
              for name in ("flap", "yaw", "rake", "prop")]

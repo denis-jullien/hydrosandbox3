@@ -1003,7 +1003,8 @@ Part of `vessels/minipoc/minipoc.py`:
 - `wave_drag=True`: the drag of the waves of a slender hull with a transom, for a boat that sits on
   its hulls or takes off (`docs/validation/hull.md`, section 8). Not with `stern_edge_x_m`.
 - `hs hull <craft file>` makes the station tables of each hull and keeps them. A free flight with
-  that store then has the contact of the hulls with the water (`out.hulls`).
+  that store has the contact of the hulls with the water (`out.hulls`). Without the tables no flight
+  starts (`hs.MissingHullTables`); `hs.build(..., hulls=False)` gives a flight without hulls.
 
 A display mesh is a `.glb` file that the web desk shows (a hull). The core never reads it, and it
 is in no id of the craft.
