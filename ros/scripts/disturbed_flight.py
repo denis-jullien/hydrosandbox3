@@ -290,6 +290,8 @@ def _kept_row(shown: str, flight: Flight, target_m: float, end_s: float) -> str:
         surface = "none" if worst is None or not share[worst] else \
             f"{worst} {100 * share[worst]:.0f} %"
     result = flight.result
+    if result is not None and result.get("sets_done") is False:
+        shown += " (a set was not taken)"
     missing, refused = ("no result", "no result") if result is None else (
         result["commands"]["instants_with_no_command_count"] + result["ticks"]["no_command_count"],
         result["ticks"]["not_accepted"])

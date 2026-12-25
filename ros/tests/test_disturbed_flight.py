@@ -148,3 +148,12 @@ def test_the_calm_cases_of_the_poc():
     assert (cases["start"].sets, cases["start"].seconds) == ((), 60.0)
     assert cases["speed"].sets == (("speed", pytest.approx(27 * 1852 / 3600), 20.0),)
     assert (cases["speed"].sea, cases["speed"].seconds) == (None, 60.0)
+
+
+@pytest.mark.parametrize(("done", "shown"), [(True, "| start |"),
+                                             (False, "| start (a set was not taken) |")])
+def test_the_report_marks_a_flight_with_a_set_that_was_not_taken(done, shown):
+    result = {"sets_done": done, "commands": {"instants_with_no_command_count": 0},
+              "ticks": {"no_command_count": 0, "not_accepted": 0}}
+    flight = disturbed.Flight(result, _rows(), np.zeros((4, 4)), {})
+    assert disturbed._kept_row("start", flight, TARGET, 20.0).startswith(shown)
