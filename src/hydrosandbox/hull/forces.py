@@ -30,6 +30,16 @@ round section. For a deep section `beta` goes to 90 deg and the factor to 1.
 `tanh(2.5 x1 / a)`, `a = 0.34 B C_v` (`garme2005` eq. 21, 22), `x1` the distance to the transom,
 `B` the largest beam. Its source has `C_v = U / sqrt(g B)` of 2 and more.
 
+**The static pressure on a dry stern** (a hull with `Hull.stern_edge_x_m` only). The weight of the
+displaced water is along the vertical: the horizontal pressures on a closed hull that is wet all
+around have no sum. When the water leaves the stern edge, no pressure pushes the stern forward.
+The bottom then has the drag `lift tan(trim)` (`savitsky1964` eq. 17), here for the static lift,
+with the bow up, level and at the lowest point of each station. The dynamic part is in the momentum.
+The share of the dry stern is `U^2 / (2 g z)`, 1 at most, `z` the depth of the stern edge: the
+condition of `payne1995` eq. 9 to 11. He uses it for the loss of lift; its use for the drag is an
+inference of HS. Above 15 deg of trim, the end of the range of `savitsky1964`, the tangent stays
+that of 15 deg (a choice of HS).
+
 **Friction** is the ITTC line (`faltinsen2005` eq. 2.4) on the wet girth, along x.
 
 **Side drag** is `0.5 rho C_D D v |v|` for each metre (`faltinsen2005` eq. 10.61) with `D` the wet
@@ -57,6 +67,7 @@ _FORWARD.setflags(write=False)
 _RE_LEAST = 1e4  # the ITTC line has a pole at 100; below this the friction is some mN
 _CD_TERMS = (2.4805e-7, -3.647e-5, 1.9058e-3, -4.4173e-2, 4.3146e-1, 7.3386e-2)
 _CD_START = 0.351  # no separation before this s (`faltinsen2005` section 10.6.2)
+_TAN_LAST = float(np.tan(np.radians(15.0)))  # the last trim of `savitsky1964` eq. 15
 _CD_LAST = 25.0    # the polynomial is flat here (1.21) and falls without a cause above 30
 
 
@@ -147,11 +158,14 @@ def _of_water(e: Array, water: Water, pose: Pose) -> Array:
 
 class HullStrips:
     """One hull that is ready to give its load: its tables, packed for one read a step, and
-    `at_m`, the origin of its mesh in body axes."""
+    `at_m`, the origin of its mesh in body axes. `sharp_stern`: the tables end at a stern edge
+    that the water leaves (module docstring, "The static pressure on a dry stern")."""
 
-    def __init__(self, tables: StationTables, at_m: ArrayLike, fluid: Fluid) -> None:
+    def __init__(self, tables: StationTables, at_m: ArrayLike, fluid: Fluid, *,
+                 sharp_stern: bool = False) -> None:
         t, shape = tables, tables.area_m2.shape
         self.tables, self.fluid = tables, fluid
+        self._sharp_stern = sharp_stern
         self.x_m = t.x_m
         self._axis = np.asarray(at_m, float) + t.x_m[:, None] * np.array([1.0, 0.0, 0.0])
         self._plain = np.concatenate(
@@ -273,11 +287,26 @@ class HullStrips:
         if imm0.max() > 0.0:
             wrench += self._still(self._values(h, f, imm0), imm0 > 0.0, weight, nu, down, across,
                                   into, water0.velocity_ms @ start.rotation)
+            if self._sharp_stern and speed > 0.0 and down[0] < 0.0:
+                wrench += self._dry_stern(self._values(h, f, imm0).area_m2 * weight, speed, imm0,
+                                          lowest, down, into)
         return HullLoad(added, wrench, np.maximum(imm0, 0.0), froude, out, after)
 
     def _values(self, h: int, f: float, immersion_m: Array) -> _Values:
         found = self._read(self._plain, h, f, immersion_m)
         return _Values(found[:, 0], found[:, 1:3], found[:, 3], found[:, 4])
+
+    def _dry_stern(self, area: Array, speed: float, immersion_m: Array, lowest: Array,
+                   down: Array, into: Array) -> Array:
+        """The wrench of the backward part of the static pressure on the bottom, the bow up
+        (module docstring). `area` (S): the wet areas times their part of the length."""
+        rho, g = self.fluid.density_kgm3, self.fluid.gravity_ms2
+        level = float(np.hypot(down[1], down[2]))  # the cosine of the trim
+        depth = float(immersion_m[0]) * level - 0.5 * self.tables.length_m * float(down[0])
+        dry = min(1.0, speed**2 / (2.0 * g * depth)) if depth > 0.0 else 1.0
+        slope = min(-float(down[0]) / level, _TAN_LAST)
+        ahead = (_FORWARD - down[0] * down) / level
+        return _rows(ahead, self._axis + lowest[:, None] * into).T @ (-rho * g * slope * dry * area)
 
     def _still(self, at: _Values, wet: NDArray[np.bool_], weight: Array, nu: Array, down: Array,
                across: Array, into: Array, water: Array) -> Array:

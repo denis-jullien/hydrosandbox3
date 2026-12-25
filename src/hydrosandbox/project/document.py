@@ -130,6 +130,7 @@ from hydrosandbox.errors import HsError, InvalidDefinition, MissingKeys, Unknown
 from hydrosandbox.handles import Control, Quantity, Signal
 from hydrosandbox.mesh.solve import (
     LIFT_FIELDS,
+    LOW_SPEED_FIELDS,
     SAMPLING_FIELDS,
     SEA_FIELDS,
     SURFACE_FIELDS,
@@ -182,16 +183,19 @@ _LEFT_OUT: Mapping[type, frozenset[str]] = MappingProxyType({
     Foil: frozenset({"sections", "source", "panels", "end_gap_m"}),
     Strut: frozenset({"sections", "source", "end_gap_m"}),
     Flap: frozenset({"span_m", "elements"}),
-    Solve: frozenset((*SAMPLING_FIELDS, *LIFT_FIELDS, *SURFACE_FIELDS, *SEA_FIELDS)),
+    Solve: frozenset((*SAMPLING_FIELDS, *LIFT_FIELDS, *SURFACE_FIELDS, *SEA_FIELDS,
+                      *LOW_SPEED_FIELDS)),
     Prescribed: frozenset({"pose", "sea", "heading_deg"}),
     Captive: frozenset({"pose"}),
+    Hull: frozenset({"stern_edge_x_m"}),
 })
 """The fields that `to_document` leaves out at their default value (for a field of `_ABSENT`: at
 the value of that table; the document rule): a
 propeller with no open-water record, a typed part (no `source`), a part with a source (no
 `sections`), a foil with no moving panel, a foil or a strut with no `end_gap_m`, a flap with no
 `span_m` and no `elements`, a solve with the default sampling, lift and free-surface settings,
-a captive or a prescribed case with no pose. Each came after saved files: with this rule the
+a captive or a prescribed case with no pose, a hull with no stern edge.
+Each came after saved files: with this rule the
 saved files of before stay byte-equal. Read-only."""
 
 _INF = "inf"

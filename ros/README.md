@@ -391,7 +391,7 @@ of a step, the cost of a sea fade, a reset, the flight of the two environments, 
 The docstring gives the commands; the results of 2026-12-15 are in `docs/validation/plant_node.md`.
 
 `ros/scripts/vessel_loop_gate.py` flies the plant of a named vessel
-(`--vessel sifly`, `--vessel minipoc`, `--vessel poc` or `--vessel poc_hydraulic`, necessary;
+(`--vessel sifly`, `sifly_take_off`, `minipoc`, `poc` or `poc_hydraulic`, necessary;
 `--run` defaults to the run file of the vessel; `poc_hydraulic` is the POC with its hydraulics and
 the FS2 node of the POC) with a controller node of fcs-sandbox2 (branch `hs3-contract`; ROS
 controller design 6.3, 8.3 and 9; MiniPOC loop design 5.5). The height setpoint and the height
@@ -403,6 +403,15 @@ HS body origin of the MiniPOC: transom, base line; not the lowest point of the h
 pitch is not 0). The touch of the water stays on the body origin: with the bow down, the bow
 touches the water first and the gate does not see it. For the SiFly the
 point is the body origin.
+
+`sifly_take_off` starts the SiFly at rest on the water (`vessels/sifly/plant_take_off.py`) and flies
+the strategy `takeoff` of the same FS2 node. Nothing moves until the parameter
+`tuning.takeoff.arm` of the node is 1, also after each reset:
+
+    ... vessel_loop_gate.py first-loop --vessel sifly_take_off --folder <folder> \
+        --settle 10 --seconds 10 --set tuning.takeoff.arm=1@1
+
+Use lockstep: this plant is slower than real time below about 4 m/s.
 
 The gate starts everything itself: a zenoh router, the FS2 node of the vessel
 (`fcs_sifly_controller`, `fcs_minipoc_controller` or `fcs_poc_controller`) as a subprocess of the

@@ -54,6 +54,13 @@ def test_the_box_upright():
     assert got[2, 2] == pytest.approx(a[2, 2] - 2 * water * a[0, 2] + water**2 * a[0, 0])
 
 
+def test_the_tables_start_at_a_stern_edge():
+    t = station_tables(_box(), stations=3, heel_rad=[0.0], immersions=3, from_x_m=0.5)
+    assert t.x_m == pytest.approx([0.75, 1.25, 1.75]) and t.length_m == pytest.approx(0.5)
+    with pytest.raises(ValueError, match="not on the mesh"):
+        station_tables(_box(), stations=3, heel_rad=[0.0], immersions=3, from_x_m=2.0)
+
+
 def test_heel_puts_starboard_down():
     h = radians(20.0)
     t = station_tables(_box(), stations=1, heel_rad=[-h, 0.0, h], immersions=5)

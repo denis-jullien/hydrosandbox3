@@ -27,7 +27,7 @@ from __future__ import annotations
 import math
 import os
 from collections.abc import Callable
-from dataclasses import dataclass
+from dataclasses import dataclass, replace
 from pathlib import Path
 from typing import Final, cast
 
@@ -40,6 +40,8 @@ from hydrosandbox.errors import InvalidDefinition
 from hydrosandbox.health import HealthLine, Kind
 from hydrosandbox.plant.drive import Drive
 from hydrosandbox.sea import Sea
+from hydrosandbox.sim.actuators import Command
+from hydrosandbox.sim.advance import State
 from hydrosandbox.sim.linearize import JACOBIAN_SPREAD_KIND, Jacobian
 from hydrosandbox.sim.simulator import VISCOUS_SETTING_KIND, Simulator
 from hydrosandbox.sim.trim import TRIM_NOT_SYMMETRIC_KIND, Trim, rows
@@ -51,6 +53,7 @@ from hydrosandbox.solver.surface import WAKE_ON_PLANE_KIND
 
 __all__ = [
     "Findings",
+    "Rest",
     "Run",
     "findings_of",
     "load_run",
@@ -62,6 +65,15 @@ _MODULE_PREFIX: Final = "hs_run_file"
 _PERIOD_TOLERANCE_S: Final = 1e-9
 """The tolerance of `controller_period_s` against a whole count of steps of the solve (the
 value of the plan, task 2; no source)."""
+
+
+@dataclass(frozen=True)
+class Rest:
+    """A start at rest (`Simulator.rest_state`): the height of the body origin above calm water,
+    m (negative: below it), and the pitch, rad."""
+
+    height_m: float
+    pitch_rad: float = 0.0
 
 
 @dataclass(frozen=True)
@@ -78,13 +90,17 @@ class Run:
     actuators of the craft move all things). It is a function because each plant and each reset
     makes a new drive. `Run` makes one drive, reads its `things` and closes it, so an error of
     the constructor comes when the run is made.
+    `rest`: the plant starts at rest and not at the trim (None: at the trim). The command of step
+    0 is then 0 for each control. The trim stays the flight that the run is for: the gates take
+    their setpoint from it.
 
     Refused (`InvalidDefinition`): a trim that is not of the simulator (its `made_by`), a
     `controller_period_s` that is not a whole count (1 or more) of `simulator.solve.dt_s`
     (tolerance 1e-9 s), a `controller_point_m` that is not 3 finite real numbers, and (field
     `drive`) a drive that moves a thing that is not in the craft, a propeller, a thing with an
     actuator (`Craft.without_actuators`), or a flap or a moving panel with no hinge load (a flap
-    has one with the section tables of the solve, a moving panel has none)."""
+    has one with the section tables of the solve, a moving panel has none), a `rest` with a
+    drive (a drive starts at the trim) and a `rest` that `Simulator.rest_state` refuses."""
 
     simulator: Simulator
     trim: Trim
@@ -92,6 +108,7 @@ class Run:
     controller_period_s: float = 0.02
     controller_point_m: tuple[float, float, float] = (0.0, 0.0, 0.0)
     drive: Callable[[], Drive] | None = None
+    rest: Rest | None = None
 
     def __post_init__(self) -> None:
         site = caller_site()
@@ -103,6 +120,23 @@ class Run:
         self._check_period(site)
         self._check_point(site)
         self._check_drive(site)
+        if self.rest is not None:
+            if self.drive is not None:
+                raise refused("run", "a run with a drive cannot start at rest: a drive starts at "
+                              "the trim", site, field="rest")
+            self.start_state()
+
+    def start_state(self) -> State:
+        """A new state of the start: `rest`, or the trim."""
+        if self.rest is None:
+            return self.simulator.state(self.trim)
+        return self.simulator.rest_state(height_m=self.rest.height_m,
+                                         pitch_rad=self.rest.pitch_rad)
+
+    def start_command(self) -> Command:
+        """The command of the start: 0 for each control with `rest`, else that of the trim."""
+        base = self.simulator.command(self.trim)
+        return base if self.rest is None else replace(base, values=dict.fromkeys(base.values, 0.0))
 
     def _check_drive(self, site: str) -> None:
         if self.drive is None:

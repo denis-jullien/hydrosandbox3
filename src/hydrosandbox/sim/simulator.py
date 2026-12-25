@@ -93,7 +93,7 @@ from typing import TYPE_CHECKING, Any, NamedTuple
 import numpy as np
 from numpy.typing import NDArray
 
-from hydrosandbox._checks import check_type, refused
+from hydrosandbox._checks import check_type, is_real, refused
 from hydrosandbox._site import caller_site
 from hydrosandbox._version import code_id
 from hydrosandbox.case.cases import BODY_VELOCITIES, SEA_REFUSAL, Captive, Prescribed
@@ -183,7 +183,7 @@ if TYPE_CHECKING:
     from hydrosandbox.sim.engines import EngineRun, ReferenceEngine, WarpEngine
     from hydrosandbox.sim.linear import LinearModel
     from hydrosandbox.sim.linearize import Jacobian
-    from hydrosandbox.sim.trim import Motion, Trim, TrimProblem
+    from hydrosandbox.sim.trim import Motion, Trim, TrimContext, TrimProblem
 
 FP32_LINE = "fp32 test solve differs from fp64 by {value:.1e} (above 2e-05)"
 """The build note of each result of a GPU simulator whose test solve of the build differs
@@ -1187,11 +1187,17 @@ class Simulator:
         With the store of the build (`hs.build(..., store=)`) the problem
         keeps each trim that it makes in the store and reads a kept trim of the same ids and case
         back with no solve (`hydrosandbox.sim.kept`). With no store it keeps nothing."""
-        from hydrosandbox.sim.trim import TrimContext, TrimProblem
+        from hydrosandbox.sim.trim import TrimProblem
 
         if sea is not None:
             raise refused("Simulator", SEA_REFUSAL, caller_site(), field="sea")
-        context = TrimContext(
+        return TrimProblem(self._trim_context(), motion, ties)
+
+    def _trim_context(self) -> TrimContext:
+        """What a trim and a state need of this simulator."""
+        from hydrosandbox.sim.trim import TrimContext
+
+        return TrimContext(
             craft=self._craft,
             mesh=self._mesh,
             density_kgm3=self._solve.density_kgm3,
@@ -1213,8 +1219,8 @@ class Simulator:
             free_surface=self._solve.free_surface,
             store=self._store,
             owner=self,
+            straight_wake_below_ms=self._solve.straight_wake_below_ms,
         )
-        return TrimProblem(context, motion, ties)
 
     def linearize(self, trim: Trim) -> Jacobian:
         """The derivative of the six rows at `trim` over the body velocities, the roll, the
@@ -1301,6 +1307,35 @@ class Simulator:
 
         sensors = None if self._sensors is None else self._sensors.make_state(self._craft)
         return make_state(self._own_trim("state", trim), held, sensors, self._hulls)
+
+    def rest_state(self, *, height_m: float, pitch_rad: float = 0.0) -> State:
+        """The `State` of a craft at rest: the body at the origin of NED with its origin
+        `height_m` above calm water (below it: negative) and the pitch `pitch_rad`; roll, yaw,
+        each velocity, angle and propeller speed 0. The flight then starts with the straight
+        wake (`hydrosandbox.sim.low_speed`), so the solve needs `straight_wake_below_ms`; with
+        `free_surface="none"` there is no height. Each of the two is refused
+        (`InvalidDefinition`). The hulls, the sensors and the ids are as for `state`. Give the
+        floating position, or let the craft find it: a floating hull has little damping."""
+        from hydrosandbox.sim.advance import rest_state
+
+        site = caller_site()
+        for name, value in (("height_m", height_m), ("pitch_rad", pitch_rad)):
+            if not is_real(value) or not math.isfinite(value):
+                raise refused("rest_state", f"{name}={value!r} is not a finite number", site,
+                              field=name)
+        if self._solve.straight_wake_below_ms is None:
+            raise refused("rest_state", "the solve has no straight_wake_below_ms: the wake of a "
+                          "march has no reliable load at rest", site,
+                          field="straight_wake_below_ms")
+        if self._solve.free_surface == "none":
+            raise refused("rest_state", 'free_surface="none" has no height', site,
+                          field="free_surface")
+        made_by = {**self._trim_ids, "actuation": self._craft.ids.actuation}
+        if self._hulls is not None:
+            made_by["hull"] = self._craft.ids.hull
+        sensors = None if self._sensors is None else self._sensors.make_state(self._craft)
+        return rest_state(self._trim_context(), made_by, float(height_m), float(pitch_rad),
+                          sensors, self._hulls)
 
     def measure_inertia(self, state: State) -> None:
         """`K` and `Ma` again, from the present `nu`, joint and flap angles and flow state of

@@ -122,7 +122,7 @@ and `hs.write_params`).
 - `class HsError(message: str, *, data: dict[str, object] | None = None)`
   - `property kind: str`
   - `def document(self) -> dict[str, object]`
-- `class Hull(name: str, path: str | os.PathLike[str], placement: Placement = Placement(at_m=(0.0, 0.0, 0.0), axes=Axes(forward='+x', starboard='+y', down='+z'), unit='m'), *, sha256: str = '', located: str = '', declared_at: str | None = None)`
+- `class Hull(name: str, path: str | os.PathLike[str], placement: Placement = Placement(at_m=(0.0, 0.0, 0.0), axes=Axes(forward='+x', starboard='+y', down='+z'), unit='m'), *, stern_edge_x_m: float | None = None, sha256: str = '', located: str = '', declared_at: str | None = None)`
   - `property file: Path`
   - `def turned(self, axes: Axes, site: str) -> Hull`
 - `class HullContact(wrench_body: Array, immersion_m: Array, clearance_m: float)`
@@ -315,6 +315,7 @@ and `hs.write_params`).
   - `def linear_model(self, trim: Trim) -> LinearModel`
   - `def command(self, trim: Trim) -> Command`
   - `def state(self, trim: Trim, *, held: Sequence[Quantity] = ()) -> State`
+  - `def rest_state(self, *, height_m: float, pitch_rad: float = 0.0) -> State`
   - `def measure_inertia(self, state: State) -> None`
   - `def advance(self, state: State, command: Command, *, outside: Mapping[Quantity, float] | None = None, sea: Sea | None = None) -> Outputs`
   - `def thrust_of(self, trim: Trim) -> dict[Quantity, float]`
@@ -328,7 +329,7 @@ and `hs.write_params`).
   - `property sha256: str`
   - `def foil(self, name: str, solid: str, *, flaps: Sequence[Flap] = (), on: Joint | Mount | None = None, ends_on: Mapping[str, Foil | Strut] | None = None, end_gap_m: Mapping[str, float] | None = None, inset_m: tuple[float, float] | None = None) -> Foil`
   - `def strut(self, name: str, solid: str, *, on: Joint | Mount | None = None, ends_on: Mapping[str, Foil | Strut] | None = None, end_gap_m: Mapping[str, float] | None = None, inset_m: tuple[float, float] | None = None) -> Strut`
-- `class Solve(dt_s: float, reference_speed_ms: float, speed_range_ms: tuple[float, float], *, parts: Mapping[str, PartMesh] | None = None, step_ratio_limits: tuple[float, float] = (0.5, 2.0), te_fraction: float = 0.2, wake_length_m: float | None = None, wake_core: float = 1.0, free_wake_m: float | None = 0.0, density_kgm3: float = 1025.0, free_surface: Literal['none', 'image', 'wave'] = 'wave', wave_table: str | None = None, wave_min_speed_ms: float | None = None, tables: tuple[SectionTable, ...] | Literal['kept'] | None = None, transition: Literal['tripped', 'free'] = 'tripped', viscosity_m2s: float = 1.189e-06, lift: Literal['lattice', 'factors', 'coupled'] = 'factors', lift_passes: int = 2, engine: Literal['warp', 'reference'] = 'warp', loft_tolerance: float = 0.001, solid_cuts: Literal['tolerance', 'lattice'] = 'tolerance', solid_tolerance: float = 0.01, sea_surface: Literal['plane', 'calm'] = 'plane', declared_at: str = <factory>)`
+- `class Solve(dt_s: float, reference_speed_ms: float, speed_range_ms: tuple[float, float], *, parts: Mapping[str, PartMesh] | None = None, step_ratio_limits: tuple[float, float] = (0.5, 2.0), te_fraction: float = 0.2, wake_length_m: float | None = None, wake_core: float = 1.0, free_wake_m: float | None = 0.0, density_kgm3: float = 1025.0, free_surface: Literal['none', 'image', 'wave'] = 'wave', wave_table: str | None = None, wave_min_speed_ms: float | None = None, tables: tuple[SectionTable, ...] | Literal['kept'] | None = None, transition: Literal['tripped', 'free'] = 'tripped', viscosity_m2s: float = 1.189e-06, lift: Literal['lattice', 'factors', 'coupled'] = 'factors', lift_passes: int = 2, engine: Literal['warp', 'reference'] = 'warp', loft_tolerance: float = 0.001, solid_cuts: Literal['tolerance', 'lattice'] = 'tolerance', solid_tolerance: float = 0.01, sea_surface: Literal['plane', 'calm'] = 'plane', straight_wake_below_ms: float | None = None, declared_at: str = <factory>)`
   - `property sampling: Sampling`
   - `def with_(self, **fields: Any) -> Solve`
   - `property mesh_id: str`
@@ -594,7 +595,10 @@ and `hs.write_params`).
   - `def close(self) -> None`
   - `def waits_for(self) -> int | None`
 - `class Refusal(*values)`
-- `class Run(simulator: Simulator, trim: Trim, sea: Sea | None = None, controller_period_s: float = 0.02, controller_point_m: tuple[float, float, float] = (0.0, 0.0, 0.0), drive: Callable[[], Drive] | None = None)`
+- `class Rest(height_m: float, pitch_rad: float = 0.0)`
+- `class Run(simulator: Simulator, trim: Trim, sea: Sea | None = None, controller_period_s: float = 0.02, controller_point_m: tuple[float, float, float] = (0.0, 0.0, 0.0), drive: Callable[[], Drive] | None = None, rest: Rest | None = None)`
+  - `def start_state(self) -> State`
+  - `def start_command(self) -> Command`
 - `class StepRecord(epoch: int, step: int, time_s: float, truth: Truth, actuators: Mapping[str, float], command: Mapping[str, float], drive: Mapping[str, float], samples: tuple[Sample, ...], health_lines: tuple[HealthLine, ...], command_active: bool, notes: tuple[str, ...], strip_force_n: NDArray[np.float64] | None = None)`
 - `class Truth(position_ned_m: tuple[float, float, float], quaternion_wxyz: tuple[float, float, float, float], velocity_body_ms: tuple[float, float, float], rate_body_rads: tuple[float, float, float])`
 - `def checked(message: CommandMessage, *, epoch: int, now_s: float, timeout_s: float, base: Command) -> Command | Refusal`

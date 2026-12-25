@@ -5,7 +5,8 @@ design 6.3; controller desk design 4.2 item 3 and 5; MiniPOC loop design 5.5, pl
     FCS_SANDBOX2=<FS2 checkout> HS_STORE=<store of the vessel> \
         systemd-run --user --scope -q -p MemoryMax=16G -p MemorySwapMax=0 \
         pixi run -e ros python ros/scripts/vessel_loop_gate.py first-loop \
-        --vessel sifly|minipoc|poc|poc_hydraulic --folder <folder> [--strategy tracking|lqi|mpc] \
+        --vessel sifly|sifly_take_off|minipoc|poc|poc_hydraulic --folder <folder> \
+        [--strategy tracking|lqi|mpc|takeoff] \
         [--raise-at-step N] [--set NAME=VALUE@T] [--label L] [--settle 5] [--seconds 60]
     (the same prefix) ... vessel_loop_gate.py realtime --vessel sifly|minipoc|poc|poc_hydraulic \
         --folder <folder> [--strategy tracking|lqi|mpc] [--set NAME=VALUE@T] [--label L] \
@@ -30,7 +31,10 @@ its strategies (`Vessel.strategies`); with no `--strategy` the gate flies the fi
 the SiFly and the MiniPOC, `lqi` for the POC), and the parser refuses a strategy that the vessel
 does not name. `poc_hydraulic` is the POC with the model of its hydraulics in the plant
 (`vessels/poc/plant_hydraulic.py`, POC hydraulics design 5.6): another run file, the same FS2 node
-and the same strategies as `poc`.
+and the same strategies as `poc`. `sifly_take_off` is the SiFly from rest
+(`vessels/sifly/plant_take_off.py`) with the strategy `takeoff` of the FS2 node of the SiFly. Arm it
+with `--set tuning.takeoff.arm=1@1` and give `--settle 10`: the bands are about the trim that the
+take-off goes to. Use `first-loop`: this plant is slower than real time below about 4 m/s.
 
 The height of the controller. The height setpoint and the height band are at the controller
 point of the run file (`Run.controller_point_m`, in body axes from the body origin; the origin of
@@ -225,6 +229,8 @@ class Vessel:
 VESSELS: dict[str, Vessel] = {
     "sifly": Vessel(ROOT / "vessels/sifly/plant.py", "sifly", "fcs_sifly_controller", True,
                     strategies=("tracking", "lqi")),
+    "sifly_take_off": Vessel(ROOT / "vessels/sifly/plant_take_off.py", "sifly",
+                             "fcs_sifly_controller", False, strategies=("takeoff",)),
     "minipoc": Vessel(ROOT / "vessels/minipoc/plant.py", "minipoc", "fcs_minipoc_controller",
                       False, strategies=("tracking", "lqi")),
     "poc": Vessel(ROOT / "vessels/poc/plant.py", "poc", "fcs_poc_controller", False,

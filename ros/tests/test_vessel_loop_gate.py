@@ -416,6 +416,13 @@ def test_the_poc_with_hydraulics_has_its_run_file_and_the_node_of_the_poc():
     assert gate.VESSELS["poc_hydraulic"].strategies == ("lqi", "mpc")
 
 
+def test_the_sifly_from_rest_has_its_run_file_and_the_node_of_the_sifly():
+    a = gate.parse(["first-loop", "--vessel", "sifly_take_off", "--folder", "/x"])
+    assert a.run == gate.ROOT / "vessels/sifly/plant_take_off.py" and a.run.is_file()
+    assert a.strategy == "takeoff" and gate.VESSELS["sifly_take_off"].strategies == ("takeoff",)
+    assert gate.set_service("sifly_take_off") == gate.set_service("sifly")
+
+
 def test_the_sifly_and_the_minipoc_keep_tracking_by_default():
     for vessel in ("sifly", "minipoc"):
         a = gate.parse(["first-loop", "--vessel", vessel, "--folder", "/x"])

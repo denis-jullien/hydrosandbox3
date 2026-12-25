@@ -1,14 +1,18 @@
 """The checks of the hull contact against measurements and CFD: the record
 `docs/validation/hull.md` (designs `docs/superpowers/specs/2026-12-23-hull-contact-design.md`,
-section 7, and `2026-12-24-poc-hull-contact-design.md`, section 6).
+section 7, and `2026-12-24-poc-hull-contact-design.md`, section 6) and of the board of the SiFly
+(`2026-12-24-sifly-take-off-design.md`, T4 to T6; the record `docs/validation/sifly.md`).
 
     pixi run python scripts/validate_hull.py wedges
     pixi run python scripts/validate_hull.py float|steps|cfd --store <folder> [--vessel poc]
+    pixi run python scripts/validate_hull.py float|steps|tow --store <folder> --vessel sifly
+    pixi run python scripts/validate_hull.py plate
     HS_STORE=<folder> pixi run python scripts/validate_hull.py flight
 
 Each check prints its table and ends in about 1 minute (`flight`: 2 minutes, a GPU). `<folder>` is
 a store with the hull tables of the vessel (`hs hull vessels/minipoc/minipoc.py --kept <folder>`,
-or `vessels/poc/poc.py`); for `flight`, of the MiniPOC only, it has the drag tables too.
+`vessels/poc/poc.py` or `vessels/sifly/sifly.py`); for `flight`, of the MiniPOC only, it has the
+drag tables too.
 """
 
 import argparse
@@ -26,6 +30,7 @@ import hydrosandbox as hs
 from hydrosandbox.hull.forces import Fluid, HullStrips, Pose, pile_up
 from hydrosandbox.hull.kept import kept_tables, triangles
 from hydrosandbox.hull.section import added_mass_m2
+from hydrosandbox.hull.tables import station_tables
 from hydrosandbox.sim import body
 from hydrosandbox.sim.statics import G_MS2
 from hydrosandbox.store import Store
@@ -42,7 +47,8 @@ class Vessel:
     """One craft and the values of its checks."""
 
     craft: Path
-    cfd: Path
+    cfd: Path | None
+    """The CFD cases, or None: the next three values are then not read."""
     cfd_point_m: tuple[float, float, float]
     """The point of the CFD poses (and moments), body axes."""
     cfd_hulls: tuple[str, ...]
@@ -77,6 +83,12 @@ VESSELS = {
         ((1, 0, 0, 0, 0), (2, 0, 0, 0, 0), (0.5, 0, 12.86, 0, 0), (1, 0, 12.86, 0, 0),
          (2, 0, 12.86, 0, 0), (1, 2, 12.86, 0, 0), (1, -2, 12.86, 0, 0), (0.5, 0, 12.86, 8, 0),
          (0.5, 0, 12.86, 20, 0), (0.5, 0, 12.86, 20, 1), (1, 0, 18, 0, 0), (1, 3, 7.7, 0, 0))),
+    "sifly": Vessel(
+        ROOT / "vessels/sifly/sifly.py", None, (0.0, 0.0, 0.0), (), False,
+        0.06, 5e-3, 2.5e-4, 0.02, 0.3, False,
+        ((0.25, 0, 0, 0, 0), (0.5, 0, 0, 0, 0), (1, 0, 0, 0, 0), (0.5, 0, 4.5, 0, 0),
+         (0.5, -2, 4.5, 0, 0), (0.5, 3, 4.5, 0, 0), (1, 3, 4.5, 0, 0), (0.5, 2, 4.5, 8, 0),
+         (0.5, 5, 3, 0, 0))),
 }
 
 
@@ -105,14 +117,19 @@ class Boat:
             if tables is None:
                 raise SystemExit(f"{store} has no tables of {hull.name}: run hs hull "
                                  f"{vessel.craft}")
-            self.strips.append(HullStrips(tables, hull.placement.at_m, WATER))
+            self.strips.append(HullStrips(
+                tables, hull.placement.at_m, WATER, sharp_stern=hull.stern_edge_x_m is not None))
         rigid = self.craft.body
-        self.mass, self.cg = rigid.mass_kg, np.array(rigid.cg_m)
-        x, y, z = self.cg
-        cross = np.array([[0, -z, y], [z, 0, -x], [-y, x, 0]])
-        self.matrix = np.block([
-            [self.mass * np.eye(3), -self.mass * cross],
-            [self.mass * cross, np.array(rigid.inertia_cg_kgm2) - self.mass * cross @ cross]])
+        parts = [(rigid.mass_kg, np.array(rigid.cg_m), np.array(rigid.inertia_cg_kgm2))]
+        parts += [(p.mass_kg, np.array(p.position_m), np.zeros((3, 3)))
+                  for p in self.craft.parts if isinstance(p, hs.PointMass)]
+        self.mass = sum(m for m, _, _ in parts)
+        self.cg = sum((m * c for m, c, _ in parts), np.zeros(3)) / self.mass
+        self.matrix = np.zeros((6, 6))
+        for mass, (x, y, z), inertia in parts:
+            cross = np.array([[0, -z, y], [z, 0, -x], [-y, x, 0]])
+            self.matrix += np.block([[mass * np.eye(3), -mass * cross],
+                                     [mass * cross, inertia - mass * cross @ cross]])
 
     def water(self, pose: Pose, nu: np.ndarray) -> np.ndarray:
         """The steady wrench of the water at `pose` and `nu`."""
@@ -241,6 +258,8 @@ def steps(vessel: Vessel, store: Path) -> None:
 def cfd(vessel: Vessel, store: Path) -> None:
     """C6 and P5: the steady loads of the hulls against the CFD. A case is in the medians when the
     lift of the CFD is more than 0.7 % of the weight of its hulls."""
+    if vessel.cfd is None:
+        raise SystemExit("this vessel has no CFD cases")
     boat = Boat(vessel, store)
     names = [h.name for h in boat.craft.hulls]
     boat.strips = [boat.strips[names.index(name)] for name in vessel.cfd_hulls]
@@ -283,6 +302,74 @@ def cfd(vessel: Vessel, store: Path) -> None:
         moment = f"{np.median(abs(at[:, 2])):.0f} %" if not np.isnan(at).any() else "no value"
         print(f"| {name} | {len(at)} | {np.median(abs(at[:, 0])):.1f} % | "
               f"{np.median(at[:, 0]):+.1f} % | {np.median(at[:, 1]):+.0f} % | {moment} |")
+
+
+def plate() -> None:
+    """T6 of the SiFly design: the lift of a flat plate with chines and a stern edge, held at a
+    trim, against `savitsky1964` eq. 15 (its `C_v` 0.60 to 13, trim 2 to 15 deg, wetted length to
+    4 beams). The wetted length on calm water is 0.30 beams less (his eq. 11)."""
+    beam, length, rho = 0.55, 2.4, WATER.density_kgm3
+    p = np.array([[i & 1, i >> 1 & 1, i >> 2] for i in range(8)]) * (length, beam, 0.6) - (
+        0.0, beam / 2, 0.6)
+    faces = ((0, 4, 6, 2), (1, 3, 7, 5), (0, 1, 5, 4), (2, 6, 7, 3), (0, 2, 3, 1), (4, 5, 7, 6))
+    tri = np.array([p[[q[0], q[k], q[k + 1]]] for q in faces for k in (1, 2)])
+    tables = station_tables(tri, stations=60, heel_rad=np.radians([-5.0, 0.0, 5.0]),
+                            immersions=32, workers=8)
+    strips = HullStrips(tables, (0.0, 0.0, 0.0), WATER, sharp_stern=True)
+    print("| C_v | HS lift / Savitsky, 12 cases | HS drag / (lift x tan(trim)), 12 cases |")
+    print("|---|---|---|")
+    for cv in (0.6, 1.0, 1.5, 2.0, 3.0, 4.0):
+        lifts, drags = [], []
+        for trim in (2.0, 4.0, 6.0, 10.0):
+            for wet in (1.0, 2.0, 3.0):  # the mean wetted length over the beam
+                speed, angle = cv * np.sqrt(G_MS2 * beam), np.radians(trim)
+                r = body.rotation(body.quaternion(0.0, angle))
+                pose = Pose(r, np.array([0.0, 0.0, (wet - 0.30) * beam * np.sin(angle)]))
+                force = r @ strips.load(start=pose, end=pose, dt_s=5e-4, nu=np.r_[
+                    r.T @ [speed, 0.0, 0.0], 0.0, 0.0, 0.0]).wrench[:3]
+                source = trim**1.1 * (0.0120 * wet**0.5 + 0.0055 * wet**2.5 / cv**2)
+                lifts.append(-force[2] / (0.5 * rho * speed**2 * beam**2 * source))
+                drags.append(force[0] / force[2] / np.tan(angle))
+        print(f"| {cv:g} | {min(lifts):.2f} to {max(lifts):.2f} | "
+              f"{min(drags):.2f} to {max(drags):.2f} |")
+
+
+def tow(vessel: Vessel, store: Path) -> None:
+    """T6 of the SiFly design: the hull alone, towed at its centre of gravity, free to heave and
+    trim: each steady position that is found from a grid of starts."""
+    boat = Boat(vessel, store)
+    weight = boat.mass * G_MS2
+
+    def forces(at: np.ndarray, speed: float) -> tuple[np.ndarray, float]:
+        z, pitch = float(at[0]), float(at[1])
+        r = body.rotation(body.quaternion(0.0, pitch))
+        w = boat.water(Pose(r, np.array([0.0, 0.0, z])),
+                       np.r_[r.T @ [speed, 0.0, 0.0], 0.0, 0.0, 0.0])
+        force = r @ w[:3]
+        return np.array([force[2] / weight + 1.0,
+                         (w[3:] - np.cross(boat.cg, w[:3]))[1] / weight]), -force[0]
+
+    print("| Speed m/s | Steady positions: depth of the origin mm, trim deg, drag N |")
+    print("|---|---|")
+    for speed in (0.5, 1.0, 1.5, 2.0, 2.5, 3.0, 3.5, 4.0, 4.5, 5.0, 6.0):
+        found: list[tuple[float, float, float]] = []
+        for start in ((z, np.radians(t)) for z in (0.0, 0.02, 0.04, 0.06) for t in (-1, 2, 5)):
+            at = np.array(start)
+            for _ in range(40):
+                here = forces(at, speed)[0]
+                slope = np.column_stack([(forces(at + d, speed)[0]
+                                          - forces(at - d, speed)[0]) / 2e-5
+                                         for d in 1e-5 * np.eye(2)])
+                if abs(np.linalg.det(slope)) < 1e-9:
+                    break
+                move = -np.linalg.solve(slope, here)
+                at = at + move * min(1.0, 0.02 / float(np.abs(move).max() + 1e-30))
+            z, pitch = float(at[0]), float(np.degrees(at[1]))
+            if (np.abs(forces(at, speed)[0]).max() < 1e-6 and abs(pitch) < 20.0
+                    and all(abs(z - o[0]) > 1e-3 or abs(pitch - o[1]) > 0.1 for o in found)):
+                found.append((z, pitch, forces(at, speed)[1]))
+        print(f"| {speed:g} | " + ("; ".join(f"{1e3 * z:.0f}, {pitch:.1f}, {drag:.0f}"
+                                             for z, pitch, drag in found) or "none") + " |")
 
 
 def _lqr(a: np.ndarray, b: np.ndarray, cost: np.ndarray, price: np.ndarray) -> np.ndarray:
@@ -361,19 +448,22 @@ def flight() -> None:
 
 def main() -> None:
     parser = argparse.ArgumentParser(description=__doc__.split("\n\n")[0])
-    parser.add_argument("check", choices=("wedges", "float", "steps", "cfd", "flight"))
+    parser.add_argument("check", choices=("wedges", "float", "steps", "cfd", "flight", "plate",
+                                          "tow"))
     parser.add_argument("--vessel", choices=tuple(VESSELS), default="minipoc")
     parser.add_argument("--store", type=Path, default=os.environ.get("HS_STORE"))
     args = parser.parse_args()
     if args.check == "wedges":
         return wedges()
+    if args.check == "plate":
+        return plate()
     if args.store is None:
         parser.error("give --store or HS_STORE")
     if args.check == "flight":
         if args.vessel != "minipoc":
             parser.error("flight is for the minipoc only")
         return flight()
-    return {"float": floating, "steps": steps, "cfd": cfd}[args.check](
+    return {"float": floating, "steps": steps, "cfd": cfd, "tow": tow}[args.check](
         VESSELS[args.vessel], Path(args.store))
 
 

@@ -996,6 +996,9 @@ Part of `vessels/minipoc/minipoc.py`:
 
 - `hs.Hull(name, path, placement)`. The file is an STL with one closed surface and its triangles
   outward. The placement is as for a reference.
+- `stern_edge_x_m`: give it when the bottom has a bevel behind a sharp edge, as the board of the
+  SiFly. The hull ends at that place (m forward of the origin of the file). Without it the bevel
+  reads as a strong false suction.
 - `hs hull <craft file>` makes the station tables of each hull and keeps them. A free flight with
   that store then has the contact of the hulls with the water (`out.hulls`).
 

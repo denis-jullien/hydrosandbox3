@@ -39,6 +39,15 @@ def test_a_hull_of_a_file_in_other_axes_is_turned_once_and_comes_back_from_its_d
         _craft(hull, axes=up)
 
 
+def test_a_stern_edge_is_in_the_hull_layer_and_a_hull_without_keeps_its_document():
+    plain, edge = _craft(hs.Hull("hull", STL)), _craft(hs.Hull("hull", STL, stern_edge_x_m=0.1))
+    assert "stern_edge_x_m" not in to_document(plain)["hulls"][0]
+    assert edge.ids.hull != plain.ids.hull and edge.ids.shape == plain.ids.shape
+    assert from_document(to_document(edge), files_from="/nowhere").hulls == edge.hulls
+    with pytest.raises(hs.InvalidDefinition, match="stern_edge_x_m"):
+        hs.Hull("hull", STL, stern_edge_x_m=float("nan"))
+
+
 def test_a_hull_refuses_a_wrong_file_and_a_craft_two_of_one_name(tmp_path):
     with pytest.raises(hs.InvalidDefinition, match=r"must end with \.stl"):
         hs.Hull("hull", "hull.glb")

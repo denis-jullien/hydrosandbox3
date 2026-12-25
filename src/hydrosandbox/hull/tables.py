@@ -1,8 +1,10 @@
 """The station tables of a hull: what the water sees of each station against heel and immersion.
 
 A **station** is one cross-section of the hull at a constant x. The hull is cut in `stations`
-slices of equal length, and the station is the middle of its slice. The mesh is in body axes
-(x forward, y to starboard, z down, metres) and is closed, with its triangles outward.
+slices of equal length, and the station is the middle of its slice. The slices start at the aft
+end of the mesh, or at a given place in front of it: the part of the mesh behind that place is
+then not in the tables. The mesh is in body axes (x forward, y to starboard, z down, metres) and
+is closed, with its triangles outward.
 
 **Heel** is the angle (rad) of the down direction in the plane of the station: positive heel puts
 the starboard side down (a rotation about x that turns y to z). **Immersion** is the depth (m) of
@@ -190,13 +192,21 @@ def _station(args: tuple[list[list[Array]], Array, Array]) -> _Station:
 
 
 def station_tables(triangles_m: ArrayLike, *, stations: int, heel_rad: ArrayLike,
-                   immersions: int, workers: int = 1) -> StationTables:
+                   immersions: int, from_x_m: float | None = None, workers: int = 1
+                   ) -> StationTables:
     """The tables of the closed mesh `triangles_m` (T, 3, 3) in body axes (module docstring), for
     `stations` slices, the heel angles `heel_rad` and `immersions` values of immersion with 0.
+    `from_x_m`: the aft end of the first slice (None: the aft end of the mesh).
     `workers` > 1: the stations go to worker processes (the caller needs a `__main__` guard)."""
     tri = np.asarray(triangles_m, dtype=np.float64)
     heel = np.array(heel_rad, dtype=np.float64)
-    edges = np.linspace(tri[..., 0].min(), tri[..., 0].max(), stations + 1)
+    aft, bow = float(tri[..., 0].min()), float(tri[..., 0].max())
+    if from_x_m is not None:
+        if not aft <= from_x_m < bow:
+            raise ValueError(f"the stern edge at x={from_x_m:g} m is not on the mesh, which goes "
+                             f"from x={aft:g} to {bow:g} m")
+        aft = from_x_m
+    edges = np.linspace(aft, bow, stations + 1)
     x = 0.5 * (edges[1:] + edges[:-1])
     turned = []
     for place in x:

@@ -3,9 +3,10 @@ elevator with a fixed centre and two all-moving panels, as one Python file. `hs.
 
     loaded = hs.load("vessels/sifly/sifly.py")   # loaded.craft, loaded.solve, loaded.params
 
-Foilborne only. The craft has no hull and no board part: there is no hull force below height 0
-(`hs.flight.height` is the height of the board underside above calm water). Use the craft only
-with the foils in the water and the board above it.
+The board is a hull that the water can touch (`hs.Hull`; design
+`docs/superpowers/specs/2026-12-24-sifly-take-off-design.md`). `hs.flight.height` is the height of
+the board underside above calm water. `hs hull vessels/sifly/sifly.py` makes the tables of the
+board; with no tables in the store, there is no board force.
 
 Axes of this file: body axes (+x forward, +y starboard, +z down), metres. The origin is the
 SiFly datum: the board underside on the centreline (the frame of fcs-sandbox2). The trim height
@@ -136,6 +137,10 @@ PLATFORM_INERTIA_KGM2 = ((2.461, 0.0, 0.0), (0.0, 7.331, 0.0), (0.0, 0.0, 6.164)
 BALLAST_KG = 7.0  # assumed: P/definition.py:30 (a design choice)
 BALLAST_AT_M = (0.7, 0.0, -0.1471)  # assumed: P/definition.py:31 (-0.1271 - 0.02)
 
+# The flat bottom of the board ends here, on the centreline (assets/SOURCES.md). Behind it a bevel
+# goes up at 33 deg: the water leaves the edge (take-off design, section 4).
+BOARD_STERN_X = -0.71
+
 # The sensors. No SiFly sensor layout is documented (P/definition.py:51-55).
 VN300_AT_M = (-0.1515, 0.0, -0.06355)  # assumed: P/definition.py:56 (-0.1271 / 2)
 A121_LEFT_AT_M = (0.0, -0.15, 0.0)  # assumed: P/definition.py:57, the beam down (:58)
@@ -220,10 +225,10 @@ def craft(p: hs.Params) -> hs.Craft:
                hs.HeightRadar("a121_left", A121_LEFT_AT_M),
                hs.HeightRadar("a121_right", A121_RIGHT_AT_M),
                hs.Vn300("vn300", VN300_AT_M)],
-        # The board that the web desk shows (display only; no physics reads it, and the craft
-        # still has no hull force). `hull.glb` has the points of `assets/sifly/board_hull.stl` of
-        # fcs-sandbox2 (a rough model, not measured; `assets/SOURCES.md`): the axes and the
-        # origin of this file, metres, so the placement is the identity.
+        # The board: a rough model of fcs-sandbox2, not measured (`assets/SOURCES.md`), in the
+        # axes and at the origin of this file, metres: no placement.
+        hulls=[hs.Hull("board", "assets/board_hull.stl", stern_edge_x_m=BOARD_STERN_X)],
+        # The same points for the web desk (display only; no physics reads it).
         display=[hs.DisplayMesh("hull.glb", hs.Placement())],
         actuators=[hs.FirstOrder("servo_p", drives=moves_p, time_constant_s=SERVO_TAU_S),
                    hs.FirstOrder("servo_s", drives=moves_s, time_constant_s=SERVO_TAU_S),
@@ -233,9 +238,21 @@ def craft(p: hs.Params) -> hs.Craft:
 
 def solve(p: hs.Params) -> hs.Solve:
     """The settings that this craft is solved with by default. Not a part of the craft. `p`
-    gives the parameter `full_band`: 0 (T1, the default) or 1 (T2), design 5.9. The density
-    and the free surface are the defaults, as the MiniPOC."""
-    if p.number("full_band", 0, low=0, high=1) == 1:
+    gives the parameter `full_band`: 0 (T1, the default), 1 (T2), design 5.9, or 2 (T0, the
+    take-off from rest; take-off design, section 3). The density and the free surface are the
+    defaults, as the MiniPOC."""
+    band = p.number("full_band", 0, low=0, high=2)
+    if band == 2:
+        # T0: T1 with a wake that is long enough from 1 m/s, and the straight wake below it.
+        # Slower than real time below about 4 m/s.
+        return hs.Solve(
+            dt_s=0.005,
+            reference_speed_ms=6.0,
+            speed_range_ms=(1.0, 11.2),
+            step_ratio_limits=(0.15, 2.0),  # at 1 m/s the step is fine for the lattice: 0.150
+            straight_wake_below_ms=1.0,     # no source; check T2 of the take-off design
+            tables="kept")
+    if band == 1:
         # T2: 20 steps for each controller period of 50 ms.
         return hs.Solve(
             dt_s=0.0025,                    # no source; step_ratio gate, design section 5.9
