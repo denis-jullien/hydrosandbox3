@@ -3044,7 +3044,9 @@ can touch, fixed to the body. `hs.Craft(..., hulls=[...])` holds them, by the ru
 references; they are in the `hull` layer of `craft.ids`. Two hulls can have one file. `hs hull
 <path>` makes the station tables of each hull (one hull of the MiniPOC or the POC: about 15 s with 8 workers) and keeps
 them. A free flight then has the contact of the hulls with the water: see "The hulls in the
-water" below. A captive case, a prescribed march, a trim and `linearize` do not read a hull.
+water" below. `stern_edge_x_m` ends the hull at a sharp edge of a flat bottom (m forward of the
+origin of the file): what is behind it has no water load, and the static pressure on the bottom
+then has its backward part, `lift tan(trim)`, with the bow up. A captive case, a prescribed march, a trim and `linearize` do not read a hull.
 
 **The hulls in the water.** `hs.build(..., store=...)` with a store that has the tables of each
 hull, and a solve with a free surface, gives flights whose hulls touch the water. Each step of

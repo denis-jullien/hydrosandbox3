@@ -122,7 +122,7 @@ and `hs.write_params`).
 - `class HsError(message: str, *, data: dict[str, object] | None = None)`
   - `property kind: str`
   - `def document(self) -> dict[str, object]`
-- `class Hull(name: str, path: str | os.PathLike[str], placement: Placement = Placement(at_m=(0.0, 0.0, 0.0), axes=Axes(forward='+x', starboard='+y', down='+z'), unit='m'), *, sha256: str = '', located: str = '', declared_at: str | None = None)`
+- `class Hull(name: str, path: str | os.PathLike[str], placement: Placement = Placement(at_m=(0.0, 0.0, 0.0), axes=Axes(forward='+x', starboard='+y', down='+z'), unit='m'), *, stern_edge_x_m: float | None = None, sha256: str = '', located: str = '', declared_at: str | None = None)`
   - `property file: Path`
   - `def turned(self, axes: Axes, site: str) -> Hull`
 - `class HullContact(wrench_body: Array, immersion_m: Array, clearance_m: float)`

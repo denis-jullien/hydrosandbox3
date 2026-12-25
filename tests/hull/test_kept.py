@@ -66,6 +66,17 @@ def test_two_hulls_of_one_file_share_the_tables_and_a_place_is_not_in_them(tmp_p
     assert kept.tables_key(metres) != kept.tables_key(hull)
 
 
+def test_a_stern_edge_has_its_own_tables(tmp_path):
+    _box(tmp_path / "box.stl")
+    place = hs.Placement((5.0, 0.0, 0.0), hs.Axes("+x", "-y", "-z"), "mm")
+    whole = hs.Hull("a", tmp_path / "box.stl", place)
+    edge = hs.Hull("a", tmp_path / "box.stl", place, stern_edge_x_m=1.0)
+    assert kept.tables_key(edge) != kept.tables_key(whole)
+    np.testing.assert_allclose(kept.make_tables(edge).x_m, [1.25, 1.75])  # from the file origin
+    with pytest.raises(hs.InvalidDefinition, match="not on the mesh"):
+        kept.make_tables(hs.Hull("a", tmp_path / "box.stl", place, stern_edge_x_m=5.0))
+
+
 def test_an_inward_mesh_and_a_changed_file_are_refused(tmp_path):
     _box(tmp_path / "box.stl", inward=True)
     hull = hs.Hull("a", tmp_path / "box.stl")

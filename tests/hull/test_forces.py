@@ -123,6 +123,35 @@ def test_bow_up_at_speed_lifts_and_drags(strips: HullStrips):
     assert 0.0 < lift < most
 
 
+def test_a_dry_stern_has_the_drag_of_the_static_lift(strips: HullStrips):
+    """`savitsky1964` eq. 17 for the static lift: `lift tan(trim)`, level, times
+    `U^2 / (2 g z)` below the speed of a dry stern; nothing at rest or with the bow down."""
+    sharp = HullStrips(strips.tables, (0.0, 0.0, 0.0), WATER, sharp_stern=True)
+    depth = 0.08
+
+    def more(u: float, pitch: float) -> np.ndarray:
+        nu = [u * np.cos(pitch), 0.0, u * np.sin(pitch), 0.0, 0.0, 0.0]
+        there = poses(depth, nu, pitch=pitch)
+        both = [s.load(**there, nu=nu, dt_s=STEP).wrench for s in (sharp, strips)]
+        return there["start"].rotation @ (both[0] - both[1])[:3]
+
+    pitch = np.radians(3.0)
+    half, full = (more(np.sqrt(2 * 9.81 * depth * share), pitch) for share in (0.5, 1.0))
+    dry = more(1e3, pitch)  # far above the speed of a dry stern: the share stays 1
+    for drag in (half, full, dry):
+        np.testing.assert_allclose(drag[1:], 0.0, atol=1e-9)
+        assert drag[0] < 0.0
+    reach = [np.tanh(2.5 * sharp.x_m / (0.34 * 2 * HALF * u * np.cos(pitch)
+                                         / np.sqrt(9.81 * 2 * HALF)))
+             for u in (np.sqrt(9.81 * depth), np.sqrt(2 * 9.81 * depth))]
+    z = np.maximum(depth - sharp.x_m * np.sin(pitch), 0.0) / np.cos(pitch)
+    for drag, share, factor in zip((half, full), (0.5 * np.cos(pitch) ** 2, np.cos(pitch) ** 2),
+                                   reach, strict=True):
+        lift = 1000 * 9.81 * LENGTH / 8 * float(np.sum(z**2 * factor))
+        assert -drag[0] == pytest.approx(lift * np.tan(pitch) * share, rel=0.02)
+    assert not more(0.0, pitch).any() and not more(4.0, -pitch).any()
+
+
 def test_the_two_sides_are_mirrors(strips: HullStrips):
     mirror = np.array([1.0, -1.0, 1.0, -1.0, 1.0, -1.0])
     nu = np.array([5.0, 0.4, 0.3, 0.1, 0.05, 0.2])

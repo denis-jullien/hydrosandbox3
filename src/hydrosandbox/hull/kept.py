@@ -6,8 +6,9 @@ them. A time march never makes them: `hs hull <path>` does.
 
 The tables are in the axes of the body with the origin at the origin of the FILE (its unit and
 its axes are applied, its place `at_m` is not). So two hulls with one file share their tables,
-and a hull that moves keeps them. The key holds the SHA-256 of the file, its unit, its axes, the
-grids and `VERSION`. The mass, the centre of gravity and the water density are not in it.
+and a hull that moves keeps them. The key holds the SHA-256 of the file, its unit, its axes, its
+`stern_edge_x_m` when it has one, the grids and `VERSION`. The mass, the centre of gravity and
+the water density are not in it.
 """
 
 from dataclasses import fields
@@ -35,8 +36,9 @@ BUDGET = 1_000_000  # triangles
 
 def tables_key(hull: Hull) -> str:
     """The key of the tables of `hull` in a store (module docstring)."""
+    edge = [] if hull.stern_edge_x_m is None else [hull.stern_edge_x_m]
     return key_of(VERSION, hull.sha256, hull.placement.unit, list(hull.placement.axes),
-                  STATIONS, list(HEEL_DEG), IMMERSIONS, PANELS)
+                  STATIONS, list(HEEL_DEG), IMMERSIONS, PANELS, *edge)
 
 
 def triangles(hull: Hull) -> NDArray[np.float64]:
@@ -79,8 +81,9 @@ def make_tables(hull: Hull, store: Store | None = None, *, workers: int = 1) -> 
         return found
     try:
         made = station_tables(triangles(hull), stations=STATIONS, heel_rad=np.radians(HEEL_DEG),
-                              immersions=IMMERSIONS, workers=workers)
-    except ValueError as error:  # a mesh that is not closed
+                              immersions=IMMERSIONS, from_x_m=hull.stern_edge_x_m,
+                              workers=workers)
+    except ValueError as error:  # a mesh that is not closed, an edge outside it
         raise InvalidDefinition(f"hull {hull.name!r}: {error} ({hull.file})",
                                 data={"file": str(hull.file)}) from error
     if store is not None:

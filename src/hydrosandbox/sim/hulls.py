@@ -187,5 +187,6 @@ def flight_hulls(craft: Craft, solve: Solve, store: Store | None
                       "`hs hull <craft file>`")
     fluid = Fluid(solve.density_kgm3, solve.viscosity_m2s, G_MS2)
     return FlightHulls({
-        hull.name: HullStrips(found, hull.placement.at_m, fluid)
+        hull.name: HullStrips(found, hull.placement.at_m, fluid,
+                              sharp_stern=hull.stern_edge_x_m is not None)
         for hull in craft.hulls if (found := tables[hull.name]) is not None}), ""
