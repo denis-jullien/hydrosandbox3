@@ -145,7 +145,7 @@ One weight at a time, at a quarter and at four times its value, with today's est
 ## 8. Open points for Denis
 
 1. **Decided: 1 s stays.** With 3 s, three POC tests of FS2 fail (on `4535edab`): they ask that the estimate finds an unknown force or a wrong elevator lift in 20 s. With 60 s and the same limits they pass, so the estimate is only slower. What was recommended: 3 s in place of 1 s (`OBSERVER_TIME_CONSTANT`, FS2 `poc/control.py`), as a compromise. It gives 13 to 19 % less error in 1.0 m seas, by the way to count. The price: with a weaker flap the boat is wrong for longer after a start or a change of speed. With 80 % of the flap lift it keeps the 10 mm, with 65 % it does not (15 mm). Keep 1 s if a wrong model is the larger worry. Cost if wrong: one number to set back.
-2. **The late flaps after a push and the 0.5 m sea:** the next suspects are the steady-state target and the prediction. A short look at the plan of `mpc` at 15.5 to 16 s of `push` comes before more flights.
+2. **The late flaps after a push and the 0.5 m sea:** the push is explained in `poc_mpc_push.md`: the memory of the estimate, and a prediction with no delay between the front foil and the aft foil. The 0.5 m sea is still open.
 3. **More seeds:** a comparison of controllers in waves needs six seeds or more, not two.
 
 Files: `~/claude-scratch/2026-12-25/poc-mpc-estimate/` (`t*`, `lqi`, `w_*`, `t1_10_h`, `weak_*`, `weak80_*`, `first3_*`, the queues `queue*.txt`, `rule.py`, `doc.py`, `weak.py`).
