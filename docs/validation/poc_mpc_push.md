@@ -43,6 +43,6 @@ Flap speed (missing force, estimate at zero): the plan holds the flap at 17.8 de
 ## 4. Limits
 
 - The missing force is a record of one flight. On another path it would be different, so the values of section 2 show the cause and are not a forecast.
-- Not tested: a model with the delay, and whether the same delay explains the 0.5 m sea.
+- A model with the delay was flown after this: `poc_mpc_wake_delay.md`. It takes 25 % off the overshoot and does not explain the 0.5 m sea.
 
 Files: `~/claude-scratch/2026-12-25/late-flaps/` (`plans.py`, `missing.py`, `ideal.py`, `hs_side.py`, `foils.py`).
