@@ -108,3 +108,32 @@ def test_the_setting_does_not_change_a_flight_above_the_speed():
             setup.sim.advance(state, setup.sim.command(trim))
         ends.append(state._nu.tobytes())
     assert ends[0] == ends[1]
+
+
+@pytest.mark.gpu
+def test_a_plant_that_starts_at_rest():
+    """`Run.rest`: step 0 and each reset are the craft at rest with each command 0."""
+    from hydrosandbox.plant import CommandMessage, Plant, Rest, Run
+
+    setup = _boat("warp", 1.0)
+    trim = solved_trim(setup._replace(pins={**setup.pins, F.height: -1.0})).trim
+    plant = Plant(Run(setup.sim, trim, rest=Rest(-1.0, 0.02)))
+    for epoch in (0, 1):
+        record = plant.record
+        assert (record.epoch, record.step) == (epoch, 0)
+        assert record.truth.position_ned_m == (0.0, 0.0, 1.0)
+        assert record.truth.velocity_body_ms == (0.0, 0.0, 0.0)
+        assert set(record.command.values()) == set(record.actuators.values()) == {0.0}
+        names = plant.control_names
+        assert plant.offer(CommandMessage(0.0, epoch, 0, names, (0.0,) * len(names))) is None
+        assert plant.step().step == 1
+        plant.reset()
+    with pytest.raises(hs.InvalidDefinition, match="drive"):
+        Run(setup.sim, trim, rest=Rest(-1.0), drive=lambda: _NoDrive())  # type: ignore[arg-type]
+
+
+class _NoDrive:
+    things = ()
+
+    def close(self) -> None:
+        """Nothing to close."""

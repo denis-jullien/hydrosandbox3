@@ -500,6 +500,14 @@ With no elevator command the bow goes down 6 deg before the touch. The board the
 and slows down. In calm water it ends at the float (-53 mm, -2.2 deg). FS2 has no landing law, so
 this is not a landing procedure.
 
+**The ROS loop.** `ros/scripts/vessel_loop_gate.py first-loop --vessel sifly_take_off --settle 10
+--seconds 5 --set tuning.takeoff.arm=1@1` flies the calm case with the FS2 controller node, in
+lockstep (run file `vessels/sifly/plant_take_off.py`; FS2 branch `sifly-takeoff-hs`, where the HS plant
+flies the strategy `takeoff`). It holds: 301 of 301 commands, no tick with no command, height 0.1997 to
+0.2000 m from 10 to 15 s. The handover is at 4.93 m/s and 0.103 m, largest pitch 6.6 deg, largest
+height 0.256 m. It is one controller period (0.05 s) later than in the table, because the arm command
+goes to the node on another path. The loop takes 1.12 s for 1 s of flight.
+
 **T5, contact.** The largest mean over 20 ms, 8 places of the first touch in a step.
 
 | Down, m/s | Trim, deg | Forward, m/s | Error at 5 ms, mean (range) |

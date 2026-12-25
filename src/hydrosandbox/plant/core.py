@@ -8,6 +8,8 @@ trim with no step.
 The rules:
 
 - Start: the plant waits at step 0 until one command is accepted (`offer`); `ready()` is False.
+  The start is the trim of the run, or the craft at rest with each command 0 (`Run.rest`). In
+  this text "the state of the trim" and "the command of the trim" are then those of the rest.
 - A command goes through the gate (`checked`) with the present time, the epoch and the
   command of the trim as its base. A step
   uses the last accepted command.
@@ -120,8 +122,8 @@ class StepRecord:
       control name to the value (rad or rev/s), in the order of the craft (controller design 6.1
       item 3). It is the accepted command of the controller, before the actuator limits of the
       step and before a drive (the angles of a drive are in `actuators`). At step 0 (also after a
-      reset) it is the command of the trim. A command that the plant accepts after the step has
-      not flown, so the record keeps the command before it.
+      reset) it is the command of the start (`Run.start_command`). A command that the plant
+      accepts after the step has not flown, so the record keeps the command before it.
       A record of a fault has the command of the step that was not made.
     - `drive`: the signals of the drive in the step, a read-only mapping, with `"load.<thing>"`
       (N m, positive toward a positive angle): the load of each driven thing that the plant gave
@@ -175,7 +177,7 @@ class Plant:
         self._timeout_s = float(command_timeout_s)
         self._lockstep = lockstep
         self._period_steps = round(run.controller_period_s / self._sim.solve.dt_s)
-        self._base = self._sim.command(run.trim)
+        self._base = run.start_command()
         self._things = tuple(
             thing.speed if isinstance(thing, Propeller) else thing.angle
             for thing in self._sim.craft.things()
@@ -188,8 +190,9 @@ class Plant:
         self._start()
 
     def _start(self) -> None:
-        """Step 0 of a run: a new state of the trim, no command, a new drive, the plant waits."""
-        self._state: State = self._sim.state(self._run.trim)
+        """Step 0 of a run: a new state of the start (`Run.start_state`), no command,
+        a new drive, the plant waits."""
+        self._state: State = self._run.start_state()
         self._command: Command | None = None
         self._stamp_s = 0.0
         self._answers_step = -1

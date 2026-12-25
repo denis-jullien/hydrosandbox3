@@ -14,7 +14,8 @@ The plant is the solve `full_band=2` of `vessels/sifly/sifly.py` from `Simulator
 floating position `FLOAT`. The controller is the strategy `takeoff` of the FS2 composition `sifly`
 with no change, in the FS2 environment `ros`: this same file, started as `controller`. The two
 processes send one JSON line each way at each controller instant (50 ms), in lockstep, through the
-`PlantLink` of FS2. FS2 does not offer this strategy to the ROS plant node, so there is no ROS here.
+`PlantLink` of FS2. There is no ROS here, so this script can fly a sea and a cut of the thrust; the
+ROS loop is `ros/scripts/vessel_loop_gate.py --vessel sifly_take_off`.
 The strategy reads the true state (the radars read wrong under water). It is armed at `ARM_S`.
 """
 
