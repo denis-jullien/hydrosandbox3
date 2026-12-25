@@ -98,8 +98,20 @@ Calm water, speed of the port flap and rake, deg/s rms, and height error, mm rms
 | `mpc`, 1/9 | 1.4 / 0.8 | 3.7 / 1.5 | 30 to 31 |
 | `mpc`, 1/100 | 2.3 / 1.3 | 6.3 / 2.4 | 29 |
 
-- **`mpc` has a height error of 29 mm in calm water with this noise, today also; `lqi` has 7.** The white noise of the height is not the cause (29.0 and 29.2 mm with the two levels). So it is from the attitude, speed or gyro errors. Which one is not tested.
+- **`mpc` has a height error of 29 mm in calm water with this noise, today also; `lqi` has 7.** The white noise of the height is not the cause (29.0 and 29.2 mm with the two levels). The cause is a slow error of the vertical speed and of the pitch angle (next table).
 - In the seas with 3.4 mm: `h05_1` `lqi` 20.2, `mpc` today 45.1, 1/9 39.7, 1/100 36.4; `h10_2` 100.2, 154.7, 133.4, 141.7 mm rms.
+
+One constant error at a time, calm water, the model of the `mpc` as the boat (not HS), height error after 40 s:
+
+| Constant error | `mpc` today | `mpc`, 1/9 | `lqi` |
+|---|---|---|---|
+| Vertical speed 0.05 m/s | 28.2 mm | 29.3 mm | 0.0 |
+| Pitch 0.1 deg (22 mm/s of climb at 25 kt) | -12.7 mm | -13.2 mm | 0.0 |
+| Roll 0.1 deg, forward speed or side speed 0.05 m/s | 0.0 | 0.0 | 0.0 |
+
+- With all the errors of the table before (3.4 mm) on this model: `mpc` today 31.2, 1/9 32.7, `lqi` 6.0 mm rms (two sequences of 60 s).
+- `mpc` reads the error as a climb or a descent that is not there, and stays at the height where its plan balances it. Its estimate is only of forces, and it has no integral of the height error. `lqi` has one, which removes a constant error.
+- Not tested: the vertical speed error alone as noise for `mpc` (the time limit of the job came first).
 
 ## 7. Limits
 
@@ -107,4 +119,4 @@ Calm water, speed of the port flap and rake, deg/s rms, and height error, mm rms
 - Head seas only.
 - The sensors of the POC are not known (section 6).
 
-Files: `~/claude-scratch/2026-12-25/small-sea/` (`model.py`, `force.py`, `node_v.py`, `table.py`; sections 3 to 6: `node_n.py`, `table2.py`).
+Files: `~/claude-scratch/2026-12-25/small-sea/` (`model.py`, `force.py`, `node_v.py`, `table.py`; sections 3 to 6: `node_n.py`, `table2.py`); `~/claude-scratch/2026-12-25/noise-cause/split.py` (one error at a time).
