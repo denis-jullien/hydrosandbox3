@@ -106,3 +106,43 @@ def test_a_store_with_no_hull_tables_stops_the_flights(tmp_path, monkeypatch):
     monkeypatch.setattr(disturbed.subprocess, "run", gate)
     with pytest.raises(SystemExit, match="no hull tables"):
         disturbed.fly("poc", "push", "push", tmp_path, "lqi")
+
+
+SLOW = ("tuning.observer.time_constant", 10.0, 0.5)
+
+
+def test_a_set_goes_to_the_gate_after_those_of_the_case(tmp_path, monkeypatch):
+    commands = []
+
+    def gate(command, **_):
+        commands.append(command)
+        return subprocess.CompletedProcess(command, 0)
+
+    monkeypatch.setattr(disturbed.subprocess, "run", gate)
+    assert disturbed.fly("poc", "push", "push", tmp_path, "mpc", (SLOW,))
+    given = [commands[0][i + 1] for i, word in enumerate(commands[0]) if word == "--set"]
+    assert given == ["height=2.32875@6", "tuning.observer.time_constant=10.0@0.5"]
+
+
+def test_a_set_of_a_name_that_the_case_sets_is_refused(tmp_path):
+    with pytest.raises(SystemExit, match="push sets height itself"):
+        disturbed.fly("poc", "push", "push", tmp_path, "mpc", (("height", 2.5, 7.0),))
+
+
+@pytest.mark.parametrize("answer", ["refused: no tunable 'x'", "no answer"])
+def test_a_set_that_the_node_does_not_take_stops_the_flights(answer, tmp_path, monkeypatch):
+    # Else the flight is one of the built value with the name of another.
+    def gate(command, stdout, **_):
+        stdout.write(f"set tuning.x=1@0.5: {answer}\nholds True, sets_done False\n")
+        return subprocess.CompletedProcess(command, 1)
+
+    monkeypatch.setattr(disturbed.subprocess, "run", gate)
+    with pytest.raises(SystemExit, match=answer):
+        disturbed.fly("poc", "start", "start", tmp_path, "mpc", (("tuning.x", 1.0, 0.5),))
+
+
+def test_the_calm_cases_of_the_poc():
+    cases = disturbed.VESSELS["poc"].cases
+    assert (cases["start"].sets, cases["start"].seconds) == ((), 60.0)
+    assert cases["speed"].sets == (("speed", pytest.approx(27 * 1852 / 3600), 20.0),)
+    assert (cases["speed"].sea, cases["speed"].seconds) == (None, 60.0)

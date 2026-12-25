@@ -7,11 +7,14 @@
     pixi run -e ros python ros/scripts/disturbed_flight.py report --vessel poc --folder <folder>
 
 `fly` flies the cases (`--case`, repeatable; the default is all of the vessel) one after the other
-with the `first-loop` gate of `vessel_loop_gate.py` (lockstep, 5 s and then the time of the
-vessel or of the case) and prints the tables. `--strategy` is the strategy of the node; a folder
-has the flights of one strategy. `--no-hulls` flies the same case with no hull load: its files
-have `_dry` in their names. One case takes about 1 minute. `report` prints the tables again from
-the files of the folder, which must be outside the repository.
+with the `first-loop` gate of `vessel_loop_gate.py` (lockstep, 5 s and then the time of the vessel
+or of the case) and prints the tables. `--strategy` is the strategy of the node; a folder has the
+flights of one strategy. `--set NAME=VALUE@T` (repeatable) goes to the gate beside the sets of each
+case, for example a live knob of the node: `--set tuning.observer.time_constant=10@0.5`. A set that
+the node does not take stops `fly`; the result file of the gate keeps the sets that it took. So a
+folder has the flights of one strategy with the same sets. `--no-hulls` flies the same case with no
+hull load: its files have `_dry` in their names. One case takes about 1 minute. `report` prints the
+tables again from the files of the folder, which must be outside the repository.
 
 A boat that is lost (`lost_at`) is a result: the next case flies, and the tables have its row, also
 when the gate gave no result file. HS does not model ventilation: from the first step with a foil
@@ -34,6 +37,7 @@ import dataclasses
 import json
 import math
 import os
+import re
 import subprocess
 import sys
 from pathlib import Path
@@ -96,6 +100,11 @@ SPEEDS = {f"kt{knots}_{seed}": Case(sea=(1.0, 5.0, seed), seconds=60.0, from_s=3
 """Two speeds inside the range of the FS2 controller (20 to 30 kt)."""
 
 
+CALM = {"start": Case(seconds=60.0),
+        "speed": Case(seconds=60.0, sets=(("speed", 27 * 1852.0 / 3600.0, 20.0),))}
+"""Calm water at the start height of the POC: no change, and a change from 25 to 27 kt."""
+
+
 VESSELS = {
     "minipoc": Vessel("vessels/minipoc/plant.py", 55.54, 20.0, 0.010, {
         "push": Case(push=(2000.0, 15.0, 0.15)),
@@ -104,7 +113,7 @@ VESSELS = {
         "push": Case(push=(5e5, 15.0, 0.5), sets=(LOW,)),
         "turn": Case(sets=TURN), "turn_sea": Case(sea=(1.0, 5.0, 1), sets=TURN),
         "sea1": Case(sea=(1.0, 5.0, 1), sets=(LOW,)),
-        "sea2": Case(sea=(1.0, 5.0, 2), sets=(LOW,)), **GROWING, **SPEEDS}),
+        "sea2": Case(sea=(1.0, 5.0, 2), sets=(LOW,)), **GROWING, **SPEEDS, **CALM}),
 }
 SETTLE_S = 5.0
 LOST_ROLL_DEG, LOST_PITCH_DEG, LOST_HEIGHT_M = 30.0, 10.0, 1.0
@@ -168,16 +177,20 @@ def disturbed_run(vessel: Vessel, case: Case, hulls: bool, log: Path) -> Any:
     return run
 
 
-def fly(name: str, case: str, label: str, folder: Path, strategy: str) -> bool:
-    """One lockstep flight of the gate with this file as the run file. False: the gate gave no
-    result (its log says why)."""
+def fly(name: str, case: str, label: str, folder: Path, strategy: str,
+        sets: tuple[tuple[str, float, float], ...] = ()) -> bool:
+    """One lockstep flight of the gate with this file as the run file, with `sets` after those of
+    the case. False: the gate gave no result (its log says why)."""
     vessel = VESSELS[name]
+    own = {parameter for parameter, *_ in vessel.cases[case].sets}
+    if twice := own & {parameter for parameter, *_ in sets}:
+        raise SystemExit(f"{case} sets {', '.join(sorted(twice))} itself")
     command = [sys.executable, str(ROOT / "ros/scripts/vessel_loop_gate.py"), "first-loop",
                "--vessel", name, "--strategy", strategy, "--run", str(Path(__file__).resolve()),
                "--settle", str(SETTLE_S), "--seconds",
                str(vessel.cases[case].seconds or vessel.seconds), "--folder", str(folder),
                "--label", label]
-    for parameter, value, at_s in vessel.cases[case].sets:
+    for parameter, value, at_s in (*vessel.cases[case].sets, *sets):
         command += ["--set", f"{parameter}={value!r}@{at_s:g}"]
     for old in (f"first_loop_{label}.json", f"hull_{label}.jsonl", f"case_{label}.json"):
         (folder / old).unlink(missing_ok=True)  # else the report reads the flight of before
@@ -189,6 +202,9 @@ def fly(name: str, case: str, label: str, folder: Path, strategy: str) -> bool:
                                   "DISTURBED_LOG": str(folder)}).returncode
     if code and NO_HULL_TABLES in log.read_text():
         raise SystemExit(f"{label}: {NO_HULL_TABLES}")  # each other case would stop there too
+    bad = re.findall(r"^set .*: (?:refused.*|no answer)$", log.read_text(), re.MULTILINE)
+    if code and bad:
+        raise SystemExit(f"{label}: {'; '.join(bad)}")
     if code:
         print(f"{label}: the gate gave exit code {code}; see {log}", file=sys.stderr)
     return code == 0
@@ -336,6 +352,8 @@ def report(name: str, cases: list[str], hulls: list[bool], folder: Path) -> None
 
 
 def main() -> None:
+    from vessel_loop_gate import _set_argument
+
     parser = argparse.ArgumentParser(description=(__doc__ or "").split("\n", 1)[0])
     parser.add_argument("what", choices=("fly", "report"))
     parser.add_argument("--vessel", choices=tuple(VESSELS), required=True)
@@ -345,6 +363,9 @@ def main() -> None:
                         help="fly: the cases with no hull load; report: these beside the others")
     parser.add_argument("--strategy", choices=("lqi", "mpc"), default="lqi",
                         help="fly: the strategy of the node (default: %(default)s)")
+    parser.add_argument("--set", type=_set_argument, action="append", default=[],
+                        metavar="NAME=VALUE@T",
+                        help="fly: a parameter of the node beside those of the case")
     a = parser.parse_args()
     folder, cases = a.folder.expanduser().resolve(), a.case or list(VESSELS[a.vessel].cases)
     if unknown := set(cases) - set(VESSELS[a.vessel].cases):
@@ -353,7 +374,8 @@ def main() -> None:
         raise SystemExit("--folder must be outside the repository")
     folder.mkdir(parents=True, exist_ok=True)
     if a.what == "fly":
-        done = [fly(a.vessel, case, f"{case}_dry" if a.no_hulls else case, folder, a.strategy)
+        done = [fly(a.vessel, case, f"{case}_dry" if a.no_hulls else case, folder, a.strategy,
+                    tuple(a.set))
                 for case in cases]
         report(a.vessel, cases, [not a.no_hulls], folder)
         if not all(done):
