@@ -1,6 +1,7 @@
 # Ventilation design: one automatic model for struts and foils
 
-2026-12-25, revision 3. Status: **for approval by Denis. No code is written.** This revision replaces
+2026-12-25, revision 3. Status: approved by Denis (D1 to D6) and built. The checks are in
+`docs/validation/ventilation.md`. This revision replaces
 revision 2 (a warning and an event that the user sets). Denis asked for an automatic model, the same
 for struts and foils, with a breach at the foil tip. Sources are named by their key in the corpus.
 The scratch scripts are in `~/claude-scratch/2026-12-25/ventilation/`.
@@ -175,6 +176,12 @@ is not in eq. 16. **So `"severe"` is the default in waves, and `"mild"` in calm 
 - Check: fig. 6.60 of `faltinsen2005` (foil keeps about 50 %).
 
 ## 7. In the solver
+
+**Changes in the build.** (1) The wet flow below. (2) The new target has 3 passes, not the 2 of the lift
+tables. (3) A strut with no junction feeds a foil that is less than one strut chord from its lower
+end (the mast of the SiFly). (4) A foil with no strut is divided at mid-span. No source for 3 and 4.
+(5) With the loads of the real solver the start limit is right for fewer foil points than section 4
+tells: 24 of 34 for `"mild"`. (6) Check 4 is not possible: the book has no dimensions.
 
 - The state is one number for each strut and foil half, 0 to 1, stored with the simulator state. The
   halves are divided at the strut. A foil with two struts has a part between the struts: it gets air

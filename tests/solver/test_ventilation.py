@@ -78,3 +78,13 @@ def test_a_strip_with_a_small_wet_load_stays_wet_and_no_air_is_exact():
 
 def test_the_cavity_number_at_rest_and_above_the_water():
     assert cavity_number([1.0, -1.0], [0.0, 5.0]).tolist() == [0.0, 0.0]
+
+
+def test_the_load_of_a_ventilated_strut_is_that_of_the_measurement():
+    """`breslin1959` fig. 12c, NACA 4412, 2 chords deep, `U / sqrt(g c)` 6: 8 points of the 62 of
+    `docs/validation/ventilation.md`, section 1 (rms 0.020 there)."""
+    from scripts.validate_ventilation import points, strut
+
+    one = next(s for s in points() if s[0] == "breslin1959 fig. 12c" and s[3] == 6.0)
+    error = [air - c for (_, air), (_, c) in zip(strut((*one, 20)), one[4], strict=True)]
+    assert len(error) == 8 and np.sqrt(np.mean(np.square(error))) < 0.03
