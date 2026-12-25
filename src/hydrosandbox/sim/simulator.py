@@ -140,6 +140,7 @@ from hydrosandbox.sim.hulls import HULL_NOT_IN_FLIGHT_KIND, flight_hulls
 from hydrosandbox.sim.propulsion import PropellerItem, carried_notes, propeller_items
 from hydrosandbox.sim.sea_report import foil_fit_points, points_above_sea, sea_record
 from hydrosandbox.sim.validity import ChordCheck, DragCheck, HingeCheck, captive_line
+from hydrosandbox.sim.ventilation import flight_air
 from hydrosandbox.solver.drag_tables import StripDrag, StripTables, strip_tables
 from hydrosandbox.solver.hinge import FlapTables, flap_section_moments, flap_tables, hinge_notes
 from hydrosandbox.solver.layout import Geometry, Layout, layout
@@ -1007,6 +1008,7 @@ class Simulator:
         self._drag_check: DragCheck | None = None
         self._flap_tables: FlapTables | None = None
         self._hinge_check: HingeCheck | None = None
+        self._air = flight_air(craft, mesh, lay, solve)
         if solve.tables is not None:
             self._strip_tables, table_notes = strip_tables(craft, lay, solve)
             notes += (viscous_line(solve), *table_notes)
@@ -1259,6 +1261,7 @@ class Simulator:
             store=self._store,
             owner=self,
             straight_wake_below_ms=self._solve.straight_wake_below_ms,
+            air=self._air,
         )
 
     def linearize(self, trim: Trim) -> Jacobian:

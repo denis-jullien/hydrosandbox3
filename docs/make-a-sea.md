@@ -344,11 +344,11 @@ The health of a march with a sea has these lines:
   result") give the first and the last of these steps, their count when the steps have gaps, and
   the worst step: the step with the largest count of fit points. The text gives that count, for
   example `77 steps from 0 to 199, worst at step 0: 32 fit points are above the local sea height
-  and below the plane of the free surface: the plane keeps them in the water (ventilation is not
-  modelled, stage 8)`. The plane keeps these points in the water. In head seas, ventilation
+  and below the plane of the free surface: the plane keeps them in the
+  water`. The plane keeps these points in the water. In head seas, ventilation
   "occurs when the wave amplitude equals or exceeds the foil submergence" (`walree1999` section
-  4.3; design 5.5). The model has no ventilation (stage 8), so after this line the loads are
-  outside the model. The line counts the fit points only (designer: the cost of the check on
+  4.3; design 5.5). A march has no ventilation, and the ventilation of a flight reads the plane
+  (`hydrosandbox.sim.ventilation`), so after this line the loads are outside the model. The line counts the fit points only (designer: the cost of the check on
   the host), and only the fit points of the lifting parts that are not struts (designer: a
   strut that cuts the surface always has a strip near the waterline between the sea and the
   plane; the source speaks of the foil submergence). This is the one line that reads the local

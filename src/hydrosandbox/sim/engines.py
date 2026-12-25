@@ -207,8 +207,8 @@ class EngineStep(NamedTuple):
       (`reference.cut.Cut.strip_wet`, 0 for a dry strip; free-surface design 5.3). None with no
       cut, when the step has a fault, and from an engine that gives none. The section hinge
       moment reads it (`hinge.flap_section_moments`, `wet`).
-    - `wet_cl`, `air_margin`: (S,), of a step with ventilated strips
-      (`reference.step.StepOutput`); else None.
+    - `air_margin`: (S,), of a step with ventilated strips (`reference.step.StepOutput`); else
+      None.
     """
 
     part_wrench: NDArray[np.float64] | None
@@ -221,7 +221,6 @@ class EngineStep(NamedTuple):
     lift_incidence: NDArray[np.float64] | None = None
     lift_stall: StripStall | None = None
     strip_wet: NDArray[np.float64] | None = None
-    wet_cl: NDArray[np.float64] | None = None
     air_margin: NDArray[np.float64] | None = None
 
 
@@ -495,7 +494,6 @@ class ReferenceEngine:
                 np.array(out.loads.flap_moment_nm, dtype=np.float64),
                 out.lift_incidence,
                 strip_wet=out.strip_wet,
-                wet_cl=out.wet_cl,
                 air_margin=out.air_margin,
             )
         self._pending = PendingStep(made)
@@ -704,8 +702,7 @@ class WarpEngine:
             return EngineStep(None, None, out.health_lines, None)
         return EngineStep(out.part_wrench, out.strip_force_n, out.health_lines, out.drag,
                           out.strip_moment_nm, out.strip_drag_moment_nm, out.flap_moment_nm,
-                          out.lift_incidence, out.lift_stall, out.strip_wet, out.wet_cl,
-                          out.air_margin)
+                          out.lift_incidence, out.lift_stall, out.strip_wet, out.air_margin)
 
     def step(self, state: Any, nu: NDArray[np.float64], angles: Mapping[Signal, float],
              water: Water) -> EngineStep:

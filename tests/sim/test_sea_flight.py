@@ -100,11 +100,12 @@ class _Seas:
     def __getattr__(self, name: str) -> Any:
         return getattr(self._engine, name)
 
-    def start(self, state: Any, nu: Any, angles: Any, water: Water) -> Any:
+    def start(self, state: Any, nu: Any, angles: Any, water: Water, *,
+              air: Any = None) -> Any:
         self.calls.append(water)
         self.nus.append(np.array(nu, dtype=np.float64))
         self.angles.append(dict(angles))
-        return self._engine.start(state, nu, angles, water)
+        return self._engine.start(state, nu, angles, water, air=air)
 
     def finish(self, pending: Any) -> Any:
         out = self._engine.finish(pending)

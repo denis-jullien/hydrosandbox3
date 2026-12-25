@@ -129,6 +129,7 @@ if TYPE_CHECKING:
     from hydrosandbox.mesh.solve import Solve
     from hydrosandbox.sim.appendages import Appendages, WaterlineItem
     from hydrosandbox.sim.engines import Engine
+    from hydrosandbox.sim.ventilation import FlightAir
     from hydrosandbox.solver.drag_tables import StripDrag
     from hydrosandbox.solver.layout import Layout
     from hydrosandbox.store import Store
@@ -594,6 +595,8 @@ class TrimContext:
     - `store`: the store of the build (`hs.build(..., store=)`): a trim is kept
       there and read from there (`sim.kept`); None: nothing is kept.
     - `straight_wake_below_ms`: that of the solve (`sim.low_speed`; a trim does not read it).
+    - `air`: the ventilation rule of the flights (`sim.ventilation`), or None (a trim does not read
+      it).
     - `owner`: the simulator that made the context. A simulator adopts a trim whose context has
       another owner (`kept.adopted`). A copy of a context with another engine (a test seam) keeps
       its owner.
@@ -630,6 +633,7 @@ class TrimContext:
     store: Store | None = field(default=None, repr=False, compare=False)
     owner: object = field(default=None, repr=False, compare=False)
     straight_wake_below_ms: float | None = None
+    air: FlightAir | None = field(default=None, repr=False, compare=False)
 
 
 class TrimProblem:

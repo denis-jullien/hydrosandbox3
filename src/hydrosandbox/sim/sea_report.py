@@ -22,7 +22,7 @@ from hydrosandbox.solver.surface import depth
 
 _ABOVE_TAIL = (
     "fit points are above the local sea height and below the plane of the free surface: the "
-    "plane keeps them in the water (ventilation is not modelled, stage 8)"
+    "plane keeps them in the water"
 )
 
 POINT_ABOVE_SEA_STEP = "{count} " + _ABOVE_TAIL
@@ -34,7 +34,8 @@ its step (`Outputs.step`), only with a free surface.
 
 SOURCE `walree1999` section 4.3 (sea design 5.5): ventilation in head waves "occurs when the
 wave amplitude equals or exceeds the foil submergence"; after the line the loads are outside
-the model (stage 8). The line counts fit points on the host, the same for the two engines
+the model: the ventilation of a flight (`sim.ventilation`) reads the plane, not the
+local sea. The line counts fit points on the host, the same for the two engines
 (ruling B9, designer: the cost of the host check); with 48 fit points a strip between two of
 them is not counted. Only with a free surface (`free_surface` not `"none"`; sea design 6.3: no
 health line of the surface with `"none"`): with `"none"` no plane keeps a point in the water, so

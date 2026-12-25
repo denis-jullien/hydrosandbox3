@@ -2,29 +2,12 @@
 # A Warp kernel takes its array types as calls (`wp.array(dtype=wp.vec3)`), which the type check
 # does not accept in an annotation. This rule is off in the kernel files of the device package
 # only; `ventilation.py` holds the typed launch functions.
-"""The Warp kernels of the ventilated strips (`ventilation`): the twins of `lattice_cl` for the wet
-load and of `solver.ventilation.air_pass` with `cavity_number` and `ventilated_cl`. fp32."""
+"""The Warp kernels of the ventilated strips (`ventilation`): the twin of
+`solver.ventilation.air_pass` with `cavity_number` and `ventilated_cl`. fp32."""
 
 import warp as wp
 
 from hydrosandbox.solver.device._surface_kernels import depth_of
-
-
-@wp.kernel
-def wet_load(
-    te_ring: wp.array(dtype=wp.int32),
-    strip_chord_m: wp.array(dtype=wp.float32),
-    strip_speed_ms: wp.array(dtype=wp.float32),
-    gamma: wp.array(dtype=wp.float32),
-    wet_cl: wp.array(dtype=wp.float32),
-):
-    """One thread for each strip: `2 Gamma / (|V| c)` of the wet solve (0 at speed 0)."""
-    s = wp.tid()
-    speed = strip_speed_ms[s]
-    value = wp.float32(0.0)
-    if speed > 0.0:
-        value = 2.0 * gamma[te_ring[s]] / (speed * strip_chord_m[s])
-    wet_cl[s] = value
 
 
 @wp.kernel
@@ -118,14 +101,13 @@ def air_pass(
 def air_out(
     fault: wp.array(dtype=wp.int32),
     incidence: wp.array(dtype=wp.float32),
-    wet_cl: wp.array(dtype=wp.float32),
     margin: wp.array(dtype=wp.float32),
     offset: int,
     out: wp.array(dtype=wp.float32),
     state_incidence: wp.array(dtype=wp.float32),
 ):
-    """One thread for each of `3 S` values into `out` from `out[offset]`: the summed corrections,
-    the wet load and the margin. With no fault the corrections also go into the state."""
+    """One thread for each of `2 S` values into `out` from `out[offset]`: the summed corrections
+    and the margin. With no fault the corrections also go into the state."""
     i = wp.tid()
     strips = incidence.shape[0]
     at = offset + i  # pyright: ignore[reportOperatorIssue]
@@ -135,7 +117,5 @@ def air_out(
         out[at] = incidence[s]
         if fault[0] == 0:
             state_incidence[s] = incidence[s]
-    elif block == 1:
-        out[at] = wet_cl[s]
     else:
         out[at] = margin[s]

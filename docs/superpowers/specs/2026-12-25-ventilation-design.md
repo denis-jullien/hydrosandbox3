@@ -183,8 +183,13 @@ is not in eq. 16. **So `"severe"` is the default in waves, and `"mild"` in calm 
   the target `C_l` of a ventilated strip is the law of section 3. The circulation and the wake follow,
   so the aft foil gets the correct smaller downwash.
 - Only the right side of the equation changes. There is no new matrix and no new inverse.
-- A second solve with the same matrix gives the wet load of the same state. It is necessary only
-  while a part is ventilated.
+- **Correction in the build.** The wet load of a ventilated part comes from a second, wet flow. It
+  starts at the first ventilated step and makes each step with no air, at the same motion and in the
+  same water. The first design used a second solve with the same matrix. That is wrong in a march:
+  it gives only the first instant of the change, because the new vortex is still at the trailing
+  edge. For the MiniPOC front strut at 7.2° slip it gave `C` 0.05 in place of 0.31, so the strut
+  returned at 7° and not near 0.5°. Cost: about two times the flow step while a part is ventilated,
+  and nothing when all is wet.
 - The reference engine and the Warp engine get the same rule.
 - With no part ventilated, the loads stay **bit-equal** to those of today.
 - Drag: the present section drag stays. `harwood2016` and `young2017` measured only a small change on

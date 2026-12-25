@@ -180,10 +180,11 @@ class _Poses:
     def __getattr__(self, name: str) -> Any:
         return getattr(self._engine, name)
 
-    def start(self, state: Any, nu: Any, angles: Any, water: Water) -> Any:
+    def start(self, state: Any, nu: Any, angles: Any, water: Water, *,
+              air: Any = None) -> Any:
         assert isinstance(water, Calm)  # a calm flight gives no sea
         self.poses.append(water.plane)
-        return self._engine.start(state, nu, angles, water)
+        return self._engine.start(state, nu, angles, water, air=air)
 
 
 def test_state_starts_at_the_trim_height(image: TrimSetup, trim_high: hs.Trim) -> None:

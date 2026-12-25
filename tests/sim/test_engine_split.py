@@ -175,10 +175,11 @@ class _Clocked:
     def __init__(self, engine: Any, clock: list[float], events: list[str]) -> None:
         self._engine, self._clock, self._events = engine, clock, events
 
-    def start(self, state: Any, nu: Any, angles: Any, water: Water) -> Any:
+    def start(self, state: Any, nu: Any, angles: Any, water: Water, *,
+              air: Any = None) -> Any:
         self._clock[0] += 1.0
         self._events.append("start")
-        return self._engine.start(state, nu, angles, water)
+        return self._engine.start(state, nu, angles, water, air=air)
 
     def finish(self, pending: Any) -> EngineStep:
         self._clock[0] += 10.0
@@ -254,7 +255,8 @@ class _FaultedFlow:
     def __init__(self, events: list[str]) -> None:
         self._events = events
 
-    def start(self, state: Any, nu: Any, angles: Any, water: Water) -> object:
+    def start(self, state: Any, nu: Any, angles: Any, water: Water, *,
+              air: Any = None) -> object:
         self._events.append("start")
         return object()
 

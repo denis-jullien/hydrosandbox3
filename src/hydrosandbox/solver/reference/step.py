@@ -620,9 +620,8 @@ class StepOutput:
       step used (the new `FlowState.lift_incidence`); with no part B, that of the state.
     - `strip_wet` (S,) or None: the area fraction of each strip of the cut at the calm-water
       plane (`cut.Cut.strip_wet`, 0 for a dry strip); None with no cut (`free_surface` "none").
-    - `wet_cl`, `air_margin` (S,): with `StepInput.air` only, the lift coefficient of each strip
-      with no air at this state, and the margin of `ventilation.ventilated_cl` (above 0: the
-      strip is in the cavity); else None.
+    - `air_margin` (S,): with `StepInput.air` only, the margin of `ventilation.ventilated_cl`
+      (above 0: the strip is in the cavity); else None.
 
     The arrays are read-only. `gamma` and `wake_gamma` can be arrays of the state;
     `patch_gamma` is a copy.
@@ -640,7 +639,6 @@ class StepOutput:
     lift_residual: float = 0.0
     lift_incidence: NDArray[np.float64] | None = None
     strip_wet: NDArray[np.float64] | None = None
-    wet_cl: NDArray[np.float64] | None = None
     air_margin: NDArray[np.float64] | None = None
 
 
@@ -1205,17 +1203,13 @@ def step(
     # A step with no air and no part B has no correction: the state goes back to 0.
     incidence = (state.lift_incidence if coupled or air is not None
                  else np.zeros_like(state.lift_incidence))
-    residual, wet_cl, air_margin = 0.0, None, None
+    residual, air_margin = 0.0, None
     if (air is not None and settings.lift is not None and lift is not None
             and factors is not None and speed is not None and pose is not None):
-        # The ventilated strips (ventilation design 3 and 7): the wet load of this state is the
-        # solve of part A with no correction; then the passes of `ventilation.air_pass`.
+        # The ventilated strips (ventilation design 3 and 7): the passes of
+        # `ventilation.air_pass`.
         chord = layout.strip_chord_m
         strip_flap = np.append(flap, 0.0)[layout.strip_flap]
-        full = right + lift.scale * lift.speed_ms * incidence[layout.ring_strip]
-        if dry is not None:
-            full[dry] = 0.0
-        wet_cl = lattice_cl(solve(inverse, full)[te_ring], speed, chord)
         line = wet_line(layout, settings.lift)
         deep = depth(pose, wet.strip_point)
         for count in range(AIR_PASSES + 1):
@@ -1333,6 +1327,5 @@ def step(
         lift_residual=residual,
         lift_incidence=state.lift_incidence,
         strip_wet=None if made is None else made.strip_wet,
-        wet_cl=wet_cl,
         air_margin=air_margin,
     )

@@ -357,7 +357,6 @@ from hydrosandbox.solver.device.ventilation import (
     launch_air_out,
     launch_air_pass,
     launch_air_start,
-    launch_wet,
     write_air,
 )
 from hydrosandbox.solver.device.wake import (
@@ -574,7 +573,7 @@ class DeviceStepOutput:
     else None. `strip_wet` (S,): with the image the wet fraction of each strip of the cut at the
     plane (`reference.cut.Cut.strip_wet`, fp32 values), else None. `blocks_made`: the count of
     group blocks of the preconditioner that the device made again in the step, in all its runs
-    (module docstring; 0 with no cut). `wet_cl`, `air_margin` (S,): of a ventilated step
+    (module docstring; 0 with no cut). `air_margin` (S,): of a ventilated step
     (`reference.step.StepOutput`), else None; such a step gives `lift_incidence` in each lift
     mode."""
 
@@ -592,7 +591,6 @@ class DeviceStepOutput:
     lift_stall: StripStall | None = None
     strip_wet: NDArray[np.float64] | None = None
     blocks_made: int = 0
-    wet_cl: NDArray[np.float64] | None = None
     air_margin: NDArray[np.float64] | None = None
 
 
@@ -1193,9 +1191,6 @@ class DeviceEngine:
         coupling, lift_dev = self._coupling, self._lift
         vent = self._air if air else None
         if vent is not None:
-            wp.copy(vent.right, self._right)
-            self._solve(state.gamma)
-            launch_wet(dl, self._ring_lift, vent, solver.x, device)
             launch_air_start(dl, state.lift_incidence, self._ring_lift, vent, self._right,
                              device)
         elif coupling is not None:
@@ -1440,11 +1435,11 @@ class DeviceEngine:
                                "fault of the code: the gate is open in that run)")
         no_wake = bool(after[NO_WAKE])
         lift_incidence, lift_residual, lift_stall = self._unpack_coupling(out)
-        wet_cl, air_margin = None, None
+        air_margin = None
         if pending.air:
-            lift_incidence, wet_cl, air_margin = (
+            lift_incidence, air_margin = (
                 read_only(row, np.float64) for row in
-                out[self._air_offset: self._air_offset + air_values(self._dl)].reshape(3, -1))
+                out[self._air_offset: self._air_offset + air_values(self._dl)].reshape(2, -1))
         on_plane = 0 if self._plane_offset is None else int(out[self._plane_offset])
         cut_lines, strip_wet = self._unpack_cut(out, self._cut_offset)
         health = step_health(
@@ -1495,7 +1490,6 @@ class DeviceEngine:
             lift_stall=lift_stall,
             strip_wet=strip_wet,
             blocks_made=blocks_made,
-            wet_cl=wet_cl,
             air_margin=air_margin,
         )
 

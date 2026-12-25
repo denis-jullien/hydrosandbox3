@@ -779,9 +779,9 @@ def test_a_miss_that_the_rebuild_cannot_fix_runs_again_one_time(gpu, monkeypatch
     runs: list[int] = []
     real = DeviceEngine._run_graph  # pyright: ignore[reportPrivateUsage]
 
-    def counted(self: DeviceEngine, sea: bool = False) -> None:
+    def counted(self: DeviceEngine, sea: bool = False, air: bool = False) -> None:
         runs[-1] += 1
-        real(self, sea)
+        real(self, sea, air)
 
     monkeypatch.setattr(DeviceEngine, "_run_graph", counted)
     other = pose_of(_height(ABOVE_M + 0.01), ROLL, PITCH)
@@ -1148,8 +1148,8 @@ def test_a_step_that_raises_leaves_no_preconditioner_of_its_own(gpu, monkeypatch
     else:
         real_run = DeviceEngine._run_graph  # pyright: ignore[reportPrivateUsage]
 
-        def run_graph(self: DeviceEngine, sea: bool = False) -> None:
-            real_run(self, sea)
+        def run_graph(self: DeviceEngine, sea: bool = False, air: bool = False) -> None:
+            real_run(self, sea, air)
             calls[0] += 1
             if calls[0] == 2:
                 raise _Broken
@@ -1189,11 +1189,11 @@ def test_a_launch_that_raises_in_start_leaves_no_preconditioner_of_its_own(gpu, 
     real_run = DeviceEngine._run_graph  # pyright: ignore[reportPrivateUsage]
     calls = [0]
 
-    def run_graph(self: DeviceEngine, sea: bool = False) -> None:
+    def run_graph(self: DeviceEngine, sea: bool = False, air: bool = False) -> None:
         calls[0] += 1
         if calls[0] == 1:
             raise _Broken
-        real_run(self, sea)
+        real_run(self, sea, air)
 
     monkeypatch.setattr(DeviceEngine, "_run_graph", run_graph)
     with pytest.raises(_Broken):
