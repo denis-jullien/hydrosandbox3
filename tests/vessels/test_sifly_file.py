@@ -63,6 +63,7 @@ def test_the_craft_file_loads_from_another_folder(loaded, monkeypatch):
 @pytest.mark.parametrize(("full_band", "expected"), [
     (0, (0.005, 6.0, (4.0, 11.2), 4)),       # T1, design 5.9: the rule gives 4
     (1, (0.0025, 8.0, (4.2, 15.0), 6)),      # T2, design 5.9: the rule gives 5, set to 6
+    (2, (0.005, 6.0, (1.0, 11.2), 4)),       # T0, the take-off design, section 3
 ])
 def test_all_gates_pass(full_band, expected):
     # T-1, way C. The suite turns a JunctionWarning into an error (pyproject.toml), so a mesh
@@ -158,7 +159,7 @@ def test_the_names(loaded):
         assert craft.part(name, hs.HeightRadar).boresight == (0.0, 0.0, 1.0)
     assert craft.part("vn300", hs.Vn300).position_m == (-0.1515, 0.0, -0.06355)
     assert loaded.params == (hs.Parameter("elevator_way_a", 0.0, 0.0, 1.0, 0.0),
-                             hs.Parameter("full_band", 0.0, 0.0, 1.0, 0.0))
+                             hs.Parameter("full_band", 0.0, 0.0, 2.0, 0.0))
 
 
 def test_the_parts_of_table_5_4(loaded, module):

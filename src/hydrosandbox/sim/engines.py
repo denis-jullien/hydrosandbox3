@@ -288,7 +288,7 @@ class Engine(Protocol):
                    poses: Sequence[Pose] | None, seas: Sequence[SeaStep] | None
                    ) -> EngineRun: ...
 
-    def new_state(self) -> Any: ...
+    def new_state(self, gamma: NDArray[np.float64] | None = None) -> Any: ...
 
     def start(self, state: Any, nu: NDArray[np.float64], angles: Mapping[Signal, float],
               water: Water) -> PendingStep: ...
@@ -412,10 +412,7 @@ class ReferenceEngine:
                 seed_lines = (START_STATE_SKIPPED_KIND.line(SEED_SKIPPED),)
             else:
                 seed = self.captive(nu[0], angles[0], pose=poses[0])
-                state = FlowState.start(lay)
-                gamma = np.array(seed.gamma, dtype=np.float64)
-                gamma.setflags(write=False)
-                state.gamma = gamma
+                state = self.new_state(seed.gamma)
                 seed_lines = of_start_state(seed.health_lines)
         start = time.perf_counter()
         out = march(lay, MarchInput(nu, tuple(angles), water,
@@ -443,9 +440,15 @@ class ReferenceEngine:
             lift_incidence=out.lift_incidence,
         )
 
-    def new_state(self) -> FlowState:
-        """A flow state at rest: no step done (`FlowState.start`)."""
-        return FlowState.start(self._layout)
+    def new_state(self, gamma: NDArray[np.float64] | None = None) -> FlowState:
+        """A flow state with no step done and no wake (`FlowState.start`), with the circulation
+        `gamma` (R,), or 0 with None."""
+        state = FlowState.start(self._layout)
+        if gamma is not None:
+            own = np.array(gamma, dtype=np.float64)
+            own.setflags(write=False)
+            state.gamma = own
+        return state
 
     def start(self, state: FlowState, nu: NDArray[np.float64], angles: Mapping[Signal, float],
               water: Water) -> PendingStep:
@@ -654,9 +657,10 @@ class WarpEngine:
             lift_stall=out.lift_stall,
         )
 
-    def new_state(self) -> Any:
-        """A flow state at rest on the device: no step done (`DeviceEngine.new_state`)."""
-        return self._engine.new_state()
+    def new_state(self, gamma: NDArray[np.float64] | None = None) -> Any:
+        """A flow state on the device with no step done and no wake, with the circulation `gamma`
+        (R,), or 0 with None (`DeviceEngine.new_state`)."""
+        return self._engine.new_state(gamma)
 
     def start(self, state: Any, nu: NDArray[np.float64], angles: Mapping[Signal, float],
               water: Water) -> PendingStep:

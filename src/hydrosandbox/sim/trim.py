@@ -593,6 +593,7 @@ class TrimContext:
       With a value that is not `"none"` each solve and each step of the engine gets a pose.
     - `store`: the store of the build (`hs.build(..., store=)`): a trim is kept
       there and read from there (`sim.kept`); None: nothing is kept.
+    - `straight_wake_below_ms`: that of the solve (`sim.low_speed`; a trim does not read it).
     - `owner`: the simulator that made the context. A simulator adopts a trim whose context has
       another owner (`kept.adopted`). A copy of a context with another engine (a test seam) keeps
       its owner.
@@ -628,6 +629,7 @@ class TrimContext:
     free_surface: str
     store: Store | None = field(default=None, repr=False, compare=False)
     owner: object = field(default=None, repr=False, compare=False)
+    straight_wake_below_ms: float | None = None
 
 
 class TrimProblem:

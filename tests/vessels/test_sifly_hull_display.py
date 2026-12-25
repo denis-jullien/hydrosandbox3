@@ -65,6 +65,7 @@ def test_the_board_is_above_the_datum_and_on_the_centreline():
 
 def test_the_hull_is_the_displayed_board_and_ends_at_the_flat_bottom():
     (hull,) = hs.load(VESSEL / "sifly.py", params={}).craft.hulls
+    assert hull.stern_edge_x_m is not None
     assert hull.placement.at_m == (0.0, 0.0, 0.0)
     assert hull.sha256 == "3e914b36b4b2a77390b1531abac0cbf8df4704653dc6030a808aafdb7fbabf88"
     points = triangles(hull).reshape(-1, 3)

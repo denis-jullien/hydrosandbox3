@@ -238,9 +238,21 @@ def craft(p: hs.Params) -> hs.Craft:
 
 def solve(p: hs.Params) -> hs.Solve:
     """The settings that this craft is solved with by default. Not a part of the craft. `p`
-    gives the parameter `full_band`: 0 (T1, the default) or 1 (T2), design 5.9. The density
-    and the free surface are the defaults, as the MiniPOC."""
-    if p.number("full_band", 0, low=0, high=1) == 1:
+    gives the parameter `full_band`: 0 (T1, the default), 1 (T2), design 5.9, or 2 (T0, the
+    take-off from rest; take-off design, section 3). The density and the free surface are the
+    defaults, as the MiniPOC."""
+    band = p.number("full_band", 0, low=0, high=2)
+    if band == 2:
+        # T0: T1 with a wake that is long enough from 1 m/s, and the straight wake below it.
+        # Slower than real time below about 4 m/s.
+        return hs.Solve(
+            dt_s=0.005,
+            reference_speed_ms=6.0,
+            speed_range_ms=(1.0, 11.2),
+            step_ratio_limits=(0.15, 2.0),  # at 1 m/s the step is fine for the lattice: 0.150
+            straight_wake_below_ms=1.0,     # no source; check T2 of the take-off design
+            tables="kept")
+    if band == 1:
         # T2: 20 steps for each controller period of 50 ms.
         return hs.Solve(
             dt_s=0.0025,                    # no source; step_ratio gate, design section 5.9

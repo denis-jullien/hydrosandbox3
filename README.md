@@ -3060,6 +3060,13 @@ displaced water, the momentum of the water (slamming, lift from forward speed), 
 drag. It has no wave drag: do not use it for the drag of a boat that sits on its hulls. The first
 touch depends on the length of the step: use the mean over 4 steps, not one step.
 
+**A flight from rest.** The wake of a march has no reliable load near zero speed. With
+`hs.Solve(straight_wake_below_ms=1.0)` a flight has, below that forward speed, a straight wake that
+is new at each step, and the wake of a march above it; it goes back at 0.8 times the speed.
+`sim.rest_state(height_m=..., pitch_rad=...)` gives the state of the craft at rest. At 0 m/s and
+backward the foils have no load from the flow, only their added mass. Each such step has the
+health line `straight_wake`. The limits and the measured values are in `hydrosandbox.sim.low_speed`.
+
 `hs.reference.distances(craft, mesh, tolerance_m=...)` measures each foil, strut and pod of the
 mesh against the references of the craft. With a craft, a foil or a strut that `match` does not
 name is measured against each group whose name is the name of an element of the part, when the
@@ -3085,11 +3092,12 @@ folder holds `assets/`, the source files (see `assets/SOURCES.md`); the craft fi
   the solids of one STEP file at the origin of the file, and a fuselage by numbers; its mass data
   comes from an earlier project (`vessels/kitefoil/kitefoil.py`).
 - `vessels/sifly/`: the SiFly, an eFoil board with one mast, a T main foil, a pod with a
-  propeller and an elevator with two moving panels (`vessels/sifly/sifly.py`). Foilborne only:
-  the craft has no hull force. The parameter `elevator_way_a` chooses the elevator (0, the
+  propeller and an elevator with two moving panels (`vessels/sifly/sifly.py`). The board is a hull
+  body: it touches the water when the store has its tables (`hs hull`). The parameter `elevator_way_a` chooses the elevator (0, the
   default: one welded foil with the moving panels `elevator_p` and `elevator_s`; 1: three foils
   not joined, the panels on joints), and `full_band` chooses the solve (0: 5 ms, 4.0 to
-  11.2 m/s; 1: 2.5 ms, 4.2 to 15 m/s). The run file `vessels/sifly/plant.py` needs `HS_STORE`,
+  11.2 m/s; 1: 2.5 ms, 4.2 to 15 m/s; 2: the take-off from rest, 5 ms, 1.0 to 11.2 m/s, slower
+  than real time below about 4 m/s). The run file `vessels/sifly/plant.py` needs `HS_STORE`,
   a store with the kept drag tables of the SiFly. It has 19 states: the true state (x0 to x12),
   the two panel angles and the shaft speed (x13 to x15) and the applied commands (x16 to x18,
   `"<control>.applied"`), and 3 controls; controller period 50 ms.

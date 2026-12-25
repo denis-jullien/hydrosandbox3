@@ -130,6 +130,7 @@ from hydrosandbox.errors import HsError, InvalidDefinition, MissingKeys, Unknown
 from hydrosandbox.handles import Control, Quantity, Signal
 from hydrosandbox.mesh.solve import (
     LIFT_FIELDS,
+    LOW_SPEED_FIELDS,
     SAMPLING_FIELDS,
     SEA_FIELDS,
     SURFACE_FIELDS,
@@ -182,7 +183,8 @@ _LEFT_OUT: Mapping[type, frozenset[str]] = MappingProxyType({
     Foil: frozenset({"sections", "source", "panels", "end_gap_m"}),
     Strut: frozenset({"sections", "source", "end_gap_m"}),
     Flap: frozenset({"span_m", "elements"}),
-    Solve: frozenset((*SAMPLING_FIELDS, *LIFT_FIELDS, *SURFACE_FIELDS, *SEA_FIELDS)),
+    Solve: frozenset((*SAMPLING_FIELDS, *LIFT_FIELDS, *SURFACE_FIELDS, *SEA_FIELDS,
+                      *LOW_SPEED_FIELDS)),
     Prescribed: frozenset({"pose", "sea", "heading_deg"}),
     Captive: frozenset({"pose"}),
     Hull: frozenset({"stern_edge_x_m"}),

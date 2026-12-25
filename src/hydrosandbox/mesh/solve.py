@@ -177,6 +177,10 @@ SEA_FIELDS = ("sea_surface",)
 `flow_id` holds it only when it is not the default, so a solve of before keeps its flow id
 (the pattern of `solid_cuts`)."""
 
+LOW_SPEED_FIELDS = ("straight_wake_below_ms",)
+"""The low-speed setting of a `Solve` (SiFly take-off design, section 3). The document and the
+flow id hold it only when it is not None (the pattern of `SEA_FIELDS`)."""
+
 _MESH_FIELDS = (
     "dt_s", "reference_speed_ms", "speed_range_ms", "parts", "step_ratio_limits", *SAMPLING_FIELDS
 )
@@ -192,6 +196,7 @@ _FLOW_FIELDS = (
     "engine",
     *SURFACE_FIELDS,
     *SEA_FIELDS,
+    *LOW_SPEED_FIELDS,
 )
 LIFT_FIELDS = ("lift", "lift_passes")
 """The lift settings of a `Solve` (lift-corrections design 6.5). The document leaves out each one
@@ -463,6 +468,11 @@ class Solve:
       adds no station by it.
     - `sea_surface`: the plane that a sea acts on in the wave part: `"plane"` (the default) or
       `"calm"` (sea design 6.3). It is a flow setting. At the default it is not in the document.
+    - `straight_wake_below_ms`: a flight has a straight wake, new at each step, below this
+      forward speed, and the wake of a march above it (`hydrosandbox.sim.low_speed`; it can then
+      start at rest, `Simulator.rest_state`). None (the default): the wake of a march at each
+      speed. The value has no source. A captive or a prescribed case and a trim do not read it.
+      It is a flow setting. At the default it is not in the document.
     - `solid_cuts`: the rule that chooses the cuts of a solid shape
       (`hydrosandbox.cad.solid_file`). `"lattice"`: the mesh reads the exact shape, which cuts
       the solid at each place that a reader asks: the lattice lines, and also the places of the
@@ -536,6 +546,7 @@ class Solve:
     solid_cuts: Literal["tolerance", "lattice"] = "tolerance"
     solid_tolerance: float = SOLID_TOLERANCE
     sea_surface: Literal["plane", "calm"] = "plane"
+    straight_wake_below_ms: float | None = None
     declared_at: str = field(default_factory=caller_site, compare=False, repr=False)
     _changes: Mapping[str, PartChange] | None = field(default=None, repr=False)
     """The counts of `with_part` for the parts that `parts` gives no `PartMesh` for, by part
@@ -656,6 +667,10 @@ class Solve:
                 field="sea_surface",
                 value=self.sea_surface,
             )
+        if self.straight_wake_below_ms is not None:
+            speed = check_positive(owner, "straight_wake_below_ms", self.straight_wake_below_ms,
+                                   site)
+            object.__setattr__(self, "straight_wake_below_ms", speed)
         if not isinstance(self.solid_cuts, str) or self.solid_cuts not in SOLID_CUTS:
             raise refused(
                 owner,
@@ -790,7 +805,7 @@ class Solve:
         # before this setting) would have the id of the default `"factors"`. So the id holds the
         # pair under the key `lift_setting`, which is not a field.
         wanted = [n for n in names if n not in LIFT_FIELDS]
-        optional = (*SAMPLING_FIELDS, *SURFACE_FIELDS, *SEA_FIELDS)
+        optional = (*SAMPLING_FIELDS, *SURFACE_FIELDS, *SEA_FIELDS, *LOW_SPEED_FIELDS)
         given = {name: doc[name] for name in wanted if name in doc or name not in optional}
         if layer == "flow" and self.free_surface == "wave":
             given["wave_table"] = self.wave_table_key

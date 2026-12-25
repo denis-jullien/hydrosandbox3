@@ -104,6 +104,10 @@ sea step) and before the `start` of item 4; nothing is written to the state befo
 - A state keeps no memory of a sea: each call uses the sea of the call. `K` and `Ma` stay those
   measured in calm water (ruling C8).
 
+The low-speed steps (`sim.low_speed`): with `Solve.straight_wake_below_ms`, a step below that
+speed takes its load from a captive solve in the place of the march step of item 4, and `Ma` is
+in the place of `K` in item 5. `Simulator.rest_state` makes a state that starts so.
+
 The hulls (hull contact design, 2026-12-23): when the flight has hulls (`sim.hulls`), their load
 is made in the host work between `start` and `finish`, at the pose and `nu` of the start of the
 step. A step with a hull in the water adds the load to the body update (item 5) and its health
@@ -156,6 +160,7 @@ from hydrosandbox.sim import body, statics
 from hydrosandbox.sim.actuators import Command, actuator_step
 from hydrosandbox.sim.hulls import FlightHulls, HullContact, HullStep
 from hydrosandbox.sim.linearize import VELOCITIES, velocity_steps
+from hydrosandbox.sim.low_speed import march_start, straight_step, straight_wake
 from hydrosandbox.sim.sea_report import (
     POINT_ABOVE_SEA_STEP,
     POINTS_ABOVE_SEA_KIND,
@@ -262,7 +267,8 @@ class FlapLoad:
       rate of the flap or from the added mass. It is always None for a moving panel: a panel has
       no hinge table and no section value (SiFly design F10, stated limit L14: the potential
       value only).
-    - `lattice_nm`: the check value of the lattice, with the same sign: the moment about the
+    - `lattice_nm`: (NaN in a step with the straight wake, `sim.low_speed`) the check value of
+      the lattice, with the same sign: the moment about the
       hinge axis of the lattice forces of the rings behind the hinge, at the points where the
       engine applies them (`solver.reference.loads.flap_moments`); for a moving panel, of all
       the rings of the panel about its pivot line. The engine of the solve gives
@@ -608,6 +614,7 @@ class State:
         self._sensors: SuiteState | None = None
         self._hulls: FlightHulls | None = None
         self._hull_step: HullStep | None = None
+        self._straight = False  # the last step had the straight wake (`sim.low_speed`)
 
     @property
     def made_by(self) -> Mapping[str, str]:
@@ -713,7 +720,8 @@ class State:
         out = State(
             context=self._context, table=self._table, made_by=self._made_by, held=self._held,
             nu=self._nu, attitude=self._attitude, angles=self._angles, rates=self._rates,
-            speeds=self._speeds, flow=self._context.engine.copy_state(self._flow),
+            speeds=self._speeds,
+            flow=None if self._straight else self._context.engine.copy_state(self._flow),
             momentum=self._momentum,
         )
         out._position = self._position.copy()
@@ -723,6 +731,7 @@ class State:
         out._k, out._ma = self._k, self._ma
         out._sensors = None if self._sensors is None else self._sensors.copy()
         out._hulls, out._hull_step = self._hulls, self._hull_step
+        out._straight = self._straight
         return out
 
 
@@ -1135,41 +1144,95 @@ def make_state(trim: Trim, held: Sequence[Quantity], sensors: SuiteState | None 
     return state
 
 
+def rest_state(context: TrimContext, made_by: Mapping[str, str], height_m: float,
+               pitch_rad: float, sensors: SuiteState | None, hulls: FlightHulls | None) -> State:
+    """The state of a craft at rest (`Simulator.rest_state`): the body at the origin of NED at
+    `height_m` and `pitch_rad`, roll and yaw 0; each velocity, angle, rate and propeller speed 0;
+    the straight wake (`sim.low_speed`)."""
+    angles: dict[Signal, float] = {}
+    speeds: dict[Signal, float] = {}
+    for thing in context.craft.things():
+        if isinstance(thing, Propeller):
+            speeds[thing.speed] = 0.0
+        else:
+            angles[thing.angle] = 0.0
+    rates = {thing.rate: 0.0 for thing in context.craft.things()
+             if not isinstance(thing, Propeller)}
+    state = State(context=context, table=StepTable(context), made_by=made_by, held=(),
+                  nu=np.zeros(6), attitude=body.quaternion(0.0, pitch_rad), angles=angles,
+                  rates=rates, speeds=speeds, flow=None, momentum=None)
+    state._straight = True
+    state._position[2] = -height_m
+    state._sensors, state._hulls = sensors, hulls
+    measure_inertia(state)
+    return state
+
+
+def _wake_model(state: State) -> bool:
+    """True when the next step has the straight wake (`sim.low_speed`). At the change to the wake
+    of a march the state gets its flow state (`march_start`) and `K` and `Ma` are measured there.
+    With no finite start the state keeps the straight wake, and its step gives the fault."""
+    context = state._context
+    straight = straight_wake(float(state._nu[0]), context.straight_wake_below_ms,
+                             state._straight)
+    if state._straight and not straight:
+        angles = {s: v for s, v in state._angles.items() if s in state._wired}
+        flow = march_start(context.engine, state._nu, angles, state._pose())
+        if flow is None:
+            return True
+        state._flow, state._straight = flow, False
+        measure_inertia(state)
+    elif straight and not state._straight:
+        state._flow, state._straight = None, True
+    return straight
+
+
 def measure_inertia(state: State) -> None:
     """`K` and `Ma` again, at the present `nu`, joint and flap angles and flow state of `state`
     (module docstring), at the pose of the state (`State._pose`). The state does not change but
     for the two matrices. A faulted state is
     refused (`InvalidDefinition`) and no flow step is made. A linear velocity of size zero is
     refused (`InvalidDefinition`) before a flow step: the step `d` is then zero; the state keeps its
-    matrices. A flow step with a fault gives `TrimFailed` with the column, the flow step (0 or
-    1, from 0), the texts of the health lines of that step (`data["health"]`) and the document
-    of the worst line of each condition (`data["health_lines"]`, design 19.46, change 14, ruling
-    H17: one document for each text): the class name comes from the trim, and the measurement
-    uses it for a fault of its flow."""
+    matrices. A state with the straight wake (`sim.low_speed`) has no flow state: the measurement is
+    at the speed `Solve.straight_wake_below_ms` straight ahead, from the flow state of
+    `march_start` there. A flow step with a fault gives `TrimFailed` with the column, the flow
+    step (0 or 1, from 0), the texts of the health lines of that step (`data["health"]`) and the
+    document of the worst line of each condition (`data["health_lines"]`, design 19.46, change
+    14, ruling H17: one document for each text): the class name comes from the trim, and the
+    measurement uses it for a fault of its flow."""
     if state._faulted is not None:
         fault = state._faulted.text
         raise InvalidDefinition(
             f"measure_inertia: this state has a fault ({fault}); make a new state",
             data={"fault": fault},
         )
-    if not np.any(state._nu[:3] != 0.0):
+    context, engine = state._context, state._context.engine
+    limit = context.straight_wake_below_ms
+    own, own_flow = state._nu, state._flow
+    angles = {s: v for s, v in state._angles.items() if s in state._wired}
+    if state._straight and limit is not None:
+        own = np.array([limit, 0.0, 0.0, 0.0, 0.0, 0.0])
+        own_flow = march_start(engine, own, angles, state._pose())
+        if own_flow is None:
+            raise TrimFailed(
+                f"measure_inertia: the flow at {limit} m/s straight ahead is not finite",
+                data={"speed_ms": limit})
+    if not np.any(own[:3] != 0.0):
         raise InvalidDefinition(
             "measure_inertia: the linear velocity of the state is zero; the measurement needs a "
             "speed that is not zero (its step is U tan(0.1 deg))",
             data={"nu": state._nu.tolist()},
         )
-    context, engine = state._context, state._context.engine
-    angles = {s: v for s, v in state._angles.items() if s in state._wired}
-    steps = velocity_steps(state._nu, context.span_m)
+    steps = velocity_steps(own, context.span_m)
     pose = state._pose()
     k_matrix = np.zeros((6, 6))
     ma_matrix = np.zeros((6, 6))
     for j, column in enumerate(VELOCITIES):
         wrench: list[list[NDArray[np.float64]]] = []
         for sign in (1.0, -1.0):
-            nu = state._nu.copy()
+            nu = own.copy()
             nu[j] += sign * steps[j]
-            flow = engine.copy_state(state._flow)
+            flow = engine.copy_state(own_flow)
             made: list[NDArray[np.float64]] = []
             for count in (0, 1):
                 out = engine.step(flow, nu, angles, Calm(pose))
@@ -1414,11 +1477,14 @@ def advance(
     # that does not use the flow output while the GPU runs, then `finish`.
     engine = state._context.engine
     wired = {signal: value for signal, value in angles.items() if signal in table.wired}
+    straight = _wake_model(state)
+    pending = None  # stays None with the straight wake: its solve is after the host work
     sea_step: SeaStep | None = None
     if sea is None:
         began = time.perf_counter()
         pose = state._pose()  # the pose before the update (free-surface design 5.1)
-        pending = engine.start(state._flow, state._nu, wired, Calm(pose))
+        if not straight:
+            pending = engine.start(state._flow, state._nu, wired, Calm(pose))
     else:
         # One sea step (module docstring, "A step in a sea"): the frame at the start of the
         # step and the time `n dt`, as `march_frames` of a march. The fit is host work before
@@ -1434,7 +1500,8 @@ def advance(
         # compares it with the plane of the sea step: no value of the flow reads it).
         pose = sea_step.plane if table.surface else None
         began = time.perf_counter()
-        pending = engine.start(state._flow, state._nu, wired, sea_step)
+        if not straight:
+            pending = engine.start(state._flow, state._nu, wired, sea_step)
     flow_s = time.perf_counter() - began
     sea_out: SeaStepRecord | None = None
     sea_line: HealthLine | None = None
@@ -1482,13 +1549,14 @@ def advance(
         # The engine must not stay with a pending step (also after a KeyboardInterrupt). A flow
         # step that is done is one step ahead of the body: the state gets a fault. A flow step
         # with a fault did not write the flow state: flow and body agree, and the state stays.
-        if engine.finish(pending).part_wrench is not None:
+        if pending is not None and engine.finish(pending).part_wrench is not None:
             (state._faulted,) = at_step([STEP_STOPPED_BY_ERROR_KIND.line(
                 "an error stopped the step after the flow step started; the flow state is one "
                 "step ahead of the body; make a new state")], at)
         raise
     began = time.perf_counter()
-    flow = engine.finish(pending)
+    flow = (engine.finish(pending) if pending is not None else
+            straight_step(engine, state._context.layout, state._nu, wired, pose))
     flow_s += time.perf_counter() - began
     if flow.part_wrench is None:
         # The engine lines of the step are lines of their own beside the fault line (design
@@ -1536,6 +1604,11 @@ def advance(
     step_lines = at_step(found, at) if found else ()
     wrench = flow_wrench + still
     inertia = state._k.matrix
+    if straight:
+        # The load has no force from an acceleration, and `body_update` adds `inertia` times the
+        # last acceleration to the wrench: that part goes out here, as for the hulls below.
+        inertia = state._ma.matrix
+        wrench = wrench - inertia @ state._accel
     if hull_step is not None and hull_step.wet:
         # The load of the hulls is `wrench - added @ a`. `body_update` multiplies `inertia` by
         # the last acceleration too, so that part goes out of the wrench here.
