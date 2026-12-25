@@ -181,7 +181,9 @@ from hydrosandbox.solver.reference.waves import (
 )
 from hydrosandbox.solver.sea_step import SeaFit, SeaStep, fit_points, sea_steps
 from hydrosandbox.solver.surface import Pose, pose_from, pose_of
+from hydrosandbox.solver.surface import depth as surface_depth
 from hydrosandbox.solver.table_jobs import kept_solve
+from hydrosandbox.solver.ventilation import AirInput, air_pass, unit_factors, wet_line
 from hydrosandbox.store import Store
 from hydrosandbox.units import angle_rad
 
@@ -569,6 +571,11 @@ def wave_setup(lay: Layout, solve: Solve) -> WaveSetup | None:
     return WaveSetup(table, min_speed_of(lay, table.grid) if low is None else float(low))
 
 
+AIR_CAPTIVE_SOLVES = 16
+"""The passes of a captive case with ventilated strips (reference engine). A numerical choice: the
+ventilated slope is a quarter of the wet one, so one pass closes about half of the difference."""
+
+
 def captive_solve(
     lay: Layout,
     solve: Solve,
@@ -581,6 +588,7 @@ def captive_solve(
     lift: StripLift | None = None,
     pose: Pose | None = None,
     wave: WaveSetup | None = None,
+    air: AirInput | None = None,
 ) -> CaptiveSolve:
     """The steady solve of `Simulator.captive` (module docstring): the geometry of `lay` at
     `angles`, the straight wake along the onset of the body velocity `nu` (6,), of
@@ -671,13 +679,27 @@ def captive_solve(
     flap = np.array([float(angles.get(s, 0.0)) for s in lay.flap_signals])
     ring, factors, speed = None, None, None
     incidence, residual = np.zeros(len(lay.te_ring)), 0.0
-    if tables is not None and lift is not None:
+    if air is not None or (tables is not None and lift is not None):
         strip_onset = onset_at(geometry.strip_point)
         speed = np.sqrt(np.sum(strip_onset * strip_onset, axis=1))
-        factors = read_factors(lift, speed, lay.strip_chord_m)
+        factors = (unit_factors(len(speed)) if lift is None
+                   else read_factors(lift, speed, lay.strip_chord_m))
         ring = ring_lift(lay, geometry, factors, speed, flap)
-    if (ring is not None and factors is not None and speed is not None and lift is not None
-            and lift.mode == "coupled"):
+    coupled = lift if lift is not None and lift.mode == "coupled" else None
+    if (ring is not None and factors is not None and speed is not None
+            and (coupled is not None or air is not None)):
+        def one_pass(gamma: NDArray[np.float64], incidence: NDArray[np.float64]
+                     ) -> tuple[NDArray[np.float64], NDArray[np.float64]]:
+            cl_l = lattice_cl(gamma[lay.te_ring], speed, chord)
+            if air is not None:
+                deep = (np.zeros(len(speed)) if pose is None
+                        else surface_depth(pose, geometry.strip_point))
+                return air_pass(line, factors, cl_l, speed, chord, strip_flap, incidence, deep,
+                                air, coupled)
+            assert coupled is not None
+            return coupling_pass(coupled, cl_l, speed, chord, strip_flap, factors, incidence)
+
+        line = wet_line(lay, lift)
         matrix = steady_matrix(geometry, lay.te_ring, wake, point_part=lay.ring_part,
                                pose=pose, dry=dry, wave=columns)
         right = -kinematic_normal(onset_at(geometry.collocation), geometry, ring)
@@ -686,11 +708,10 @@ def captive_solve(
         gamma = np.linalg.solve(matrix, right)
         chord = lay.strip_chord_m
         strip_flap = np.append(flap, 0.0)[lay.strip_flap]
-        for _ in range(CAPTIVE_SOLVES - 1):
+        for _ in range(CAPTIVE_SOLVES - 1 if air is None else AIR_CAPTIVE_SOLVES):
             if not np.all(np.isfinite(gamma)):
                 break
-            d_alpha, _ = coupling_pass(lift, lattice_cl(gamma[lay.te_ring], speed, chord), speed,
-                                       chord, strip_flap, factors, incidence)
+            d_alpha, _ = one_pass(gamma, incidence)
             if strip_dry is not None:
                 d_alpha[strip_dry] = 0.0
             incidence = incidence + d_alpha
@@ -699,8 +720,7 @@ def captive_solve(
                 right[dry] = 0.0
             gamma = np.linalg.solve(matrix, right)
         if np.all(np.isfinite(gamma)):
-            _, difference = coupling_pass(lift, lattice_cl(gamma[lay.te_ring], speed, chord),
-                                          speed, chord, strip_flap, factors, incidence)
+            _, difference = one_pass(gamma, incidence)
             if strip_dry is not None:
                 difference[strip_dry] = 0.0
             residual = float(np.max(np.abs(difference), initial=0.0))
