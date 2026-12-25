@@ -14,7 +14,7 @@ yaw 0; the flaps, the rakes and the shafts are free. The controller period is 0.
 POC model, the Gomboc point (6.495, 0, 1.72875): at pitch 0 and the 1.0 m trim it is 2.72875 m
 above the water. It is not the centre of gravity. The environment variable `HS_STORE` gives the
 folder of the store with the kept section tables of the POC (the solve of the craft file has
-`tables="kept"`).
+`tables="kept"`) and the tables of its hulls (`hs hull vessels/poc/poc.py --kept <folder>`).
 
 Each value below has its origin, or the words "no source".
 """
@@ -41,7 +41,7 @@ def trimmed(lagged: bool = True, at_rest: bool = False) -> hs.plant.Run:
     propellers keep their lags. The mechanism id of that craft is another one, so its trim is its
     own, from the same pins and ties. With `at_rest` the solve is `full_band=1` of `poc.py` and the
     plant starts with the hulls on calm water, with no speed; the store then needs the drag tables
-    of that solve and the tables of the hulls (`hs hull vessels/poc/poc.py --kept <folder>`)."""
+    of that solve."""
     loaded = hs.load(HERE / "poc.py", params={"full_band": 1} if at_rest else {})
     if loaded.solve is None:
         raise hs.InvalidDefinition(f"{HERE / 'poc.py'} has no solve settings")
@@ -70,11 +70,6 @@ def trimmed(lagged: bool = True, at_rest: bool = False) -> hs.plant.Run:
     trim = sim.trim_problem(motion=hs.STRAIGHT, ties=ties).solve(
         {hs.flight.speed: SPEED_MS, hs.flight.height: HEIGHT_M, hs.flight.pitch: 0.0,
          yaws[0].command: 0.0})
-
-    if at_rest and "hull" not in sim.state(trim).made_by:
-        raise hs.InvalidDefinition(
-            f"the store {store_folder} has no tables of the hulls, so nothing holds the boat up at "
-            "rest: hs hull vessels/poc/poc.py --kept <folder>")
 
     # The controller period 0.05 s is the sample period of the FS2 POC controller (FS2
     # fcs_vessels/poc/control.py:45, SAMPLE), 4 steps of 0.0125 s. The controller point is the

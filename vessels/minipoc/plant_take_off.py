@@ -43,11 +43,6 @@ ties = {
 trim = sim.trim_problem(motion=hs.STRAIGHT, ties=ties).solve(
     {hs.flight.speed: 6.0, hs.flight.height: 0.065, hs.flight.pitch: 0.0, yaw.command: 0.0})
 
-if "hull" not in sim.state(trim).made_by:
-    raise hs.InvalidDefinition(
-        f"the store {store_folder} has no tables of the hulls, so nothing holds the boat up at "
-        "rest: hs hull vessels/minipoc/minipoc.py --kept <folder>")
-
 # The float with no thrust: this plant at rest, settled (check B1 of the design;
 # docs/validation/hull.md, section 10). The controller point is that of plant.py.
 run = hs.plant.Run(sim, trim, controller_period_s=0.05, controller_point_m=(0.85, 0.0, -0.135),

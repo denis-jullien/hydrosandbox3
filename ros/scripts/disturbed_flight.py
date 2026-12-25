@@ -120,7 +120,8 @@ SETTLE_S = 5.0
 LOST_ROLL_DEG, LOST_PITCH_DEG, LOST_HEIGHT_M = 30.0, 10.0, 1.0
 AT_LIMIT_DEG = 0.05
 """When a boat is lost, and when a surface is at the end of its travel. Chosen; no source."""
-NO_HULL_TABLES = "the store has no hull tables of the vessel (hs hull <craft file> --kept <store>)"
+NO_HULL_TABLES = "the store has no tables of the hulls"
+"""In the text of `hs.MissingHullTables`, which stops the load of the run file."""
 FOIL_OUT = ("points_above_sea", "foil_cuts_surface")
 """The health lines of a foil out of the water: a point above the sea but below the plane that HS
 fits to it, and a foil above that plane."""
@@ -136,6 +137,11 @@ def disturbed_run(vessel: Vessel, case: Case, hulls: bool, log: Path) -> Any:
     from hydrosandbox.sim.trim import ROW_ORDER
 
     run = load_run(ROOT / vessel.run)
+    if not hulls:
+        wet = run.simulator
+        run = dataclasses.replace(run, simulator=hs.build(
+            wet.craft, wet.mesh, wet.solve, store=hs.Store(Path(os.environ["HS_STORE"])),
+            sensors=wet.sensors, hulls=False))
     sim = run.simulator
     if case.sea is not None:
         height, period, seed = case.sea
@@ -154,14 +160,10 @@ def disturbed_run(vessel: Vessel, case: Case, hulls: bool, log: Path) -> Any:
             force, start, length = case.push
             if start - 1e-9 <= t < start + length - 1e-9:
                 outside = {ROW_ORDER[2]: force, ROW_ORDER[4]: -arm_m * force}
-        if not hulls:
-            state._hulls = None
         pose = [[float(v) for v in state.position_m], [float(v) for v in state.attitude],
                 float(state[flight.speed])]
         out = plain(state, command, outside=outside, sea=sea)
         loads = list(out.hulls.values())
-        if hulls and not loads:
-            raise RuntimeError(NO_HULL_TABLES)
         lines = {line.kind.name: line.number or 0.0 for line in out.health_lines}
         angles = {}
         for thing in surfaces:
@@ -202,7 +204,8 @@ def fly(name: str, case: str, label: str, folder: Path, strategy: str,
                                   **os.environ, "DISTURBED_CASE": f"{name} {case} {label}",
                                   "DISTURBED_LOG": str(folder)}).returncode
     if code and NO_HULL_TABLES in log.read_text():
-        raise SystemExit(f"{label}: {NO_HULL_TABLES}")  # each other case would stop there too
+        # Each other case would stop there too.
+        raise SystemExit(f"{label}: {NO_HULL_TABLES}; see {log}")
     bad = re.findall(r"^set .*: (?:refused.*|no answer)$", log.read_text(), re.MULTILINE)
     if code and bad:
         raise SystemExit(f"{label}: {'; '.join(bad)}")

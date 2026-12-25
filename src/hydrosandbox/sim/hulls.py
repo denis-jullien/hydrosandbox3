@@ -1,9 +1,10 @@
 """The hulls of a craft in a flight (hull contact design, 2026-12-23, sections 5 and 6).
 
-`flight_hulls(craft, solve, store)` gives the hulls that a flight can put in the water, or the
-note that says why it cannot. A flight has its hulls when the store has the tables of each hull
-(`hs hull <path>` makes them) and the solve has a free surface: with `free_surface="none"` there
-is no water surface for a hull to touch.
+`flight_hulls(craft, solve, store, wanted)` gives the hulls of the flights of a craft. A flight
+without its hulls is a choice: `hs.build(..., hulls=False)`, or a solve with `free_surface="none"`,
+which has no water surface for a hull to touch. The flight then has the note
+`HULL_NOT_IN_FLIGHT_KIND`. Else the store must have the tables of each hull (`hs hull <path>` makes
+them): with a missing table no flight starts (`hs.MissingHullTables`).
 
 `FlightHulls.step` gives the load of one step, or None when each hull is dry. It is host work
 between the two halves of the flow step. The load is `wrench - added @ a`: `advance` puts `added`
@@ -37,13 +38,13 @@ from hydrosandbox.sim.statics import G_MS2
 from hydrosandbox.store import Store
 
 __all__ = ["HULL_IN_WATER_KIND", "HULL_NOT_IN_FLIGHT_KIND", "HULL_OUTSIDE_SOURCE_KIND",
-           "FlightHulls", "HullContact", "HullStep", "flight_hulls"]
+           "FlightHulls", "HullContact", "HullStep", "HullsOfFlight", "flight_hulls"]
 
 Array = NDArray[np.float64]
 
 HULL_NOT_IN_FLIGHT_KIND = Kind("hull_not_in_flight")
-"""The kind of the note of a flight whose craft has hulls that the water does not touch: no kept
-tables, or no free surface. Its subject: the hulls. No number."""
+"""The kind of the note of a flight whose craft has hulls that the water does not touch: a build
+with `hulls=False`, or no free surface. Its subject: the hulls. No number."""
 
 HULL_IN_WATER_KIND = Kind("hull_in_water")
 """The kind of the line of a step with a hull in the water. Its subject: the hull. Its number: the
@@ -168,23 +169,34 @@ class FlightHulls:
         return MappingProxyType(found)
 
 
-def flight_hulls(craft: Craft, solve: Solve, store: Store | None
-                 ) -> tuple[FlightHulls | None, str]:
-    """The hulls of the flights of `craft`, or None with the words that say why the hulls are not
-    in them (module docstring; the text of `HULL_NOT_IN_FLIGHT_KIND`). A craft with no hull: None
-    and no words."""
+@dataclass(frozen=True, eq=False)
+class HullsOfFlight:
+    """What `flight_hulls` finds. `hulls`: the hulls, or None. `note`: why the water touches no hull
+    by choice (the text of `HULL_NOT_IN_FLIGHT_KIND`), or empty. `missing`: the hulls with no
+    tables in the store; no flight starts then."""
+
+    hulls: FlightHulls | None = None
+    note: str = ""
+    missing: tuple[str, ...] = ()
+
+
+def flight_hulls(craft: Craft, solve: Solve, store: Store | None, wanted: bool = True
+                 ) -> HullsOfFlight:
+    """The hulls of the flights of `craft` (module docstring). `wanted`: the `hulls` of
+    `hs.build`. A craft with no hull has no hulls, no note and nothing missing."""
     if not craft.hulls:
-        return None, ""
-    names = tuple(hull.name for hull in craft.hulls)
-    if solve.free_surface == "none":
-        return None, (f"the water does not touch the hulls {', '.join(names)} in this flight: the "
-                      'solve has free_surface="none"')
+        return HullsOfFlight()
+    names = ", ".join(hull.name for hull in craft.hulls)
+    why = ("the build has hulls=False" if not wanted else
+           'the solve has free_surface="none"' if solve.free_surface == "none" else "")
+    if why:
+        return HullsOfFlight(
+            note=f"the water does not touch the hulls {names} in this flight: {why}")
     fluid = Fluid(solve.density_kgm3, solve.viscosity_m2s, G_MS2)
     strips = {hull.name: None if store is None else kept_strips(hull, store, fluid)
               for hull in craft.hulls}
     missing = tuple(name for name, found in strips.items() if found is None)
     if missing:
-        return None, (f"the water does not touch the hulls {', '.join(names)} in this flight: the "
-                      f"store has no tables of {', '.join(missing)}; make them with "
-                      "`hs hull <craft file>`")
-    return FlightHulls({name: found for name, found in strips.items() if found is not None}), ""
+        return HullsOfFlight(missing=missing)
+    return HullsOfFlight(
+        FlightHulls({name: found for name, found in strips.items() if found is not None}))

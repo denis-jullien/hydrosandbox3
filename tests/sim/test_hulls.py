@@ -3,15 +3,17 @@ of a step, and `advance` with them."""
 
 import numpy as np
 import pytest
-from trim_craft import boat_craft
+from trim_craft import boat_craft, coarse_boat_solve
 from trim_craft import solve as solved_trim
 
 import hydrosandbox as hs
 from hydrosandbox.hull.forces import Fluid, HullStrips
 from hydrosandbox.hull.tables import station_tables
+from hydrosandbox.project.document import from_document, to_document
 from hydrosandbox.sim.body import quaternion
 from hydrosandbox.sim.hulls import (
     HULL_IN_WATER_KIND,
+    HULL_NOT_IN_FLIGHT_KIND,
     HULL_OUTSIDE_SOURCE_KIND,
     FlightHulls,
     flight_hulls,
@@ -46,12 +48,34 @@ def _step(hulls: FlightHulls, depth_m: float, nu, *, sea=None, last=None):
                       last)
 
 
-def test_a_flight_says_when_the_water_does_not_touch_its_hulls():
+def test_a_flight_is_without_its_hulls_by_choice_only():
     loaded = hs.load("vessels/minipoc/minipoc.py")
-    found, words = flight_hulls(loaded.craft, loaded.solve, Store())
-    assert found is None and "hull_stbd, hull_port" in words and "hs hull" in words
-    found, words = flight_hulls(loaded.craft, loaded.solve.with_(free_surface="none"), None)
-    assert found is None and "free_surface" in words
+    assert loaded.solve is not None
+    found = flight_hulls(loaded.craft, loaded.solve, Store())
+    assert found.missing == ("hull_stbd", "hull_port") and found.hulls is None and not found.note
+    chosen = flight_hulls(loaded.craft, loaded.solve, Store(), False)
+    dry = flight_hulls(loaded.craft, loaded.solve.with_(free_surface="none"), None)
+    for each, why in ((chosen, "hulls=False"), (dry, "free_surface")):
+        assert each.hulls is None and not each.missing
+        assert "hull_stbd, hull_port" in each.note and why in each.note
+
+
+@pytest.mark.gpu
+def test_no_flight_starts_without_the_hull_tables():
+    """The trim of a craft with a hull needs no table of it; a flight does, or `hulls=False`."""
+    minipoc = hs.load("vessels/minipoc/minipoc.py").craft
+    craft = from_document({**to_document(hs.reference_boat()),
+                           "hulls": to_document(minipoc)["hulls"][:1]},
+                          files_from="vessels/minipoc")
+    setup = boat_craft(craft, settings=coarse_boat_solve("image"))
+    sim, made, solve = setup.sim, setup.sim.mesh, setup.sim.solve
+    trim = sim.trim_problem(motion=hs.STRAIGHT).solve({**setup.pins, hs.flight.height: 0.2})
+    with pytest.raises(hs.MissingHullTables, match=r"hs hull .*hulls=False") as caught:
+        sim.state(trim)
+    assert caught.value.data["hulls"] == ["hull_stbd"]
+    bare = hs.build(craft, made, solve, hulls=False)
+    out = bare.advance(bare.state(trim), bare.command(trim))
+    assert HULL_NOT_IN_FLIGHT_KIND in [line.kind for line in out.health_lines] and not out.hulls
 
 
 def test_a_dry_step_then_a_wet_step(hulls: FlightHulls):

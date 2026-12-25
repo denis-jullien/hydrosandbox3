@@ -606,37 +606,37 @@ def _lqr(a: np.ndarray, b: np.ndarray, cost: np.ndarray, price: np.ndarray) -> n
 
 def flight() -> None:
     """C1 and C7: the MiniPOC of `vessels/minipoc/plant.py` with an LQR of its linear model."""
-    from hydrosandbox.sim.actuators import Command
     from hydrosandbox.sim.trim import ROW_ORDER
 
     run = hs.plant.load_run(ROOT / "vessels/minipoc/plant.py")
     sim, trim = run.simulator, run.trim
+    bare = hs.build(sim.craft, sim.mesh, sim.solve, store=hs.Store(Path(os.environ["HS_STORE"])),
+                    sensors=sim.sensors, hulls=False)
     model = sim.linear_model(trim)
     base = sim.command(trim)
     cost = np.diag([1.0] * 6 + [400.0, 400.0, 4000.0])  # the attitude and the height
     price = np.diag([1 / np.radians(4.0) ** 2] * 6 + [1 / 15.0**2] * 2)  # 4 deg, 15 rev/s
     gain = _lqr(model.a, model.b, cost, price)
     start, controls = sim.state(trim), list(base.values)
+    starts = {True: (sim, start, base), False: (bare, bare.state(trim), bare.command(trim))}
     rest = np.array([start[s] for s in model.states])
     arm = float(sim.craft.body.cg_m[0])
     weight = sim.craft.body.mass_kg * G_MS2
 
     def fly(steps: int, *, push_n: float = 0.0, sea: Any = None, hulls: bool = True,
             loop: bool = True) -> tuple[Any, np.ndarray]:
-        state = start.copy()
-        if not hulls:
-            state._hulls = None
-        rows = []
+        plant, first, held = starts[hulls]
+        state, rows = first.copy(), []
         for i in range(steps):
-            command = base
+            command = held
             if loop:
                 u = -gain @ (np.array([state[s] for s in model.states]) - rest)
-                command = Command({c: base.values[c] + float(v)
-                                   for c, v in zip(controls, u, strict=True)}, base.made_by)
+                for c, v in zip(controls, u, strict=True):
+                    command = command.with_(c, held[c] + float(v))
             push = None  # 30 steps of 5 ms, down, at the centre of gravity
             if push_n and i < 30:
                 push = {ROW_ORDER[2]: push_n, ROW_ORDER[4]: -arm * push_n}
-            out = sim.advance(state, command, outside=push, sea=sea)
+            out = plant.advance(state, command, outside=push, sea=sea)
             if not out.stepped:
                 raise SystemExit(f"step {i}: {out.health}")
             each = list(out.hulls.values())
@@ -646,8 +646,8 @@ def flight() -> None:
         return state, np.array(rows)
 
     dry, plain = fly(60, loop=False)[0], fly(60, loop=False, hulls=False)[0]
-    same = dry._nu.tobytes() == plain._nu.tobytes() and (
-        dry._position.tobytes() == plain._position.tobytes())
+    same = dry.position_m.tobytes() == plain.position_m.tobytes() and all(
+        dry[s] == plain[s] for s in model.states)
     print(f"C1: 60 steps with dry hulls and with no hulls: bit-equal {same}\n")
     print("| Case | Hulls | Lowest origin, m | At the end | Pitch, deg | Wet steps | Deepest, m | "
           "Hull lift / weight, 20 ms |")

@@ -7,7 +7,8 @@ It loads the craft file `sifly.py` beside it (T1, way C: the welded elevator wit
 panels), builds the simulator with a sensor suite of the three sensor parts of the craft file and
 the kept drag tables, and trims the craft in straight flight at 6 m/s and a height of 0.20 m.
 The environment variable `HS_STORE` gives the folder of the store with the kept drag tables of
-the SiFly (the solve of the craft file has `tables="kept"`).
+the SiFly (the solve of the craft file has `tables="kept"`) and the tables of its board
+(`hs hull vessels/sifly/sifly.py --kept <folder>`).
 
 The A121 values of the real board are open (design open point O5). Each value below has its
 origin, or the words "no source".

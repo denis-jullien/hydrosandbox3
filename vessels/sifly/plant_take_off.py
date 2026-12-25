@@ -38,11 +38,6 @@ panel_s = craft.thing("elevator_s", hs.MovingPanel)
 trim = sim.trim_problem(motion=hs.STRAIGHT, ties={panel_s.command: panel_p.command}).solve(
     {hs.flight.speed: 6.0, hs.flight.height: 0.20})
 
-if "hull" not in sim.state(trim).made_by:
-    raise hs.InvalidDefinition(
-        f"the store {store_folder} has no tables of the board, so nothing holds the craft up at "
-        "rest: hs hull vessels/sifly/sifly.py --kept <folder>")
-
 # The float with no thrust: the zero of the heave and the pitch acceleration of this plant (check
 # T4 of the take-off design; docs/validation/sifly.md, "From rest to flight and back").
 run = hs.plant.Run(sim, trim, controller_period_s=0.05,

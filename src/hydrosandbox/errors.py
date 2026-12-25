@@ -107,6 +107,13 @@ class MissingWaveTable(HsError):
     the table). The message teaches the same command."""
 
 
+class MissingHullTables(HsError):
+    """A flight of a craft with hulls and a free surface, and a store that does not have the tables
+    of each hull (`Simulator.state`, `Simulator.rest_state`). The data has `hulls` (the names of
+    the hulls with no tables) and `site`. The message gives the command that makes the tables
+    (`hs hull`), and `hs.build(..., hulls=False)` for a flight without hulls."""
+
+
 class JunctionWarning(UserWarning):
     """An end of a lifting part is near another lifting part, and the craft does not declare it
     (`ends_on`, design 6.3). The end is a free tip. The mesh gives this warning (Python
