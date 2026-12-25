@@ -69,7 +69,7 @@ ON_DISK = ("reference", "reference_distance", "drag_table", "solid_read", "solid
 reference file, a distance of a part to its references (`hydrosandbox.reference.measure`), a
 drag table (design 6.5), the read of a STEP file of a solid part, a cut of a solid and the chosen
 cuts of a solid blend (`hydrosandbox.cad.solid_file`, design 6.7), a trim, a linear model and the
-result of a prescribed case (design 6.7), the station tables of a hull
+result of a prescribed case (design 6.7), the station and the wave tables of a hull
 (`hydrosandbox.hull.kept`). A mesh is not in it: it stays in memory (it takes a
 fraction of a second to make)."""
 

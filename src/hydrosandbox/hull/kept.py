@@ -26,7 +26,7 @@ from hydrosandbox.errors import InvalidDefinition
 from hydrosandbox.hull import wave
 from hydrosandbox.hull.forces import Fluid, HullStrips
 from hydrosandbox.hull.tables import PANELS, StationTables, station_tables
-from hydrosandbox.sim.statics import G_MS2
+from hydrosandbox.sea.spectrum import G_MS2
 from hydrosandbox.stl import read as read_stl
 from hydrosandbox.store import Store, file_hash, key_of
 

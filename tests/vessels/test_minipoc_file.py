@@ -81,7 +81,8 @@ def test_the_parts_the_mechanism_and_the_actuators(loaded):
         "flap_port_cmd", "flap_stbd_cmd", "yaw_stbd_cmd", "rake_stbd_cmd", "yaw_port_cmd",
         "rake_port_cmd", "prop_stbd_cmd", "prop_port_cmd"]
     assert loaded.params == (hs.Parameter("mass_kg", 55.54, 45.0, 75.0, 55.54),
-                             hs.Parameter("incidence_deg", 2.0, -5.0, 5.0, 2.0))
+                             hs.Parameter("incidence_deg", 2.0, -5.0, 5.0, 2.0),
+                             hs.Parameter("full_band", 0.0, 0.0, 1.0, 0.0))
 
 
 def test_the_numbers_in_body_axes(loaded):
@@ -170,6 +171,15 @@ def test_the_craft_meshes_with_all_gates_passed(loaded, plain):
     assert counts == {"chordwise_min": 7, "junction_clearance": 7, "loft_min_thickness": 7,
                       "loft_volume_positive": 9, "normals": 7, "ring_aspect": 7,
                       "ring_min_width": 7, "step_ratio": 7}, counts
+
+
+def test_the_solve_of_the_take_off_passes_all_gates():
+    loaded = hs.load(CRAFT_FILE, params={"full_band": 1})
+    assert loaded.solve is not None
+    solve = loaded.solve.with_(tables=None)
+    assert (solve.speed_range_ms, solve.straight_wake_below_ms) == ((1.0, 8.0), 1.0)
+    made = hs.mesh(loaded.craft, solve)
+    assert made.report.passed, made.report.table()
 
 
 def test_the_measured_asymmetry_of_the_geometry_of_the_front_file(loaded):

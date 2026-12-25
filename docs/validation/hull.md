@@ -1,16 +1,21 @@
 # The hull contact against measurements and CFD
 
-Date: 2026-12-23. Design: `docs/superpowers/specs/2026-12-23-hull-contact-design.md`. The model:
-`hydrosandbox.hull.forces` (one hull, one step) and `hydrosandbox.sim.hulls` (a flight). Each
+Date: 2026-12-23; 2026-12-25 for the wave drag, take-off and landing (sections 3, 4, 7.2, 7.3 and 8
+to 12). Designs: `docs/superpowers/specs/2026-12-23-hull-contact-design.md` and
+`2026-12-25-hull-take-off-landing-design.md`. The model: `hydrosandbox.hull.forces` (one hull, one
+step), `hydrosandbox.hull.wave` (the wave drag) and `hydrosandbox.sim.hulls` (a flight). Each
 table comes from `scripts/validate_hull.py`, which names its commands. The craft is the MiniPOC:
 two hulls at 0.400 m to each side, 55.54 kg, each hull 124.3 l.
 
 ## What you can use it for
 
 - **Good:** a hull that touches the water in flight, the floating position, the lift of the hulls
-  up to about 6 kt (median error 4 %).
-- **Not good:** the drag of a boat that sits on its hulls. There is no wave drag, so the drag is
-  about half of the CFD.
+  up to about 6 kt (median error 4 %), the peak load of a landing (section 9: within 20 %).
+- **Good:** the drag of the hulls at a Froude number of 0.6 to 1 on the wet length (median error 6 %
+  on the MiniPOC, 5 % on the POC). This is the speed range of most of a take-off.
+- **Fair:** the drag outside this range. Below 0.6 it is about 16 % high, above 1 about 25 % low.
+- **Not good:** how deep a hull goes in a landing on a flat path (up to 51 % too deep, section 9),
+  and a crash that puts the deck in the water (section 11).
 - **Not in the model:** the waves that a hull makes (a floating boat has too little damping), the
   measured downward force on a hull that leaves the water, a hull that sinks its deck.
 - **One step is not a result** at the first touch. Use the mean over 20 ms.
@@ -48,16 +53,16 @@ A free contact at 5 ms steps against 0.25 ms, for 8 places of the first touch in
 is the largest mean over 20 ms of the upward acceleration at the centre of gravity. The last two
 columns are the largest errors of the attitude after 0.2 s.
 
-| Down m/s | Trim deg | Forward m/s | Heel deg | Side m/s | Mean of 20 ms, g | Error, mean of 8 | Error, range | Roll error deg | Pitch error deg |
-|---|---|---|---|---|---|---|---|---|---|
-| 0.5 | 0 | 0 | 0 | 0 | 0.22 | -3.8 % | -6.2 to -2.2 % | 0.000 | 0.020 |
-| 1 | 0 | 0 | 0 | 0 | 0.65 | -3.0 % | -12.1 to +5.6 % | 0.000 | 0.033 |
-| 2 | 0 | 0 | 0 | 0 | 2.58 | -1.0 % | -4.4 to +0.8 % | 0.000 | 0.066 |
-| 1 | 3 | 0 | 0 | 0 | 0.62 | +1.9 % | -5.6 to +7.6 % | 0.000 | 0.015 |
-| 0.5 | 3 | 6 | 0 | 0 | 0.34 | -0.2 % | -0.9 to +0.6 % | 0.000 | 0.045 |
-| 1 | -3 | 6 | 0 | 0 | 0.71 | -2.5 % | -3.4 to -0.9 % | 0.000 | 0.045 |
-| 0.5 | 1 | 6 | 8 | 0 | 1.12 | -6.9 % | -7.8 to -6.2 % | 0.070 | 0.016 |
-| 0.5 | 2 | 6 | 0 | 1.0 | 0.35 | +0.2 % | -0.6 to +1.1 % | 0.003 | 0.025 |
+| Down m/s | Trim deg | Forward m/s | Heel deg | Side m/s | Mean of 20 ms, g | Error, mean of 8 | Error, range | Roll error deg | Pitch error deg | Height error mm |
+|---|---|---|---|---|---|---|---|---|---|---|
+| 0.5 | 0 | 0 | 0 | 0 | 0.220 | -3.8 % | -6.2 to -2.2 % | 0.000 | 0.020 | 0.6 |
+| 1 | 0 | 0 | 0 | 0 | 0.645 | -3.0 % | -12.1 to +5.6 % | 0.000 | 0.033 | 0.5 |
+| 2 | 0 | 0 | 0 | 0 | 2.582 | -1.0 % | -4.4 to +0.8 % | 0.000 | 0.066 | 1.1 |
+| 1 | 3 | 0 | 0 | 0 | 0.621 | +1.9 % | -5.6 to +7.6 % | 0.000 | 0.015 | 0.7 |
+| 0.5 | 3 | 6 | 0 | 0 | 0.331 | -0.1 % | -0.9 to +0.6 % | 0.000 | 0.045 | 0.4 |
+| 1 | -3 | 6 | 0 | 0 | 0.703 | -2.5 % | -3.4 to -1.0 % | 0.000 | 0.046 | 1.3 |
+| 0.5 | 1 | 6 | 8 | 0 | 1.119 | -6.9 % | -7.8 to -6.2 % | 0.070 | 0.017 | 0.6 |
+| 0.5 | 2 | 6 | 0 | 1.0 | 0.340 | +0.2 % | -0.6 to +1.1 % | 0.003 | 0.025 | 0.2 |
 
 The limit is 5 %: **not a full pass**. The mean over the 8 places is within 5 % in 7 of 8 cases;
 the contact with 8 deg of heel has -6.9 %. One single contact can be 12 % off. The motion after
@@ -72,14 +77,20 @@ Steady loads at a given speed, trim and height, from the Gomboc project of the M
 other 22 are a newer matrix; there is no record of its CFD setup. There is no pass value (design
 section 7). No constant of HS was fitted on these cases.
 
-| Cases | Count | Median error, lift | Pitch moment | Drag (with sign) |
-|---|---|---|---|---|
-| new | 22 | 4.5 % | 14 % | -52 % |
-| scaled | 32 | 7.4 % | 30 % | -42 % |
-| C_v 2 and more | 22 | 15.5 % | 25 % | -39 % |
-| C_v below 2 | 32 | 4.2 % | 25 % | -49 % |
+| Cases | Count | Median error, lift | Lift (with sign) | Drag (with sign) | Drag (size) | Pitch moment |
+|---|---|---|---|---|---|---|
+| new | 22 | 4.5 % | -0.4 % | +11 % | 14 % | 17 % |
+| scaled | 32 | 7.4 % | +0.5 % | -2 % | 11 % | 32 % |
+| C_v 2 and more | 22 | 15.5 % | -15.5 % | -11 % | 13 % | 24 % |
+| C_v below 2 | 32 | 4.2 % | +2.4 % | +11 % | 13 % | 27 % |
+| Fn (wet length) below 0.6 | 19 | 4.8 % | +4.8 % | +16 % | 20 % | 6 % |
+| Fn 0.6 to 1 | 24 | 5.0 % | -0.5 % | +2 % | 6 % | 59 % |
+| Fn 1 and more | 11 | 23.7 % | -23.7 % | -27 % | 27 % | 15 % |
 
 - From `C_v` 2 up the lift is 15 % low. This is the speed range of a flight.
+- The drag is with the wave drag of section 8. Before it, the median error was -52 % (new), -42 %
+  (scaled). At `Fn` 0.6 to 1 it is +2 %: **pass** (limit 15 %). Below 0.6 it is +16 %, size 20 %:
+  **not a pass**. Above 1 it is -27 %, with a lift that is 24 % low.
 - The error of the pitch moment is large against small moments. It is 25 N m (RMS) in the cases.
 - Two sources differ on the slope of the keel (design section 11, step 4). Garme's form gives less
   error of the lift at speed (RMS 56 against 66 N), but it does not keep the momentum. HS keeps
@@ -87,62 +98,62 @@ section 7). No constant of HS was fitted on these cases.
 
 All 54 cases:
 
-| Set | Speed kt | Trim deg | CG height m | C_v | Lift CFD, N | Lift HS | Pitch moment CFD, N m | HS | Drag CFD, N | HS |
+| Set | Speed kt | Trim deg | Point height m | C_v | Lift CFD, N | Lift HS | Drag CFD, N | HS | Pitch moment CFD, N m | HS |
 |---|---|---|---|---|---|---|---|---|---|---|
-| new | 5.48 | 2.5 | 0.133 | 1.6 | 660 | 675 | -18 | -72 | 53 | 21 |
-| new | 3.65 | -2.5 | 0.133 | 1.1 | 582 | 655 | 84 | 67 | 24 | 11 |
-| new | 2.00 | 6 | 0.107 | 0.6 | 915 | 913 | -188 | -183 | 12 | 5 |
-| new | 2.00 | 6 | 0.207 | 0.6 | 261 | 260 | -94 | -95 | 6 | 2 |
-| new | 2.00 | -1 | 0.107 | 0.6 | 864 | 876 | 29 | 31 | 6 | 4 |
-| new | 2.00 | -1 | 0.207 | 0.6 | 170 | 166 | 27 | 26 | 1 | 2 |
-| new | 8.00 | 6 | 0.107 | 2.4 | 1195 | 955 | -164 | -145 | 163 | 59 |
-| new | 8.00 | 6 | 0.207 | 2.4 | 386 | 311 | -113 | -106 | 53 | 31 |
-| new | 8.00 | -1 | 0.107 | 2.4 | 842 | 806 | 58 | 1 | 110 | 51 |
-| new | 8.00 | -1 | 0.207 | 2.4 | 150 | 87 | 46 | 39 | 23 | 24 |
-| new | 2.00 | 0.909091 | 0.198 | 0.6 | 233 | 232 | -16 | -18 | 3 | 2 |
-| new | 2.55 | -1 | 0.161 | 0.8 | 457 | 467 | 27 | 25 | 6 | 4 |
-| new | 3.09 | -0.363636 | 0.107 | 0.9 | 830 | 870 | 4 | 8 | 18 | 9 |
-| new | 3.64 | 2.18182 | 0.143 | 1.1 | 549 | 601 | -30 | -61 | 26 | 9 |
-| new | 4.18 | 3.45455 | 0.134 | 1.2 | 620 | 681 | -44 | -97 | 47 | 13 |
-| new | 4.73 | 5.36364 | 0.179 | 1.4 | 409 | 407 | -86 | -112 | 38 | 14 |
-| new | 5.27 | 1.54545 | 0.170 | 1.6 | 399 | 401 | -3 | -39 | 26 | 15 |
-| new | 5.82 | 0.272727 | 0.152 | 1.7 | 507 | 513 | 34 | -14 | 37 | 20 |
-| new | 6.36 | 4.72727 | 0.125 | 1.9 | 823 | 776 | -89 | -124 | 89 | 33 |
-| new | 6.91 | 6 | 0.207 | 2.0 | 352 | 297 | -101 | -103 | 44 | 24 |
-| new | 7.45 | 4.09091 | 0.188 | 2.2 | 404 | 342 | -73 | -85 | 43 | 27 |
-| new | 8.00 | 2.81818 | 0.116 | 2.4 | 912 | 810 | -44 | -79 | 103 | 48 |
-| scaled | 1.83 | -0 | 0.133 | 0.5 | 661 | 667 | -2 | -0 | 5 | 3 |
-| scaled | 5.48 | -0 | 0.133 | 1.6 | 614 | 647 | 44 | -8 | 50 | 20 |
-| scaled | 9.13 | -0 | 0.133 | 2.7 | 648 | 605 | 4 | -22 | 91 | 53 |
-| scaled | 5.48 | -0 | 0.173 | 1.6 | 352 | 371 | 28 | -7 | 27 | 15 |
-| scaled | 7.30 | -0 | 0.173 | 2.2 | 352 | 357 | 22 | -11 | 40 | 26 |
-| scaled | 5.48 | -0 | 0.207 | 1.6 | 151 | 159 | 17 | -1 | 15 | 11 |
-| scaled | 9.13 | -0 | 0.207 | 2.7 | 158 | 131 | 11 | -8 | 37 | 29 |
-| scaled | 7.30 | -0 | 0.240 | 2.2 | 26 | 8 | 5 | 8 | 10 | 8 |
-| scaled | 9.13 | -0 | 0.240 | 2.7 | 18 | -4 | 3 | 11 | 18 | 12 |
-| scaled | 7.30 | -0 | 0.253 | 2.2 | 3 | 0 | -1 | 1 | 6 | 4 |
-| scaled | 9.13 | -0 | 0.253 | 2.7 | -2 | -3 | -2 | 2 | 10 | 5 |
+| new | 5.48 | 2.5 | 0.133 | 1.6 | 660 | 675 | 53 | 59 | -18 | -79 |
+| new | 3.65 | -2.5 | 0.133 | 1.1 | 582 | 655 | 24 | 23 | 84 | 65 |
+| new | 2.00 | 6 | 0.107 | 0.6 | 915 | 913 | 12 | 18 | -188 | -185 |
+| new | 2.00 | 6 | 0.207 | 0.6 | 261 | 260 | 6 | 14 | -94 | -97 |
+| new | 2.00 | -1 | 0.107 | 0.6 | 864 | 876 | 6 | 14 | 29 | 29 |
+| new | 2.00 | -1 | 0.207 | 0.6 | 170 | 166 | 1 | 2 | 27 | 26 |
+| new | 8.00 | 6 | 0.107 | 2.4 | 1195 | 955 | 163 | 117 | -164 | -155 |
+| new | 8.00 | 6 | 0.207 | 2.4 | 386 | 311 | 53 | 46 | -113 | -109 |
+| new | 8.00 | -1 | 0.107 | 2.4 | 842 | 806 | 110 | 97 | 58 | -7 |
+| new | 8.00 | -1 | 0.207 | 2.4 | 150 | 87 | 23 | 28 | 46 | 38 |
+| new | 2.00 | 0.909091 | 0.198 | 0.6 | 233 | 232 | 3 | 4 | -16 | -18 |
+| new | 2.55 | -1 | 0.161 | 0.8 | 457 | 467 | 6 | 7 | 27 | 25 |
+| new | 3.09 | -0.363636 | 0.107 | 0.9 | 830 | 870 | 18 | 21 | 4 | 6 |
+| new | 3.64 | 2.18182 | 0.143 | 1.1 | 549 | 601 | 26 | 25 | -30 | -64 |
+| new | 4.18 | 3.45455 | 0.134 | 1.2 | 620 | 681 | 47 | 46 | -44 | -103 |
+| new | 4.73 | 5.36364 | 0.179 | 1.4 | 409 | 407 | 38 | 42 | -86 | -118 |
+| new | 5.27 | 1.54545 | 0.170 | 1.6 | 399 | 401 | 26 | 32 | -3 | -42 |
+| new | 5.82 | 0.272727 | 0.152 | 1.7 | 507 | 513 | 37 | 42 | 34 | -19 |
+| new | 6.36 | 4.72727 | 0.125 | 1.9 | 823 | 776 | 89 | 84 | -89 | -134 |
+| new | 6.91 | 6 | 0.207 | 2.0 | 352 | 297 | 44 | 40 | -101 | -107 |
+| new | 7.45 | 4.09091 | 0.188 | 2.2 | 404 | 342 | 43 | 43 | -73 | -88 |
+| new | 8.00 | 2.81818 | 0.116 | 2.4 | 912 | 810 | 103 | 97 | -44 | -88 |
+| scaled | 1.83 | -0 | 0.133 | 0.5 | 661 | 667 | 5 | 10 | -2 | -1 |
+| scaled | 5.48 | -0 | 0.133 | 1.6 | 614 | 647 | 50 | 51 | 44 | -13 |
+| scaled | 9.13 | -0 | 0.133 | 2.7 | 648 | 605 | 91 | 85 | 4 | -27 |
+| scaled | 5.48 | -0 | 0.173 | 1.6 | 352 | 371 | 27 | 29 | 28 | -9 |
+| scaled | 7.30 | -0 | 0.173 | 2.2 | 352 | 357 | 40 | 41 | 22 | -14 |
+| scaled | 5.48 | -0 | 0.207 | 1.6 | 151 | 159 | 15 | 16 | 17 | -2 |
+| scaled | 9.13 | -0 | 0.207 | 2.7 | 158 | 131 | 37 | 33 | 11 | -9 |
+| scaled | 7.30 | -0 | 0.240 | 2.2 | 26 | 8 | 10 | 9 | 5 | 8 |
+| scaled | 9.13 | -0 | 0.240 | 2.7 | 18 | -4 | 18 | 12 | 3 | 11 |
+| scaled | 7.30 | -0 | 0.253 | 2.2 | 3 | 0 | 6 | 4 | -1 | 1 |
+| scaled | 9.13 | -0 | 0.253 | 2.7 | -2 | -3 | 10 | 6 | -2 | 2 |
 | scaled | 5.48 | -0 | 0.240 | 1.6 | 26 | 18 | 5 | 5 | 5 | 5 |
-| scaled | 5.48 | 2.5 | 0.207 | 1.6 | 201 | 197 | -33 | -46 | 18 | 12 |
-| scaled | 5.48 | 2.5 | 0.133 | 1.6 | 652 | 675 | -22 | -72 | 58 | 21 |
-| scaled | 3.65 | -2.5 | 0.133 | 1.1 | 570 | 655 | 84 | 67 | 27 | 11 |
-| scaled | 3.65 | -0 | 0.207 | 1.1 | 141 | 165 | 13 | 3 | 7 | 5 |
-| scaled | 9.13 | 2.5 | 0.253 | 2.7 | 15 | -11 | -18 | 6 | 17 | 7 |
-| scaled | 7.30 | -2.5 | 0.133 | 2.2 | 594 | 591 | 91 | 44 | 66 | 39 |
-| scaled | 3.65 | 2.5 | 0.207 | 1.1 | 174 | 195 | -29 | -44 | 10 | 6 |
-| scaled | 3.65 | 2.5 | 0.173 | 1.1 | 355 | 396 | -36 | -60 | 20 | 8 |
-| scaled | 3.65 | -0 | 0.133 | 1.1 | 586 | 659 | 25 | -2 | 30 | 10 |
-| scaled | 7.30 | -0 | 0.133 | 2.2 | 662 | 630 | 28 | -15 | 71 | 35 |
-| scaled | 5.48 | -2.5 | 0.173 | 1.6 | 315 | 356 | 90 | 52 | 31 | 17 |
-| scaled | 9.13 | 2.5 | 0.207 | 2.7 | 256 | 195 | -62 | -48 | 47 | 30 |
-| scaled | 9.13 | -2.5 | 0.240 | 2.7 | 40 | 19 | 15 | 13 | 21 | 14 |
-| scaled | 3.65 | -2.5 | 0.207 | 1.1 | 147 | 168 | 51 | 50 | 8 | 6 |
-| scaled | 1.83 | 2.5 | 0.133 | 0.5 | 662 | 679 | -69 | -75 | 6 | 3 |
-| scaled | 7.30 | 2.5 | 0.133 | 2.2 | 710 | 673 | -36 | -71 | 79 | 36 |
-| scaled | 7.30 | -2.5 | 0.173 | 2.2 | 324 | 328 | 85 | 41 | 46 | 29 |
-| scaled | 1.83 | -2.5 | 0.133 | 0.5 | 662 | 671 | 68 | 73 | 5 | 3 |
-| scaled | 9.13 | 2.5 | 0.240 | 2.7 | 73 | 48 | -45 | -30 | 27 | 17 |
-| scaled | 5.48 | 2.5 | 0.173 | 1.6 | 396 | 397 | -32 | -61 | 33 | 16 |
+| scaled | 5.48 | 2.5 | 0.207 | 1.6 | 201 | 197 | 18 | 19 | -33 | -47 |
+| scaled | 5.48 | 2.5 | 0.133 | 1.6 | 652 | 675 | 58 | 59 | -22 | -79 |
+| scaled | 3.65 | -2.5 | 0.133 | 1.1 | 570 | 655 | 27 | 23 | 84 | 65 |
+| scaled | 3.65 | -0 | 0.207 | 1.1 | 141 | 165 | 7 | 8 | 13 | 2 |
+| scaled | 9.13 | 2.5 | 0.253 | 2.7 | 15 | -11 | 17 | 6 | -18 | 6 |
+| scaled | 7.30 | -2.5 | 0.133 | 2.2 | 594 | 591 | 66 | 68 | 91 | 38 |
+| scaled | 3.65 | 2.5 | 0.207 | 1.1 | 174 | 195 | 10 | 11 | -29 | -45 |
+| scaled | 3.65 | 2.5 | 0.173 | 1.1 | 355 | 396 | 20 | 18 | -36 | -63 |
+| scaled | 3.65 | -0 | 0.133 | 1.1 | 586 | 659 | 30 | 22 | 25 | -5 |
+| scaled | 7.30 | -0 | 0.133 | 2.2 | 662 | 630 | 71 | 67 | 28 | -21 |
+| scaled | 5.48 | -2.5 | 0.173 | 1.6 | 315 | 356 | 31 | 32 | 90 | 49 |
+| scaled | 9.13 | 2.5 | 0.207 | 2.7 | 256 | 195 | 47 | 36 | -62 | -50 |
+| scaled | 9.13 | -2.5 | 0.240 | 2.7 | 40 | 19 | 21 | 15 | 15 | 13 |
+| scaled | 3.65 | -2.5 | 0.207 | 1.1 | 147 | 168 | 8 | 10 | 51 | 49 |
+| scaled | 1.83 | 2.5 | 0.133 | 0.5 | 662 | 679 | 6 | 15 | -69 | -77 |
+| scaled | 7.30 | 2.5 | 0.133 | 2.2 | 710 | 673 | 79 | 75 | -36 | -78 |
+| scaled | 7.30 | -2.5 | 0.173 | 2.2 | 324 | 328 | 46 | 44 | 85 | 38 |
+| scaled | 1.83 | -2.5 | 0.133 | 0.5 | 662 | 671 | 5 | 6 | 68 | 72 |
+| scaled | 9.13 | 2.5 | 0.240 | 2.7 | 73 | 48 | 27 | 17 | -45 | -30 |
+| scaled | 5.48 | 2.5 | 0.173 | 1.6 | 396 | 397 | 33 | 34 | -32 | -65 |
 
 ## 5. The flight
 
@@ -158,7 +169,7 @@ controller. A flight with dry hulls is bit-equal to one with no hulls (60 steps)
 | push 2000 N, 150 ms | no | -0.001 | 0.065 | -2.0 to 1.2 | 0 | 0.000 | 0.00 to 0.00 |
 | head sea 0.1 m, 2.0 s | yes | 0.056 | 0.063 | -0.5 to 0.6 | 0 | 0.000 | 0.00 to 0.00 |
 | head sea 0.1 m, 2.0 s | no | 0.056 | 0.063 | -0.5 to 0.6 | 0 | 0.000 | 0.00 to 0.00 |
-| head sea 0.25 m, 2.5 s | yes | 0.041 | 0.084 | -1.1 to 1.3 | 37 | 0.066 | -0.09 to 0.02 |
+| head sea 0.25 m, 2.5 s | yes | 0.041 | 0.084 | -1.1 to 1.3 | 37 | 0.066 | -0.09 to 0.03 |
 | head sea 0.25 m, 2.5 s | no | 0.043 | 0.085 | -0.9 to 1.3 | 0 | 0.000 | 0.00 to 0.00 |
 
 - The downward load of -0.59 of the weight is the water that moves with the hull (about 15 kg)
@@ -194,11 +205,13 @@ at 0.2 to 0.5 m of depth (7.2 below).
 exactly ours, and there is no record of the setup. The table has the 43 cases with a lift of more
 than 1 kN. All rows: the command prints them.
 
-| Cases | Count | Median error, lift | Lift (with sign) | Drag (with sign) |
-|---|---|---|---|---|
-| poc | 43 | 18.2 % | +8.6 % | -53 % |
-| C_v 2 and more | 21 | 18.2 % | +7.1 % | -33 % |
-| C_v below 2 | 22 | 17.1 % | +11.2 % | -68 % |
+| Cases | Count | Median error, lift | Lift (with sign) | Drag (with sign) | Drag (size) | Pitch moment |
+|---|---|---|---|---|---|---|
+| poc | 43 | 18.3 % | +8.6 % | +4 % | 6 % | no value |
+| C_v 2 and more | 21 | 18.3 % | +7.2 % | +2 % | 8 % | no value |
+| C_v below 2 | 22 | 17.1 % | +11.3 % | +5 % | 5 % | no value |
+| Fn 0.6 to 1 | 37 | 15.1 % | +8.6 % | +5 % | 5 % | no value |
+| Fn 1 and more | 6 | 32.9 % | -4.6 % | -22 % | 22 % | no value |
 
 - At 1.0 m of depth the lift is within 8 %. At 0.5 m it is 7 to 60 % high, at 0.2 to 0.4 m from
   73 % low to 97 % high. At 0.1 m and less HS does not have the lift of the CFD at all; it is then
@@ -206,7 +219,8 @@ than 1 kN. All rows: the command prints them.
 - 32 of the MiniPOC cases of section 4 are also POC runs, at other scale. Where the two sets have
   the same pose they differ by 3 to 9 % where the lift is more than 1 kN, so the data have their own
   spread. The cause is not known.
-- The drag has the same gap as in section 4: no wave drag.
+- The drag is with the wave drag of section 8. Before it, the median error was -53 %. At `Fn` 0.6 to
+  1 it is +5 %: **pass** (limit 15 %). At `Fn` 1 and more it is -22 %, at 0.3 m of depth and less.
 
 ### 7.3 The length of the step
 
@@ -219,19 +233,21 @@ mean over 50 ms (4 steps). The errors of the last three columns are at the end.
 | 2 | 0 | 0 | 0 | 0 | 0.386 | -1.9 % | -2.0 to -1.8 % | 0.000 | 0.006 | 9.2 |
 | 0.5 | 0 | 12.86 | 0 | 0 | 0.042 | +1.5 % | +0.2 to +2.9 % | 0.000 | 0.025 | 7.9 |
 | 1 | 0 | 12.86 | 0 | 0 | 0.227 | -5.9 % | -6.6 to -5.5 % | 0.000 | 0.041 | 12.1 |
-| 2 | 0 | 12.86 | 0 | 0 | 0.420 | -4.7 % | -5.0 to -4.6 % | 0.000 | 0.031 | 12.5 |
-| 1 | 2 | 12.86 | 0 | 0 | 0.193 | -5.0 % | -5.3 to -4.5 % | 0.000 | 0.016 | 4.3 |
-| 1 | -2 | 12.86 | 0 | 0 | 0.218 | -18.4 % | -24.3 to -8.9 % | 0.000 | 0.080 | 19.0 |
+| 2 | 0 | 12.86 | 0 | 0 | 0.420 | -4.7 % | -5.0 to -4.6 % | 0.000 | 0.030 | 12.4 |
+| 1 | 2 | 12.86 | 0 | 0 | 0.193 | -4.9 % | -5.3 to -4.5 % | 0.000 | 0.016 | 4.3 |
+| 1 | -2 | 12.86 | 0 | 0 | 0.216 | -18.1 % | -23.9 to -8.7 % | 0.000 | 0.079 | 19.0 |
 | 0.5 | 0 | 12.86 | 8 | 0 | 0.016 | +8.2 % | +7.4 to +9.0 % | 0.019 | 0.012 | 6.8 |
-| 0.5 | 0 | 12.86 | 20 | 0 | 0.030 | +0.4 % | -1.1 to +1.9 % | 0.012 | 0.009 | 6.7 |
+| 0.5 | 0 | 12.86 | 20 | 0 | 0.030 | +0.5 % | -1.0 to +2.0 % | 0.012 | 0.009 | 6.7 |
 | 0.5 | 0 | 12.86 | 20 | 1 | 0.031 | +0.8 % | -0.7 to +2.3 % | 0.011 | 0.009 | 6.8 |
-| 1 | 0 | 18 | 0 | 0 | 0.272 | -8.3 % | -9.7 to -7.4 % | 0.000 | 0.065 | 16.1 |
-| 1 | 3 | 7.7 | 0 | 0 | 0.180 | -5.9 % | -7.6 to -4.4 % | 0.000 | 0.035 | 1.4 |
+| 1 | 0 | 18 | 0 | 0 | 0.272 | -8.2 % | -9.6 to -7.4 % | 0.000 | 0.065 | 16.2 |
+| 1 | 3 | 7.7 | 0 | 0 | 0.180 | -5.9 % | -7.6 to -4.4 % | 0.000 | 0.035 | 1.3 |
 
 11 of the 12 cases are within 8.3 %. **A stated limit:** the contact with the bow down 2 deg is 18 %
 too soft, and one single contact 24 %. The motion is still within 19 mm and 0.08 deg.
 
 ### 7.4 Flights with the FS2 controller
+
+These flights are from before the wave drag (2026-12-24) and were not made again.
 
 `lqi` of FS2 `d9ceb307`, `vessels/poc/plant_hydraulic.py`, 25 kt, lockstep. All cases fly at the
 least height of the controller, with the hull base line 0.6 m above calm water (the height of the
@@ -284,3 +300,233 @@ On the laptop (i9-12900H, RTX A2000), `plant.py`, median: 14.7 ms with dry hulls
 In a push, the same 50 steps: 13.7 ms with wet hulls and 13.8 ms with no hulls. So the hulls add no
 time that can be seen. **The limit of 12.5 ms is not kept on this laptop, with or without hulls.**
 **Not measured:** the record machine (Ryzen 9 5900X, RTX 5060 Ti).
+
+## 8. The wave drag
+
+Design: `docs/superpowers/specs/2026-12-25-hull-take-off-landing-design.md`, part A. `wave_drag=True`
+of `hs.Hull` adds the thin-ship wave drag of `tuck1987` (Michell's integral). The hull has a hollow
+behind its transom, with the length of `godo2024`. The added drag is this wave drag less the steady
+pressure drag that the strips already have. It is a level force, so the lift does not change. The
+MiniPOC and the POC have it; the board of the SiFly does not.
+
+- **Wigley hull** (`tests/hull/test_wave.py`): within 3 % of the curve of `faltinsen2005` fig. 4.14.
+- **A fast ferry** (NTNU FF1, `scripts/validate_hull.py ferry`): the RANS wave drag of its author
+  against the integral. The volume of the hull is right to 0.04 %.
+
+| Froude number | Draught / design | RANS, 1e-3 | Wave drag | Error | With the transom term | Error |
+|---|---|---|---|---|---|---|
+| 0.5 | 1 | 1.341 | 1.308 | -2% | 1.753 | +31% |
+| 0.6 | 1 | 0.969 | 1.070 | +10% | 1.379 | +42% |
+| 0.7 | 1 | 0.726 | 0.853 | +18% | 1.081 | +49% |
+| 0.8 | 1 | 0.585 | 0.698 | +19% | 0.872 | +49% |
+| 0.9 | 1 | 0.491 | 0.588 | +20% | 0.726 | +48% |
+| 1 | 1 | 0.421 | 0.503 | +19% | 0.614 | +46% |
+| 0.9 | 0.75 | 0.332 | 0.324 | -2% | 0.354 | +7% |
+| 0.9 | 0.88 | 0.599 | 0.451 | -25% | 0.528 | -12% |
+| 0.9 | 1.12 | 0.417 | 0.740 | +77% | 0.961 | +130% |
+| 0.9 | 1.25 | 0.701 | 0.916 | +31% | 1.243 | +77% |
+
+At the design draught the wave drag alone is 2 % low to 20 % high. **It is not good away from that
+draught:** 25 % low to 77 % high at `Fn` 0.9. The RANS values there go down and up with the draught
+(0.599, 0.491, 0.417, 0.701); the cause is not known. The transom term is not in HS: it makes nine
+of the ten cases worse.
+
+The wave drag adds 0.08 ms for each hull and step (0.42 against 0.34 ms). `hs hull` makes its tables
+in about 5 s for each boat.
+
+## 9. Landings on a fixed trim
+
+`scripts/validate_hull.py landing`: a prismatic hull with its weight carried comes down on a path at
+a fixed trim. The theory is `milwitzky1948`, which its author compared with NACA landing tests.
+
+| Deadrise | Trim | Path angle | Approach parameter | Peak load, HS / theory | Largest draught, HS / theory |
+|---|---|---|---|---|---|
+| 22.5 | 3 | 1.5 | 1.99 | 0.95 | 1.31 |
+| 22.5 | 3 | 6 | 0.49 | 0.99 | 1.16 |
+| 22.5 | 6 | 2 | 2.97 | 0.87 | 1.48 |
+| 22.5 | 6 | 5 | 1.18 | 0.92 | 1.33 |
+| 22.5 | 6 | 14 | 0.41 | 1.04 | 1.13 |
+| 22.5 | 12 | 5 | 2.28 | 0.82 | 1.51 |
+| 22.5 | 12 | 14 | 0.77 | 0.95 | 1.20 |
+| 22.5 | 12 | 45 | 0.16 | 1.05 | 1.20 |
+| 22.5 | 15 | 60 | 0.08 | 1.05 | 1.04 |
+| 30 | 3 | 1.5 | 1.99 | 0.99 | 1.24 |
+| 30 | 3 | 6 | 0.49 | 1.02 | 1.11 |
+| 30 | 6 | 2 | 2.97 | 0.91 | 1.40 |
+| 30 | 6 | 5 | 1.18 | 0.97 | 1.26 |
+| 30 | 6 | 14 | 0.41 | 1.07 | 1.05 |
+| 30 | 12 | 5 | 2.28 | 0.89 | 1.44 |
+| 30 | 12 | 14 | 0.77 | 1.04 | 1.13 |
+| 30 | 12 | 45 | 0.16 | 1.11 | 1.05 |
+| 30 | 15 | 60 | 0.08 | 1.11 | 0.89 |
+| 40 | 3 | 1.5 | 1.99 | 1.05 | 1.16 |
+| 40 | 3 | 6 | 0.49 | 1.06 | 1.05 |
+| 40 | 6 | 2 | 2.97 | 0.96 | 1.31 |
+| 40 | 6 | 5 | 1.18 | 1.01 | 1.19 |
+| 40 | 6 | 14 | 0.41 | 1.09 | 0.99 |
+| 40 | 12 | 5 | 2.28 | 0.93 | 1.36 |
+| 40 | 12 | 14 | 0.77 | 1.08 | 1.07 |
+| 40 | 12 | 45 | 0.16 | 1.15 | 0.90 |
+| 40 | 15 | 60 | 0.08 | 1.17 | 0.75 |
+
+- Peak load: median 1.02, 0.82 to 1.17, 27 of 27 within 20 %: **pass**.
+- Largest draught: median 1.16, 0.75 to 1.51, 16 of 27 within 20 %: **not a pass**. The flat paths
+  with much trim go too deep.
+- The cause is the loss of lift near the transom, a factor from steady planing. With no factor the
+  draught is 0.89 to 1.01 of the theory and the peak load 1.08 to 1.13 (the cases tried). HS keeps the
+  factor: the steady lift of section 4 needs it, and I found no source for its change in a short
+  landing.
+
+## 10. From rest to flight and back
+
+`scripts/boat_take_off.py`, with the run files `vessels/minipoc/plant_take_off.py` and
+`vessels/poc/plant_take_off.py` (solve `full_band=1`; below 1 m/s, or 2 m/s for the POC, the straight
+wake). Records: `~/claude-scratch/2026-12-25/hull-drag/take-off`.
+
+**At rest** (check B1). The full plant with the shafts stopped floats at 0.12659 m below the water and
+1.1208 deg bow up (MiniPOC), and at 0.94517 m and 0.2421 deg bow down (POC). It is higher than the
+hulls alone (section 2) because the foils and the pods have buoyancy. In 10 s it moves less than
+0.01 mm and 0.001 deg. The limit is 5 mm and 0.1 deg: **pass**.
+
+**How a flight goes.** The script holds the shafts, the flaps and the rakes. At the handover speed the
+`lqi` of FS2 takes over on the true state. FS2 has no take-off strategy for these boats, and nothing in
+FS2 was changed. The fixed commands are chosen, no source:
+
+| Boat | Shafts, rev/s | Flaps, deg | Rakes, deg | Handover, m/s | Sea (JONSWAP from ahead) |
+|---|---|---|---|---|---|
+| MiniPOC | 50 of 116.7 | -4 | 6 | 4.2 | 0.10 m, 2 s |
+| POC | 29.17 (the limit) | 5 | 0 | 9.6 | 0.50 m, 4 s |
+
+**The MiniPOC cannot use its full shaft speed.** At 116.7 rev/s the net thrust is 1.6 to 1.9 of the
+weight, below the centre of gravity: the bow goes up and the boat turns over in about 1 s. At 60 rev/s
+with the rakes at 0 the pitch goes to 26 deg.
+
+### 10.1 The MiniPOC in calm water (check B2)
+
+| Speed, m/s | Time, s | Hull drag / weight | Hull lift / weight | Pitch, deg | Force left to go faster / weight |
+|---|---|---|---|---|---|
+| 1 | 0.40 | 0.040 | 0.84 | 6.6 | 0.276 |
+| 1.5 | 0.59 | 0.046 | 0.67 | 7.1 | 0.255 |
+| 2 | 0.79 | 0.049 | 0.55 | 5.1 | 0.272 |
+| 2.5 | 0.98 | 0.045 | 0.49 | 3.7 | 0.233 |
+| 3 | 1.25 | 0.042 | 0.38 | 3.1 | 0.168 |
+| 3.5 | 1.58 | 0.040 | 0.27 | 1.8 | 0.139 |
+| 4 | 2.02 | 0.050 | 0.26 | 0.2 | 0.091 |
+| 4.5 | 2.53 | 0.087 | 0.44 | -0.9 | 0.238 |
+| 5 | 2.69 | 0.096 | 0.45 | -0.6 | 0.378 |
+| 5.5 | 2.84 | 0.104 | 0.34 | -0.5 | 0.270 |
+| 6 | 3.11 | 0.105 | 0.18 | -1.1 | 0.126 |
+
+The hull drag has two high places: 0.05 of the weight at 2 m/s, and 0.10 at 5 to 6 m/s because the
+controller holds the boat low when it takes over. Each value is a mean of 9 steps.
+
+### 10.2 The POC in calm water (check B2)
+
+| Speed, m/s | Time, s | Hull drag / weight | Hull lift / weight | Pitch, deg | Force left to go faster / weight |
+|---|---|---|---|---|---|
+| 1 | 1.49 | 0.006 | 0.93 | 1.4 | 0.132 |
+| 2 | 2.15 | 0.012 | 0.91 | 1.7 | 0.171 |
+| 3 | 2.71 | 0.019 | 0.87 | 1.5 | 0.189 |
+| 4 | 3.25 | 0.020 | 0.81 | 1.7 | 0.189 |
+| 5 | 3.80 | 0.023 | 0.71 | 1.9 | 0.183 |
+| 6 | 4.38 | 0.031 | 0.61 | 1.8 | 0.175 |
+| 7 | 4.98 | 0.031 | 0.49 | 2.0 | 0.164 |
+| 8 | 5.61 | 0.026 | 0.35 | 2.2 | 0.156 |
+| 9 | 6.33 | 0.018 | 0.18 | 2.5 | 0.131 |
+| 10 | 7.41 | 0.005 | -0.01 | 2.3 | 0.031 |
+| 11 | 9.62 | 0.000 | 0.00 | 1.8 | 0.078 |
+| 12 | 10.91 | 0.000 | 0.00 | 1.2 | 0.081 |
+
+The largest hull drag is 0.031 of the weight, at 6 to 7 m/s. The smallest margin with wet hulls is 0.13
+of the weight, so the thrust is enough at each speed. The low value at 10 m/s is the controller.
+
+### 10.3 All flights (checks B3 and C2)
+
+`land`: the thrust goes down to 0 in 8 s. `cut`: the thrust stops at once and the controller stays on.
+`crash`: the thrust stops and the flaps go to their stop, trailing edge up. The loss of thrust starts at
+10 s (MiniPOC) or 25 s (POC).
+
+MiniPOC:
+
+| Case | Handover, s | Last wet step before the end or the loss of thrust, s | Pitch to there, deg | Height in its last 5 s, m |
+|---|---|---|---|---|
+| calm | 2.31 | 4.36 | -3.1 to 7.5 | 0.108 to 0.109 |
+| sea | 2.31 | 15.85 | -4.2 to 7.5 | 0.088 to 0.124 |
+| land | 2.31 | 4.36 | -3.1 to 7.5 | 0.070 to 0.109 |
+| cut | 2.31 | 4.36 | -3.1 to 7.5 | 0.070 to 0.109 |
+| crash | 2.31 | 4.36 | -3.1 to 7.5 | 0.070 to 0.109 |
+
+| Case | First touch, s after | Speed, m/s | Pitch, deg | Up, largest, mean of 4 steps, g | Back, g | Deepest, m | Pitch, deg | Roll, largest, deg | End: speed, height, pitch |
+|---|---|---|---|---|---|---|---|---|---|
+| land | 5.03 | 4.87 | -4.5 | 0.01 | 0.11 | 0.063 | -6.1 to -2.4 | 0.0 | 2.49, 0.001, -2.4 |
+| cut | 1.98 | 3.87 | -5.2 | 0.12 | 0.11 | 0.105 | -6.0 to 1.1 | 0.0 | 0.60, -0.122, 1.1 |
+| crash | 0.12 | 5.87 | -4.5 | 0.50 | 0.34 | 0.175 | -5.3 to 1.0 | 0.0 | 0.58, -0.125, 1.0 |
+
+POC:
+
+| Case | Handover, s | Last wet step before the end or the loss of thrust, s | Pitch to there, deg | Height in its last 5 s, m |
+|---|---|---|---|---|
+| calm | 6.86 | 7.96 | -0.2 to 3.0 | 1.000 to 1.000 |
+| sea | 6.71 | 7.98 | -2.0 to 4.9 | 0.944 to 1.050 |
+| land | 6.86 | 7.96 | -0.2 to 3.0 | 0.995 to 0.998 |
+| cut | 6.86 | 7.96 | -0.2 to 3.0 | 0.995 to 0.998 |
+| crash | 6.86 | 7.96 | -0.2 to 3.0 | 0.995 to 0.998 |
+
+| Case | First touch, s after | Speed, m/s | Pitch, deg | Up, largest, mean of 4 steps, g | Back, g | Deepest, m | Pitch, deg | Roll, largest, deg | End: speed, height, pitch |
+|---|---|---|---|---|---|---|---|---|---|
+| land | 10.83 | 6.86 | 1.2 | 0.24 | 0.09 | 0.880 | -0.0 to 1.5 | 0.0 | 3.10, -0.878, -0.0 |
+| cut | 8.05 | 6.91 | 1.1 | 0.24 | 0.10 | 0.913 | -0.1 to 1.5 | 0.0 | 2.52, -0.903, -0.1 |
+| crash | 0.83 | 13.08 | -2.2 | 0.48 | 0.15 | 1.117 | -2.3 to 0.6 | 0.0 | 2.96, -0.965, -0.2 |
+
+- Each flight is finite. Each boat takes off in calm water and in the sea, and holds its height.
+- The hardest contact of a flight is the crash with the flaps at their stop: 0.50 g (MiniPOC) and
+  0.48 g (POC). The foils still carry weight, and the bow goes down 2 to 5 deg only.
+- After the loss of thrust each boat goes back to its floating position.
+
+## 11. A crash with no foils
+
+`scripts/validate_hull.py crash --vessel minipoc|poc` (check D2): the hulls and the weight alone, at
+the speed of flight, down to 15 deg of bow-down trim and 25 deg of heel. There are no foils and no
+thrust. The first group is at the step of the flight, the second at a quarter of it. Accelerations are
+means of 20 ms (MiniPOC, 1.5 s) and 50 ms (POC, 3 s).
+
+MiniPOC:
+
+| Trim, heel, deg | Down, forward, m/s | Up, back | Pitch, deg | Roll, largest | Deepest, m | End speed, m/s | Up, back | Pitch, deg | Roll, largest | Deepest, m | End speed, m/s | Change of depth, speed, pitch range, % | Table to, m |
+|---|---|---|---|---|---|---|---|---|---|---|---|---|---|
+| 2, 0 | 1, 6 | 0.7, 0.2 | 0.6 to 6.3 | 0 | 0.177 | 3.83 | 0.7, 0.2 | 0.4 to 6.2 | 0 | 0.177 | 3.83 | 0, 0, 3 | 0.40 |
+| -5, 0 | 1, 6 | 0.9, 0.2 | -5.0 to 7.7 | 0 | 0.197 | 3.92 | 0.9, 0.2 | -5.0 to 7.7 | 0 | 0.198 | 3.92 | 1, 0, 0 | 0.40 |
+| -10, 0 | 1.5, 6 | 1.6, 0.2 | -10.0 to 9.4 | 0 | 0.235 | 4.02 | 1.6, 0.2 | -10.0 to 9.2 | 0 | 0.237 | 4.01 | 1, 0, 1 | 0.40 |
+| -15, 0 | 1.5, 6 | 2.0, 0.2 | -15.0 to 10.2 | 0 | 0.251 | 4.14 | 2.1, 0.2 | -15.0 to 9.8 | 0 | 0.253 | 4.14 | 1, 0, 2 | 0.40 |
+| 2, 25 | 1, 6 | 2.6, 0.3 | 0.2 to 6.4 | 25 | 0.223 | 3.86 | 2.7, 0.3 | 0.0 to 6.3 | 25 | 0.223 | 3.86 | 0, 0, 3 | 0.40 |
+| -15, 25 | 1.5, 6 | 3.9, 0.2 | -15.0 to 8.9 | 25 | 0.262 | 3.88 | 3.5, 0.2 | -15.0 to 8.8 | 25 | 0.266 | 3.93 | 1, 1, 1 | 0.40 |
+
+POC:
+
+| Trim, heel, deg | Down, forward, m/s | Up, back | Pitch, deg | Roll, largest | Deepest, m | End speed, m/s | Up, back | Pitch, deg | Roll, largest | Deepest, m | End speed, m/s | Change of depth, speed, pitch range, % | Table to, m |
+|---|---|---|---|---|---|---|---|---|---|---|---|---|---|
+| 2, 0 | 1.5, 12.86 | 0.4, 0.2 | -2.6 to 3.4 | 0 | 1.529 | 9.84 | 0.4, 0.2 | -2.8 to 3.3 | 0 | 1.532 | 9.83 | 0, 0, 2 | 2.18 |
+| -5, 0 | 1.5, 12.86 | 0.6, 0.2 | -5.0 to 4.9 | 0 | 1.604 | 10.05 | 0.6, 0.2 | -5.0 to 4.8 | 0 | 1.601 | 10.03 | 0, 0, 1 | 2.18 |
+| -10, 0 | 2.5, 12.86 | 1.0, 0.2 | -10.0 to 6.7 | 0 | 1.872 | 10.29 | 1.1, 0.1 | -10.0 to 6.6 | 0 | 1.872 | 10.28 | 0, 0, 1 | 2.18 |
+| -15, 0 | 2.5, 12.86 | 1.4, 0.1 | -15.0 to 8.3 | 0 | 2.046 | 10.70 | 1.5, 0.1 | -15.0 to 8.2 | 0 | 2.045 | 10.69 | 0, 0, 1 | 2.18 |
+| 2, 25 | 1.5, 12.86 | 2.3, 0.2 | -2.6 to 4.0 | 25 | 1.969 | 9.99 | 2.4, 0.2 | -2.8 to 3.9 | 25 | 1.967 | 9.98 | 0, 0, 2 | 2.18 |
+| -15, 25 | 2.5, 12.86 | 2.4, 0.1 | -15.0 to 7.5 | 25 | 2.342 | 10.43 | 2.4, 0.1 | -15.0 to 7.5 | 25 | 2.355 | 10.46 | 1, 0, 0 | 2.18 |
+
+- Finite, and the changes of depth, speed and pitch are 3 % at most. The limit is 10 %: **pass**.
+- This shows that the model is stable. It does not show that the loads are right: I know no
+  measurement or CFD of a crash of these boats.
+- With the bow down 15 deg and a heel of 25 deg a hull of the POC goes 2.34 m deep. Its tables end at
+  2.18 m, where the hull is fully under water, and keep their last value.
+
+## 12. Limits
+
+- **No deck.** The model has the two hulls only. When a hull is fully under water, the deck between
+  them would be in the water too, with a large load. The deck law waits for the geometry of the deck.
+- **Thrust near rest.** The propeller curves start at `J` 0.20 (MiniPOC) and 0.50 (POC, 8 m/s at the
+  shaft limit). Below that the coefficients keep their end value, so the thrust is probably too small.
+- **No limit of the motor.** The shafts follow their command at any torque. The POC would take about
+  700 kW for each shaft at 8 m/s and 29.17 rev/s. If its motors give less, the take-off is slower.
+- **Not in the model:** spray, green water, the suction on a hull that leaves the water, the waves of
+  one hull on the other hull, and the waves of a hull on the foils.
+- **Time of a step** (check D3): the wave drag adds 0.16 ms to 9.6 ms with two wet hulls, 1.7 %. The
+  limit is 5 %: **pass**. Section 5 was made again with the wave drag, with the same results.

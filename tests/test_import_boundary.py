@@ -255,7 +255,7 @@ LAYERS = {
     "cad": 3,                           # the CAD session and the solid kind; may import definition and mesh
     "solver": 3,                        # the flow solver; may import definition and mesh, not case
     "sensors": 3,                       # stateful sensors; may import health, sea, definition, case
-    "hull": 3,                          # the hull in the water; its forces and its kept tables; may import definition
+    "hull": 3,                          # the hull in the water; its forces and its kept tables; may import definition and sea
     "sim": 4,                           # joins case and solver
     "export": 5, "project": 5,          # one layer, and none of them imports another; export may import rhino (export.rhino)
     "importers": 5,                     # reads source files; may import definition, mesh and cad

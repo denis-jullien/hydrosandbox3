@@ -415,7 +415,8 @@ import hydrosandbox as hs
 loaded = hs.load("vessels/minipoc/minipoc.py", params={})  # the written values; no params file
 assert loaded.craft.name == "minipoc" and loaded.solve is not None
 assert [(each.name, each.value) for each in loaded.params] == [("mass_kg", 55.54),
-                                                                ("incidence_deg", 2.0)]
+                                                                ("incidence_deg", 2.0),
+                                                                ("full_band", 0.0)]
 with tempfile.TemporaryDirectory() as folder:  # a craft file with no axes= is refused
     path = Path(folder) / "no_axes.py"
     path.write_text("import hydrosandbox as hs\n\n\ndef craft(p):\n"
@@ -3097,6 +3098,12 @@ folder holds `assets/`, the source files (see `assets/SOURCES.md`); the craft fi
 - `vessels/kitefoil/`: a kitefoil with 3 lifting parts (front wing, stabiliser, mast) cut from
   the solids of one STEP file at the origin of the file, and a fuselage by numbers; its mass data
   comes from an earlier project (`vessels/kitefoil/kitefoil.py`).
+- The MiniPOC and the POC have the parameter `full_band` too: 0 (the default) is the solve of the
+  flight, 1 is the solve of a take-off from rest (MiniPOC 1.0 to 8.0 m/s, POC 2.0 m/s to 35 kt; below
+  that the straight wake). The run files `vessels/minipoc/plant_take_off.py` and
+  `vessels/poc/plant_take_off.py` start with the hulls on calm water. They need the drag tables of
+  that solve (`scripts/make_tables.py`) and the hull tables (`hs hull`). The flights are in
+  `docs/validation/hull.md`, section 10 (`scripts/boat_take_off.py`).
 - `vessels/sifly/`: the SiFly, an eFoil board with one mast, a T main foil, a pod with a
   propeller and an elevator with two moving panels (`vessels/sifly/sifly.py`). The board is a hull
   body: it touches the water when the store has its tables (`hs hull`). The parameter `elevator_way_a` chooses the elevator (0, the

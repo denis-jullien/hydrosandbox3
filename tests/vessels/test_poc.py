@@ -74,7 +74,8 @@ def test_the_craft_has_the_parts_of_the_full_poc(loaded):
     assert craft.references == ()
     assert [Path(d.file).name for d in craft.display] == ["hull.glb"]
     assert loaded.params == (hs.Parameter("mass_kg", 30000.0, 16000.0, 30000.0, 30000.0),
-                             hs.Parameter("incidence_deg", 2.0, -5.0, 5.0, 2.0))
+                             hs.Parameter("incidence_deg", 2.0, -5.0, 5.0, 2.0),
+                             hs.Parameter("full_band", 0.0, 0.0, 1.0, 0.0))
 
 
 def test_the_parts_read_the_two_gomboc_files(loaded):
@@ -234,11 +235,12 @@ def test_the_craft_needs_four_section_tables(loaded, tmp_path):
 
 
 @pytest.mark.parametrize("params", [
-    {"incidence_deg": -5.0}, {"incidence_deg": 5.0}, {"mass_kg": 16000.0}, {"mass_kg": 30000.0}])
+    {"incidence_deg": -5.0}, {"incidence_deg": 5.0}, {"mass_kg": 16000.0}, {"mass_kg": 30000.0},
+    {"full_band": 1.0}])
 def test_the_craft_loads_at_the_ends_of_its_parameters(params, tmp_path):
     # With the gates (`hs.mesh`): at the ends of the incidence the gate `junction_clearance` and
     # the ring move at the stated length hold too (58 gates, 0 failed at -5 and 5 degrees,
-    # measured in the final review).
+    # measured in the final review), and with the solve of the take-off (`full_band`).
     craft, solve = _plain(params)
     made = hs.mesh(craft, solve, store=Store(tmp_path / "kept"))
     assert made.report.passed, made.report.table()

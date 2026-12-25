@@ -179,15 +179,27 @@ def craft(p: hs.Params) -> hs.Craft:
 
 
 def solve(p: hs.Params) -> hs.Solve:
-    """The settings that this boat is solved with by default. Not a part of the craft."""
-    settings = hs.Solve(
-        # 12.5 ms: 4 steps in one period (0.05 s) of the FS2 controller. The band is 15 to 35 kt
-        # (Q5). 35 kt: the largest SOG target (APTargets.bic:31).
-        dt_s=0.0125,
-        # The first flight of the POC is at 25 kt and 1.0 m (decision 5 of Denis, 2026-12-20).
-        reference_speed_ms=25 * KNOT_MS,
-        speed_range_ms=(15 * KNOT_MS, 35 * KNOT_MS),
-        tables="kept")                       # the drag tables of the store
+    """The settings that this boat is solved with by default. Not a part of the craft. `p` gives
+    the parameter `full_band`: 0 (the default), or 1 for a take-off from rest."""
+    if p.number("full_band", 0, low=0, high=1) == 1:
+        # The wake is long enough from 2 m/s, and it is the straight wake below that speed
+        # (docs/superpowers/specs/2026-12-25-hull-take-off-landing-design.md, section 3).
+        settings = hs.Solve(
+            dt_s=0.0125,
+            reference_speed_ms=25 * KNOT_MS,
+            speed_range_ms=(2.0, 35 * KNOT_MS),
+            step_ratio_limits=(0.1, 2.0),  # at 2 m/s the step is fine for the lattice
+            straight_wake_below_ms=2.0,    # no source: 1 m/s of the MiniPOC on the scale of the POC
+            tables="kept")
+    else:
+        settings = hs.Solve(
+            # 12.5 ms: 4 steps in one period (0.05 s) of the FS2 controller. The band is 15 to 35 kt
+            # (Q5). 35 kt: the largest SOG target (APTargets.bic:31).
+            dt_s=0.0125,
+            # The first flight of the POC is at 25 kt and 1.0 m (decision 5 of Denis, 2026-12-20).
+            reference_speed_ms=25 * KNOT_MS,
+            speed_range_ms=(15 * KNOT_MS, 35 * KNOT_MS),
+            tables="kept")                       # the drag tables of the store
     # The chordwise counts that the rule of `Solve.part` gives at 10 ms. At 12.5 ms the rule gives
     # longer rings, and the step_ratio gate of the elevators fails at 15 kt (0.4986, limit 0.5).
     # With these counts each gate passes from 15 to 35 kt.

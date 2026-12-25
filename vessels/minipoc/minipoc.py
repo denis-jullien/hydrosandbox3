@@ -145,7 +145,18 @@ def craft(p: hs.Params) -> hs.Craft:
 
 
 def solve(p: hs.Params) -> hs.Solve:
-    """The settings that this boat is solved with by default. Not a part of the craft."""
+    """The settings that this boat is solved with by default. Not a part of the craft. `p` gives
+    the parameter `full_band`: 0 (the default), or 1 for a take-off from rest."""
+    if p.number("full_band", 0, low=0, high=1) == 1:
+        # The wake is long enough from 1 m/s, and it is the straight wake below that speed
+        # (docs/superpowers/specs/2026-12-25-hull-take-off-landing-design.md, section 3).
+        return hs.Solve(
+            dt_s=0.005,
+            reference_speed_ms=6.0,
+            speed_range_ms=(1.0, 8.0),
+            step_ratio_limits=(0.1, 2.0),  # at 1 m/s the step is fine for the lattice
+            straight_wake_below_ms=1.0,    # no source; the value of the SiFly
+            tables="kept")
     return hs.Solve(
         # 5 ms as the earlier typed MiniPOC. The step_ratio gate passes at 4.5 and 8 m/s
         # (largest 1.846 at 8 m/s, limit 2).

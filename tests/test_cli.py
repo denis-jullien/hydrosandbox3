@@ -427,10 +427,11 @@ def test_describe_of_the_minipoc_craft_file_is_that_of_its_project(tmp_path, cap
     assert "/home/" not in out and str(ROOT) not in out and str(tmp_path) not in out
     assert doc["params"] == {"set": None, "parameters": [
         {"name": "mass_kg", "value": 55.54, "low": 45.0, "high": 75.0, "written": 55.54},
-        {"name": "incidence_deg", "value": 2.0, "low": -5.0, "high": 5.0, "written": 2.0}]}
+        {"name": "incidence_deg", "value": 2.0, "low": -5.0, "high": 5.0, "written": 2.0},
+        {"name": "full_band", "value": 0.0, "low": 0.0, "high": 1.0, "written": 0.0}]}
     code, text, _ = run_all(capsys, "describe", path)
     _, saved_text, _ = run_all(capsys, "describe", str(MINIPOC_PROJECT))
-    body, params = text.split("\n\nparameters (2), ")
+    body, params = text.split("\n\nparameters (3), ")
     # The sites are in the last column of their table: no other column moves.
     assert code == 0 and re.sub(r"minipoc/minipoc\.py:\d+", "SITE", body) + "\n" == (
         saved_text.replace("vessels/minipoc/minipoc.py", "SITE"))
@@ -438,7 +439,8 @@ def test_describe_of_the_minipoc_craft_file_is_that_of_its_project(tmp_path, cap
         "from the values written in the craft file:",
         "  parameter      value  range     written",
         "  mass_kg        55.54  45 to 75  55.54",
-        "  incidence_deg  2      -5 to 5   2"]
+        "  incidence_deg  2      -5 to 5   2",
+        "  full_band      0      0 to 1    0"]
 
 
 def test_check_of_the_minipoc_craft_file_is_that_of_its_project(tmp_path, capsys, monkeypatch):

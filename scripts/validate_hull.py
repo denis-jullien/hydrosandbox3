@@ -5,7 +5,7 @@ section 7, `2026-12-24-poc-hull-contact-design.md`, section 6, and
 (`2026-12-24-sifly-take-off-design.md`, T4 to T6; the record `docs/validation/sifly.md`).
 
     pixi run python scripts/validate_hull.py wedges
-    pixi run python scripts/validate_hull.py float|steps|cfd --store <folder> [--vessel poc]
+    pixi run python scripts/validate_hull.py float|steps|cfd|crash --store <folder> [--vessel poc]
     pixi run python scripts/validate_hull.py float|steps|tow --store <folder> --vessel sifly
     pixi run python scripts/validate_hull.py plate
     pixi run python scripts/validate_hull.py ferry
@@ -71,6 +71,9 @@ class Vessel:
     """In `steps` the foils carry the weight, so it is left out."""
     contacts: tuple[tuple[float, ...], ...]
     """(speed down m/s, trim deg, forward speed m/s, heel deg, side speed m/s)."""
+    crashes: tuple[tuple[float, ...], ...] = ()
+    """The same five values for `crash`."""
+    crash_s: float = 0.0
 
 
 VESSELS = {
@@ -79,14 +82,18 @@ VESSELS = {
         (0.862667, 0.0, -0.266667), ("hull_stbd", "hull_port"), False,
         0.1, 5e-3, 2.5e-4, 0.02, 0.2, False,
         ((0.5, 0, 0, 0, 0), (1, 0, 0, 0, 0), (2, 0, 0, 0, 0), (1, 3, 0, 0, 0), (0.5, 3, 6, 0, 0),
-         (1, -3, 6, 0, 0), (0.5, 1, 6, 8, 0), (0.5, 2, 6, 0, 1.0))),
+         (1, -3, 6, 0, 0), (0.5, 1, 6, 8, 0), (0.5, 2, 6, 0, 1.0)),
+        ((1, 2, 6, 0, 0), (1, -5, 6, 0, 0), (1.5, -10, 6, 0, 0), (1.5, -15, 6, 0, 0),
+         (1, 2, 6, 25, 0), (1.5, -15, 6, 25, 0)), 1.5),
     "poc": Vessel(
         ROOT / "vessels/poc/poc.py", ROOT / "docs/validation/hull_cfd_poc.csv",
         (6.439597, 0.0, 0.0), ("hull_port",), True,
         1.0, 12.5e-3, 5e-4, 0.05, 0.5, True,
         ((1, 0, 0, 0, 0), (2, 0, 0, 0, 0), (0.5, 0, 12.86, 0, 0), (1, 0, 12.86, 0, 0),
          (2, 0, 12.86, 0, 0), (1, 2, 12.86, 0, 0), (1, -2, 12.86, 0, 0), (0.5, 0, 12.86, 8, 0),
-         (0.5, 0, 12.86, 20, 0), (0.5, 0, 12.86, 20, 1), (1, 0, 18, 0, 0), (1, 3, 7.7, 0, 0))),
+         (0.5, 0, 12.86, 20, 0), (0.5, 0, 12.86, 20, 1), (1, 0, 18, 0, 0), (1, 3, 7.7, 0, 0)),
+        ((1.5, 2, 12.86, 0, 0), (1.5, -5, 12.86, 0, 0), (2.5, -10, 12.86, 0, 0),
+         (2.5, -15, 12.86, 0, 0), (1.5, 2, 12.86, 25, 0), (2.5, -15, 12.86, 25, 0)), 3.0),
     "sifly": Vessel(
         ROOT / "vessels/sifly/sifly.py", None, (0.0, 0.0, 0.0), (), False,
         0.06, 5e-3, 2.5e-4, 0.02, 0.3, False,
@@ -149,18 +156,20 @@ class Boat:
         return max(float(s.immersion_m(pose, calm).max()) for s in self.strips) * float(
             np.hypot(rotation[2, 1], rotation[2, 2]))
 
-    def drop(self, contact: tuple[float, ...], dt: float,
-             gap_m: float) -> tuple[float, float, float, float]:
-        """A free contact: the largest upward acceleration (mean over `mean_s`, g), and the roll,
-        the pitch (deg) and the depth of the origin (m) at the end."""
+    def fall(self, contact: tuple[float, ...], dt: float, gap_m: float,
+             end_s: float) -> np.ndarray:
+        """A contact with no foils and no thrust: for each step the upward and the backward
+        acceleration of the centre of gravity (level axes, g), the roll and the pitch (deg), the
+        depth of the origin and the largest immersion of a station (m) and the forward speed
+        (m/s)."""
         down, trim, forward, heel, side = contact
         q = body.quaternion(np.radians(heel), np.radians(trim))
         r = body.rotation(q)
         nu = np.r_[r.T @ [forward, side, down], 0.0, 0.0, 0.0]
         p = np.array([0.0, 0.0, -self.lowest_m(r) - gap_m])
         last: list[Any] = [None] * len(self.strips)
-        up = []
-        for _ in range(round(self.vessel.end_s / dt)):
+        rows = []
+        for _ in range(round(end_s / dt)):
             r = body.rotation(q)
             q1, p1 = body.pose_step(q, p, nu, dt)
             last = [s.load(start=Pose(r, p), end=Pose(body.rotation(q1), p1), nu=nu, dt_s=dt,
@@ -172,12 +181,21 @@ class Boat:
                 wrench=sum(x.wrench for x in last) + self.weight(r) * (not self.vessel.carried))
             nu, a = out.nu, out.accel
             q, p = body.pose_step(q, p, nu, dt)
-            up.append(-body.rotation(q)[2] @ (a[:3] + np.cross(a[3:], self.cg)
-                                              + np.cross(nu[3:], nu[:3])) / G_MS2)
+            r = body.rotation(q)
+            g = r @ (a[:3] + np.cross(a[3:], self.cg) + np.cross(nu[3:], nu[:3])) / G_MS2
+            rows.append((-g[2], -g[0], *np.degrees(body.roll_pitch(q)), p[2],
+                         max(float(x.immersion_m.max()) for x in last), float(r[0] @ nu[:3])))
+        return np.array(rows)
+
+    def drop(self, contact: tuple[float, ...], dt: float,
+             gap_m: float) -> tuple[float, float, float, float]:
+        """A free contact: the largest upward acceleration (mean over `mean_s`, g), and the roll,
+        the pitch (deg) and the depth of the origin (m) at the end."""
+        rows = self.fall(contact, dt, gap_m, self.vessel.end_s)
         n = round(self.vessel.mean_s / dt)
-        roll, pitch = np.degrees(body.roll_pitch(q))
-        return float(np.convolve(up, np.ones(n) / n, "valid").max()), float(roll), float(
-            pitch), float(p[2])
+        up = float(np.convolve(rows[:, 0], np.ones(n) / n, "valid").max())
+        roll, pitch, depth = rows[-1, 2:5]
+        return up, float(roll), float(pitch), float(depth)
 
 
 def _wet_volume(tri: np.ndarray) -> tuple[float, np.ndarray]:
@@ -499,6 +517,43 @@ def landing() -> None:
               "within 20 %")
 
 
+def _crash(args: tuple[Vessel, Path, tuple[float, ...]]) -> str:
+    vessel, store, contact = args
+    with one_blas_thread():
+        boat = Boat(replace(vessel, carried=False), store)
+        full = min(float(s.tables.immersion_m[-1]) for s in boat.strips)
+        cells, ends = [], []
+        for dt in (vessel.dt_s, vessel.dt_s / 4):
+            r = boat.fall(contact, dt, 1e-3, vessel.crash_s)
+            n = round(vessel.mean_s / dt)
+            up, back = (np.convolve(r[:, k], np.ones(n) / n, "valid").max() for k in (0, 1))
+            cells.append(f"{up:.1f}, {back:.1f} | {r[:, 3].min():.1f} to {r[:, 3].max():.1f} "
+                         f"| {np.abs(r[:, 2]).max():.0f} | {r[:, 5].max():.3f} | {r[-1, 6]:.2f}")
+            ends.append((r[:, 5].max(), r[-1, 6], r[:, 3].min(), r[:, 3].max()))
+    (d1, u1, *p1), (d4, u4, *p4) = ends
+    down, trim, forward, heel, _ = contact
+    turn = max(abs(a - b) for a, b in zip(p1, p4, strict=True)) / (max(p4) - min(p4))
+    return (f"| {trim:g}, {heel:g} | {down:g}, {forward:g} | " + " | ".join(cells)
+            + f" | {100 * abs(d1 / d4 - 1):.0f}, {100 * abs(u1 / u4 - 1):.0f}, {100 * turn:.0f} "
+            f"| {full:.2f} |")
+
+
+def crash(vessel: Vessel, store: Path) -> None:
+    """D2: the hulls and the weight alone from the speed of flight, no foils, no thrust and no
+    deck, at the step of the flight and at a quarter of it."""
+    if not vessel.crashes:
+        raise SystemExit(f"{vessel.craft.stem} has no crash cases")
+    print("Up, back: the largest acceleration, mean over "
+          f"{1e3 * vessel.mean_s:g} ms, g. The first group is at {1e3 * vessel.dt_s:g} ms, the "
+          f"second at {250 * vessel.dt_s:g} ms; {vessel.crash_s:g} s.\n")
+    one = "Up, back | Pitch, deg | Roll, largest | Deepest, m | End speed, m/s"
+    print(f"| Trim, heel, deg | Down, forward, m/s | {one} | {one} | Change of depth, speed, "
+          "pitch range, % | Table to, m |\n|" + "---|" * 14)
+    with ProcessPoolExecutor(6, mp_context=get_context("spawn")) as pool:
+        for row in pool.map(_crash, [(vessel, store, c) for c in vessel.crashes]):
+            print(row, flush=True)
+
+
 def tow(vessel: Vessel, store: Path) -> None:
     """T6 of the SiFly design: the hull alone, towed at its centre of gravity, free to heave and
     trim: each steady position that is found from a grid of starts."""
@@ -614,7 +669,7 @@ def flight() -> None:
 def main() -> None:
     parser = argparse.ArgumentParser(description=__doc__.split("\n\n")[0])
     parser.add_argument("check", choices=("wedges", "float", "steps", "cfd", "flight", "plate",
-                                          "ferry", "landing", "tow"))
+                                          "ferry", "landing", "tow", "crash"))
     parser.add_argument("--vessel", choices=tuple(VESSELS), default="minipoc")
     parser.add_argument("--store", type=Path, default=os.environ.get("HS_STORE"))
     args = parser.parse_args()
@@ -632,7 +687,7 @@ def main() -> None:
         if args.vessel != "minipoc":
             parser.error("flight is for the minipoc only")
         return flight()
-    return {"float": floating, "steps": steps, "cfd": cfd, "tow": tow}[args.check](
+    return {"float": floating, "steps": steps, "cfd": cfd, "tow": tow, "crash": crash}[args.check](
         VESSELS[args.vessel], Path(args.store))
 
 
