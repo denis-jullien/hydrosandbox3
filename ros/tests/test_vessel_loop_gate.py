@@ -97,16 +97,30 @@ def test_the_parser_takes_a_strategy_and_has_no_loop_option():
 
 def test_the_node_gets_the_strategy_and_the_setpoint_of_the_trim():
     a = argparse.Namespace(vessel="sifly", strategy="lqi", raise_at_step=None,
-                           cache_dir=None, set=[])
+                           cache_dir=None, set=[], node_parameter=[])
     command = gate.node_command(a, {"height_m": 0.2, "surge_ms": 5.99})
     assert command[:4] == ["ros2", "run", "fcs_controller_node", "sifly"]
     assert command[4:] == ["--ros-args", "-p", "strategy:=lqi", "-p", "height:=0.2",
                            "-p", "speed:=5.99", "-p", "turn_rate:=0.0"]
 
 
+def test_a_node_parameter_is_the_last_parameter_of_the_node():
+    a = gate.parse(["first-loop", "--vessel", "poc", "--folder", "/x", "--node-parameter",
+                    "stage_weights=a=1,b=2"])
+    command = gate.node_command(a, {"height_m": 0.2, "surge_ms": 5.99})
+    assert command[-4:] == ["-p", "turn_rate:=0.0", "-p", "stage_weights:=a=1,b=2"]
+
+
+@pytest.mark.parametrize("text", ["stage_weights", "=1"])
+def test_a_node_parameter_needs_a_name_and_a_value(text):
+    with pytest.raises(SystemExit) as stop:
+        gate.parse(["first-loop", "--vessel", "poc", "--folder", "/x", "--node-parameter", text])
+    assert stop.value.code == 2
+
+
 def test_a_raise_runs_the_test_entry_point_of_fs2():
     a = argparse.Namespace(vessel="sifly", strategy="tracking", raise_at_step=400,
-                           cache_dir=None, set=[])
+                           cache_dir=None, set=[], node_parameter=[])
     command = gate.node_command(a, {"height_m": 0.2, "surge_ms": 5.99})
     assert command[:3] == ["python", str(gate.RAISE_ENTRY), "400"]
     assert "strategy:=tracking" in command
@@ -133,7 +147,7 @@ def _q(pitch_rad: float) -> tuple[float, float, float, float]:
 
 def test_the_minipoc_node_gets_the_height_of_the_controller_point():
     a = argparse.Namespace(vessel="minipoc", strategy="lqi", raise_at_step=None,
-                           cache_dir=None, set=[])
+                           cache_dir=None, set=[], node_parameter=[])
     command = gate.node_command(a, {"height_m": 0.2, "surge_ms": 6.0})
     assert command[:4] == ["ros2", "run", "fcs_controller_node", "minipoc"]
     assert "height:=0.2" in command and "speed:=6.0" in command
