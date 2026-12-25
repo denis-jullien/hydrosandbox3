@@ -350,6 +350,16 @@ from hydrosandbox.solver.device.surface import (
     write_wave_frame,
 )
 from hydrosandbox.solver.device.velocity import launch_matrix
+from hydrosandbox.solver.device.ventilation import (
+    AirArrays,
+    air_arrays,
+    air_values,
+    launch_air_out,
+    launch_air_pass,
+    launch_air_start,
+    launch_wet,
+    write_air,
+)
 from hydrosandbox.solver.device.wake import (
     WakeBuffer,
     launch_right_side,
@@ -378,6 +388,7 @@ from hydrosandbox.solver.surface import (
     WAKE_ON_PLANE_KIND,
     Pose,
 )
+from hydrosandbox.solver.ventilation import AIR_PASSES, AirInput
 
 RESIDUAL_LINE = "solve residual {value:.1e} above 1e-05"
 """The health line of a step whose relative residual is above `RESIDUAL_BAND` (decision 5), or
@@ -563,7 +574,9 @@ class DeviceStepOutput:
     else None. `strip_wet` (S,): with the image the wet fraction of each strip of the cut at the
     plane (`reference.cut.Cut.strip_wet`, fp32 values), else None. `blocks_made`: the count of
     group blocks of the preconditioner that the device made again in the step, in all its runs
-    (module docstring; 0 with no cut)."""
+    (module docstring; 0 with no cut). `wet_cl`, `air_margin` (S,): of a ventilated step
+    (`reference.step.StepOutput`), else None; such a step gives `lift_incidence` in each lift
+    mode."""
 
     time_s: float
     part_wrench: NDArray[np.float64]
@@ -579,6 +592,8 @@ class DeviceStepOutput:
     lift_stall: StripStall | None = None
     strip_wet: NDArray[np.float64] | None = None
     blocks_made: int = 0
+    wet_cl: NDArray[np.float64] | None = None
+    air_margin: NDArray[np.float64] | None = None
 
 
 @dataclass(frozen=True)
@@ -603,7 +618,7 @@ class DevicePending:
     or None, its `preconditioned_at` (`_preconditioned_at`) or None and its dry set
     `preconditioner_dry` or None; `pose`: the pose of the step with the image (the place of a
     preconditioner that the device makes in the step), else None; `sea`: True for a step with a
-    sea (a step that runs again runs the sea graph)."""
+    sea (a step that runs again runs the sea graph); `air`: True for a ventilated step."""
 
     state: DeviceState
     time_s: float
@@ -617,6 +632,7 @@ class DevicePending:
     pose: Pose | None = None
     sea: bool = False
     preconditioner_dry: NDArray[np.int32] | None = None
+    air: bool = False
 
 
 @dataclass(frozen=True)
@@ -910,6 +926,14 @@ class DeviceEngine:
         if self._wave is not None:
             self._wave_offset = self._flags
             self._flags += WAVE_VALUES
+        # The arrays of the ventilated strips: only with section tables, a lift record and a
+        # surface; their values before the moments of the flaps.
+        self._air: AirArrays | None = None
+        self._air_offset = -1
+        if self._lift is not None and self._cut is not None:
+            self._air = air_arrays(dl, self._coupling, self._cut.strip_wet, device)
+            self._air_offset = self._flags
+            self._flags += air_values(dl)
         self._flags += dl.flaps
         self._out = wp.zeros(self._flags + OUTPUT_VALUES, dtype=wp.float32, device=device)
         # The pinned host copy of `_out` (lever H2): the graph copies `_out` there.
@@ -929,6 +953,9 @@ class DeviceEngine:
         # (plan C, ruling C9). The arrays of the sea exist and hold zeros, and the capture reads
         # no value of a sea step. Always None with `graph` False.
         self._sea_graph: Any = None
+        # The graphs of a ventilated step, with no sea and with a sea: captured at the first such
+        # step (`_run_graph`).
+        self._air_graphs: dict[bool, Any] = {}
         self._captive_graphs: tuple[Any, Any, Any, Any] | None = None
         if graph:
             with wp.ScopedCapture(device=device) as capture:
@@ -1122,10 +1149,10 @@ class DeviceEngine:
 
     # The step.
 
-    def _launch(self, sea: bool = False) -> None:
+    def _launch(self, sea: bool = False, air: bool = False) -> None:
         """The launches of one march step (module docstring), with the state arrays of the
         graph. `sea` True: the launches of a step with a sea (the sea graph); False: the
-        launches of today."""
+        launches of today. `air` True: those of a ventilated step (`ventilation`)."""
         dl, form, device, settings = self._step_dl, self._form, self._device, self._settings
         inputs, geometry, patch, wake = self._inputs, self._geometry, self._patch, self._wake
         state, solver, loads = self._resident_arrays, self._solver, self._loads
@@ -1164,11 +1191,25 @@ class DeviceEngine:
         if wave is not None and cut is not None and image is not None:
             launch_wave_right(wave, geometry, cut, image, state.gamma, self._right, device)
         coupling, lift_dev = self._coupling, self._lift
-        if coupling is not None:
+        vent = self._air if air else None
+        if vent is not None:
+            wp.copy(vent.right, self._right)
+            self._solve(state.gamma)
+            launch_wet(dl, self._ring_lift, vent, solver.x, device)
+            launch_air_start(dl, state.lift_incidence, self._ring_lift, vent, self._right,
+                             device)
+        elif coupling is not None:
             launch_coupling_start(dl, state.lift_incidence, self._ring_lift, coupling,
                                   self._right, device)
         self._solve(state.gamma)
-        if coupling is not None and lift_dev is not None:
+        if vent is not None and lift_dev is not None:
+            for _ in range(AIR_PASSES):
+                launch_air_pass(dl, inputs, lift_dev, solver.x, self._ring_lift, coupling, vent,
+                                self._right, device, apply=True)
+                self._solve(solver.x)
+            launch_air_pass(dl, inputs, lift_dev, solver.x, self._ring_lift, coupling, vent,
+                            self._right, device, apply=False)
+        elif coupling is not None and lift_dev is not None:
             for _ in range(coupling.passes):
                 launch_coupling_pass(dl, inputs, lift_dev, solver.x, self._ring_lift, coupling,
                                      self._right, device, apply=True)
@@ -1209,6 +1250,9 @@ class DeviceEngine:
         if coupling is not None:
             launch_coupling_out(dl, coupling, self._fault, self._out, self._coupling_offset,
                                 state.lift_incidence, device)
+        if vent is not None:
+            launch_air_out(dl, vent, self._fault, self._out, self._air_offset,
+                           state.lift_incidence, device)
         wp.launch(pack, dim=self._out.shape[0], device=device,
                   inputs=[loads.part_wrench, loads.strip_force, loads.strip_moment,
                           loads.flap_moment, solver.residual, self._fault, wake.flags,
@@ -1246,7 +1290,8 @@ class DeviceEngine:
 
     def start(self, state: DeviceState, nu: NDArray[np.float64], angles: Mapping[Signal, float],
               gust: Gust | None = None, shift_m: NDArray[np.float64] | None = None, *,
-              pose: Pose | None = None, sea: SeaStep | None = None) -> DevicePending:
+              pose: Pose | None = None, sea: SeaStep | None = None,
+              air: AirInput | None = None) -> DevicePending:
         """The first half of a march step of `state` at the time `state.steps_done * dt_s`:
         `nu` (6,), the joint and flap angles `angles` (a missing angle is 0), the gust `gust`
         with the body origin at `shift_m` (3,) in the water axes (None: at the origin). It writes
@@ -1273,8 +1318,14 @@ class DeviceEngine:
         array of the engine is written; the state and the pending step do not change): a gust
         and a sea in one step (as `reference.step.step`); a `pose` that is given with a sea and
         is not the plane `sea.plane` (the four values of the pose slot differ; as
-        `reference.step.step`); a sea with more rows than `sea_step.SEA_ROWS`."""
+        `reference.step.step`); a sea with more rows than `sea_step.SEA_ROWS`.
+
+        `air`: the ventilated strips (`ventilation`), or None. It needs section tables, a lift
+        record and a surface (else `ValueError`, as `reference.step.step`)."""
         self._no_pending("start")
+        if air is not None and self._air is None:
+            raise ValueError("DeviceEngine.start: ventilated strips need section tables, a lift "
+                             "record and a pose (a fault of the code, not of the input)")
         if gust is not None and sea is not None:
             raise ValueError(
                 "DeviceEngine.start: the step has a gust and a sea; the case refuses them in "
@@ -1321,7 +1372,9 @@ class DeviceEngine:
                     wave_low = write_wave_frame(self._wave, pose, values)
             try:
                 self._load(state)
-                self._run_graph(sea is not None)
+                if air is not None and self._air is not None:
+                    write_air(self._air, air)
+                self._run_graph(sea is not None, air is not None)
             except BaseException:
                 # The graph may have made blocks: forget the preconditioner on the device.
                 self._preconditioner = None
@@ -1329,7 +1382,7 @@ class DeviceEngine:
             pending = DevicePending(state, time_s, bool(values.reshape(6)[0] > 0.0),
                                     dict(angles), poses, None, wave_low, made, preconditioned_at,
                                     None if self._cut is None else pose, sea=sea is not None,
-                                    preconditioner_dry=made_dry)
+                                    preconditioner_dry=made_dry, air=air is not None)
         self._pending = pending
         return pending
 
@@ -1387,6 +1440,11 @@ class DeviceEngine:
                                "fault of the code: the gate is open in that run)")
         no_wake = bool(after[NO_WAKE])
         lift_incidence, lift_residual, lift_stall = self._unpack_coupling(out)
+        wet_cl, air_margin = None, None
+        if pending.air:
+            lift_incidence, wet_cl, air_margin = (
+                read_only(row, np.float64) for row in
+                out[self._air_offset: self._air_offset + air_values(self._dl)].reshape(3, -1))
         on_plane = 0 if self._plane_offset is None else int(out[self._plane_offset])
         cut_lines, strip_wet = self._unpack_cut(out, self._cut_offset)
         health = step_health(
@@ -1437,6 +1495,8 @@ class DeviceEngine:
             lift_stall=lift_stall,
             strip_wet=strip_wet,
             blocks_made=blocks_made,
+            wet_cl=wet_cl,
+            air_margin=air_margin,
         )
 
     def _blocks_made(self, out: NDArray[np.float64]) -> int:
@@ -1490,11 +1550,18 @@ class DeviceEngine:
             self._gate.assign(np.array([0 if open_ else 1], dtype=np.int32))
             self._gate_open = open_
 
-    def _run_graph(self, sea: bool = False) -> None:
+    def _run_graph(self, sea: bool = False, air: bool = False) -> None:
         """Launch the graph of the step (or the same launches one by one with no graph). `sea`
-        True: the sea graph (captured at the build, as the graph with no sea)."""
+        True: the sea graph (captured at the build, as the graph with no sea). `air` True: the
+        graph of a ventilated step, captured here the first time."""
         if self._graph is None:
-            self._launch(sea=sea)
+            self._launch(sea=sea, air=air)
+        elif air:
+            if sea not in self._air_graphs:
+                with wp.ScopedCapture(device=self._device) as capture:
+                    self._launch(sea=sea, air=True)
+                self._air_graphs[sea] = capture.graph
+            wp.capture_launch(self._air_graphs[sea])
         else:
             wp.capture_launch(self._sea_graph if sea else self._graph)
 
@@ -1511,7 +1578,7 @@ class DeviceEngine:
         try:
             blocks.force.fill_(1)
             self._open_gate(True)
-            self._run_graph(pending.sea)
+            self._run_graph(pending.sea, pending.air)
             wp.synchronize_device(self._device)
         finally:
             # Also when the second run raises: a later step must not make each block again.

@@ -91,6 +91,7 @@ from hydrosandbox.solver.reference.step import (
 from hydrosandbox.solver.reference.waves import WaveSetup
 from hydrosandbox.solver.sea_step import SEA_ROWS, SeaStep
 from hydrosandbox.solver.surface import Pose, pose_of
+from hydrosandbox.solver.ventilation import AirInput
 
 
 def platform_of(engine: str, device: str | None = None) -> str:
@@ -206,6 +207,8 @@ class EngineStep(NamedTuple):
       (`reference.cut.Cut.strip_wet`, 0 for a dry strip; free-surface design 5.3). None with no
       cut, when the step has a fault, and from an engine that gives none. The section hinge
       moment reads it (`hinge.flap_section_moments`, `wet`).
+    - `wet_cl`, `air_margin`: (S,), of a step with ventilated strips
+      (`reference.step.StepOutput`); else None.
     """
 
     part_wrench: NDArray[np.float64] | None
@@ -218,6 +221,8 @@ class EngineStep(NamedTuple):
     lift_incidence: NDArray[np.float64] | None = None
     lift_stall: StripStall | None = None
     strip_wet: NDArray[np.float64] | None = None
+    wet_cl: NDArray[np.float64] | None = None
+    air_margin: NDArray[np.float64] | None = None
 
 
 @dataclass(frozen=True)
@@ -291,7 +296,7 @@ class Engine(Protocol):
     def new_state(self, gamma: NDArray[np.float64] | None = None) -> Any: ...
 
     def start(self, state: Any, nu: NDArray[np.float64], angles: Mapping[Signal, float],
-              water: Water) -> PendingStep: ...
+              water: Water, *, air: AirInput | None = None) -> PendingStep: ...
 
     def finish(self, pending: PendingStep) -> EngineStep: ...
 
@@ -451,7 +456,7 @@ class ReferenceEngine:
         return state
 
     def start(self, state: FlowState, nu: NDArray[np.float64], angles: Mapping[Signal, float],
-              water: Water) -> PendingStep:
+              water: Water, *, air: AirInput | None = None) -> PendingStep:
         """The first half of a march step of `state` at `nu` (6,) and `angles`
         (`reference.step.step`) in the water of the step `water` (`sim.water`, design 19.45):
         - `Calm(plane)`: calm water, at the pose `plane` of the state at the start of the step
@@ -463,6 +468,7 @@ class ReferenceEngine:
           the onset, and the pose is the plane of the sea step, for each `free_surface` value
           (with `"none"` the solver only compares it with the plane of the sea step: no value
           of the flow reads it).
+        `air`: the ventilated strips of the step, or None.
         A value of another type gives `TypeError`, with no step pending and `state` as it was.
         On the host there is nothing to overlap: it makes the
         whole step, and `finish` gives its result. A step that is done writes `state`; a step
@@ -474,7 +480,7 @@ class ReferenceEngine:
             nu, angles,
             None if gust is None or shift_m is None
             else lambda points, time_s: gust.velocity_ms(points + shift_m),
-            pose, sea)
+            pose, sea, air)
         out = step(self._layout, self._settings, state, inputs)
         if isinstance(out, StepFault):
             made = EngineStep(None, None, out.health_lines, None)
@@ -489,6 +495,8 @@ class ReferenceEngine:
                 np.array(out.loads.flap_moment_nm, dtype=np.float64),
                 out.lift_incidence,
                 strip_wet=out.strip_wet,
+                wet_cl=out.wet_cl,
+                air_margin=out.air_margin,
             )
         self._pending = PendingStep(made)
         return self._pending
@@ -663,13 +671,14 @@ class WarpEngine:
         return self._engine.new_state(gamma)
 
     def start(self, state: Any, nu: NDArray[np.float64], angles: Mapping[Signal, float],
-              water: Water) -> PendingStep:
+              water: Water, *, air: AirInput | None = None) -> PendingStep:
         """The first half of a march step of `state` at `nu` (6,) and `angles`
         (`DeviceEngine.start`) in the water of the step `water`, as in
         `ReferenceEngine.start`: `Calm(plane)` at the pose `plane` against calm water (as in
         `captive`); a `GustStep` also gives its gust and its body origin `shift_m` to the
         device; a `SeaStep` (a free flight in a sea, `advance`; the sea graph) gives its plane
-        as the pose, for each `free_surface` value. Check the values, write the inputs and
+        as the pose, for each `free_surface` value. `air`: the ventilated strips, or
+        None. Check the values, write the inputs and
         launch the graph. It does not wait for the device. A value that is not finite makes no
         launch: the result holds the fault. A value of `water` of another type gives
         `TypeError` before a write or a launch. A step that is pending gives `RuntimeError`: the
@@ -679,7 +688,7 @@ class WarpEngine:
             raise _pending_error("WarpEngine")
         gust, shift_m, pose, sea = solver_arguments(water)
         return PendingStep(self._engine.start(state, nu, angles, gust, shift_m, pose=pose,
-                                              sea=sea))
+                                              sea=sea, air=air))
 
     def finish(self, pending: PendingStep) -> EngineStep:
         """The second half of the step `pending` of `start` (`DeviceEngine.finish`): wait for
@@ -695,7 +704,8 @@ class WarpEngine:
             return EngineStep(None, None, out.health_lines, None)
         return EngineStep(out.part_wrench, out.strip_force_n, out.health_lines, out.drag,
                           out.strip_moment_nm, out.strip_drag_moment_nm, out.flap_moment_nm,
-                          out.lift_incidence, out.lift_stall, out.strip_wet)
+                          out.lift_incidence, out.lift_stall, out.strip_wet, out.wet_cl,
+                          out.air_margin)
 
     def step(self, state: Any, nu: NDArray[np.float64], angles: Mapping[Signal, float],
              water: Water) -> EngineStep:

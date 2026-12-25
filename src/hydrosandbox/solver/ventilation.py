@@ -25,7 +25,7 @@ from __future__ import annotations
 
 import math
 from dataclasses import dataclass
-from typing import Final
+from typing import Final, NamedTuple
 
 import numpy as np
 from numpy.typing import ArrayLike, NDArray
@@ -40,6 +40,10 @@ from hydrosandbox.solver.wave_table import G_MS2
 
 FACE_POINTS: Final = 4000
 """The count of points of the integrals of `face_angle` (midpoint rule in the angle)."""
+
+AIR_PASSES: Final = 3
+"""The passes of the coupling in one march step with ventilated strips. A numerical choice: one
+pass closes about half of the difference, and the correction goes on from step to step."""
 
 
 def _moment_angle(slope: NDArray[np.float64], theta: NDArray[np.float64]) -> float:
@@ -146,8 +150,10 @@ def cavity_number(depth_m: ArrayLike, speed_ms: ArrayLike) -> NDArray[np.float64
 def ventilated_cl(
     cl_wet: ArrayLike, alpha_e: ArrayLike, flap_rad: ArrayLike, sigma: ArrayLike,
     air: ArrayLike, faces: StripFaces,
-) -> NDArray[np.float64]:
-    """The lift coefficient (S,) of strips with the air state `air` (module docstring).
+) -> tuple[NDArray[np.float64], NDArray[np.float64]]:
+    """The lift coefficient (S,) of strips with the air state `air` (module docstring), and the
+    margin (S,): the wet lift minus the lift of the full cavity, toward the side of the air. Above
+    0 the strip is in the cavity.
 
     - `cl_wet`: the wet lift coefficient at the effective incidence `alpha_e` (rad).
     - `flap_rad`: the flap angle of the strip. `sigma`: `cavity_number`.
@@ -161,7 +167,8 @@ def ventilated_cl(
     alpha = np.asarray(alpha_e, dtype=np.float64) + faces.flap * np.asarray(flap_rad)
     cavity = 0.5 * math.pi * (side * alpha + face) + np.asarray(sigma, dtype=np.float64)
     target = side * np.minimum(side * wet, cavity)
-    return np.where(amount == 0.0, wet, wet + np.abs(amount) * (target - wet))
+    return (np.where(amount == 0.0, wet, wet + np.abs(amount) * (target - wet)),
+            side * wet - cavity)
 
 
 @dataclass(frozen=True, eq=False)
@@ -199,14 +206,23 @@ def unit_factors(count: int) -> StripFactors:
                         clamped=np.zeros(count, dtype=np.bool_))
 
 
+class AirPass(NamedTuple):
+    """The result of `air_pass`, (S,) each: the correction `d_alpha` (rad), the difference
+    `cl_t - cl_l` and the margin of `ventilated_cl`."""
+
+    d_alpha: NDArray[np.float64]
+    difference: NDArray[np.float64]
+    margin: NDArray[np.float64]
+
+
 def air_pass(
     line: WetLine, factors: StripFactors, cl_l: NDArray[np.float64],
     speed_ms: NDArray[np.float64], chord_m: NDArray[np.float64], flap_rad: NDArray[np.float64],
     incidence_rad: NDArray[np.float64], depth_m: NDArray[np.float64], given: AirInput,
     coupled: StripLift | None,
-) -> tuple[NDArray[np.float64], NDArray[np.float64]]:
-    """One pass of the coupling with ventilated strips: `d_alpha` (S,) rad and the difference
-    `cl_t - cl_l` (S,), as `lift_tables.coupling_pass`, for any lift mode.
+) -> AirPass:
+    """One pass of the coupling with ventilated strips (`AirPass`), as
+    `lift_tables.coupling_pass`, for each lift mode.
 
     The effective incidence is that of `lift_tables.effective_incidence`. The wet lift at it is
     the line of the strip (`a_v (alpha_e - alpha_0v + tau_v delta)`), or with `coupled` (the
@@ -222,12 +238,12 @@ def air_pass(
         wet = slope * (alpha_e - alpha_0v + tau_delta)
     else:
         wet = table_target(coupled, alpha_e, speed_ms, chord_m, flap_rad, factors)
-    target = ventilated_cl(wet, alpha_e, flap_rad, cavity_number(depth_m, speed_ms), given.air,
-                           given.faces)
+    target, margin = ventilated_cl(wet, alpha_e, flap_rad, cavity_number(depth_m, speed_ms),
+                                   given.air, given.faces)
     difference = target - cl_l
     d_alpha = difference / slope
     if coupled is None:
         free = given.air == 0.0
         d_alpha = np.where(free, -incidence_rad, d_alpha)
         difference = np.where(free, 0.0, difference)
-    return d_alpha, difference
+    return AirPass(d_alpha, difference, margin)

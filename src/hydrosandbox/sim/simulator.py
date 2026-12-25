@@ -695,7 +695,7 @@ def captive_solve(
                 deep = (np.zeros(len(speed)) if pose is None
                         else surface_depth(pose, geometry.strip_point))
                 return air_pass(line, factors, cl_l, speed, chord, strip_flap, incidence, deep,
-                                air, coupled)
+                                air, coupled)[:2]
             assert coupled is not None
             return coupling_pass(coupled, cl_l, speed, chord, strip_flap, factors, incidence)
 
