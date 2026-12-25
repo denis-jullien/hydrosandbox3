@@ -113,10 +113,35 @@ One constant error at a time, calm water, the model of the `mpc` as the boat (no
 - `mpc` reads the error as a climb or a descent that is not there, and stays at the height where its plan balances it. Its estimate is only of forces, and it has no integral of the height error. `lqi` has one, which removes a constant error.
 - Not tested: the vertical speed error alone as noise for `mpc` (the time limit of the job came first).
 
-## 7. Limits
+## 7. An estimate of the vertical speed error, and 21 kt with noise
+
+FS2 `41fc5139` has the price 1/9 and the weight on the vertical speed. The estimate is only in a scratch file: a filter with the height and the vertical speed as inputs (two poles at 1/T) finds the error of the vertical speed and takes it off the state for `mpc`. Both inputs follow the real movement, also in waves.
+
+On the model, all the errors of section 6, two sequences of 60 s, height noise of 3.4 or 14.8 mm: 33 mm with no estimate, 16.7 to 24 with T = 2 s, 7 to 10 with 0.5 s, 4 to 7 with 0.25 s. In HS with T = 0.5 s (a choice), height error, mm rms:
+
+| Case | No noise | No noise, estimate | Noise | Noise, estimate | `lqi`, noise |
+|---|---|---|---|---|---|
+| Calm | - | - | 30.4 | 9.9 | 6.9 |
+| 0.5 m, 25 kt (`h05_1`) | 29.4 | 29.4 | 39.7 | 29.1 | 20.2 |
+| 1.0 m, 25 kt (`h10_2`) | 127.0 | 127.5 | 133.4 | 129.5 | 100.2 |
+| 1.0 m, 21 kt (`kt21_1`) | 126.1 | - | 157.4 | 169.9 | - |
+| 1.0 m, 21 kt (`kt21_2`) | 113.4 | - | 165.9 | 162.1 | - |
+
+With no noise the push (713 mm), `turn` and `speed` do not change with the estimate.
+
+**With noise at 21 kt in 1.0 m the new weights have refused plans, and no gain:**
+
+| Case, noise | Weights before | Price 1/9 | Price 1/9, estimate |
+|---|---|---|---|
+| `kt21_1` | 159.6 mm, 0 refused | 157.4, 5 | 169.9, 5 |
+| `kt21_2` | 132.4 mm, 0 refused | 165.9, 3 | 162.1, 0 |
+
+The estimate is not the cause of the refused plans. The height in HS is over the calm surface: a sensor that measures the distance to the waves gives another input to the estimate, and that is not tested.
+
+## 8. Limits
 
 - One flight for each case. The values are a choice between two prices, not a search.
 - Head seas only.
 - The sensors of the POC are not known (section 6).
 
-Files: `~/claude-scratch/2026-12-25/small-sea/` (`model.py`, `force.py`, `node_v.py`, `table.py`; sections 3 to 6: `node_n.py`, `table2.py`); `~/claude-scratch/2026-12-25/noise-cause/split.py` (one error at a time).
+Files: `~/claude-scratch/2026-12-25/small-sea/` (`model.py`, `force.py`, `node_v.py`, `table.py`; sections 3 to 6: `node_n.py`, `table2.py`); `~/claude-scratch/2026-12-25/noise-cause/split.py` (one error at a time), `bias.py` and `est.py` (the estimate); section 7: `small-sea/table3.py`, `table4.py`.
