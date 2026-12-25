@@ -14,8 +14,8 @@ have `_dry` in their names. One case takes about 1 minute. `report` prints the t
 the files of the folder, which must be outside the repository.
 
 A boat that is lost (`lost_at`) is a result: the next case flies, and the tables have its row, also
-when the gate gave no result file. HS does not model ventilation: after the first step with a foil
-point above the sea (`points_above_sea`) the loads are outside the model.
+when the gate gave no result file. HS does not model ventilation: from the first step with a foil
+out of the water (`FOIL_OUT`) the loads are outside the model.
 
 This file is also the run file of the gate: the run of the vessel with the case that the
 environment variable `DISTURBED_CASE` names. The verdict of the gate is on a band of 0.05 m about
@@ -24,8 +24,8 @@ the trim height for calm water, so `holds` False is normal here: read the tables
 A stated limit: the plant node has no input for an outside force, so the push replaces the
 method `advance` of the simulator of this run. The same method writes each step to
 `hull_<case>.jsonl` and takes the hulls away for `--no-hulls`. A row: the time before the step in s,
-the hull lift in N, the depth of the hulls in m, the count of the foil points above the sea, the
-angle and the distance to the nearest end of its travel of each surface in deg, and the pose
+the hull lift in N, the depth of the hulls in m, the kinds of the health lines with their numbers,
+the angle and the distance to the nearest end of its travel of each surface in deg, and the pose
 (position, attitude) and the speed before the step.
 """
 
@@ -110,6 +110,9 @@ SETTLE_S = 5.0
 LOST_ROLL_DEG, LOST_PITCH_DEG, LOST_HEIGHT_M = 30.0, 10.0, 1.0
 AT_LIMIT_DEG = 0.05
 """When a boat is lost, and when a surface is at the end of its travel. Chosen; no source."""
+FOIL_OUT = ("points_above_sea", "foil_cuts_surface")
+"""The health lines of a foil out of the water: a point above the sea but below the plane that HS
+fits to it, and a foil above that plane."""
 G_MS2 = 9.80665
 
 
@@ -148,8 +151,7 @@ def disturbed_run(vessel: Vessel, case: Case, hulls: bool, log: Path) -> Any:
         loads = list(out.hulls.values())
         if hulls and not loads:
             raise RuntimeError("the store has no hull tables of the vessel (hs hull)")
-        above = max((int(line.number or 0) for line in out.health_lines
-                     if line.kind.name == "points_above_sea"), default=0)
+        lines = {line.kind.name: line.number or 0.0 for line in out.health_lines}
         angles = {}
         for thing in surfaces:
             angle, (low, high) = float(state[thing.angle]), travel_of(thing)
@@ -157,7 +159,7 @@ def disturbed_run(vessel: Vessel, case: Case, hulls: bool, log: Path) -> Any:
                                   math.degrees(min(angle - low, high - angle))]
         file.write(json.dumps([t, sum(float(-h.wrench_body[2]) for h in loads),
                                max((float(h.immersion_m.max()) for h in loads), default=0.0),
-                               above, angles, *pose]) + "\n")
+                               lines, angles, *pose]) + "\n")
         file.flush()
         return out
 
@@ -165,8 +167,7 @@ def disturbed_run(vessel: Vessel, case: Case, hulls: bool, log: Path) -> Any:
     return run
 
 
-def fly(name: str, case: str, label: str, folder: Path, strategy: str,
-        node_parameters: list[str]) -> bool:
+def fly(name: str, case: str, label: str, folder: Path, strategy: str) -> bool:
     """One lockstep flight of the gate with this file as the run file. False: the gate gave no
     result (its log says why)."""
     vessel = VESSELS[name]
@@ -175,8 +176,6 @@ def fly(name: str, case: str, label: str, folder: Path, strategy: str,
                "--settle", str(SETTLE_S), "--seconds",
                str(vessel.cases[case].seconds or vessel.seconds), "--folder", str(folder),
                "--label", label]
-    for text in node_parameters:
-        command += ["--node-parameter", text]
     for parameter, value, at_s in vessel.cases[case].sets:
         command += ["--set", f"{parameter}={value!r}@{at_s:g}"]
     for old in (f"first_loop_{label}.json", f"hull_{label}.jsonl", f"case_{label}.json"):
@@ -201,8 +200,8 @@ class Flight:
     rows: np.ndarray
     """Of each step: t, the height of the controller point, pitch deg, roll deg, speed."""
     hull: np.ndarray
-    """Of each step: t, the lift N and the depth m of the hulls, the foil points above the sea (NaN
-    in a log of before 2026-12-25)."""
+    """Of each step: t, the lift N and the depth m of the hulls, 1 for a foil out of the water
+    (NaN in a log of before 2026-12-25)."""
     margin_deg: dict[str, np.ndarray]
     """Of each surface: the distance to the nearest end of its travel. Empty for such a log."""
 
@@ -235,7 +234,8 @@ def read_flight(label: str, folder: Path) -> Flight | None:
                      speed))
     whole = len(lines[0]) > 3
     return Flight(result, np.array(rows),
-                  np.array([[*line[:3], line[3] if whole else math.nan] for line in lines]),
+                  np.array([[*line[:3], float(any(kind in line[3] for kind in FOIL_OUT))
+                             if whole else math.nan] for line in lines]),
                   {name: np.array([line[4][name][1] for line in lines]) for name in lines[0][4]}
                   if whole else {})
 
@@ -258,12 +258,12 @@ def lost_at(rows: np.ndarray, target_m: float, end_s: float) -> tuple[float, str
 def _kept_row(shown: str, flight: Flight, target_m: float, end_s: float) -> str:
     """The row of a flight in the table of what the boat kept."""
     lost = lost_at(flight.rows, target_m, end_s)
-    above = flight.hull[:, 3]
-    first = flight.hull[above > 0, 0]
-    if np.isnan(above).any():
+    out = flight.hull[:, 3]
+    first = flight.hull[out > 0, 0]
+    if np.isnan(out).any():
         foils = surface = "not logged"
     else:
-        foils = f"{first[0]:.1f} s, {100 * len(first) / len(above):.0f} %" if len(first) else "none"
+        foils = f"{first[0]:.1f} s, {100 * len(first) / len(out):.0f} %" if len(first) else "none"
         share = {name: float(np.mean(margin <= AT_LIMIT_DEG))
                  for name, margin in flight.margin_deg.items()}
         worst = max(share, key=lambda name: share[name], default=None)
@@ -326,7 +326,7 @@ def report(name: str, cases: list[str], hulls: list[bool], folder: Path) -> None
                 back = after[out[-1], 0] - given.push[1] if len(out) else 0.0
                 last.append(f"{shown}: back within {1000 * vessel.back_within_m:g} mm of "
                             f"{target:.2f} m {back:.2f} s after the start of the push.")
-    print("\n| Case | Lost | First foil point above the sea, share of steps | Surface most at its "
+    print("\n| Case | Lost | First foil out of the water, share of steps | Surface most at its "
           "limit, share of steps | Instants with no command | Plans not accepted |")
     print("|" + "---|" * 6)
     print("\n".join([*kept, "", *last]))
@@ -342,8 +342,6 @@ def main() -> None:
                         help="fly: the cases with no hull load; report: these beside the others")
     parser.add_argument("--strategy", choices=("lqi", "mpc"), default="lqi",
                         help="fly: the strategy of the node (default: %(default)s)")
-    parser.add_argument("--node-parameter", action="append", default=[], metavar="NAME=VALUE",
-                        help="fly: a parameter of the node, as that of the gate (repeatable)")
     a = parser.parse_args()
     folder, cases = a.folder.expanduser().resolve(), a.case or list(VESSELS[a.vessel].cases)
     if unknown := set(cases) - set(VESSELS[a.vessel].cases):
@@ -352,8 +350,8 @@ def main() -> None:
         raise SystemExit("--folder must be outside the repository")
     folder.mkdir(parents=True, exist_ok=True)
     if a.what == "fly":
-        done = [fly(a.vessel, case, f"{case}_dry" if a.no_hulls else case, folder, a.strategy,
-                    a.node_parameter) for case in cases]
+        done = [fly(a.vessel, case, f"{case}_dry" if a.no_hulls else case, folder, a.strategy)
+                for case in cases]
         report(a.vessel, cases, [not a.no_hulls], folder)
         if not all(done):
             raise SystemExit(1)

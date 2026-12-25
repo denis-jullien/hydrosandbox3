@@ -63,11 +63,17 @@ def test_the_speed_cases_start_their_span_after_the_change_of_speed():
 
 def _log(folder: Path, label: str, end_s: float) -> None:
     """A made plant log with an epoch 0, then an epoch 1 to `end_s`, rolling over at the end."""
+    def lines_at(t: float) -> dict[str, float]:
+        """A point above the sea from 8.0 s, then from 9.0 s the foil above the plane."""
+        if t > 8.95:
+            return {"foil_cuts_surface": 0.0, "section_flap": 1.0}
+        return {"points_above_sea": 3.0} if t > 7.95 else {"section_flap": 1.0}
+
     lines = []
     for t in (0.0, 0.1, *np.arange(0.0, end_s, 0.1)):
         half = math.radians(40.0 if t > end_s - 1.0 else 0.0) / 2.0
         lines.append(json.dumps([
-            float(t), 0.0, 0.0, 3 if t > 7.95 else 0,
+            float(t), 0.0, 0.0, lines_at(float(t)),
             {"flap_port": [14.98 if t > 8.95 else 1.0, 0.02 if t > 8.95 else 10.0]},
             [0.0, 0.0, -TARGET], [math.cos(half), math.sin(half), 0.0, 0.0], 12.9]))
     (folder / f"hull_{label}.jsonl").write_text("\n".join(lines) + "\n")
@@ -80,7 +86,7 @@ def test_the_report_has_the_row_of_a_flight_with_no_result_file(tmp_path, capsys
     out = capsys.readouterr().out
     line = next(line for line in out.splitlines() if line.startswith("| h20_1 | 11.1 s, roll"))
     cells = [cell.strip() for cell in line.split("|")[1:-1]]
-    assert cells[2] == "8.0 s, 33 %"      # 40 of 120 steps with a point above the sea
+    assert cells[2] == "8.0 s, 33 %"      # 40 of 120 steps, of the two kinds of lines
     assert cells[3] == "flap_port 25 %"   # 30 of 120 steps
     assert cells[4:] == ["no result", "no result"]
 

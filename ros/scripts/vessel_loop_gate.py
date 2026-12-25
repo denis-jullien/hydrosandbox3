@@ -298,14 +298,6 @@ def _set_argument(text: str) -> tuple[str, float, float]:
         raise argparse.ArgumentTypeError(str(error)) from None
 
 
-def _node_parameter(text: str) -> tuple[str, str]:
-    """`NAME=VALUE` of `--node-parameter`; the value can have more "=" signs."""
-    name, equals, value = text.partition("=")
-    if not name or not equals:
-        raise argparse.ArgumentTypeError(f"{text!r} is not NAME=VALUE")
-    return name, value
-
-
 def set_service(vessel: str) -> str:
     """The parameter service of the FS2 node of `vessel` (the service of `ros2 param
     set`)."""
@@ -463,15 +455,14 @@ def adapter_environment() -> tuple[dict[str, str], dict[str, list[str]]]:
 def node_command(a: argparse.Namespace, facts: dict[str, Any]) -> list[str]:
     """The command of the FS2 node of the vessel in its environment (module docstring, step 3):
     the console script (`Vessel.script`) with the parameters `strategy`, `height`, `speed`,
-    `turn_rate` and, with `--cache-dir`, `cache_dir`; then each `--node-parameter`. The
-    speed is the trim surge (`docs/validation/sifly_loop.md` section 5.1). With `--raise-at-step N`: the test entry point
+    `turn_rate` and, with `--cache-dir`, `cache_dir`. The speed is the trim surge
+    (`docs/validation/sifly_loop.md` section 5.1). With `--raise-at-step N`: the test entry point
     `RAISE_ENTRY` of FS2 with the same parameters (a vessel with `raise_entry` only)."""
     vessel = VESSELS[a.vessel]
     cache = [] if a.cache_dir is None else ["-p", f"cache_dir:={a.cache_dir}"]
     ros_args = ["--ros-args", "-p", f"strategy:={a.strategy}", "-p",
                 f"height:={facts['height_m']!r}", "-p", f"speed:={facts['surge_ms']!r}",
-                "-p", "turn_rate:=0.0", *cache,
-                *(part for name, value in a.node_parameter for part in ("-p", f"{name}:={value}"))]
+                "-p", "turn_rate:=0.0", *cache]
     if a.raise_at_step is not None:
         if not vessel.raise_entry:
             raise ValueError(f"the FS2 test entry point does not fly the vessel {a.vessel}")
@@ -1323,9 +1314,6 @@ def parser() -> argparse.ArgumentParser:
                     metavar="NAME=VALUE@T",
                     help="first-loop and realtime: set the double parameter NAME of the "
                          "node to VALUE at sim time T of epoch 1 (repeatable)")
-    ap.add_argument("--node-parameter", type=_node_parameter, action="append", default=[],
-                    metavar="NAME=VALUE",
-                    help="start the node with the parameter NAME at VALUE (repeatable)")
     return ap
 
 
