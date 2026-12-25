@@ -110,6 +110,7 @@ SETTLE_S = 5.0
 LOST_ROLL_DEG, LOST_PITCH_DEG, LOST_HEIGHT_M = 30.0, 10.0, 1.0
 AT_LIMIT_DEG = 0.05
 """When a boat is lost, and when a surface is at the end of its travel. Chosen; no source."""
+NO_HULL_TABLES = "the store has no hull tables of the vessel (hs hull <craft file> --kept <store>)"
 FOIL_OUT = ("points_above_sea", "foil_cuts_surface")
 """The health lines of a foil out of the water: a point above the sea but below the plane that HS
 fits to it, and a foil above that plane."""
@@ -150,7 +151,7 @@ def disturbed_run(vessel: Vessel, case: Case, hulls: bool, log: Path) -> Any:
         out = plain(state, command, outside=outside, sea=sea)
         loads = list(out.hulls.values())
         if hulls and not loads:
-            raise RuntimeError("the store has no hull tables of the vessel (hs hull)")
+            raise RuntimeError(NO_HULL_TABLES)
         lines = {line.kind.name: line.number or 0.0 for line in out.health_lines}
         angles = {}
         for thing in surfaces:
@@ -186,6 +187,8 @@ def fly(name: str, case: str, label: str, folder: Path, strategy: str) -> bool:
                               stderr=subprocess.STDOUT, env={
                                   **os.environ, "DISTURBED_CASE": f"{name} {case} {label}",
                                   "DISTURBED_LOG": str(folder)}).returncode
+    if code and NO_HULL_TABLES in log.read_text():
+        raise SystemExit(f"{label}: {NO_HULL_TABLES}")  # each other case would stop there too
     if code:
         print(f"{label}: the gate gave exit code {code}; see {log}", file=sys.stderr)
     return code == 0

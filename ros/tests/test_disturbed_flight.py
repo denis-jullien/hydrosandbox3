@@ -3,6 +3,7 @@ is lost, the seas of the cases, and the report of a flight that did not end."""
 
 import json
 import math
+import subprocess
 import sys
 from pathlib import Path
 
@@ -94,3 +95,14 @@ def test_the_report_has_the_row_of_a_flight_with_no_result_file(tmp_path, capsys
 def test_a_flight_with_no_file_at_all_is_named(tmp_path, capsys):
     disturbed.report("poc", ["h20_1"], [True], tmp_path)
     assert "| h20_1 | no flight |" in capsys.readouterr().out
+
+
+def test_a_store_with_no_hull_tables_stops_the_flights(tmp_path, monkeypatch):
+    # The other cases would stop at the same place, with "no flight" as the only word about it.
+    def gate(command, stdout, **_):
+        stdout.write("[plant-1] RuntimeError: " + disturbed.NO_HULL_TABLES + "\n")
+        return subprocess.CompletedProcess(command, 1)
+
+    monkeypatch.setattr(disturbed.subprocess, "run", gate)
+    with pytest.raises(SystemExit, match="no hull tables"):
+        disturbed.fly("poc", "push", "push", tmp_path, "lqi")

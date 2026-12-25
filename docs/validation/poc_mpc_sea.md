@@ -5,12 +5,12 @@
 - **The two controllers keep the boat in flight up to 1.0 m of significant wave height**, at 21, 25 and 29 kt. The largest height error is 0.53 m, and no foil comes out of the water.
 - **`mpc` holds the height less well than `lqi` in each of the 17 cases:** 1.1 to 2.2 times the error in the push and in the seas, and 15 against 3 mm in the calm turn.
 - **After a push of 500 kN for 0.5 s** `mpc` is back within 50 mm after 3.05 s and goes 0.75 m above the setpoint. `lqi` is back after 1.82 s and does not go above it.
-- **In 1.5 and 2.0 m** `mpc` is more than 1.0 m off in 4 of 4 flights, `lqi` in 2 of 4. Foils come out of the water there, and HS does not model ventilation. These flights show which controller is better in HS, not that the real boat stays up.
-- **The main cause in the seas is the estimate of the outside force** (time constant 1 s): without it `mpc` is 19 to 20 % better. `servo_rate` is not the cause (section 3).
+- **In 1.5 and 2.0 m** `mpc` is more than 1.0 m off in 4 of 4 flights, `lqi` in 2 of 4. In 6 of these 8 flights a foil comes out of the water, and HS does not model ventilation: from that time the flight is outside the model. The errors of these flights are over the whole time, so they do not show that the real boat stays up.
+- **The largest single cause found in the 1.0 m seas is the estimate of the outside force** (time constant 1 s): without it the error of `mpc` is 19 to 20 % smaller, with 10 s 17 to 18 %. In the 0.5 m sea it gives only 6 to 7 %; the cause there is not found (section 3).
 
 ## 1. Setup
 
-- HS `5f5a32ef`, FS2 `dc42b84c`, `vessels/poc/plant_hydraulic.py` with the FMU of the repository, two hulls. Lockstep, plant step 12.5 ms, controller period 0.05 s, true states (no sensors).
+- HS `5f5a32ef` (the later commits do not change a flight), FS2 `dc42b84c`, `vessels/poc/plant_hydraulic.py` with the FMU of the repository, two hulls. Lockstep, plant step 12.5 ms, controller period 0.05 s, true states (no sensors).
 - Script: `ros/scripts/disturbed_flight.py`. The hull tables come from `hs hull vessels/poc/poc.py --kept <store>`.
 
 ```sh
@@ -23,7 +23,7 @@ FCS_SANDBOX2=<FS2 checkout> HS_STORE=<store> \
 - The height error is against calm water, not against the wave. It counts from the push or the turn, 6 s after a new height, 30 s for the speed cases, and else 5 s.
 - "More than 1.0 m off" is the rule of the plan for a lost boat (also roll over 30 deg and pitch over 10 deg, which no flight reached). All flights ran to their end. 1.0 m up brings the front foil to calm water level at this flight height.
 - Each flight was made two times. `lqi` is equal in the height error. `mpc` is not bit-equal, but the error differs by 0.04 mm or less.
-- The `lqi` flights agree with `hull.md` 7.4 within 1 % (1.82 and 1.81 s, 236 and 235 mm, 81.3 and 80.6 mm rms), with another computer, a newer FS2 and the new rake gains.
+- `lqi` against `hull.md` 7.4: `push` back after 1.82 s (1.81), hulls 236 mm deep (235); `sea1` 81.3 mm rms (80.6). **`sea2` differs by 6 %:** 81.1 mm rms (86.5) and hulls 32 mm deep (67) from 12 to 35 s. With the FMU of before the new rake gains it is 82.1 mm, so the FMU is not the cause. The cause is not proved; `hull.md` 7.4 found that one small touch of a hull changes the rest of this flight.
 
 ## 2. Results
 
@@ -65,8 +65,8 @@ FCS_SANDBOX2=<FS2 checkout> HS_STORE=<store> \
 | `h20_2` | `lqi` | 276 | -0.96 to +1.01 | -8.0 to 5.0 | 215 | 12.7 s | 14.2 s | 0.3 | 0 |
 | `h20_2` | `mpc` | 496 | -1.46 to +1.43 | -6.5 to 6.5 | 684 | no | 16.9 s | 0.0 | 16 |
 
-- **`mpc` in 1.5 m** goes past 1.0 m with no surface at its limit, no refused plan and no foil out before. So the control itself is the cause there, not a limit of the boat.
-- **`mpc` in 2.0 m** has rakes (`h20_1`) or flaps (`h20_2`) at their limits, and 24 and 16 of 701 plans are not accepted; the last accepted plan flies then. In `h20_1` a foil is out at 7.6 s, so that flight is outside the model for most of its time. `h20_2` ends 1.44 m too low, so it is not shown that the boat comes back.
+- **`mpc` in 1.5 m** goes past 1.0 m with no surface at an end of its travel, no refused plan and no foil out before. The surfaces move near the speed limits of the plan for much of the flight. The cause is not proved.
+- **`mpc` in 2.0 m** has rakes (`h20_1`) or flaps (`h20_2`) at their limits, and 24 and 16 of 701 plans are not accepted; the last accepted plan flies then. In `h20_2` the boat is 1.0 m off first (16.9 s), and the first flap limit comes after that (17.4 s). In `h20_1` a foil is out at 7.6 s, so that flight is outside the model for most of its time. `h20_2` ends 1.44 m too low, so it is not shown that the boat comes back.
 - **`lqi` in 1.5 and 2.0 m** has a foil out in each flight, from 12.7 to 37.5 s.
 - The sea is at full height from the first step. In the 2.0 m seas a hull can touch in the first 2 s for that reason.
 
@@ -98,25 +98,32 @@ It is better in the push and in 1.5 m, worse in the turn in a sea, and the same 
 
 ## 3. Why `mpc` is worse
 
-One part of `mpc` was changed at a time, in a node outside the repository. **One seed for each sea, one flight each.** The changed value was printed by the node at its start.
+One part of `mpc` was changed at a time, in a node outside the repository. The node printed the changed value at its start. Each flight was made one time. The sea columns are the height error in mm rms; `sea1` and `h10_1` are the same wave record at two flight heights. "-": not flown. No variant flew in 1.5 or 2.0 m, or at another speed.
 
-| Variant of `mpc` | `push`: mm rms | highest, m | back, s | `sea1`, mm rms | `h10_1`, mm rms |
-|---|---|---|---|---|---|
-| (`lqi`) | 152 | -0.00 | 1.82 | 81 | 117 |
-| as it is: estimate with 1 s | 212 | +0.75 | 3.05 | 113 | 128 |
-| no estimate | 177 | +0.41 | 2.73 | 92 | 102 |
-| estimate with 3 s | 200 | +0.64 | 3.10 | 102 | 114 |
-| estimate with 0.3 s | 187 | +0.58 | 3.43 | 136 | 153 |
-| command not one period late | 191 | +0.65 | 2.90 | 101 | 118 |
-| `servo_rate` 5 | 191 | +0.56 | 3.07 | not flown | 131 |
-| `servo_rate` 20 | 212 | +0.75 | 3.04 | 114 | 132 |
-| `servo_rate` 40 | 212 | +0.75 | 3.03 | 121 | 133 |
+| Variant of `mpc` | `push`: highest, m | `push`: back, s | `sea1` | `h10_1` | `h10_2` | `h05_1` | Calm height error, mm |
+|---|---|---|---|---|---|---|---|
+| (`lqi`) | -0.00 | 1.82 | 81 | 117 | 110 | 19 | -0.1 |
+| as it is: estimate with 1 s | +0.75 | 3.05 | 113 | 128 | 141 | 36 | -0.4 |
+| no estimate | +0.41 | 2.73 | 92 | 102 | 113 | 34 | -12.8 |
+| estimate with 10 s | +0.49 | 2.86 | 94 | 107 | 116 | 34 | -8.1 |
+| estimate with 3 s | +0.64 | 3.10 | 102 | 114 | 123 | 34 | -3.3 |
+| estimate with 0.3 s | +0.58 | 3.43 | 136 | 153 | - | - | -0.0 |
+| command not one period late | +0.65 | 2.90 | 101 | 118 | 130 | 33 | -0.3 |
+| soft speed limits 10 times larger | +1.12 | 6.73 | 110 | 123 | 138 | 36 | -0.5 |
+| the same, and no estimate | +0.65 | 2.89 | - | 102 | - | - | -12.8 |
+| `servo_rate` 5 | +0.56 | 3.07 | - | 131 | - | - | -0.8 |
+| `servo_rate` 20 | +0.75 | 3.04 | 114 | 132 | - | - | -0.1 |
+| `servo_rate` 40 | +0.75 | 3.03 | 121 | 133 | - | - | -0.0 |
 
-- **The estimate of the outside force.** The observer of `mpc` learns the missing force with a time constant of 1 s. The waves here change faster than that, so the estimate comes late. The error in the seas grows in order: no estimate, 3 s, 1 s, 0.3 s.
-- **In the push** the estimate is about half of the overshoot (0.75 m with it, 0.41 m without). At 15.75 s, 0.25 s after the push, `lqi` commands -7.6 deg of flap and `mpc` still +11.8 deg. The cause of the other half is not found.
-- **The estimate cannot just be removed.** It takes out the steady error of the model: without it `mpc` flies 13 mm too low in calm water, and with it 1 to 3 mm.
-- **The late command** (one period, 0.05 s): without it the height error is 8 to 11 % smaller. The target computer needs it.
-- **`servo_rate`** 20 and 40 give nothing. `mpc` moves the surfaces less than `lqi` (rake 0.33 against 1.11 deg rms in `h05_1`), but a cheaper servo speed does not change that much.
+The calm height error is the mean from 12 to 15 s of `push`, before the push. A slow estimate is not settled then.
+
+- **The estimate of the outside force.** The observer of `mpc` learns the missing force with a time constant of 1 s. In the three 1.0 m columns the error goes down in order with a slower estimate (1 s, 3 s, 10 s, none), and 0.3 s is worse than 1 s. This fits an estimate that comes too late for the waves.
+- **It cannot just be removed.** It takes out the steady error of the model: without it `mpc` flies 13 mm too low.
+- **The push.** The estimate is a part of the overshoot: 0.75 m with it, 0.41 m without. There is no order here, 0.3 s is also better than 1 s. `mpc` turns the flaps back late with and without the estimate: at 15.75 s, 0.25 s after the push, it commands +11.8 and +12.3 deg, `lqi` -7.6 deg. The cause of that is not found.
+- **The soft speed limits of the plan** (17.8, 5.7 and 22.1 deg/s) are not the cause: ten times larger they give 0 to 4 % in the seas, and the push gets much worse (1.12 m too high). They must stay.
+- **The late command** (one period, 0.05 s): without it the error in the seas is 8 to 11 % smaller. The target computer needs it.
+- **`servo_rate`** 20 and 40 do not make the error smaller.
+- **In the 0.5 m sea** no variant gives more than 10 %, and `mpc` stays near two times the error of `lqi`. There `mpc` moves the rake less (0.33 against 1.11 deg rms). The cause is open. The weights other than `servo_rate` and the target were not tested.
 
 ## 4. Limits
 
@@ -128,8 +135,8 @@ One part of `mpc` was changed at a time, in a node outside the repository. **One
 
 ## 5. Open points for Denis
 
-1. **The estimate of `mpc`:** try a time constant between 3 and 10 s, or two parts (slow for the steady error, none for the waves), against the seas and the calm flights. Recommended as the next step: it is a small change and has the largest effect.
-2. **The rest of the overshoot after a push:** the cause is not found. Look at it after point 1.
+1. **The estimate of `mpc`:** make it slower. 10 s is the best that was flown: 17 to 18 % less error in 1.0 m and 0.49 in place of 0.75 m of overshoot. Before it is taken: how long the steady error stays after a start, a change of speed and a turn, and the seas at 21 and 29 kt. Recommended as the next step, because it is one number.
+2. **The flaps turn back late after a push, and the error in small seas:** both causes are open. The weights of height, pitch and command are the first to test, against `lqi`.
 3. **`servo_rate`:** keep 10. The gain of 5 is not in all cases (2.4).
 4. **The seas that the POC must handle:** the seas here are choices. The real requirement decides if 1.0 m is enough.
 5. **Above 1.0 m** a statement about the real boat needs ventilation in HS (stage 8).
