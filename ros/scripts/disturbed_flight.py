@@ -89,9 +89,10 @@ TURN = (LOW, ("turn_rate", math.radians(8.0), 15.0), ("turn_rate", 0.0, 25.0))
 
 GROWING = {f"h{round(10 * height):02d}_{seed}": Case(sea=(height, period, seed))
            for height, period in ((0.5, 3.53), (1.0, 5.0), (1.5, 6.12), (2.0, 7.07))
-           for seed in (1, 2)}
+           for seed in ((1, 2, 3, 4, 5, 6) if height == 1.0 else (1, 2))}
 """Head seas at the start height of the POC (flight height 1.0 m). The period is 5 sqrt(height),
-the long end of the range of JONSWAP (`dnv2010` 3.5.5.3)."""
+the long end of the range of JONSWAP (`dnv2010` 3.5.5.3). Six seeds at 1.0 m: there one flight
+says little of a controller (`docs/validation/poc_mpc_estimate.md`)."""
 
 
 SPEEDS = {f"kt{knots}_{seed}": Case(sea=(1.0, 5.0, seed), seconds=60.0, from_s=30.0,

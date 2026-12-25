@@ -52,7 +52,9 @@ def test_the_seas_of_the_poc_are_in_the_range_of_jonswap():
     cases = disturbed.VESSELS["poc"].cases
     assert cases["h15_2"].sea == (1.5, 6.12, 2)
     seas = [case.sea for case in cases.values() if case.sea]
-    assert len(seas) == 15
+    assert len(seas) == 19
+    assert {sea[2] for name, case in cases.items() if name.startswith("h10_")
+            and (sea := case.sea)} == {1, 2, 3, 4, 5, 6}
     assert all(3.6 <= period / math.sqrt(height) <= 5.0 for height, period, _ in seas)
 
 
