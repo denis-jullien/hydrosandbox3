@@ -405,7 +405,7 @@ there.
 | # | Stated limit | Number in this record |
 | --- | --- | --- |
 | L1 | Way C: small-angle boundary condition; the panel corners and wake start do not move; the joint stays welded | R-3 (C against A) |
-| L2 | No hull force below height 0; no take-off, no touch-down (also in the docstring of `sifly.py`, ruling PR9) | none |
+| L2 | Closed: the board is a hull and the craft takes off and touches down. The limits that stay: no wave drag and no bow wave of the board, the strip method below `C_v` 1, no air under a level touch, no delay of the foil lift below 1 m/s | "From rest to flight and back" |
 | L3 | No wing-body interference at the pod | none |
 | L4 | Tip loss at the mast foot (to the pod axis, no source) | R-6 |
 | L5 | No pod lift or moment | none |
@@ -449,8 +449,95 @@ in design section 10.
 | A121 settings | MiniPOC values, `start_m` 0.10 m (ruling PR4) | `vessels/minipoc/plant.py` | no origin |
 | Water density | 1025 kg/m3 | the hs3 default (S2 has the same value, B4) | no origin |
 
+## From rest to flight and back
+
+Date: 2026-12-25. Design: `docs/superpowers/specs/2026-12-24-sifly-take-off-design.md` (its checks T1
+to T9). Branch `sifly-take-off`. Machine: a laptop (i9-12900H, RTX A2000 8 GB).
+
+- The board is an `hs.Hull` that ends at x -0.71 m, where the flat bottom ends. `hs hull
+  vessels/sifly/sifly.py --kept <store>` makes its tables (86.2 l, 77 s).
+- The solve is `full_band=2`: 5 ms, 1.0 to 11.2 m/s, a straight wake below 1.0 m/s
+  (`hydrosandbox.sim.low_speed`). `make-tables` makes its drag tables as for T1. The run file
+  `plant.py` keeps T1.
+- `sim.rest_state` starts at the float: height -52.3 mm, pitch -2.19 deg.
+
+| Check | Pass value | Result |
+| --- | --- | --- |
+| T1: flight of `plant.py`, 60 steps, dry board | bit-equal | pass |
+| T2: change of the foil model at 0.7, 1.0 and 1.5 m/s; time to 4.2 m/s, height, pitch | reported | 2.202 s, 34.2 mm, 5.00 deg; 2.202 s, 33.4 mm, 4.98 deg; 2.201 s, 31.8 mm, 4.91 deg |
+| T3: load jump at the change | below 1 % of the weight | pass: up 0.08 % in the first 2 steps and 0.11 % after 20; down 0.01 % and 0.04 % |
+| T4: board tables against the mesh, float | 2 mm, 0.3 deg | pass: +0.34 mm, +0.09 deg |
+| T4: full craft, 10 s, no thrust | finite | pass: height and pitch stay within 0.001 mm and 0.0001 deg |
+| T5: contact at 5 ms against 0.25 ms | reported | below |
+| T6: flat plate; tow of the board | reported | below |
+| T7: 5 ms against 2.5 ms, time to 4.2 m/s | 5 % | pass: 2.202 against 2.202 s (0.03 %). At that time the height is 33.4 against 27.0 mm |
+| T8, T9: flights with the FS2 controller | described; finite | below |
+
+T2, T3 and T7 have no controller: the shaft command goes up at 20 rev/s2 to 50 rev/s and the
+elevators stay at 0. T2 gives almost one result, so the speed of the change is not important here.
+
+**T8 and T9, the flights** (`scripts/sifly_take_off.py`). The controller is the strategy `takeoff` of
+FS2 d9ceb307 with no change. It reads the true state. In the sea cases: JONSWAP, Hs 0.10 m, Tp 3 s,
+from ahead.
+
+| Case | Handover to the MPC, s after the start | Speed, m/s | Height, m | Largest pitch before, deg | Largest height, m | Height later, m |
+| --- | --- | --- | --- | --- | --- | --- |
+| calm, FS2 plant (d9ceb307) | 2.30 | 4.68 | 0.112 | 7.5 | 0.272 | not given |
+| calm, HS | 2.35 | 4.96 | 0.105 | 6.6 | 0.257 | 0.195 to 0.200 |
+| sea, seed 1, HS | 2.41 | 5.26 | 0.114 | 6.4 | 0.256 | 0.168 to 0.231 |
+| sea, seed 2, HS | 2.35 | 4.91 | 0.109 | 7.0 | 0.259 | 0.161 to 0.238 |
+
+The board does not touch the water after the handover. "Later" is from 5 s after the start.
+
+At 10 s of the case, at 6 m/s and 0.20 m, the shaft and elevator commands go to 0:
+
+| Case | First touch, s | Speed there, m/s | Pitch there, deg | Largest lift of the board, mean of 4 steps, N | Deepest, mm | Below 1 m/s, s |
+| --- | --- | --- | --- | --- | --- | --- |
+| calm | 0.38 | 5.63 | -5.9 | 322 | 74 | 2.96 |
+| sea, seed 1 | 0.39 | 5.62 | -6.3 | 347 | 95 | 2.92 |
+
+With no elevator command the bow goes down 6 deg before the touch. The board then comes level again
+and slows down. In calm water it ends at the float (-53 mm, -2.2 deg). FS2 has no landing law, so
+this is not a landing procedure.
+
+**T5, contact.** The largest mean over 20 ms, 8 places of the first touch in a step.
+
+| Down, m/s | Trim, deg | Forward, m/s | Error at 5 ms, mean (range) |
+| --- | --- | --- | --- |
+| 0.25 / 0.5 / 1 | 0 | 0 | +8 % (-6 to +39) / +8 % (-1 to +35) / +10 % (-1 to +29) |
+| 0.5 | 0 | 4.5 | +12 % (+2 to +42) |
+| 0.5 | -2 | 4.5 | +6 % (+2 to +11) |
+| 0.5 / 1 | 3 | 4.5 | +0.4 % (-2 to +3) / +5 % (+3 to +8) |
+| 0.5 | 2, heel 8 | 4.5 | +4 % (+1 to +7) |
+| 0.5 | 5 | 3 | -3 % (-7 to 0) |
+
+A level touch can be 42 % too hard. Do not use the peak of a level touch.
+
+**T6, flat plate.** HS lift divided by the lift of `savitsky1964` eq. 15: 1.09 to 1.33 at `C_v` 0.6,
+1.05 to 1.19 at 1, 0.97 to 1.12 at 1.5, 0.91 to 1.10 at 2, 0.83 to 1.02 at 3, 0.79 to 0.92 at 4.
+
+**T6, tow.** The board alone, 37 kg (`scripts/validate_hull.py`, vessel `sifly`, check `tow`):
+
+| Speed, m/s | 1 | 2 | 3 | 4 | 5 | 6 |
+| --- | --- | --- | --- | --- | --- | --- |
+| Trim, deg | -0.7 | 0.1 | 1.5 | 2.9 | 3.4 | 3.6, or 3.8 planing |
+| Drag, N | 10 | 39 | 86 | 119 | 134 | 143, or 62 planing |
+
+- The drag is the highest of the methods that the design compares (FS2 39 N, `savitsky1964` 36 N at
+  3 m/s). None of these is a measurement of this board.
+- `lahlou2019` towed four surfboards: 20 to 35 N at 3.3 m/s (read from a chart). The mass of the
+  boards is not in the parts that were read, so the two sizes cannot be compared.
+- The shape is different: the trim of the surfboards has its maximum, about 8.5 deg, at 1.5 m/s and
+  then goes down. HS has no such maximum: the strip method has no bow wave.
+- In a take-off the foils lift the board before 4 m/s, so this drag acts for a short time only. HS is
+  0.05 s later than FS2.
+
+**Time of a step**: 23.6 ms at 1 m/s and 3.9 ms at 6 m/s (design, section 3): the wake must be
+long enough for 1 m/s, so it has more rows. This solve is not for real time below about 4 m/s.
+
 ## What has no source
 
+- The 1.0 m/s of the change of the foil model and its factor 0.8 for the way down (T2 moves the first).
 - A pass band for any row of R-2 to R-6, B14 and the way C against way A table (O1).
 - The welded lattice at large relative angle, and the size of the small-angle error (design
   8.5); R-3 measures the difference to way A, which has its own limits (free tips at the joint).

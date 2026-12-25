@@ -1,6 +1,6 @@
-"""The SiFly from rest to flight and back with the take-off strategy of the FS2 controller: checks T8
-and T9 of `docs/superpowers/specs/2026-12-24-sifly-take-off-design.md`, section 4 of
-`docs/validation/sifly.md`.
+"""The SiFly from rest to flight and back with the take-off strategy of the FS2 controller: checks
+T8 and T9 of `docs/superpowers/specs/2026-12-24-sifly-take-off-design.md`, in the section "From
+rest to flight and back" of `docs/validation/sifly.md`.
 
     FCS_SANDBOX2=<FS2 checkout> HS_STORE=<store with the drag and hull tables of the SiFly> \\
         systemd-run --user --scope -q -p MemoryMax=12G -p MemorySwapMax=0 \\

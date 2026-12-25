@@ -1,6 +1,7 @@
 # The SiFly from rest to flight
 
-Date: 2026-12-24. State: APPROVED 2026-12-25 (D1 to D5 as proposed).
+Date: 2026-12-24. State: BUILT 2026-12-25 on the branch `sifly-take-off` (approved the same day, D1 to D5
+as proposed). Results of T1 to T9: `docs/validation/sifly.md`, "From rest to flight and back".
 
 Denis, 2026-12-24: "yes" to a design for the SiFly take-off (low-speed foil rule, hull, wave drag),
 with a corpus search first.
