@@ -135,7 +135,7 @@ The calm height error is the mean from 12 to 15 s of `push`, before the push. A 
 
 ## 5. Open points for Denis
 
-1. **The estimate of `mpc`:** make it slower. Flown in `poc_mpc_estimate.md`: 3 s is recommended there, not 10 s.
+1. **The estimate of `mpc`:** closed. Slower estimates were flown in `poc_mpc_estimate.md`; Denis keeps 1 s (2026-12-25).
 2. **The flaps turn back late after a push, and the error in small seas:** both causes are open. None of the weights of height, pitch, pitch rate and command solves them (`poc_mpc_estimate.md` section 5).
 3. **`servo_rate`:** keep 10. The gain of 5 is not in all cases (2.4).
 4. **The seas that the POC must handle:** the seas here are choices. The real requirement decides if 1.0 m is enough.

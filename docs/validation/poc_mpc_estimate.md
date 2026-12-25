@@ -2,6 +2,8 @@
 
 2026-12-25. Plan: `docs/superpowers/plans/2026-12-25-poc-mpc-estimate.md`. No controller was changed.
 
+**Decision (Denis, 2026-12-25): the estimate stays at 1 s.** The recommendation of 3 s below is not taken (section 8, point 1).
+
 - **A slower estimate is better in 1.0 m seas:** 17 to 22 % less height error in ten flights, 13 to 17 % without the one sea that a single wave group decides. 3 s, 10 s, and 1 s for the first 5 s and then 10 s can not be told apart there.
 - **All three pass the rule of the plan.** By its letter "1 s, then 10 s" is proposed. **The recommendation is 3 s, as a compromise**, for a reason that the rule did not have: a flap that is weaker than the model says. With 65 % of the flap lift the boat is 53 and 54 mm too high 10 s after a change of speed with the two 10 s variants, 15 mm with 3 s and 2 mm with 1 s. If the 10 mm of the rule are also asked there, only today's 1 s passes. With 80 % of the lift 3 s passes (7 mm; section 4).
 - **None of the four weights that were flown solves the two open problems.** In the 0.5 m sea none gives more than 4 %. After the push the flaps still turn back later than with `lqi`.
@@ -142,7 +144,7 @@ One weight at a time, at a quarter and at four times its value, with today's est
 
 ## 8. Open points for Denis
 
-1. **The estimate:** 3 s in place of 1 s (`OBSERVER_TIME_CONSTANT`, FS2 `poc/control.py`), as a compromise. It gives 13 to 19 % less error in 1.0 m seas, by the way to count. The price: with a weaker flap the boat is wrong for longer after a start or a change of speed. With 80 % of the flap lift it keeps the 10 mm, with 65 % it does not (15 mm). Keep 1 s if a wrong model is the larger worry. Cost if wrong: one number to set back.
+1. **Decided: 1 s stays.** With 3 s, three POC tests of FS2 fail (on `4535edab`): they ask that the estimate finds an unknown force or a wrong elevator lift in 20 s. With 60 s and the same limits they pass, so the estimate is only slower. What was recommended: 3 s in place of 1 s (`OBSERVER_TIME_CONSTANT`, FS2 `poc/control.py`), as a compromise. It gives 13 to 19 % less error in 1.0 m seas, by the way to count. The price: with a weaker flap the boat is wrong for longer after a start or a change of speed. With 80 % of the flap lift it keeps the 10 mm, with 65 % it does not (15 mm). Keep 1 s if a wrong model is the larger worry. Cost if wrong: one number to set back.
 2. **The late flaps after a push and the 0.5 m sea:** the next suspects are the steady-state target and the prediction. A short look at the plan of `mpc` at 15.5 to 16 s of `push` comes before more flights.
 3. **More seeds:** a comparison of controllers in waves needs six seeds or more, not two.
 
