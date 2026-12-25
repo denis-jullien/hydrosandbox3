@@ -2,11 +2,11 @@
 
 2026-12-25. Plan: `docs/superpowers/plans/2026-12-24-poc-mpc-sea.md`.
 
-- **The two controllers keep the boat in flight up to 1.0 m of significant wave height**, at 21, 25 and 29 kt. The largest height error is 0.53 m, and no foil comes out of the water.
+- **The two controllers keep the boat in flight up to 1.0 m of significant wave height**, at 21, 25 and 29 kt. The largest height error is 0.53 m in the measured spans. It is 0.75 m for `lqi` in `kt21_2` while the speed changes (11 s, before the span), and also 0.75 m for `mpc` in one of the four more seeds of `poc_mpc_estimate.md`. No foil comes out of the water.
 - **`mpc` holds the height less well than `lqi` in each of the 17 cases:** 1.1 to 2.2 times the error in the push and in the seas, and 15 against 3 mm in the calm turn.
 - **After a push of 500 kN for 0.5 s** `mpc` is back within 50 mm after 3.05 s and goes 0.75 m above the setpoint. `lqi` is back after 1.82 s and does not go above it.
 - **In 1.5 and 2.0 m** `mpc` is more than 1.0 m off in 4 of 4 flights, `lqi` in 2 of 4. In 6 of these 8 flights a foil comes out of the water, and HS does not model ventilation: from that time the flight is outside the model. The errors of these flights are over the whole time, so they do not show that the real boat stays up.
-- **The largest single cause found in the 1.0 m seas is the estimate of the outside force** (time constant 1 s): without it the error of `mpc` is 19 to 20 % smaller, with 10 s 17 to 18 %. In the 0.5 m sea it gives only 6 to 7 %; the cause there is not found (section 3).
+- **The largest single cause found in the 1.0 m seas is the estimate of the outside force** (time constant 1 s): without it the error of `mpc` is 19 to 20 % smaller, with 10 s 17 to 18 %. **These are single flights:** with ten seas, 10 s gives 15 % (range 7 to 22 %, `poc_mpc_estimate.md` section 2). In the 0.5 m sea it gives only 6 to 7 %; the cause there is not found (section 3).
 
 ## 1. Setup
 
@@ -117,7 +117,7 @@ One part of `mpc` was changed at a time, in a node outside the repository. The n
 
 The calm height error is the mean from 12 to 15 s of `push`, before the push. A slow estimate is not settled then.
 
-- **The estimate of the outside force.** The observer of `mpc` learns the missing force with a time constant of 1 s. In the three 1.0 m columns the error goes down in order with a slower estimate (1 s, 3 s, 10 s, none), and 0.3 s is worse than 1 s. This fits an estimate that comes too late for the waves.
+- **The estimate of the outside force.** The observer of `mpc` learns the missing force with a time constant of 1 s. In the three 1.0 m columns the error goes down in order with a slower estimate (1 s, 3 s, 10 s, none), and 0.3 s is worse than 1 s. This fits an estimate that comes too late for the waves. The order of 3 s and 10 s is not proved: with ten seas the two can not be told apart (`poc_mpc_estimate.md` section 2).
 - **It cannot just be removed.** It takes out the steady error of the model: without it `mpc` flies 13 mm too low.
 - **The push.** The estimate is a part of the overshoot: 0.75 m with it, 0.41 m without. There is no order here, 0.3 s is also better than 1 s. `mpc` turns the flaps back late with and without the estimate: at 15.75 s, 0.25 s after the push, it commands +11.8 and +12.3 deg, `lqi` -7.6 deg. The cause of that is not found.
 - **The soft speed limits of the plan** (17.8, 5.7 and 22.1 deg/s) are not the cause: ten times larger they give 0 to 4 % in the seas, and the push gets much worse (1.12 m too high). They must stay.
@@ -135,8 +135,8 @@ The calm height error is the mean from 12 to 15 s of `push`, before the push. A 
 
 ## 5. Open points for Denis
 
-1. **The estimate of `mpc`:** make it slower. 10 s is the best that was flown: 17 to 18 % less error in 1.0 m and 0.49 in place of 0.75 m of overshoot. Before it is taken: how long the steady error stays after a start, a change of speed and a turn, and the seas at 21 and 29 kt. Recommended as the next step, because it is one number.
-2. **The flaps turn back late after a push, and the error in small seas:** both causes are open. The weights of height, pitch and command are the first to test, against `lqi`.
+1. **The estimate of `mpc`:** make it slower. Flown in `poc_mpc_estimate.md`: 3 s is recommended there, not 10 s.
+2. **The flaps turn back late after a push, and the error in small seas:** both causes are open. The weights of height, pitch, pitch rate and command are not the cause (`poc_mpc_estimate.md` section 5).
 3. **`servo_rate`:** keep 10. The gain of 5 is not in all cases (2.4).
 4. **The seas that the POC must handle:** the seas here are choices. The real requirement decides if 1.0 m is enough.
 5. **Above 1.0 m** a statement about the real boat needs ventilation in HS (stage 8).
