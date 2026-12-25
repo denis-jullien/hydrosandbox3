@@ -9,6 +9,10 @@ its axes are applied, its place `at_m` is not). So two hulls with one file share
 and a hull that moves keeps them. The key holds the SHA-256 of the file, its unit, its axes, its
 `stern_edge_x_m` when it has one, the grids and `VERSION`. The mass, the centre of gravity and
 the water density are not in it.
+
+A hull with `wave_drag` has the tables of its wave drag too (`hydrosandbox.hull.wave`): `make_wave`
+and `kept_wave`, with a key of their own. They are divided by the density and hold the standard
+gravity. `kept_strips` reads all that a hull needs and gives it ready for a load.
 """
 
 from dataclasses import fields
@@ -19,15 +23,21 @@ from numpy.typing import NDArray
 from hydrosandbox._site import files_from_hint
 from hydrosandbox.definition.hull import Hull
 from hydrosandbox.errors import InvalidDefinition
+from hydrosandbox.hull import wave
+from hydrosandbox.hull.forces import Fluid, HullStrips
 from hydrosandbox.hull.tables import PANELS, StationTables, station_tables
+from hydrosandbox.sea.spectrum import G_MS2
 from hydrosandbox.stl import read as read_stl
 from hydrosandbox.store import Store, file_hash, key_of
 
-__all__ = ["BUDGET", "HEEL_DEG", "IMMERSIONS", "KIND", "STATIONS", "VERSION", "kept_tables",
-           "make_tables", "tables_key", "triangles"]
+__all__ = ["BUDGET", "HEEL_DEG", "IMMERSIONS", "KIND", "STATIONS", "VERSION", "WAVE_KIND",
+           "WAVE_VERSION", "kept_strips", "kept_tables", "kept_wave", "make_tables", "make_wave",
+           "tables_key", "triangles", "wave_key"]
 
 KIND = "hull_tables"
 VERSION = 1  # raise it when a change of the code changes a table
+WAVE_KIND = "hull_wave_tables"
+WAVE_VERSION = 1  # as VERSION, for the wave tables: also for a change of the strip method
 STATIONS = 60
 HEEL_DEG = tuple(float(h) for h in range(-30, 31, 5))
 IMMERSIONS = 32
@@ -39,6 +49,12 @@ def tables_key(hull: Hull) -> str:
     edge = [] if hull.stern_edge_x_m is None else [hull.stern_edge_x_m]
     return key_of(VERSION, hull.sha256, hull.placement.unit, list(hull.placement.axes),
                   STATIONS, list(HEEL_DEG), IMMERSIONS, PANELS, *edge)
+
+
+def wave_key(hull: Hull) -> str:
+    """The key of the wave tables of `hull` in a store: the key of its tables and the grids."""
+    return key_of(WAVE_VERSION, tables_key(hull), list(wave.FROUDE), list(wave.SLOPE), wave.DEPTHS,
+                  wave.PLACES, wave.LEVELS, wave.ANGLES, G_MS2)
 
 
 def triangles(hull: Hull) -> NDArray[np.float64]:
@@ -92,3 +108,36 @@ def make_tables(hull: Hull, store: Store | None = None, *, workers: int = 1) -> 
                    if each.name != "length_m"},
                   {"length_m": made.length_m, "hull": hull.name, "file": hull.path})
     return made
+
+
+def kept_wave(hull: Hull, store: Store) -> wave.WaveTables | None:
+    """The wave tables of `hull` in `store`, or None."""
+    found = store.get(WAVE_KIND, wave_key(hull))
+    return None if found is None else wave.WaveTables(**found.arrays)
+
+
+def make_wave(hull: Hull, tables: StationTables, store: Store | None = None) -> wave.WaveTables:
+    """The wave tables of `hull` with its station `tables`: those that `store` keeps, else new
+    ones, kept in `store`."""
+    found = None if store is None else kept_wave(hull, store)
+    if found is not None:
+        return found
+    # The drag divided by the density does not read the density or the viscosity.
+    strips = HullStrips(tables, (0.0, 0.0, 0.0), Fluid(1.0, 1e-6, G_MS2))
+    made = wave.wave_tables(triangles(hull), deepest_m=float(tables.immersion_m[-1]),
+                            gravity_ms2=G_MS2, strips=strips.steady_pressure_drag)
+    if store is not None:
+        store.put(WAVE_KIND, wave_key(hull),
+                  {each.name: getattr(made, each.name) for each in fields(made)},
+                  {"hull": hull.name, "file": hull.path})
+    return made
+
+
+def kept_strips(hull: Hull, store: Store, fluid: Fluid) -> HullStrips | None:
+    """`hull` ready for its load, from the tables in `store`; None when one of them is not there."""
+    tables = kept_tables(hull, store)
+    waves = kept_wave(hull, store) if hull.wave_drag else None
+    if tables is None or (hull.wave_drag and waves is None):
+        return None
+    return HullStrips(tables, hull.placement.at_m, fluid,
+                      sharp_stern=hull.stern_edge_x_m is not None, wave=waves)

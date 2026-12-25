@@ -57,3 +57,12 @@ def test_a_hull_refuses_a_wrong_file_and_a_craft_two_of_one_name(tmp_path):
         _craft(hs.Hull("a", STL), hs.Hull("a", STL))
     with pytest.raises(hs.InvalidDefinition, match="give hs.Hull"):
         _craft(hs.Reference(STL))  # pyright: ignore[reportArgumentType]
+
+
+def test_the_wave_drag_is_in_the_hull_layer_and_not_with_a_stern_edge():
+    plain, waves = _craft(hs.Hull("hull", STL)), _craft(hs.Hull("hull", STL, wave_drag=True))
+    assert "wave_drag" not in to_document(plain)["hulls"][0]
+    assert waves.ids.hull != plain.ids.hull and waves.ids.shape == plain.ids.shape
+    assert from_document(to_document(waves), files_from="/nowhere").hulls == waves.hulls
+    with pytest.raises(hs.InvalidDefinition, match="planing surface"):
+        hs.Hull("hull", STL, wave_drag=True, stern_edge_x_m=0.1)

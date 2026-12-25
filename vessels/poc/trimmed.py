@@ -19,6 +19,7 @@ folder of the store with the kept section tables of the POC (the solve of the cr
 Each value below has its origin, or the words "no source".
 """
 
+import math
 import os
 from pathlib import Path
 
@@ -34,12 +35,14 @@ HEIGHT_M = 1.0  # the same decision; at pitch 0 the base line is 1.0 m above the
 CONTROLLER_POINT_M = (6.495, 0.0, -1.72875)
 
 
-def trimmed(lagged: bool = True) -> hs.plant.Run:
+def trimmed(lagged: bool = True, at_rest: bool = False) -> hs.plant.Run:
     """The run of the POC at its trim, with no drive. With `lagged` False the flaps, the rakes and
     the yaw joints have no actuator (`Craft.without_actuators`), so a drive can move them; the
     propellers keep their lags. The mechanism id of that craft is another one, so its trim is its
-    own, from the same pins and ties."""
-    loaded = hs.load(HERE / "poc.py", params={})
+    own, from the same pins and ties. With `at_rest` the solve is `full_band=1` of `poc.py` and the
+    plant starts with the hulls on calm water, with no speed; the store then needs the drag tables
+    of that solve and the tables of the hulls (`hs hull vessels/poc/poc.py --kept <folder>`)."""
+    loaded = hs.load(HERE / "poc.py", params={"full_band": 1} if at_rest else {})
     if loaded.solve is None:
         raise hs.InvalidDefinition(f"{HERE / 'poc.py'} has no solve settings")
     craft, solve = loaded.craft, loaded.solve
@@ -68,6 +71,11 @@ def trimmed(lagged: bool = True) -> hs.plant.Run:
         {hs.flight.speed: SPEED_MS, hs.flight.height: HEIGHT_M, hs.flight.pitch: 0.0,
          yaws[0].command: 0.0})
 
+    if at_rest and "hull" not in sim.state(trim).made_by:
+        raise hs.InvalidDefinition(
+            f"the store {store_folder} has no tables of the hulls, so nothing holds the boat up at "
+            "rest: hs hull vessels/poc/poc.py --kept <folder>")
+
     # The controller period 0.05 s is the sample period of the FS2 POC controller (FS2
     # fcs_vessels/poc/control.py:45, SAMPLE), 4 steps of 0.0125 s. The controller point is the
     # origin of the FS2 POC model (CONTROLLER_POINT_M).
@@ -75,4 +83,8 @@ def trimmed(lagged: bool = True) -> hs.plant.Run:
         sim, trim,
         controller_period_s=0.05,
         controller_point_m=CONTROLLER_POINT_M,
+        # The float with no thrust: this plant at rest, settled (check B1 of the hull take-off and
+        # landing design; docs/validation/hull.md, section 10).
+        rest=(hs.plant.Rest(height_m=-0.94517, pitch_rad=math.radians(-0.2421)) if at_rest
+              else None),
     )

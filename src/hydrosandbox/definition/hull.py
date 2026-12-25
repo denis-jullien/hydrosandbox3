@@ -1,6 +1,6 @@
 """A hull body of a craft: one closed mesh that the water can touch (hull contact design, 3).
 
-`hs.Hull(name, path, placement, stern_edge_x_m=None)`:
+`hs.Hull(name, path, placement, stern_edge_x_m=None, wave_drag=False)`:
 
 - `name`: the name of the hull. Two hulls of one craft cannot have one name.
 - `path`: the path of an STL file: one closed surface, with its triangles outward. A relative
@@ -13,6 +13,9 @@
   suction. The static pressure on the bottom then has its backward part too
   (`hydrosandbox.hull.forces`). None (the default): the hull ends where its mesh ends, and there
   is no backward part.
+- `wave_drag`: True for a slender hull that is upright and does not plane (a hull of a catamaran):
+  its load then has the drag of the waves that it makes in steady motion (`hydrosandbox.hull.wave`).
+  Not with a `stern_edge_x_m`.
 
 A craft with two hulls gives two `hs.Hull`; the two can have one file. A hull is fixed to the
 body. It is not a part: it has no lattice, and the mass of the body has its mass.
@@ -52,6 +55,7 @@ class Hull:
     located: str = field(compare=False, repr=False)
     declared_at: str = field(compare=False, repr=False)
     stern_edge_x_m: float | None = None  # a default: a document of before has no such field
+    wave_drag: bool = False  # as above
 
     def __init__(
         self,
@@ -60,6 +64,7 @@ class Hull:
         placement: Placement = _AT_ORIGIN,
         *,
         stern_edge_x_m: float | None = None,
+        wave_drag: bool = False,
         sha256: str = "",
         located: str = "",
         declared_at: str | None = None,
@@ -80,10 +85,15 @@ class Hull:
                 raise refused(owner, f"stern_edge_x_m={stern_edge_x_m!r} is not a finite number or "
                               "None", site, field="stern_edge_x_m")
             stern_edge_x_m = float(stern_edge_x_m)
+        check_type(owner, "wave_drag", wave_drag, bool, site)
+        if wave_drag and stern_edge_x_m is not None:
+            raise refused(owner, "wave_drag=True is for a slender hull; with a stern_edge_x_m the "
+                          "hull is a planing surface, which has its own backward force", site,
+                          field="wave_drag")
         sha256, located = hashed_file(owner, "hull", written, sha256, located, caller_folder(),
                                       site)
         for key, value in (("name", name), ("path", written), ("placement", placement),
-                           ("stern_edge_x_m", stern_edge_x_m),
+                           ("stern_edge_x_m", stern_edge_x_m), ("wave_drag", wave_drag),
                            ("sha256", sha256), ("located", located), ("declared_at", site)):
             object.__setattr__(self, key, value)
 

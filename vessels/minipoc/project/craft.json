@@ -136,7 +136,8 @@
     "unit": "m"
    },
    "sha256": "9a20ca89c46ba0da69fed394a62d1ddd36df95fdf5e07193ba32616118719545",
-   "type": "Hull"
+   "type": "Hull",
+   "wave_drag": true
   },
   {
    "declared_at": "vessels/minipoc/minipoc.py, turned to body axes",
@@ -158,7 +159,8 @@
     "unit": "m"
    },
    "sha256": "9a20ca89c46ba0da69fed394a62d1ddd36df95fdf5e07193ba32616118719545",
-   "type": "Hull"
+   "type": "Hull",
+   "wave_drag": true
   }
  ],
  "name": "minipoc",

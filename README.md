@@ -415,7 +415,8 @@ import hydrosandbox as hs
 loaded = hs.load("vessels/minipoc/minipoc.py", params={})  # the written values; no params file
 assert loaded.craft.name == "minipoc" and loaded.solve is not None
 assert [(each.name, each.value) for each in loaded.params] == [("mass_kg", 55.54),
-                                                                ("incidence_deg", 2.0)]
+                                                                ("incidence_deg", 2.0),
+                                                                ("full_band", 0.0)]
 with tempfile.TemporaryDirectory() as folder:  # a craft file with no axes= is refused
     path = Path(folder) / "no_axes.py"
     path.write_text("import hydrosandbox as hs\n\n\ndef craft(p):\n"
@@ -3046,7 +3047,10 @@ references; they are in the `hull` layer of `craft.ids`. Two hulls can have one 
 them. A free flight then has the contact of the hulls with the water: see "The hulls in the
 water" below. `stern_edge_x_m` ends the hull at a sharp edge of a flat bottom (m forward of the
 origin of the file): what is behind it has no water load, and the static pressure on the bottom
-then has its backward part, `lift tan(trim)`, with the bow up. A captive case, a prescribed march, a trim and `linearize` do not read a hull.
+then has its backward part, `lift tan(trim)`, with the bow up. `wave_drag=True`
+gives a slender hull, such as a hull of a catamaran, the drag of the waves that it makes (not with
+a `stern_edge_x_m`); `hs hull` then makes one more table, in about 5 s. A captive case, a
+prescribed march, a trim and `linearize` do not read a hull.
 
 **The hulls in the water.** `hs.build(..., store=...)` with a store that has the tables of each
 hull, and a solve with a free surface, gives flights whose hulls touch the water. Each step of
@@ -3057,7 +3061,10 @@ health line `hull_in_water`. With no tables, or with `free_surface="none"`, each
 `hull_not_in_flight` and the hulls give no force. A flight with dry hulls is bit-equal to a flight
 with no hulls. The load is a strip method (`hydrosandbox.hull.forces`): the weight of the
 displaced water, the momentum of the water (slamming, lift from forward speed), friction and side
-drag. It has no wave drag: do not use it for the drag of a boat that sits on its hulls. The first
+drag. A hull with `wave_drag=True` (the MiniPOC and the POC) also has the drag of its waves in steady
+motion (`hydrosandbox.hull.wave`). Its drag is then within about 6 % of the CFD (median) at a
+Froude number on the wet length of 0.6 to 1, 20 % off below 0.6, and 22 to 27 % too low above 1
+(`docs/validation/hull.md`). The first
 touch depends on the length of the step: use the mean over 4 steps, not one step.
 
 **A flight from rest.** The wake of a march has no reliable load near zero speed. With
@@ -3091,6 +3098,12 @@ folder holds `assets/`, the source files (see `assets/SOURCES.md`); the craft fi
 - `vessels/kitefoil/`: a kitefoil with 3 lifting parts (front wing, stabiliser, mast) cut from
   the solids of one STEP file at the origin of the file, and a fuselage by numbers; its mass data
   comes from an earlier project (`vessels/kitefoil/kitefoil.py`).
+- The MiniPOC and the POC have the parameter `full_band` too: 0 (the default) is the solve of the
+  flight, 1 is the solve of a take-off from rest (MiniPOC 1.0 to 8.0 m/s, POC 2.0 m/s to 35 kt; below
+  that the straight wake). The run files `vessels/minipoc/plant_take_off.py` and
+  `vessels/poc/plant_take_off.py` start with the hulls on calm water. They need the drag tables of
+  that solve (`scripts/make_tables.py`) and the hull tables (`hs hull`). The flights are in
+  `docs/validation/hull.md`, section 10 (`scripts/boat_take_off.py`).
 - `vessels/sifly/`: the SiFly, an eFoil board with one mast, a T main foil, a pod with a
   propeller and an elevator with two moving panels (`vessels/sifly/sifly.py`). The board is a hull
   body: it touches the water when the store has its tables (`hs hull`). The parameter `elevator_way_a` chooses the elevator (0, the

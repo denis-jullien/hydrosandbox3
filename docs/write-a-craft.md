@@ -990,7 +990,8 @@ A hull is a closed mesh that the water can touch. The MiniPOC has two, from one 
 Part of `vessels/minipoc/minipoc.py`:
 
 ```python
-        hulls=[hs.Hull(f"hull_{side}", "assets/MINIPOC_2m_cut.stl", hs.Placement((0, y_m, 0)))
+        hulls=[hs.Hull(f"hull_{side}", "assets/MINIPOC_2m_cut.stl", hs.Placement((0, y_m, 0)),
+                       wave_drag=True)
                for side, y_m in (("stbd", -0.4), ("port", 0.4))],
 ```
 
@@ -999,6 +1000,8 @@ Part of `vessels/minipoc/minipoc.py`:
 - `stern_edge_x_m`: give it when the bottom has a bevel behind a sharp edge, as the board of the
   SiFly. The hull ends at that place (m forward of the origin of the file). Without it the bevel
   reads as a strong false suction.
+- `wave_drag=True`: the drag of the waves of a slender hull with a transom, for a boat that sits on
+  its hulls or takes off (`docs/validation/hull.md`, section 8). Not with `stern_edge_x_m`.
 - `hs hull <craft file>` makes the station tables of each hull and keeps them. A free flight with
   that store then has the contact of the hulls with the water (`out.hulls`).
 
