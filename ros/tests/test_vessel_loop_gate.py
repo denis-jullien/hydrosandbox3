@@ -413,7 +413,7 @@ def test_the_poc_with_hydraulics_has_its_run_file_and_the_node_of_the_poc():
     command = gate.node_command(a, {"height_m": 2.72875, "surge_ms": 12.8611})
     assert command[:4] == ["ros2", "run", "fcs_controller_node", "poc"]
     assert gate.set_service("poc_hydraulic") == gate.set_service("poc")
-    assert gate.VESSELS["poc_hydraulic"].strategies == ("lqi",)
+    assert gate.VESSELS["poc_hydraulic"].strategies == ("lqi", "mpc")
 
 
 def test_the_sifly_and_the_minipoc_keep_tracking_by_default():
@@ -421,20 +421,21 @@ def test_the_sifly_and_the_minipoc_keep_tracking_by_default():
         a = gate.parse(["first-loop", "--vessel", vessel, "--folder", "/x"])
         assert a.strategy == "tracking"
         assert gate.VESSELS[vessel].strategies == ("tracking", "lqi")
-    assert gate.VESSELS["poc"].strategies == ("lqi",)
+    assert gate.VESSELS["poc"].strategies == ("lqi", "mpc")
 
 
 def test_the_parser_refuses_a_strategy_that_the_vessel_does_not_name():
-    for strategy in ("tracking", "mpc"):
-        with pytest.raises(SystemExit):
-            gate.parse(["first-loop", "--vessel", "poc", "--folder", "/x",
-                        "--strategy", strategy])
+    with pytest.raises(SystemExit):
+        gate.parse(["first-loop", "--vessel", "poc", "--folder", "/x",
+                    "--strategy", "tracking"])
     with pytest.raises(SystemExit):
         gate.parse(["first-loop", "--vessel", "sifly", "--folder", "/x",
                     "--strategy", "mpc"])
-    a = gate.parse(["first-loop", "--vessel", "poc", "--folder", "/x",
-                    "--strategy", "lqi"])
-    assert a.strategy == "lqi"
+    for vessel in ("poc", "poc_hydraulic"):
+        for strategy in ("lqi", "mpc"):
+            a = gate.parse(["first-loop", "--vessel", vessel, "--folder", "/x",
+                            "--strategy", strategy])
+            assert a.strategy == strategy
 
 
 @pytest.mark.parametrize("vessel", ["poc", "poc_hydraulic"])

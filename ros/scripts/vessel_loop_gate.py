@@ -5,10 +5,10 @@ design 6.3; controller desk design 4.2 item 3 and 5; MiniPOC loop design 5.5, pl
     FCS_SANDBOX2=<FS2 checkout> HS_STORE=<store of the vessel> \
         systemd-run --user --scope -q -p MemoryMax=16G -p MemorySwapMax=0 \
         pixi run -e ros python ros/scripts/vessel_loop_gate.py first-loop \
-        --vessel sifly|minipoc|poc|poc_hydraulic --folder <folder> [--strategy tracking|lqi] \
+        --vessel sifly|minipoc|poc|poc_hydraulic --folder <folder> [--strategy tracking|lqi|mpc] \
         [--raise-at-step N] [--set NAME=VALUE@T] [--label L] [--settle 5] [--seconds 60]
     (the same prefix) ... vessel_loop_gate.py realtime --vessel sifly|minipoc|poc|poc_hydraulic \
-        --folder <folder> [--strategy tracking|lqi] [--set NAME=VALUE@T] [--label L] \
+        --folder <folder> [--strategy tracking|lqi|mpc] [--set NAME=VALUE@T] [--label L] \
         [--seconds 60] [--sea gate450] [--change-at 20]
     pixi run -e ros python ros/scripts/vessel_loop_gate.py compare <a.json> <b.json> \
         --vessel <vessel> --folder <folder>
@@ -30,7 +30,7 @@ its strategies (`Vessel.strategies`); with no `--strategy` the gate flies the fi
 the SiFly and the MiniPOC, `lqi` for the POC), and the parser refuses a strategy that the vessel
 does not name. `poc_hydraulic` is the POC with the model of its hydraulics in the plant
 (`vessels/poc/plant_hydraulic.py`, POC hydraulics design 5.6): another run file, the same FS2 node
-and the same strategy as `poc`.
+and the same strategies as `poc`.
 
 The height of the controller. The height setpoint and the height band are at the controller
 point of the run file (`Run.controller_point_m`, in body axes from the body origin; the origin of
@@ -228,9 +228,9 @@ VESSELS: dict[str, Vessel] = {
     "minipoc": Vessel(ROOT / "vessels/minipoc/plant.py", "minipoc", "fcs_minipoc_controller",
                       False, strategies=("tracking", "lqi")),
     "poc": Vessel(ROOT / "vessels/poc/plant.py", "poc", "fcs_poc_controller", False,
-                  strategies=("lqi",)),
+                  strategies=("lqi", "mpc")),
     "poc_hydraulic": Vessel(ROOT / "vessels/poc/plant_hydraulic.py", "poc", "fcs_poc_controller",
-                            False, strategies=("lqi",)),
+                            False, strategies=("lqi", "mpc")),
 }
 """The vessels of `--vessel` (the FS2 names: `fcs_apps.ros.controller`, the console scripts of
 `fcs_controller_node`; `raise_once.py` flies the SiFly only; the POC has no tracking strategy)."""

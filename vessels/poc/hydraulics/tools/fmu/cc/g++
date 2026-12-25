@@ -6,11 +6,18 @@
 #    (rate limiter, delays) then start from the controller output for a zero reference. The patch copies each input
 #    value set before fmi2EnterInitializationMode into the start node of its interface component. (The start-value
 #    parameter "out#Value" is disabled on SignalInputInterface, but Port::loadStartValues still copies the start node.)
+# 3. patches fmi2FreeInstance in the same file: Hopsan 2.24.4 frees only its small context, and the model that
+#    fmi2Instantiate loaded stays in the memory (about 2.7 MB for each start). The patch deletes the model with
+#    HopsanEssentials::removeComponent, the counterpart of the factory that made it. finalize() comes first: only it frees
+#    the buffers of the hoses, and a second call after fmi2Terminate does nothing. The messages of the deletion are dropped.
 for a in "$@"; do
     case "$a" in
     *fmu2_model.c)
         if ! grep -q POC_INPUT_START_PATCH "$a"; then
             sed -i 's|^\( *\)fmu->pSystem->initialize(fmu->startTime, fmu->stopTime);|\1{ /* POC_INPUT_START_PATCH */ auto n_ = fmu->pSystem->getSubComponentNames(); for (size_t i_ = 0; i_ < n_.size(); ++i_) { auto *c_ = fmu->pSystem->getSubComponent(n_[i_]); if (c_ \&\& c_->getTypeName() == "SignalInputInterface") { c_->setDefaultStartValue("out", "Value", *c_->getSafeNodeDataPtr("out", 0)); } } }\n&|' "$a"
+        fi
+        if ! grep -q POC_FREE_MODEL_PATCH "$a"; then
+            sed -i '/^void fmi2FreeInstance(/,/^}/ s|^    free(fmu);|    if (fmu) { /* POC_FREE_MODEL_PATCH */ if (fmu->pSystem) { fmu->pSystem->finalize(); gHopsanCore.removeComponent(fmu->pSystem); get_all_hopsan_messages(NULL); } free((void*)fmu->instanceName); }\n&|' "$a"
         fi ;;
     esac
 done

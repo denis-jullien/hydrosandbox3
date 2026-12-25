@@ -40,30 +40,30 @@ exports them. It does not own the model.
     ```
 
     Source of the full speeds: Watton 2009, eq. 4.61 and 4.66, with the return pressure added.
-  - The values. None has a source outside this model. "Bench" is `docs/validation/poc_actuator_loop.md`: the value fits this model, with its placeholders, and not the boat.
+  - The values. None has a source outside this model. "Bench" is `docs/validation/poc_actuator_loop.md`, and for `kv` and `kpf` of the rake `docs/validation/poc_mpc.md` (2026-12-24): the value fits this model, with its placeholders, and not the boat.
 
     | Parameter | Flap | Rake | Yaw | Reason |
     |---|---|---|---|---|
     | `t_ref`, s | 0.1 | 0.1 | 0.1 | choice: the lag that `lqi` assumes |
     | `kff` | 1 | 1 | 1 | choice: the full speed of the shaped reference |
-    | `kv`, 1/s | 27 | 7 | 11 | bench: half of the value where a cycle starts (flap 55, rake 14, hold of 10 s); 1.5 times below it for the yaw (17, hold of 80 s). The factors 2 and 1.5 are choices |
-    | `kpf`, m/Pa | 1e-12 | 3e-12 | 3e-12 | bench, with an empty chamber: a cycle starts at 2.75e-12 (flap) and 6e-12 (rake) in a hold of 10 s, and at 4e-12 (yaw) in a hold of 80 s |
+    | `kv`, 1/s | 27 | 4 | 11 | bench: half of the value where a cycle starts (flap 55, hold of 10 s; rake 8, hold of 80 s); 1.5 times below it for the yaw (17, hold of 80 s). The factors 2 and 1.5 are choices. The last tested values with no cycle: 52, 7.5 and 16 |
+    | `kpf`, m/Pa | 1e-12 | 1e-12 | 3e-12 | bench: a cycle starts at 2.75e-12 (flap, hold of 10 s, empty chamber), at 3e-12 (rake from -3.6 deg up, hold of 80 s, at -3.6 and 10 deg; none there at 2.5e-12), at 1.5e-12 (rake at -4.0 deg, the end of the travel; none at 1e-12) and at 4e-12 (yaw, hold of 80 s, empty chamber) |
     | `v_max`, m/s | 0.0436 | 0.0983 | 0.0966 | bench: a speed that the six hold together; 17.8, 5.7 and 22.1 deg/s |
     | `w_load`, Hz | 20 | 20 | 20 | bench: the smallest error at a load step in the first tuning; now 2 to 20 Hz give the same |
     | `n_min` | 0.1 | 0.1 | 0.1 | choice: 0.05 to 0.2 give no cycle |
     | `w_dpf`, Hz | 2 | 2 | 2 | choice, not changed |
 - **For the M7.** What a firmware engineer needs with the equations and the table above. The numbers are those of this model.
   - **Order in one step:** 1. `ref_travel`, `ref_speed` (with `ref_shaped` of the step before), `ref_shaped`. 2. `speed_cmd`, with the rod position `x`. 3. `load_est`, `v_ext_full` and `v_ret_full`, from pA and pB. 4. `v_full`: extend if `speed_cmd` >= 0, else retract. 5. `xv`, with the pressure damping. 6. Hold and latency.
-  - **Sample times.** Steps 1 to 5 run at the internal step: 50 us in the FMU of the plant and on the bench, 20 us in the sheets. Only `xv` is held at 1 kHz (`M7_hold`, `f_s`); then comes the latency `t_delay` of 0.2 ms. The inputs `ref` and `force` change at the exchange step of the master (10 ms in the plant, 1 ms on the bench).
+  - **Sample times.** Steps 1 to 5 run at the internal step: 50 us in the FMU of the plant and on the bench, 20 us in the sheets. Only `xv` is held at 1 kHz (`M7_hold`, `f_s`); then comes the latency `t_delay` of 0.2 ms. The inputs `ref` and `force` change at the exchange step of the master (12.5 ms in the plant, 1 ms on the bench).
   - **Units:** SI. `ref`, `x`, `ref_shaped`, `e0`, `stroke`, `xv` in m at the rod or the spool, speeds in m/s, pressures in Pa, `load_est` in N, `w_load` and `w_dpf` in rad/s in the sheets (the table gives Hz).
-  - **`xv_max`** is 0.5 mm, a value of the valve model and not of the catalog. The valve opening is `xv / xv_max`, from -1 to 1. So `kpf` in m/Pa has a meaning only with this `xv_max`: the gain on the opening is `kpf / xv_max`, 2e-9 1/Pa (flap) and 6e-9 1/Pa (rake, yaw).
+  - **`xv_max`** is 0.5 mm, a value of the valve model and not of the catalog. The valve opening is `xv / xv_max`, from -1 to 1. So `kpf` in m/Pa has a meaning only with this `xv_max`: the gain on the opening is `kpf / xv_max`, 2e-9 1/Pa (flap), 2e-9 1/Pa (rake) and 6e-9 1/Pa (yaw).
   - **Signs.** `xv` > 0 connects P to the port A (full bore) and extends the rod; `x` becomes larger. `load_est` > 0 is a load that retracts the rod. Extend is - flap, + rake and + yaw. For the yaw this sense is an assumption.
   - **Start states in the sheets.** `ref_shaped` = `e0`, the position where the rod starts. `load_est` = 0 N, not the load at the start. The output of the high-pass = 0, with pA - pB of the start as its last input. The hold, the latency and the slew limit start at the first value of `xv`. There is no other integral. The plant then lets the drive settle for 2 s before the flight, so these start states were not tested as a start on a boat.
   - **Gap: no clip of the command.** Between `cmd` and `valve_slew` the sheets have no clip of `xv` to -`xv_max` .. `xv_max`. Only the valve block limits its input. So the slew limit in the model can go past the full opening and needs time to come back. The M7 has to keep its command in the range of the valve; how it does this is not specified.
-  - **Open: a bad pressure sensor.** Nothing is specified and nothing was tested. Calculated from the equations, not measured: the opening stays finite, because `n_min` is a floor in the root. But if pB of a flap reads 292 bar or more at the trim load, `v_ret_full` is at its floor and the valve gain in retract is 2.3 times too high. In the same way pA at 392 bar or more gives 4.0 times in extend. The `kv` margins on the bench are 2.0 (flap), 2.0 (rake) and 1.5 (yaw). The range of the sensors is not in the sheets.
+  - **Open: a bad pressure sensor.** Nothing is specified and nothing was tested. Calculated from the equations, not measured: the opening stays finite, because `n_min` is a floor in the root. But if pB of a flap reads 292 bar or more at the trim load, `v_ret_full` is at its floor and the valve gain in retract is 2.3 times too high. In the same way pA at 392 bar or more gives 4.0 times in extend. The `kv` margins on the bench are between 1.9 and 2.0 (flap), 1.88 and 2.0 (rake) and 1.45 and 1.55 (yaw): from the last tested value with no cycle to the first one with a cycle. The rake margin of `kv` holds on the full travel. For `kpf` of the rake: 2.5 to 3.0 from -3.6 deg up, but only 1.0 to 1.5 with the end at -4.0 deg. Denis chose this rake pair on 2026-12-24, in place of `kv` 5 with `kpf` 1.5e-12 (`docs/validation/poc_mpc.md`, section 4.1). The range of the sensors is not in the sheets.
   - **Open: the loop at 1 kHz.** No test ran the filters, the integral and the valve gain at 1 kHz. The gains and the margins come from the loop at 50 us with the output held.
   - **Not in the model:** noise and resolution of the sensors.
-- **Cycles near the ends.** The conditions of the table are angles at least 2 deg (flap), 1 deg (rake) and 5 deg (yaw) inside the travel. Nearer to the end where the rod is in, the rake (from -3.6 deg on, up to 38 kN) and the yaw (from -33.5 deg on, up to 36 kN) have a cycle of 158 to 183 Hz at rest, also with no load. Near the extended end the yaw has one at 34.9 deg (11.2 kN at 158 Hz; none in 10 s at 34.5 deg), and the rake has a ripple at 9.95 deg (0.3 to 0.6 kN at 155 Hz) that dies out in 15 to 22 s. For the rake near the retracted end it comes from `kpf` (bench record, section 3). The boat should not hold these angles in this model.
+- **Cycles near the ends.** The conditions of the table are angles at least 2 deg (flap) and 5 deg (yaw) inside the travel, and -4.0 to 10 deg for the rake. The rake has no cycle at rest at any of the 18 angles tested, the ends of -4.0 and 10 deg included. The yaw has one near its ends, also with no load: from -33.5 deg on (up to 36 kN, 158 to 183 Hz) and at 34.9 deg (11.2 kN at 158 Hz; none in 10 s at 34.5 deg). The boat should not hold these yaw angles in this model. For the rake the cycle near the retracted end came from `kpf`: with 3e-12 it started at -3.6 deg, and with 1.5e-12 it was at -4.0 deg only (20.5 kN at 187 Hz). So near this end the margin of `kpf` is small, 1.0 to 1.5: at `kv` 4 there is a cycle at -4.0 deg with 1.5e-12 (21.6 kN), from -4.0 to -3.8 deg with 2e-12 (up to 30.7 kN) and from -4.0 to -3.7 deg with 2.5e-12 (up to 36.4 kN). From -3.6 deg up it is 2.5 to 3.0.
 - **An empty chamber.** A large load that is there at the time 0 moves the rod so fast that one chamber of the cylinder becomes empty. The cavitation check of the Hopsan blocks then keeps it at 0 bar with no flow for tens of seconds, while the line beside it is at 50 to 100 bar. `pA A1 - pB A2` is then not equal to the load at rest. On the bench this happens at some angles for the flap at 9 kN m, the rake at +25 kN m and the yaw at 6 kN m, and not at the trim loads. To prevent it, put the load on after the start (bench record, section 3).
 - **Values.** Placeholders unless the parameter description gives a source.
 - **Interface sign conventions:**
@@ -83,10 +83,14 @@ exports them. It does not own the model.
   - Run it after every edit. If the change is intended, run `--update`.
 - `check_loop.py`: runs the first 5 s of `poc_replay.hmf` in a scratch copy with a log each 0.1 ms, and calculates `load_est`, `v_ext_full` and `v_ret_full` a second time from the logged pressures. Exit code 1 if they differ, or if a flap or a rake does not move in the two directions. Run it after a change of the loop.
   - The replay holds the yaws at 0 deg, so their `v_full` is checked in one direction only.
-- `export_fmu.py`: exports `poc_fmu.hmf` to `poc_fmu.fmu` in this folder (FMI 2.0 co-simulation, linux64) in about 35 s, and writes `SOURCES.md`. The build files go to a temporary folder made by `hscratch.py`. A second argument gives another output file; then `SOURCES.md` stays as it is. Another sheet needs another output file. It needs `org.kde.Sdk//5.15-25.08`. It works around three Hopsan 2.24.4 generator problems:
+- `export_fmu.py`: exports `poc_fmu.hmf` to `poc_fmu.fmu` in this folder (FMI 2.0 co-simulation, linux64) in about 35 s, and writes `SOURCES.md`. The build files go to a temporary folder made by `hscratch.py`. A second argument gives another output file; then `SOURCES.md` stays as it is. Another sheet needs another output file. It needs `org.kde.Sdk//5.15-25.08`. It works around four Hopsan 2.24.4 generator problems:
   1. **Subsystems break the FMU** (wrong variable names, crash in fmi2Instantiate). The tool flattens the model first: it inlines the sheets, renames components `<instance>_<name>` and substitutes the sheet parameters into the expressions.
   2. **The generator drops the last character of the model file.** The flattened file ends with a newline.
   3. **The FMU is compiled without optimisation.** `fmu/cc/g++` adds `-O2` (2–3× faster).
+  4. **The FMU does not free its model** (2.7 MB for each start and close). `fmu/cc/g++` patches `fmi2FreeInstance` in the generated wrapper: it ends the model (`finalize`) and deletes it with `HopsanEssentials::removeComponent`. `export_fmu.py` fails if the patch was not applied.
+     - Measured on 2026-12-24 with 200 starts and closes: 2.71 MB for each start without the patch, 0.001 MB with it. The outputs are bit equal (1601 steps of 12.5 ms, 41 values). One run of 1200 s with no restart does not grow, with or without the patch.
+     - An instance can be freed with and without `fmi2Terminate`, and beside another instance (checked with AddressSanitizer). What stays is two small buffers of the equation solvers of the accumulators, about 0.2 kB for each start.
+     - Not changed: if Hopsan cannot load or check the model in `fmi2Instantiate`, there is no instance to free. A model that cannot be checked stays in the memory, and one that cannot be loaded stops the process. The model text is in the library, so neither is expected.
   - The library in the committed `poc_fmu.fmu` needs glibc 2.38 or later (`objdump -T`: `fmod` and `__isoc23_strtol` of `GLIBC_2.38`). With an older glibc the FMU does not load.
 - `fmu/drive_fmu.py`: ctypes FMI 2 driver. It replays `inputs/replay` at a 1 ms exchange and times each step.
 - `fmu/validate_fmu.py`: compares the exported FMU with the sheets, pointwise from t = 0. Exit code 1 if a limit is exceeded. Run it after each export.
@@ -100,7 +104,7 @@ exports them. It does not own the model.
 - `layout.py`: the orthogonal connector router and the overlap check that `scaffold.py` uses.
 - `semdiff.py`: semantic diff of two `.hmf` files (components, parameters, connections). It ignores positions.
 - `variant.py`: runs `poc_replay` with sheet-parameter overrides, in a scratch copy (the folder is an argument).
-- `margins.py`: margin cases. `python3 margins.py <file>` writes `margins.md` to that file; with no argument it writes it to a temporary folder that is deleted at the end. The results of 2026-12-23 are in the section "Margin cases" below.
+- `margins.py`: margin cases. `python3 margins.py <file>` writes `margins.md` to that file; with no argument it writes it to a temporary folder that is deleted at the end. The results of 2026-12-24 are in the section "Margin cases" below.
   - Rate under load in both directions, with the load on the rod side or on the full bore.
   - All six actuators stepping at once.
 - `fit_valve.py`: fit of the D636 spool model to the catalog plots.
@@ -150,7 +154,7 @@ The speed figures of this section are of 2026-12-15, from the first copy of the 
 
 ## Margin cases
 
-Date: 2026-12-23, with the loop and the values of the section "Sheets". The results of 2026-12-15, with the loop before it, are in the git history of this file. The tables are those of `margins.py` (copied from its output `margins.md`); "n/a" is written by hand where a stalled surface has no return step.
+Date: 2026-12-24, with the loop and the values of the section "Sheets". The results of 2026-12-15, with the loop before it, are in the git history of this file. The tables are those of `margins.py` (copied from its output `margins.md`); "n/a" is written by hand where a stalled surface has no return step.
 
 ### Findings
 
@@ -164,20 +168,20 @@ These are results of this model, not properties of the boat.
    - Valve and line drops and the return pressure take more off.
    - At 9 kN.m and at 7.3 kN.m: 17.3 to 17.5 deg/s against the load.
 3. **Rake at 25 kN.m with the 10 l/min valve.**
-   - Alone: 5.2 deg/s with the load on the rod side and 5.7 deg/s on the full bore. Target 5 deg/s.
-   - With all six moving: 3.5 deg/s at 250 bar, 4.3 deg/s at 280 bar. So `v_max` is not held at these loads; it was set at the loads of the flights.
+   - Alone: 5.3 deg/s with the load on the rod side and 5.7 deg/s on the full bore. Target 5 deg/s.
+   - With all six moving: 3.3 deg/s at 250 bar, 4.0 deg/s at 280 bar. So `v_max` is not held at these loads; it was set at the loads of the flights.
    - The cause is pressure: 25 kN on the 44/19 annulus needs 206 bar, so a small drop in supply pressure slows it a lot.
-   - The 20 l/min valve gives 5.6 / 5.7 deg/s alone: `v_max` limits it.
+   - The 20 l/min valve gives 5.7 / 5.7 deg/s alone: `v_max` limits it.
 4. **Yaw at 6 kN.m:** 19 / 22 deg/s alone, 14 deg/s with all six at 250 bar. Target 10 deg/s.
 5. **All six step against their loads:**
    - The pump reaches its maximum (26.7 l/min), and the accumulator falls to 227 bar.
-   - The lowest junction pressure is 189 bar at 250 bar and 212 bar at 280 bar. It was 92 and 109 bar before the speed limit.
-   - The lowest rake inlet pressure is 169 bar (before: 108 bar).
+   - The lowest junction pressure is 191 bar at 250 bar and 213 bar at 280 bar. It was 92 and 109 bar before the speed limit.
+   - The lowest rake inlet pressure is 175 bar (before: 108 bar).
    - This is an upper bound: all six references step in 0.1 ms at the same moment.
 6. **Motor:**
    - Peak shaft torque 19.3 N.m at 250 bar (pump at maximum flow), 21.5 N.m at 280 bar.
    - This is about the 19 N.m continuous liquid-cooled rating, above the 14 N.m air-cooled rating, and far below the 50 N.m peak.
-   - Short-sea replay (`check.py`): mean 5.1 N.m, max 13.1 N.m.
+   - Short-sea replay (`check.py`): mean 5.2 N.m, max 13.1 N.m.
    - Torque is computed at constant speed with an assumed pump efficiency of 0.9.
 
 Caveats:
@@ -199,7 +203,7 @@ Constant load; step at t = 0.8 s against the load, back at 2.7 s with it. Rate =
 | 9 kN.m | rod side | 280 | 17.5 / 17.6 | 515 / 510 | -0.01 |
 | 9 kN.m | full bore | 250 | 17.3 / 17.5 | 518 / 513 | +0.01 |
 | 9 kN.m | full bore | 280 | 17.4 / 17.5 | 517 / 513 | +0.01 |
-| 16 kN.m | rod side | 250 | stall / n/a | - / n/a | -12.56 |
+| 16 kN.m | rod side | 250 | stall / n/a | - / n/a | -12.55 |
 | 16 kN.m | rod side | 280 | stall / n/a | - / n/a | -12.44 |
 | 16 kN.m | full bore | 250 | stall / n/a | - / n/a | +10.45 |
 | 16 kN.m | full bore | 280 | 7.7 / 18.1 | 1134 / 498 | +0.01 |
@@ -210,10 +214,10 @@ Deck target: 10 deg/s at 16 kN.m.
 
 | valve | load side | rate against / with (deg/s) | t90 against / with (ms) | error (deg) |
 |---|---|---|---|---|
-| 10 l/min | rod side | 5.2 / 6.3 | 865 / 713 | +0.00 |
-| 10 l/min | full bore | 5.7 / 5.8 | 795 / 777 | -0.00 |
-| 20 l/min | rod side | 5.6 / 6.4 | 802 / 710 | +0.01 |
-| 20 l/min | full bore | 5.7 / 5.8 | 793 / 772 | -0.01 |
+| 10 l/min | rod side | 5.3 / 6.7 | 857 / 663 | +0.01 |
+| 10 l/min | full bore | 5.7 / 5.8 | 805 / 775 | -0.01 |
+| 20 l/min | rod side | 5.7 / 6.8 | 795 / 658 | +0.02 |
+| 20 l/min | full bore | 5.7 / 5.8 | 801 / 767 | -0.02 |
 
 Deck target: 5 deg/s at 25 kN.m.
 
@@ -230,8 +234,8 @@ Deck target: 10 deg/s at 6 kN.m.
 
 | p_set (bar) | min junction p (bar) | min accumulator p (bar) | max pump flow (l/min) | max relief flow (l/min) | shaft torque max / rms (N.m) | rate against: flap / rake / yaw (deg/s) | t90: flap / rake / yaw (ms) | min rake valve inlet (bar) |
 |---|---|---|---|---|---|---|---|---|
-| 250 | 189 | 227 | 26.7 | 0.00 | 19.3 / 12.4 | 17.1 / 3.5 / 13.9 | 535/1285/1322 | 169 |
-| 280 | 212 | 241 | 26.6 | 0.00 | 21.5 / 14.0 | 16.9 / 4.3 / 16.8 | 537/1019/1072 | 197 |
+| 250 | 191 | 227 | 26.7 | 0.00 | 19.3 / 12.4 | 17.1 / 3.3 / 13.9 | 535/1359/1319 | 175 |
+| 280 | 213 | 241 | 26.6 | 0.00 | 21.5 / 14.0 | 16.9 / 4.0 / 16.9 | 537/1098/1070 | 197 |
 
 Motor GVM142-075 (48 V, winding Z): 19 N.m continuous liquid-cooled (14 air-cooled), 50 N.m peak.
 

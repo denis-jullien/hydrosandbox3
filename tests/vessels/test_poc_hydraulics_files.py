@@ -2,9 +2,12 @@
 
 import hashlib
 import re
+import runpy
 import subprocess
 import sys
 from pathlib import Path
+
+import pytest
 
 ROOT = Path(__file__).resolve().parents[2]
 HYDRAULICS = ROOT / "vessels/poc/hydraulics"
@@ -33,6 +36,16 @@ def test_another_sheet_needs_another_output(tmp_path):
         capture_output=True, text=True, check=False)
     assert done.returncode != 0
     assert "give another output file" in done.stderr and "Traceback" not in done.stderr
+
+
+@pytest.mark.parametrize("missing", ["POC_INPUT_START_PATCH", "POC_FREE_MODEL_PATCH"])
+def test_an_export_without_a_patch_of_the_wrapper_is_refused(missing, monkeypatch):
+    monkeypatch.setattr(sys, "path", list(sys.path))   # the tool adds its folder
+    check = runpy.run_path(str(HYDRAULICS / "tools/export_fmu.py"))["check_patches"]
+    both = "/* POC_INPUT_START_PATCH */ /* POC_FREE_MODEL_PATCH */"
+    check(both)
+    with pytest.raises(RuntimeError, match=missing):
+        check(both.replace(missing, ""))
 
 
 def test_no_tool_names_a_scratch_folder():

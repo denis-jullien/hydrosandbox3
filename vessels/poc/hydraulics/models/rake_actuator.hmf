@@ -15,8 +15,8 @@
       <parameter name="e0" value="0.0683613442692428" type="double" unit="m" description="rod extension at rake 0 deg (rod 0 at -4 deg)"/>
       <parameter name="q_nom" value="0.00016666666666666666" type="double" unit="m^3/s" description="valve rated flow at 35 bar per land (D636 size 04, 10 l/min; 20 l/min is the option)"/>
       <parameter name="q_leak" value="4.9999999999999996e-06" type="double" unit="m^3/s" description="valve null leakage at 140 bar (D636 catalog, 10 l/min size)"/>
-      <parameter name="kv" value="7.0" type="double" unit="1/s" description="position loop gain (bench 2026-12-23, this model only: half of 14 1/s, where a 52 Hz cycle starts in a hold of 10 s with an empty chamber)"/>
-      <parameter name="kpf" value="3e-12" type="double" unit="m/Pa" description="valve-port pressure feedback gain (DPF) (bench 2026-12-23, this model only: a 143 Hz cycle starts at 6e-12 in a hold of 10 s with an empty chamber; at 3e-12 there is a cycle at -3.6 deg, near the end of the travel)"/>
+      <parameter name="kv" value="4.0" type="double" unit="1/s" description="position loop gain (bench 2026-12-24, this model only: half of 8 1/s, where a 46 Hz cycle starts in a hold of 80 s with an empty chamber; none at 7.5 1/s)"/>
+      <parameter name="kpf" value="1e-12" type="double" unit="m/Pa" description="valve-port pressure feedback gain (DPF) (bench 2026-12-24, this model only: a third of 3e-12, where a 160 Hz cycle starts at -3.6 deg in a hold of 80 s, none there at 2.5e-12; at 1e-12 there is no cycle from -4.0 to 10 deg)"/>
       <parameter name="m_eq" value="100.0" type="double" unit="kg" description="rake inertia at the rod (placeholder)"/>
       <parameter name="l_pline" value="4.0" type="double" unit="m" description="branch pressure line length (placeholder)"/>
       <parameter name="l_tube" value="0.5" type="double" unit="m" description="tube valve -&gt; cylinder"/>
