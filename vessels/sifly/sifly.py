@@ -3,9 +3,10 @@ elevator with a fixed centre and two all-moving panels, as one Python file. `hs.
 
     loaded = hs.load("vessels/sifly/sifly.py")   # loaded.craft, loaded.solve, loaded.params
 
-Foilborne only. The craft has no hull and no board part: there is no hull force below height 0
-(`hs.flight.height` is the height of the board underside above calm water). Use the craft only
-with the foils in the water and the board above it.
+The board is a hull that the water can touch (`hs.Hull`; design
+`docs/superpowers/specs/2026-12-24-sifly-take-off-design.md`). `hs.flight.height` is the height of
+the board underside above calm water. `hs hull vessels/sifly/sifly.py` makes the tables of the
+board; with no tables in the store, there is no board force.
 
 Axes of this file: body axes (+x forward, +y starboard, +z down), metres. The origin is the
 SiFly datum: the board underside on the centreline (the frame of fcs-sandbox2). The trim height
@@ -136,6 +137,10 @@ PLATFORM_INERTIA_KGM2 = ((2.461, 0.0, 0.0), (0.0, 7.331, 0.0), (0.0, 0.0, 6.164)
 BALLAST_KG = 7.0  # assumed: P/definition.py:30 (a design choice)
 BALLAST_AT_M = (0.7, 0.0, -0.1471)  # assumed: P/definition.py:31 (-0.1271 - 0.02)
 
+# The flat bottom of the board ends here, on the centreline (assets/SOURCES.md). Behind it a bevel
+# goes up at 33 deg: the water leaves the edge (take-off design, section 4).
+BOARD_STERN_X = -0.71
+
 # The sensors. No SiFly sensor layout is documented (P/definition.py:51-55).
 VN300_AT_M = (-0.1515, 0.0, -0.06355)  # assumed: P/definition.py:56 (-0.1271 / 2)
 A121_LEFT_AT_M = (0.0, -0.15, 0.0)  # assumed: P/definition.py:57, the beam down (:58)
@@ -220,10 +225,10 @@ def craft(p: hs.Params) -> hs.Craft:
                hs.HeightRadar("a121_left", A121_LEFT_AT_M),
                hs.HeightRadar("a121_right", A121_RIGHT_AT_M),
                hs.Vn300("vn300", VN300_AT_M)],
-        # The board that the web desk shows (display only; no physics reads it, and the craft
-        # still has no hull force). `hull.glb` has the points of `assets/sifly/board_hull.stl` of
-        # fcs-sandbox2 (a rough model, not measured; `assets/SOURCES.md`): the axes and the
-        # origin of this file, metres, so the placement is the identity.
+        # The board: a rough model of fcs-sandbox2, not measured (`assets/SOURCES.md`), in the
+        # axes and at the origin of this file, metres: no placement.
+        hulls=[hs.Hull("board", "assets/board_hull.stl", stern_edge_x_m=BOARD_STERN_X)],
+        # The same points for the web desk (display only; no physics reads it).
         display=[hs.DisplayMesh("hull.glb", hs.Placement())],
         actuators=[hs.FirstOrder("servo_p", drives=moves_p, time_constant_s=SERVO_TAU_S),
                    hs.FirstOrder("servo_s", drives=moves_s, time_constant_s=SERVO_TAU_S),

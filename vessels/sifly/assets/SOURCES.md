@@ -71,7 +71,7 @@ the literals of the craft file and compares the digest with the line above.
   The scan gives t/c 0.159 for the main foil (`meta.toc.main` of `planform.json`). So the main
   foil gets its lift at zero pitch from its twist (about 2.2 degrees) only.
 
-## The board for the web desk (`../hull.glb`, 2026-12-20)
+## The board (`../hull.glb`, 2026-12-20; `board_hull.stl`, 2026-12-25)
 
 - `vessels/sifly/hull.glb` is the display mesh of the craft file (`hs.DisplayMesh`): the web desk
   shows it, no physics reads it. Denis asked for the board on the desk on 2026-12-20 ("sifly had
@@ -85,4 +85,7 @@ the literals of the craft file and compares the digest with the line above.
   The points do not change: body axes (+x forward, +y starboard, +z down), metres, the origin at
   the SiFly datum (the board underside; x = 0 at the main root leading edge). 12408 triangles,
   watertight; x -0.7738 to 0.8314 m, y -0.2843 to 0.2843 m (beam 568.55 mm), z -0.1271 to 0 m.
-- Not copied: the STL itself. The craft has no `hs.Reference` to the board and no hull force.
+- `board_hull.stl` is a byte copy of that STL (620484 bytes, the same SHA-256): the hull `board` of
+  the craft file. The flat bottom (z = 0) ends at x = -0.713 m on the centreline, and more to the
+  bow at the sides (a rounded outline). Behind it a bevel goes up at 33 deg. The craft file ends
+  the hull at x = -0.71 m (`stern_edge_x_m`; take-off design, section 4).

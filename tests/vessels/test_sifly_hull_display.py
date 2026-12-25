@@ -1,4 +1,4 @@
-"""The display mesh of the SiFly (`vessels/sifly/hull.glb`, the board that the web desk shows).
+"""The board of the SiFly: the display mesh `vessels/sifly/hull.glb` and the hull of the craft.
 
 The glb is the board mesh of fcs-sandbox2 (`assets/sifly/board_hull.stl`, a rough model, not
 measured) with the same points: body axes (+x forward, +y starboard, +z down), metres, the
@@ -13,6 +13,7 @@ import numpy as np
 from built_crafts import ROOT
 
 import hydrosandbox as hs
+from hydrosandbox.hull.kept import triangles
 
 VESSEL = ROOT / "vessels" / "sifly"
 
@@ -60,3 +61,17 @@ def test_the_board_is_above_the_datum_and_on_the_centreline():
     assert abs((high[1] - low[1]) - 0.56855) < 1e-4
     # The length: -0.7738 to 0.8314 m (the main root leading edge is x = 0).
     assert abs(low[0] + 0.7738) < 1e-4 and abs(high[0] - 0.8314) < 1e-4
+
+
+def test_the_hull_is_the_displayed_board_and_ends_at_the_flat_bottom():
+    (hull,) = hs.load(VESSEL / "sifly.py", params={}).craft.hulls
+    assert hull.placement.at_m == (0.0, 0.0, 0.0)
+    assert hull.sha256 == "3e914b36b4b2a77390b1531abac0cbf8df4704653dc6030a808aafdb7fbabf88"
+    points = triangles(hull).reshape(-1, 3)
+    shown = _glb_points()
+    np.testing.assert_allclose(points.min(axis=0), shown.min(axis=0), atol=1e-6)
+    np.testing.assert_allclose(points.max(axis=0), shown.max(axis=0), atol=1e-6)
+    centre = points[np.abs(points[:, 1]) < 0.02]
+    flat = centre[centre[:, 2] > -1e-4]
+    assert -0.005 < flat[:, 0].min() - hull.stern_edge_x_m < 0.0
+    assert centre[centre[:, 0] < hull.stern_edge_x_m - 0.01][:, 2].max() < -1e-3

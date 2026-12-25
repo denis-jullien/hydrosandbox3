@@ -65,6 +65,31 @@
  },
  "declared_at": "vessels/sifly/sifly.py",
  "format": 1,
+ "hulls": [
+  {
+   "declared_at": "vessels/sifly/sifly.py",
+   "name": "board",
+   "path": "assets/board_hull.stl",
+   "placement": {
+    "at_m": [
+     0.0,
+     0.0,
+     0.0
+    ],
+    "axes": [
+     "+x",
+     "+y",
+     "+z"
+    ],
+    "declared_at": "vessels/sifly/sifly.py",
+    "type": "Placement",
+    "unit": "m"
+   },
+   "sha256": "3e914b36b4b2a77390b1531abac0cbf8df4704653dc6030a808aafdb7fbabf88",
+   "stern_edge_x_m": -0.71,
+   "type": "Hull"
+  }
+ ],
  "name": "sifly",
  "parts": [
   {
