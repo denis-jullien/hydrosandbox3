@@ -28,7 +28,7 @@ On the lag boat all five flights of both are calm (3).
 
 ### Open points for Denis
 
-1. `servo_rate` 5 (now 10): 38 and not 50 mm low after the turn, but 21 % more mean height error (5.4).
+1. `servo_rate` 5 (now 10): 38 and not 50 mm low after the turn, but 21 % more mean height error (5.4). Flown in waves and with a push on 2026-12-25: better in 2 of 4 cases, worse in 1; keep 10 (`poc_mpc_sea.md` 2.4).
 2. The side force of 4.5 kN that the model lacks in the turn: a sway axis of the observer, or a better model (3.4).
 3. Yaw `kv` 10 (now 11): more margin, step time 0.5 ms below its limit (4.2).
 4. `lqi` in `speed` is not calm on the hydraulics; cause not proved (4.4, 6.5).
