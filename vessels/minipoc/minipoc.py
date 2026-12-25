@@ -116,7 +116,8 @@ def craft(p: hs.Params) -> hs.Craft:
         actuators=actuators,
         # The two hulls: one file, a demihull about its own centre plane, at half of CLBeam
         # (Parameters.bic:103) to each side. hull.glb has them there within 4 mm.
-        hulls=[hs.Hull(f"hull_{side}", "assets/MINIPOC_2m_cut.stl", hs.Placement((0, y_m, 0)))
+        hulls=[hs.Hull(f"hull_{side}", "assets/MINIPOC_2m_cut.stl", hs.Placement((0, y_m, 0)),
+                       wave_drag=True)
                for side, y_m in (("stbd", -0.4), ("port", 0.4))],
         references=[
             # The lifting surfaces of the CAD model, in millimetres, its origin 0.135 m above

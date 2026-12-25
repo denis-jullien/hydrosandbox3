@@ -29,7 +29,7 @@ from numpy.typing import NDArray
 from hydrosandbox.definition.craft import Craft
 from hydrosandbox.health import HealthLine, Kind
 from hydrosandbox.hull.forces import Fluid, HullLoad, HullStrips, Pose, Water
-from hydrosandbox.hull.kept import kept_tables
+from hydrosandbox.hull.kept import kept_strips
 from hydrosandbox.mesh.solve import Solve
 from hydrosandbox.sea.sea import Sea
 from hydrosandbox.sim import body
@@ -140,12 +140,13 @@ class FlightHulls:
     def lines(self, step: HullStep) -> tuple[HealthLine, ...]:
         """The health lines of a step."""
         found: list[HealthLine] = []
-        for name, load, clearance in zip(self.names, step.loads, step.clearance_m, strict=True):
+        for name, strips, load, clearance in zip(self.names, self._strips, step.loads,
+                                                 step.clearance_m, strict=True):
             if load is None:
                 continue
             found.append(HULL_IN_WATER_KIND.line(
-                f"the hull {name} is in the water: its load is in the step (a strip method, with "
-                "no wave drag)", subject=(name,),
+                f"the hull {name} is in the water: its load is in the step (a strip method"
+                + (")" if strips.has_wave else ", with no wave drag)"), subject=(name,),
                 number=max(float(load.immersion_m.max()), -clearance)))
             if load.beam_froude < LEAST_BEAM_FROUDE or load.heel_out:
                 found.append(HULL_OUTSIDE_SOURCE_KIND.line(
@@ -178,15 +179,12 @@ def flight_hulls(craft: Craft, solve: Solve, store: Store | None
     if solve.free_surface == "none":
         return None, (f"the water does not touch the hulls {', '.join(names)} in this flight: the "
                       'solve has free_surface="none"')
-    tables = {hull.name: None if store is None else kept_tables(hull, store)
+    fluid = Fluid(solve.density_kgm3, solve.viscosity_m2s, G_MS2)
+    strips = {hull.name: None if store is None else kept_strips(hull, store, fluid)
               for hull in craft.hulls}
-    missing = tuple(name for name, found in tables.items() if found is None)
+    missing = tuple(name for name, found in strips.items() if found is None)
     if missing:
         return None, (f"the water does not touch the hulls {', '.join(names)} in this flight: the "
                       f"store has no tables of {', '.join(missing)}; make them with "
                       "`hs hull <craft file>`")
-    fluid = Fluid(solve.density_kgm3, solve.viscosity_m2s, G_MS2)
-    return FlightHulls({
-        hull.name: HullStrips(found, hull.placement.at_m, fluid,
-                              sharp_stern=hull.stern_edge_x_m is not None)
-        for hull in craft.hulls if (found := tables[hull.name]) is not None}), ""
+    return FlightHulls({name: found for name, found in strips.items() if found is not None}), ""

@@ -40,6 +40,13 @@ condition of `payne1995` eq. 9 to 11. He uses it for the loss of lift; its use f
 inference of HS. Above 15 deg of trim, the end of the range of `savitsky1964`, the tangent stays
 that of 15 deg (a choice of HS).
 
+**The wave drag** (a hull with `Hull.wave_drag` only): `hydrosandbox.hull.wave` gives the drag of
+the steady motion with the speed, the slope and the depth of the hull at the start of the step, in
+place of the backward pressure force that the strips have in that motion. Slope and depth are those
+of the straight line that fits the depths of all stations best. The force is level and backward, at
+the centroid of the wet volume (a choice of HS). In a short touch the waves have no time to build,
+so it is then too high. A change of the immersion keeps its force: that part is only in the strips.
+
 **Friction** is the ITTC line (`faltinsen2005` eq. 2.4) on the wet girth, along x.
 
 **Side drag** is `0.5 rho C_D D v |v|` for each metre (`faltinsen2005` eq. 10.61) with `D` the wet
@@ -47,7 +54,7 @@ depth of the side. `C_D` is that of a circular cylinder that starts from rest (2
 at `s = |v| x / (U R)`, `x` from the first wet station. The hull is not a circular cylinder.
 `R = D` (the wet section and its image) and the constant value above `s = 25` are choices of HS.
 
-Not in the model: the waves that the hull makes, the slope of the sea across a station, the
+Not in the model: the waves that heave and pitch make, the slope of the sea across a station, the
 measured downward force at exit (`tveitnes2001` eq. 7-25).
 """
 
@@ -58,6 +65,7 @@ import numpy as np
 from numpy.typing import ArrayLike, NDArray
 
 from hydrosandbox.hull.tables import StationTables
+from hydrosandbox.hull.wave import WaveTables
 
 __all__ = ["Fluid", "HullLoad", "HullStrips", "Pose", "Water", "pile_up", "side_drag_coefficient"]
 
@@ -159,13 +167,15 @@ def _of_water(e: Array, water: Water, pose: Pose) -> Array:
 class HullStrips:
     """One hull that is ready to give its load: its tables, packed for one read a step, and
     `at_m`, the origin of its mesh in body axes. `sharp_stern`: the tables end at a stern edge
-    that the water leaves (module docstring, "The static pressure on a dry stern")."""
+    that the water leaves (module docstring, "The static pressure on a dry stern"). `wave`: the
+    tables of the wave drag, or None for a hull without it."""
 
     def __init__(self, tables: StationTables, at_m: ArrayLike, fluid: Fluid, *,
-                 sharp_stern: bool = False) -> None:
+                 sharp_stern: bool = False, wave: WaveTables | None = None) -> None:
         t, shape = tables, tables.area_m2.shape
         self.tables, self.fluid = tables, fluid
-        self._sharp_stern = sharp_stern
+        self._sharp_stern, self._wave = sharp_stern, wave
+        self.has_wave = wave is not None
         self.x_m = t.x_m
         self._axis = np.asarray(at_m, float) + t.x_m[:, None] * np.array([1.0, 0.0, 0.0])
         self._plain = np.concatenate(
@@ -290,6 +300,9 @@ class HullStrips:
             if self._sharp_stern and speed > 0.0 and down[0] < 0.0:
                 wrench += self._dry_stern(self._values(h, f, imm0).area_m2 * weight, speed, imm0,
                                           lowest, down, into)
+            if self._wave is not None and speed > 0.0:
+                wrench += self._wave_drag(self._wave, self._values(h, f, imm0), speed,
+                                          imm0 - lowest, lowest, down, across, into)
         return HullLoad(added, wrench, np.maximum(imm0, 0.0), froude, out, after)
 
     def _values(self, h: int, f: float, immersion_m: Array) -> _Values:
@@ -308,21 +321,44 @@ class HullStrips:
         ahead = (_FORWARD - down[0] * down) / level
         return _rows(ahead, self._axis + lowest[:, None] * into).T @ (-rho * g * slope * dry * area)
 
+    def _wave_drag(self, wave: WaveTables, at: _Values, speed: float, depth: Array,
+                   lowest: Array, down: Array, across: Array, into: Array) -> Array:
+        """The wrench of the wave drag less the steady pressure drag of the strips (module
+        docstring). `depth` (S): the depth of the axis of each station."""
+        x = self.x_m - self.x_m.mean()
+        slope = float(x @ depth / (x @ x))
+        deepest = float((lowest + depth.mean() + slope * x).max())
+        level = float(np.hypot(down[1], down[2]))
+        drag = self.fluid.density_kgm3 * wave.added(speed / level, slope, deepest)
+        points = self._axis + at.centroid_m[:, :1] * across + at.centroid_m[:, 1:] * into
+        middle = at.area_m2 @ points / at.area_m2.sum()
+        ahead = (_FORWARD - down[0] * down) / level
+        return -drag * _rows(ahead, middle[None])[0]
+
+    def steady_pressure_drag(self, speed_ms: float, slope: float, deepest_m: float) -> float:
+        """The backward pressure force (N, level) of the strips of an upright hull in steady motion
+        in calm water: `slope` and `deepest_m` as in `hydrosandbox.hull.wave`."""
+        trim = -float(np.arctan(slope))
+        c, s = float(np.cos(trim)), float(np.sin(trim))
+        turn = np.array([[c, 0.0, s], [0.0, 1.0, 0.0], [-s, 0.0, c]])
+        upright = self._heel(0.0)[:2]
+        dry = self._immersion(*upright, Pose(turn, np.zeros(3)), np.zeros(len(self.x_m)))[1]
+        pose = Pose(turn, np.array([0.0, 0.0, (deepest_m - float(dry.max())) * c]))
+        nu = np.concatenate([turn.T @ np.array([speed_ms, 0.0, 0.0]), np.zeros(3)])
+        load = self.load(start=pose, end=pose, nu=nu, dt_s=1e-4)
+        rubbed = self._friction(self._values(*upright, load.immersion_m), load.immersion_m > 0.0,
+                                self._axis, nu, np.zeros((len(self.x_m), 3)))
+        return -float((turn @ (load.wrench - rubbed)[:3])[0])
+
     def _still(self, at: _Values, wet: NDArray[np.bool_], weight: Array, nu: Array, down: Array,
                across: Array, into: Array, water: Array) -> Array:
         """The wrench of the terms that the pose and the velocity of the start give: the weight of
         the water, the friction and the side drag. `water` (S, 3): its velocity in body axes."""
         x, length, rho = self.x_m, self.tables.length_m, self.fluid.density_kgm3
         points = self._axis + at.centroid_m[:, :1] * across + at.centroid_m[:, 1:] * into
+        side_rows = _rows(across, points)
         wrench = _rows(down, points).T @ (-rho * self.fluid.gravity_ms2 * at.area_m2 * weight)
-
-        along_rows, side_rows = _rows(_FORWARD, points), _rows(across, points)
-        along = along_rows @ nu - water[:, 0]
-        wet_length = float(np.ptp(x[wet])) + length
-        reynolds = np.maximum(np.abs(along) * wet_length / self.fluid.viscosity_m2s, _RE_LEAST)
-        friction = 0.075 / (np.log10(reynolds) - 2.0) ** 2
-        wrench += along_rows.T @ (-0.5 * rho * length * friction * at.girth_m
-                                  * along * np.abs(along))
+        wrench += self._friction(at, wet, points, nu, water)
 
         side = side_rows @ nu - water @ across
         run = np.maximum(x[wet].max() + 0.5 * length - x, 0.0)
@@ -332,3 +368,15 @@ class HullStrips:
         wrench += side_rows.T @ (-0.5 * rho * length * side_drag_coefficient(s) * at.side_m
                                  * side * np.abs(side))
         return wrench
+
+    def _friction(self, at: _Values, wet: NDArray[np.bool_], points: Array, nu: Array, water: Array
+                  ) -> Array:
+        """The wrench of the friction at the `points` (S, 3) of the stations."""
+        length = self.tables.length_m
+        rows = _rows(_FORWARD, points)
+        along = rows @ nu - water[:, 0]
+        wet_length = float(np.ptp(self.x_m[wet])) + length
+        reynolds = np.maximum(np.abs(along) * wet_length / self.fluid.viscosity_m2s, _RE_LEAST)
+        friction = 0.075 / (np.log10(reynolds) - 2.0) ** 2
+        return rows.T @ (-0.5 * self.fluid.density_kgm3 * length * friction * at.girth_m
+                         * along * np.abs(along))

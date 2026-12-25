@@ -1,12 +1,15 @@
 """The checks of the hull contact against measurements and CFD: the record
 `docs/validation/hull.md` (designs `docs/superpowers/specs/2026-12-23-hull-contact-design.md`,
-section 7, and `2026-12-24-poc-hull-contact-design.md`, section 6) and of the board of the SiFly
+section 7, `2026-12-24-poc-hull-contact-design.md`, section 6, and
+`2026-12-25-hull-take-off-landing-design.md`, section 6) and of the board of the SiFly
 (`2026-12-24-sifly-take-off-design.md`, T4 to T6; the record `docs/validation/sifly.md`).
 
     pixi run python scripts/validate_hull.py wedges
     pixi run python scripts/validate_hull.py float|steps|cfd --store <folder> [--vessel poc]
     pixi run python scripts/validate_hull.py float|steps|tow --store <folder> --vessel sifly
     pixi run python scripts/validate_hull.py plate
+    pixi run python scripts/validate_hull.py ferry
+    pixi run python scripts/validate_hull.py landing
     HS_STORE=<folder> pixi run python scripts/validate_hull.py flight
 
 Each check prints its table and ends in about 1 minute (`flight`: 2 minutes, a GPU). `<folder>` is
@@ -19,7 +22,7 @@ import argparse
 import csv
 import os
 from concurrent.futures import ProcessPoolExecutor
-from dataclasses import dataclass
+from dataclasses import dataclass, replace
 from multiprocessing import get_context
 from pathlib import Path
 from typing import Any
@@ -28,9 +31,10 @@ import numpy as np
 
 import hydrosandbox as hs
 from hydrosandbox.hull.forces import Fluid, HullStrips, Pose, pile_up
-from hydrosandbox.hull.kept import kept_tables, triangles
+from hydrosandbox.hull.kept import kept_strips, triangles
 from hydrosandbox.hull.section import added_mass_m2
-from hydrosandbox.hull.tables import station_tables
+from hydrosandbox.hull.tables import StationTables, one_blas_thread, station_tables
+from hydrosandbox.hull.wave import wave_drag, with_hollow
 from hydrosandbox.sim import body
 from hydrosandbox.sim.statics import G_MS2
 from hydrosandbox.store import Store
@@ -113,12 +117,11 @@ class Boat:
         self.craft = hs.load(vessel.craft).craft
         self.strips = []
         for hull in self.craft.hulls:
-            tables = kept_tables(hull, Store(store))
-            if tables is None:
+            strips = kept_strips(hull, Store(store), WATER)
+            if strips is None:
                 raise SystemExit(f"{store} has no tables of {hull.name}: run hs hull "
                                  f"{vessel.craft}")
-            self.strips.append(HullStrips(
-                tables, hull.placement.at_m, WATER, sharp_stern=hull.stern_edge_x_m is not None))
+            self.strips.append(strips)
         rigid = self.craft.body
         parts = [(rigid.mass_kg, np.array(rigid.cg_m), np.array(rigid.inertia_cg_kgm2))]
         parts += [(p.mass_kg, np.array(p.position_m), np.zeros((3, 3)))
@@ -268,7 +271,7 @@ def cfd(vessel: Vessel, store: Path) -> None:
         rows = list(csv.DictReader(line for line in file if not line.startswith("#")))
     point = np.array(vessel.cfd_point_m)
     beam = float(boat.strips[0].tables.beam_m.max())
-    found, given, froude = [], [], []
+    found, given, froude, length_froude = [], [], [], []
     print("| Set | Speed kt | Trim deg | Point height m | C_v | Lift CFD, N | Lift HS | "
           "Drag CFD, N | HS | Pitch moment CFD, N m | HS |")
     print("|" + "---|" * 11)
@@ -284,6 +287,9 @@ def cfd(vessel: Vessel, store: Path) -> None:
         found.append(hs_value)
         given.append(value)
         froude.append(ms / np.sqrt(G_MS2 * beam))
+        strips = boat.strips[0]
+        wet_m = (strips.immersion_m(pose, np.zeros(len(strips.x_m))) > 0.0).sum()
+        length_froude.append(ms / np.sqrt(G_MS2 * max(wet_m, 1) * strips.tables.length_m))
         pairs = " | ".join("no value | " + f"{a:.0f}" if np.isnan(b) else f"{b:.0f} | {a:.0f}"
                            for a, b in zip(hs_value, value, strict=True))
         print(f"| {row['set']} | {speed:.2f} | {trim:g} | {high:.3f} | {froude[-1]:.1f} | "
@@ -291,17 +297,24 @@ def cfd(vessel: Vessel, store: Path) -> None:
     lift = np.array(given)[:, 0]
     least = np.array([0.05 * weight, 0.01 * weight, 0.05 * weight * 2.0])
     share = 100 * (np.array(found) - given) / np.maximum(np.abs(given), least)
+    length_froude = np.array(length_froude)
     fast, sets = np.array(froude) >= 2.0, np.array([row["set"] for row in rows])
     wet = np.abs(lift) > 0.007 * weight if vessel.cfd_body_axes else np.full(len(rows), True)
     print("\n| Cases | Count | Median error, lift | Lift (with sign) | Drag (with sign) | "
-          "Pitch moment |")
-    print("|---|---|---|---|---|---|")
+          "Drag (size) | Pitch moment |")
+    print("|---|---|---|---|---|---|---|")
     picks = [(name, sets == name) for name in dict.fromkeys(sets)]
-    for name, pick in (*picks, ("C_v 2 and more", fast), ("C_v below 2", ~fast)):
+    for name, pick in (*picks, ("C_v 2 and more", fast), ("C_v below 2", ~fast),
+                       ("Fn (wet length) below 0.6", length_froude < 0.6),
+                       ("Fn 0.6 to 1", (length_froude >= 0.6) & (length_froude < 1.0)),
+                       ("Fn 1 and more", length_froude >= 1.0)):
         at = share[pick & wet]
+        if not len(at):
+            continue
         moment = f"{np.median(abs(at[:, 2])):.0f} %" if not np.isnan(at).any() else "no value"
         print(f"| {name} | {len(at)} | {np.median(abs(at[:, 0])):.1f} % | "
-              f"{np.median(at[:, 0]):+.1f} % | {np.median(at[:, 1]):+.0f} % | {moment} |")
+              f"{np.median(at[:, 0]):+.1f} % | {np.median(at[:, 1]):+.0f} % | "
+              f"{np.median(abs(at[:, 1])):.0f} % | {moment} |")
 
 
 def plate() -> None:
@@ -332,6 +345,158 @@ def plate() -> None:
                 drags.append(force[0] / force[2] / np.tan(angle))
         print(f"| {cv:g} | {min(lifts):.2f} to {max(lifts):.2f} | "
               f"{min(drags):.2f} to {max(drags):.2f} |")
+
+
+def _ferry_hull(draught: float) -> tuple[np.ndarray, np.ndarray, np.ndarray]:
+    """The places, the depths and the half widths of the hull NTNU FF1 of `godo2024` (section
+    2.1 and appendix A) at 1.6 m of length, `draught` times his design draught. The values of the
+    shape are those of the class `HighLevelHull1` of his program FASTSHIPS, with a transom at half
+    of the draught (github.com/NTNU-IMT/fastships_hull_generator, 2023)."""
+    length = 1.6
+    beam, deep, extra = length / 16, length / 40, (draught - 1.0) * length / 40
+    x, z = np.linspace(0.0, length, 241), np.linspace(0.0, deep + extra, 49)
+    r = x / length
+
+    def fall(share: np.ndarray) -> np.ndarray:
+        return 0.5 * (1.0 + np.cos(np.pi * np.clip(share, 0.0, 1.0)))
+
+    full = fall((r - 0.375) / 0.625)
+    half = 0.5 * (full * beam + (1.0 - full) * (length - x) * np.tan(np.radians(2.0)))
+    keel = np.where(r > 0.85, (1.0 - np.clip((r - 0.85) / 0.15, 0.0, 1.0) ** 3) ** (1 / 3),
+                    1.0 - 0.5 * fall(r / 0.5)) * deep
+    power = 1.5 + 2.5 * fall((r - 0.25) / 0.65)
+    ahead = np.clip((r - 0.5) / 0.5, 0.0, 1.0) ** 2
+    flare, height = 0.3 * np.sqrt(1.0 - ahead) * length / 40, (1.5 + 0.5 * ahead) * length / 40
+    level = z - extra  # below the design water line
+    share = level / np.maximum(keel, 1e-9)[:, None]
+    under = half[:, None] * np.clip(1.0 - np.clip(share, 0.0, 1.0) ** power[:, None], 0.0, 1.0
+                                    ) ** (1.0 / power[:, None])
+    over = half[:, None] + flare[:, None] * (level / height[:, None]) ** 2
+    return x, z, np.where(level < 0.0, over, under)
+
+
+def ferry() -> None:
+    """A2: the pressure drag of the hull NTNU FF1 against the RANS of `godo2024` tables D.1 and
+    D.2 (`C_T - C_F`; the transom is dry in each case), with and without his transom term."""
+    x, z, half = _ferry_hull(1.0)
+    volume = 2.0 * np.trapezoid(np.trapezoid(half, z, axis=1), x)
+    print(f"Volume: {volume / (52.426856 / 25**3) - 1:+.2%} of his value\n")
+    print("| Froude number | Draught / design | RANS, 1e-3 | Wave drag | Error | With the transom "
+          "term | Error |")
+    print("|---|---|---|---|---|---|---|")
+    speeds = ((0.5, 4.5997, 3.2589), (0.6, 4.2116, 3.2426), (0.7, 3.9937, 3.2677),
+              (0.8, 3.8540, 3.2690), (0.9, 3.7326, 3.2414), (1.0, 3.6147, 3.1938))
+    draughts = ((0.75, 3.5275, 3.1958), (0.88, 3.8142, 3.2155), (1.12, 3.6235, 3.2061),
+                (1.25, 3.9765, 3.2755))
+    cases = [(fn, 1.0, t - f) for fn, t, f in speeds] + [(0.9, d, t - f) for d, t, f in draughts]
+    for froude, draught, given in cases:
+        x, z, half = _ferry_hull(draught)
+        speed = froude * np.sqrt(G_MS2 * 1.6)
+        unit = 0.5 * speed**2 * 0.192422 * 1e-3  # his wet area, m2, at the design draught
+        places, closed = with_hollow(x, z, half, speed, G_MS2)
+        wave = wave_drag(places, z, closed, speed, G_MS2) / unit
+        both = wave + G_MS2 * 2.0 * np.trapezoid(half[0] * z, z) / unit
+        print(f"| {froude:g} | {draught:g} | {given:.3f} | {wave:.3f} | {wave / given - 1:+.0%} | "
+              f"{both:.3f} | {both / given - 1:+.0%} |")
+
+
+def _milwitzky(kappa: float) -> tuple[float, float]:
+    """The largest load-factor coefficient and the largest draught coefficient of `milwitzky1948`
+    (his eq. 13, 14 and 28) at the approach parameter `kappa`."""
+    ratio = np.linspace(1.0, 0.0, 20001)[1:]  # the sinking speed over that at the contact
+    cube = (1 + kappa) / (ratio + kappa) * np.exp(
+        kappa * (1 / (1 + kappa) - 1 / (ratio + kappa))) - 1
+    load = 3 * cube ** (2 / 3) * (ratio + kappa) ** 2 / (1 + cube)
+    return float(load.max()), float(cube[-1] ** (1 / 3))
+
+
+def _land(section: StationTables, deadrise: float, trim_deg: float, path_deg: float,
+          speed: float, mass_kg: float) -> tuple[float, float, float]:
+    """One landing of a prismatic hull at a fixed trim whose weight is carried: the approach
+    parameter and the two coefficients of `_milwitzky`, from HS. `section`: its tables, of one
+    station."""
+    trim, path, beta = np.radians([trim_deg, path_deg, deadrise])
+    kappa = float(np.sin(trim) / np.sin(path) * np.cos(trim + path))
+    factor = np.pi / (2 * beta) - 1  # his eq. 45, and his eq. 49 for the ends
+    alpha = factor**2 * (1 - np.tan(trim) / (2 * np.tan(beta))) * WATER.density_kgm3 * np.pi / (
+        6 * np.sin(trim) * np.cos(trim) ** 2)
+    unit = (mass_kg / alpha) ** (1 / 3)
+    # Two times the wet length at the largest draught of his theory, in 60 stations.
+    count, length = 60, 2.0 * unit * _milwitzky(kappa)[1] / np.sin(trim)
+    each = {name: np.repeat(getattr(section, name), count, axis=0) for name in
+            ("lowest_m", "area_m2", "centroid_m", "beam_m", "girth_m", "side_m", "added_m")}
+    tables = replace(section, x_m=(np.arange(count) + 0.5) * length / count,
+                     length_m=length / count, **each)
+    strips = HullStrips(tables, (0.0, 0.0, 0.0), WATER)
+    turn = body.rotation(body.quaternion(0.0, float(trim)))
+    sink = speed * np.sin(path)
+    nu = np.r_[turn.T @ [speed * np.cos(path), 0.0, sink], 0.0, 0.0, 0.0]
+    dt = unit / sink / 400
+    # The keel at the end of the first station, the step of the float, is on the water.
+    place = np.array([0.0, 0.0, -float(section.lowest_m.max()) * np.cos(trim)])
+    start, last, most, deep = place[2], None, 0.0, 0.0
+    for _ in range(4000):
+        after = place + dt * turn @ nu[:3]
+        last = strips.load(start=Pose(turn, place), end=Pose(turn, after), nu=nu, dt_s=dt,
+                           last=last)
+        pick = np.ix_([0, 2], [0, 2])
+        accel = np.zeros(3)
+        accel[[0, 2]] = np.linalg.solve(mass_kg * np.eye(2) + last.added[pick],
+                                        last.wrench[[0, 2]])
+        nu[:3] += dt * accel
+        place = place + dt * turn @ nu[:3]
+        most, deep = max(most, -float((turn @ accel)[2])), max(deep, float(place[2] - start))
+        if (turn @ nu[:3])[2] < 0.0:
+            break
+    return kappa, most * unit / sink**2, deep / unit
+
+
+def _landings(deadrise: float) -> list[tuple[float, ...]]:
+    """The landings of the V hull of one deadrise: one task of a worker."""
+    # The beam of 0.986 m is that of each test of his figure 10, from the draught coefficient at
+    # which the chines go into the water.
+    half, chine = 0.493, 0.493 * np.tan(np.radians(deadrise))
+    ring = np.array([[0.0, 0.0], [half, -chine], [half, -chine - 0.5], [-half, -chine - 0.5],
+                     [-half, -chine]])
+    aft, bow = (np.column_stack([np.full(5, x), ring]) for x in (0.0, 1.0))
+    tri = []
+    for k in range(1, 4):
+        tri += [[aft[0], aft[k + 1], aft[k]], [bow[0], bow[k], bow[k + 1]]]
+    for i in range(5):
+        j = (i + 1) % 5
+        tri += [[aft[i], aft[j], bow[j]], [aft[i], bow[j], bow[i]]]
+    mesh = np.array(tri)
+    if np.einsum("ij,ij->", mesh[:, 0], np.cross(mesh[:, 1], mesh[:, 2])) < 0:
+        mesh = mesh[:, ::-1]
+    tables = station_tables(mesh, stations=1, heel_rad=np.radians([-5.0, 0.0, 5.0]),
+                            immersions=48)
+    rows = []
+    for trim, path, speed in ((3.0, 1.5, 25.0), (3.0, 6.0, 25.0), (6.0, 2.0, 25.0),
+                              (6.0, 5.0, 25.0), (6.0, 14.0, 12.0), (12.0, 5.0, 25.0),
+                              (12.0, 14.0, 12.0), (12.0, 45.0, 5.0), (15.0, 60.0, 4.0)):
+        kappa, load, deep = _land(tables, deadrise, trim, path, speed, 500.0)
+        theory = _milwitzky(kappa)
+        rows.append((deadrise, trim, path, kappa, load / theory[0], deep / theory[1]))
+    return rows
+
+
+def landing() -> None:
+    """C1: landings of a V hull with forward speed against `milwitzky1948`, the theory that he
+    checks with tank tests (figures 10 and 12) at 22.5, 30 and 40 deg of deadrise. The mass, the
+    speeds and the angles are in the range of the tests."""
+    print("| Deadrise | Trim | Path angle | Approach parameter | Peak load, HS / theory | "
+          "Largest draught, HS / theory |")
+    print("|---|---|---|---|---|---|")
+    with (one_blas_thread(),
+          ProcessPoolExecutor(3, mp_context=get_context("spawn")) as pool):
+        rows = [row for part in pool.map(_landings, (22.5, 30.0, 40.0)) for row in part]
+    for row in rows:
+        print("| {:g} | {:g} | {:g} | {:.2f} | {:.2f} | {:.2f} |".format(*row))
+    for name, column in zip(("Peak load", "Largest draught"), np.array(rows)[:, 4:].T,
+                            strict=True):
+        print(f"\n{name}: median {np.median(column):.2f}, {column.min():.2f} to "
+              f"{column.max():.2f}, {int((abs(column - 1) <= 0.2).sum())} of {len(column)} "
+              "within 20 %")
 
 
 def tow(vessel: Vessel, store: Path) -> None:
@@ -449,7 +614,7 @@ def flight() -> None:
 def main() -> None:
     parser = argparse.ArgumentParser(description=__doc__.split("\n\n")[0])
     parser.add_argument("check", choices=("wedges", "float", "steps", "cfd", "flight", "plate",
-                                          "tow"))
+                                          "ferry", "landing", "tow"))
     parser.add_argument("--vessel", choices=tuple(VESSELS), default="minipoc")
     parser.add_argument("--store", type=Path, default=os.environ.get("HS_STORE"))
     args = parser.parse_args()
@@ -457,6 +622,10 @@ def main() -> None:
         return wedges()
     if args.check == "plate":
         return plate()
+    if args.check == "ferry":
+        return ferry()
+    if args.check == "landing":
+        return landing()
     if args.store is None:
         parser.error("give --store or HS_STORE")
     if args.check == "flight":

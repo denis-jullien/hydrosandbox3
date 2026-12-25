@@ -9,6 +9,7 @@ import pytest
 import hydrosandbox as hs
 from hydrosandbox import cli
 from hydrosandbox.hull import kept
+from hydrosandbox.hull.forces import Fluid
 from hydrosandbox.store import Store
 
 L, B, T = 2.0, 0.4, 0.3
@@ -64,6 +65,23 @@ def test_two_hulls_of_one_file_share_the_tables_and_a_place_is_not_in_them(tmp_p
     np.testing.assert_array_equal(read.added_m, made.added_m)
     metres = hs.Hull("c", tmp_path / "box.stl", hs.Placement((0.0, 0.0, 0.0), place.axes))
     assert kept.tables_key(metres) != kept.tables_key(hull)
+
+
+def test_a_hull_with_wave_drag_is_ready_only_with_its_wave_tables(tmp_path, monkeypatch):
+    for name, value in (("DEPTHS", 3), ("FROUDE", (0.0, 0.5, 1.0)), ("SLOPE", (0.0, 0.1))):
+        monkeypatch.setattr(kept.wave, name, value)
+    _box(tmp_path / "box.stl")
+    place = hs.Placement((0.0, 0.4, 0.0), hs.Axes("+x", "-y", "-z"), "mm")
+    hull = hs.Hull("a", tmp_path / "box.stl", place, wave_drag=True)
+    store, fluid = Store(tmp_path / "kept"), Fluid(1000.0, 1e-6, 9.81)
+    tables = kept.make_tables(hull, store)
+    assert kept.tables_key(hull) == kept.tables_key(hs.Hull("b", tmp_path / "box.stl", place))
+    assert kept.kept_strips(hull, store, fluid) is None
+    made = kept.make_wave(hull, tables, store)
+    ready = kept.kept_strips(hull, Store(tmp_path / "kept"), fluid)
+    assert ready is not None and ready.has_wave
+    read = kept.kept_wave(hull, Store(tmp_path / "kept"))
+    assert read is not None and read.added(2.0, 0.0, 0.1) == made.added(2.0, 0.0, 0.1)
 
 
 def test_a_stern_edge_has_its_own_tables(tmp_path):

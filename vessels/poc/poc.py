@@ -169,7 +169,7 @@ def craft(p: hs.Params) -> hs.Craft:
         actuators=actuators,
         # The two hulls that the water can touch (POC hull contact design, 2026-12-24): one file,
         # a demihull about its own centre plane, at the lateral place of hull.glb below.
-        hulls=[hs.Hull(f"hull_{side}", HULL, hs.Placement((0, y_m, 0)))
+        hulls=[hs.Hull(f"hull_{side}", HULL, hs.Placement((0, y_m, 0)), wave_drag=True)
                for side, y_m in (("stbd", -HULL_Y_M), ("port", HULL_Y_M))],
         # The two hulls that the web desk shows (display only; no physics reads it): two copies
         # of the hull STL of the Gomboc project at y +-3.0288125 m, in the axes of this file

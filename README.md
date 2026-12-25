@@ -3046,7 +3046,10 @@ references; they are in the `hull` layer of `craft.ids`. Two hulls can have one 
 them. A free flight then has the contact of the hulls with the water: see "The hulls in the
 water" below. `stern_edge_x_m` ends the hull at a sharp edge of a flat bottom (m forward of the
 origin of the file): what is behind it has no water load, and the static pressure on the bottom
-then has its backward part, `lift tan(trim)`, with the bow up. A captive case, a prescribed march, a trim and `linearize` do not read a hull.
+then has its backward part, `lift tan(trim)`, with the bow up. `wave_drag=True`
+gives a slender hull, such as a hull of a catamaran, the drag of the waves that it makes (not with
+a `stern_edge_x_m`); `hs hull` then makes one more table, in about 5 s. A captive case, a
+prescribed march, a trim and `linearize` do not read a hull.
 
 **The hulls in the water.** `hs.build(..., store=...)` with a store that has the tables of each
 hull, and a solve with a free surface, gives flights whose hulls touch the water. Each step of
@@ -3057,7 +3060,10 @@ health line `hull_in_water`. With no tables, or with `free_surface="none"`, each
 `hull_not_in_flight` and the hulls give no force. A flight with dry hulls is bit-equal to a flight
 with no hulls. The load is a strip method (`hydrosandbox.hull.forces`): the weight of the
 displaced water, the momentum of the water (slamming, lift from forward speed), friction and side
-drag. It has no wave drag: do not use it for the drag of a boat that sits on its hulls. The first
+drag. A hull with `wave_drag=True` (the MiniPOC and the POC) also has the drag of its waves in steady
+motion (`hydrosandbox.hull.wave`). Its drag is then within about 6 % of the CFD (median) at a
+Froude number on the wet length of 0.6 to 1, 20 % off below 0.6, and 22 to 27 % too low above 1
+(`docs/validation/hull.md`). The first
 touch depends on the length of the step: use the mean over 4 steps, not one step.
 
 **A flight from rest.** The wake of a march has no reliable load near zero speed. With
