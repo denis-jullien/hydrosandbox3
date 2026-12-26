@@ -9,11 +9,14 @@ import numpy as np
 import pytest
 
 import hydrosandbox as hs
+from hydrosandbox.solver.layout import layout
 from hydrosandbox.solver.ventilation import (
     StripFaces,
     cavity_number,
     face_angle,
     face_flap,
+    strip_faces,
+    strip_thickness,
     ventilated_cl,
 )
 
@@ -27,7 +30,13 @@ def _arc(thickness: float) -> hs.Airfoil:
 
 
 def _faces(lower: float = 0.0, upper: float = 0.0, flap: float = 0.0) -> StripFaces:
-    return StripFaces(np.array([lower]), np.array([upper]), np.array([flap]))
+    return StripFaces(np.array([lower]), np.array([upper]), np.array([flap]), np.array([False]))
+
+
+def _thick_and_thin(angle: float) -> StripFaces:
+    """Two strips with the face angle `angle`: the first thick, the second not."""
+    both = np.full(2, angle)
+    return StripFaces(both, both, np.zeros(2), np.array([True, False]))
 
 
 def test_face_angle_of_a_parabolic_face():
@@ -74,6 +83,42 @@ def test_a_strip_with_a_small_wet_load_stays_wet_and_no_air_is_exact():
     assert exact[0] == 0.1 + 0.2
     half, _ = ventilated_cl([0.6], [0.0], [0.0], [0.2], [0.5], faces)
     assert half[0] == pytest.approx(0.4)
+
+
+@pytest.mark.parametrize("side", [1.0, -1.0])
+def test_a_thick_section_with_air_has_no_reversed_load(side):
+    """The cavity load `(pi/2) (0.1 - 0.3) + 0.02` is below 0: the thick strip gives 0, the
+    other one the law. Mirrored for air on the lower side."""
+    faces = _thick_and_thin(-0.3)
+    cl, margin = ventilated_cl([side * 0.6] * 2, [side * 0.1] * 2, [0.0] * 2, [0.02] * 2,
+                               [side] * 2, faces)
+    law = 0.5 * math.pi * (0.1 - 0.3) + 0.02
+    assert cl[0] == 0.0 and cl[1] == pytest.approx(side * law)
+    assert margin.tolist() == pytest.approx([0.6, 0.6 - law])
+    flat, _ = ventilated_cl([side * 0.6] * 2, [-side * 0.1] * 2, [0.0] * 2, [0.0] * 2,
+                            [side] * 2, faces.flat())
+    assert flat[0] == 0.0 and flat[1] == pytest.approx(-side * 0.05 * math.pi)
+
+
+def test_a_thick_section_above_zero_keeps_the_law():
+    cl, _ = ventilated_cl([0.6] * 2, [0.5] * 2, [0.0] * 2, [0.02] * 2, [1.0] * 2,
+                          _thick_and_thin(-0.3))
+    assert cl.tolist() == pytest.approx([0.5 * math.pi * 0.2 + 0.02] * 2)
+
+
+@pytest.mark.parametrize("code, thick", [("0012", False), ("0016", True)])
+def test_the_thickness_of_the_strips(code, thick):
+    wing = hs.Airfoil.naca4(code)
+    foil = hs.Foil("foil", (hs.Section((0.0, -0.5, 0.3), 0.1, wing),
+                            hs.Section((0.0, 0.5, 0.3), 0.1, wing)))
+    craft = hs.Craft("thick", axes=hs.Axes.BODY, parts=[foil],
+                     body=hs.Body(10.0, cg_m=(0.0, 0.0, 0.0), gyradius_m=(0.5, 0.5, 0.5)))
+    solve = hs.Solve(dt_s=0.004, reference_speed_ms=6.0, speed_range_ms=(5.0, 7.0),
+                     step_ratio_limits=(0.1, 10.0))
+    lay = layout(craft, hs.mesh(craft, solve))
+    assert strip_thickness(lay) == pytest.approx(int(code[2:]) / 100.0, abs=1e-3)
+    found = strip_faces(craft, lay).thick
+    assert len(found) and (found == thick).all()
 
 
 def test_the_cavity_number_at_rest_and_above_the_water():

@@ -47,7 +47,9 @@ has air: the two settings have different wet faces, and a change in one step is 
 Limits: a captive case, a prescribed march, a trim, a linear model and the straight wake of a low
 speed (`sim.low_speed`) have no air. The path of a tip reads the plane of the step, not the local
 sea. The air stays on the side where it started; when the load of a foil part changes sign, its
-strips get the wet load by the law. The tests have sections of 12 % or less.
+strips get the wet load by the law. The
+tests of the reversed force have sections of 12 % or less; on a thicker section the load with air
+does not go below 0 (`solver.ventilation`).
 """
 
 from __future__ import annotations
@@ -68,11 +70,10 @@ from hydrosandbox.handles import Signal
 from hydrosandbox.health import HealthLine, Kind
 from hydrosandbox.mesh.mesh import Mesh
 from hydrosandbox.mesh.solve import Solve
-from hydrosandbox.solver.drag_tables import strip_runs
 from hydrosandbox.solver.layout import Layout
 from hydrosandbox.solver.reference.cut import FOIL_CUTS_SURFACE_KIND
 from hydrosandbox.solver.surface import Pose
-from hydrosandbox.solver.ventilation import AirInput, strip_faces
+from hydrosandbox.solver.ventilation import THICK, AirInput, strip_faces, strip_thickness
 from hydrosandbox.solver.wave_table import G_MS2
 
 if TYPE_CHECKING:
@@ -103,8 +104,6 @@ CLEAR_DEPTH: Final = 2.0
 chords; `wetzel1965` at 2 chords)."""
 CHANGE_CHORDS: Final[Mapping[str, float]] = MappingProxyType({"severe": 2.0, "mild": 7.0})
 """The travel of the change (module docstring)."""
-THICK: Final = 0.12
-"""The largest thickness over chord of the tests of the load law."""
 VAPOUR_MARGIN_PA: Final = 101325.0 - 1700.0
 """The pressure of the atmosphere (ISO 2533) minus that of the vapour of water at 15 degrees C."""
 AIR_DENSITY_KGM3: Final = 1.225
@@ -207,7 +206,7 @@ class FlightAir:
         self._make_units(lay, struts, cuts)
         self._make_points(lay)
         self._make_feeds(lay, struts, joined)
-        thick = _thickness(lay)
+        thick = strip_thickness(lay)
         self._thick = np.array([thick[self._unit == u].max() for u in range(len(self.names))])
         for index, feed in enumerate(self._feeds):
             self._feeds[index] = replace(
@@ -511,20 +510,6 @@ def _joints(mesh: Mesh, lay: Layout, struts: list[bool]
     for _, foil, eta in pairs:
         cuts.setdefault(foil, []).append(eta)
     return cuts, pairs
-
-
-def _thickness(lay: Layout) -> Array:
-    """The largest thickness over chord of the section of each strip."""
-    x = np.linspace(0.0, 1.0, 101)
-    out = np.zeros(len(lay.strip_part))
-    known: dict[Any, float] = {}
-    for p in range(len(lay.part_names)):
-        for s, run, mix in strip_runs(lay, p):
-            for airfoil in (run.airfoil_from, run.airfoil_to):
-                if airfoil not in known:
-                    known[airfoil] = float(np.max(airfoil.thickness(x)))
-            out[s] = (1.0 - mix) * known[run.airfoil_from] + mix * known[run.airfoil_to]
-    return out
 
 
 def surface_lines(lines: tuple[HealthLine, ...]) -> tuple[HealthLine, ...]:

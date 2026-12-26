@@ -34,6 +34,7 @@ def air_pass(
     lower: wp.array(dtype=wp.float32),
     upper: wp.array(dtype=wp.float32),
     face_flap: wp.array(dtype=wp.float32),
+    thick: wp.array(dtype=wp.int32),
     gravity: float,
     coupled: int,
     apply: int,
@@ -78,6 +79,8 @@ def air_pass(
         side = wp.float32(-1.0)
         face = upper[s]
     cavity = 0.5 * wp.pi * (side * (alpha_e + face_flap[s] * angle) + face) + sigma
+    if thick[s] != 0:
+        cavity = wp.max(cavity, 0.0)
     target = side * wp.min(side * wet, cavity)
     change = wet + wp.abs(amount) * (target - wet) - cl_l
     step = change / slope

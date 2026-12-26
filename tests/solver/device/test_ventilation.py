@@ -4,12 +4,15 @@ and a step with no air after a ventilated one. The MiniPOC of `test_wave_twin`."
 
 from __future__ import annotations
 
+from dataclasses import replace
+
 import numpy as np
 import pytest
 from numpy.typing import NDArray
 
 from hydrosandbox.sea import Sea, SeaFrame
 from hydrosandbox.sim.water import Calm
+from hydrosandbox.solver import ventilation
 from hydrosandbox.solver.device.compare import RUN_BAND
 from hydrosandbox.solver.device.step import DeviceStepOutput
 from hydrosandbox.solver.sea_step import fit_points, sea_steps
@@ -33,15 +36,38 @@ def _air(amounts: tuple[float, ...]) -> AirInput:
     return AirInput(air, strip_faces(vessel, lay))
 
 
+def _thick(air: AirInput, parts: tuple[int, ...]) -> AirInput:
+    """`air` with thick sections on the strips of `parts`, and a face angle of -1 rad there: the
+    load of the full cavity is below 0."""
+    _, _, lay, _ = craft("minipoc")
+    group = np.isin(lay.strip_part, parts)
+    faces = air.faces
+    return AirInput(air.air, replace(
+        faces, lower_rad=np.where(group, -1.0, faces.lower_rad),
+        upper_rad=np.where(group, -1.0, faces.upper_rad), thick=group | faces.thick))
+
+
 def _strips(found: NDArray[np.float64], expected: NDArray[np.float64]) -> float:
     return float(np.abs(found - expected).max())
 
 
 @pytest.mark.gpu
 @pytest.mark.parametrize("lift", ["factors", "coupled"])
-def test_twin_of_a_ventilated_march(gpu, lift):
+def test_twin_of_a_ventilated_march(gpu, lift, monkeypatch):
     """Full air, a part of the change and air on the lower side, then steps with no air: the
-    loads within `RUN_BAND`, the margin and the corrections within their bands."""
+    loads within `RUN_BAND`, the margin and the corrections within their bands. The first two
+    parts (air on each side) have thick sections with a cavity load below 0, so their strips
+    are at the limit 0."""
+    at_limit: list[int] = []
+    law = ventilation.ventilated_cl
+
+    def counted(cl_wet, alpha_e, flap_rad, sigma, air, faces):
+        cl, margin = law(cl_wet, alpha_e, flap_rad, sigma, air, faces)
+        toward = np.sign(air) * cl_wet
+        at_limit.append(int(np.sum(faces.thick & (toward > 0.0) & (margin == toward))))
+        return cl, margin
+
+    monkeypatch.setattr(ventilation, "ventilated_cl", counted)
     device = _engine(lift=lift)
     engine = _reference(lift=lift)
     mine, his = engine.new_state(), device.new_state()
@@ -50,6 +76,8 @@ def test_twin_of_a_ventilated_march(gpu, lift):
     pose = _pose()
     for k in range(STEPS):
         air = _air(amounts) if k < STEPS - 2 else _air((0.0,) * parts) if k == STEPS - 2 else None
+        if air is not None:
+            air = _thick(air, (0, 1))
         nu = _nu(sway_ms=0.5)
         expected = engine.finish(engine.start(mine, nu, {}, Calm(pose), air=air))
         found = device.finish(device.start(his, nu, {}, pose=pose, air=air))
@@ -66,6 +94,7 @@ def test_twin_of_a_ventilated_march(gpu, lift):
         assert _strips(found.lift_incidence, expected.lift_incidence) <= CL_BAND
         if lift == "factors" and k == STEPS - 2:
             assert not found.lift_incidence.any() and not expected.lift_incidence.any()
+    assert max(at_limit) > 0
 
 
 @pytest.mark.gpu

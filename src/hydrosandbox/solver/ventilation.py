@@ -6,7 +6,9 @@ makes force. For a strip with air on its upper side (`air` above 0):
     cl_a = (pi/2) (alpha_e + alpha_f) + sigma_c,    sigma_c = 2 g z / U^2
     cl_t = min(cl_wet, cl_a)
 
-and mirrored for air on the lower side (`air` below 0).
+and mirrored for air on the lower side (`air` below 0). On a section thicker than `THICK`
+`cl_a` does not go below 0 toward the side of the air (`cl_a = max(cl_a, 0)` in the form
+above): the load with air does not change its sign.
 
 - `(pi/2) alpha + 2 g z / U^2`: `kozlowska2020` eq. 3. `z` is the depth of the strip below the
   plane of the step, `U` its speed.
@@ -17,6 +19,10 @@ and mirrored for air on the lower side (`air` below 0).
 - No source: the sum of `alpha_f` and `sigma_c`, and the `min` (a strip whose wet load is the
   smaller one stays wet, so the depth of the cavity is a result). Check: 38 measured points of
   ventilated struts (`docs/validation/ventilation.md`).
+- The limit at 0: the reversed force is measured on sections of 12 %. It has one test on a
+  thicker section only (`wetzel1957` fig. 22b, 17.5 %, 9 to 18 degrees): measured +0.04 to
+  +0.12, the law gives -0.09 to +0.06, with the limit 0 to +0.06. Below 9 degrees there is no
+  test: there it is a choice.
 
 The two engines use the arrays of `StripFaces`. This module has no engine code.
 """
@@ -44,6 +50,10 @@ FACE_POINTS: Final = 4000
 AIR_PASSES: Final = 3
 """The passes of the coupling in one march step with ventilated strips. A numerical choice: one
 pass closes about half of the difference, and the correction goes on from step to step."""
+
+THICK: Final = 0.12
+"""The largest thickness over chord of the sections for which the reversed force of a
+ventilated strut is measured (`breslin1959`, `waid1968`; module docstring)."""
 
 
 def _moment_angle(slope: NDArray[np.float64], theta: NDArray[np.float64]) -> float:
@@ -91,22 +101,40 @@ class StripFaces:
     - `lower_rad`, `upper_rad`: `face_angle` of the lower and of the upper face. A strip between
       two airfoils mixes the two linearly, as its section tables (`drag_tables.strip_runs`).
     - `flap`: `face_flap` of the flap of the strip, 0 with no flap.
+    - `thick`: the section of the strip is thicker than `THICK` (`strip_thickness`).
     """
 
     lower_rad: NDArray[np.float64]
     upper_rad: NDArray[np.float64]
     flap: NDArray[np.float64]
+    thick: NDArray[np.bool_]
 
     def __post_init__(self) -> None:
-        for name in ("lower_rad", "upper_rad", "flap"):
-            array = np.array(getattr(self, name), dtype=np.float64)
+        for name, kind in (("lower_rad", np.float64), ("upper_rad", np.float64),
+                           ("flap", np.float64), ("thick", np.bool_)):
+            array = np.array(getattr(self, name), dtype=kind)
             array.setflags(write=False)
             object.__setattr__(self, name, array)
 
     def flat(self) -> StripFaces:
         """The same strips with a flat wet face (the setting `"mild"`, design D5)."""
         zero = np.zeros_like(self.lower_rad)
-        return StripFaces(zero, zero, self.flap)
+        return StripFaces(zero, zero, self.flap, self.thick)
+
+
+def strip_thickness(lay: Layout) -> NDArray[np.float64]:
+    """The largest thickness over chord (S,) of the section of each strip. A strip between two
+    airfoils mixes the two linearly."""
+    x = np.linspace(0.0, 1.0, 101)
+    out = np.zeros(len(lay.strip_part))
+    known: dict[Airfoil, float] = {}
+    for p in range(len(lay.part_names)):
+        for s, run, mix in strip_runs(lay, p):
+            for airfoil in (run.airfoil_from, run.airfoil_to):
+                if airfoil not in known:
+                    known[airfoil] = float(np.max(airfoil.thickness(x)))
+            out[s] = (1.0 - mix) * known[run.airfoil_from] + mix * known[run.airfoil_to]
+    return out
 
 
 def strip_faces(craft: Craft, lay: Layout) -> StripFaces:
@@ -134,7 +162,7 @@ def strip_faces(craft: Craft, lay: Layout) -> StripFaces:
             row = int(lay.strip_flap[s])
             hinge = hinges[row] if row >= 0 else None
             flap[s] = 0.0 if hinge is None else face_flap(hinge)
-    return StripFaces(lower, upper, flap)
+    return StripFaces(lower, upper, flap, strip_thickness(lay) > THICK + 1e-3)
 
 
 def cavity_number(depth_m: ArrayLike, speed_ms: ArrayLike) -> NDArray[np.float64]:
@@ -155,6 +183,10 @@ def ventilated_cl(
     margin (S,): the wet lift minus the lift of the full cavity, toward the side of the air. Above
     0 the strip is in the cavity.
 
+    On a strip with `faces.thick` the lift of the full cavity is 0 or more toward the side of the
+    air. The limit at 0 has one test only (`wetzel1957` fig. 22b, 17.5 %) and is a choice below
+    9 degrees.
+
     - `cl_wet`: the wet lift coefficient at the effective incidence `alpha_e` (rad).
     - `flap_rad`: the flap angle of the strip. `sigma`: `cavity_number`.
     - `air`: from -1 to 1. The sign is the side with the air (above 0: the upper side), the size
@@ -166,6 +198,7 @@ def ventilated_cl(
     face = np.where(amount < 0.0, faces.upper_rad, faces.lower_rad)
     alpha = np.asarray(alpha_e, dtype=np.float64) + faces.flap * np.asarray(flap_rad)
     cavity = 0.5 * math.pi * (side * alpha + face) + np.asarray(sigma, dtype=np.float64)
+    cavity = np.where(faces.thick, np.maximum(cavity, 0.0), cavity)
     target = side * np.minimum(side * wet, cavity)
     return (np.where(amount == 0.0, wet, wet + np.abs(amount) * (target - wet)),
             side * wet - cavity)
