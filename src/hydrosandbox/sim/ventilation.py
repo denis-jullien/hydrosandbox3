@@ -77,8 +77,9 @@ from hydrosandbox.solver.wave_table import G_MS2
 if TYPE_CHECKING:
     from hydrosandbox.sim.engines import EngineStep  # it imports the simulator, which imports this
 
-__all__ = ["VENTILATION_ENDED_KIND", "VENTILATION_STARTED_KIND", "AirState", "FlightAir",
-           "UnitAir", "flight_air", "surface_lines"]
+__all__ = ["VENTILATION_ENDED_KIND", "VENTILATION_STARTED_KIND", "VENTILATION_WET_FAULT_KIND",
+           "AirState", "FlightAir", "UnitAir", "flight_air", "surface_lines",
+           "wet_fault_line"]
 
 Array = NDArray[np.float64]
 Setting = Literal["severe", "mild"]
@@ -89,6 +90,9 @@ the load over the limit of the start."""
 VENTILATION_ENDED_KIND = Kind("ventilation_ended")
 """The kind of the line of the step at which a unit starts to go back to the wet load. Its subject:
 the unit. No number."""
+VENTILATION_WET_FAULT_KIND = Kind("ventilation_wet_fault")
+"""The kind of the line of a step whose wet flow has a fault. The flight goes on; the next step
+reads the load of the ventilated flow in place of the wet load. No subject, no number."""
 
 TIP_DEPTH: Final = 0.2
 """The depth (chords) above which a tip has an air path (`brentjes1964`: the full upper face
@@ -511,6 +515,14 @@ def surface_lines(lines: tuple[HealthLine, ...]) -> tuple[HealthLine, ...]:
     return tuple(
         replace(line, text=f"lifting foil {', '.join(line.subject)} cuts the surface")
         if line.kind == FOIL_CUTS_SURFACE_KIND else line for line in lines)
+
+
+def wet_fault_line(lines: tuple[HealthLine, ...]) -> HealthLine:
+    """The line of a step whose wet flow has a fault with the engine lines `lines`."""
+    return VENTILATION_WET_FAULT_KIND.line(
+        "the wet flow of the ventilation has a fault; the next step reads the load of the "
+        "ventilated flow in its place, so a part can return too early: "
+        + "; ".join(line.text for line in lines))
 
 
 def flight_air(craft: Craft, mesh: Mesh, lay: Layout, solve: Solve) -> FlightAir | None:

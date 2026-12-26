@@ -179,7 +179,13 @@ from hydrosandbox.sim.trim import (
     problem_of,
     terms_of,
 )
-from hydrosandbox.sim.ventilation import AirState, FlightAir, UnitAir, surface_lines
+from hydrosandbox.sim.ventilation import (
+    AirState,
+    FlightAir,
+    UnitAir,
+    surface_lines,
+    wet_fault_line,
+)
 from hydrosandbox.sim.water import Calm
 from hydrosandbox.solver.sea_step import SeaFit, SeaStep, sea_steps
 from hydrosandbox.solver.surface import Pose, pose_from
@@ -1616,6 +1622,7 @@ def advance(
             state._faulted = _stopped_by_error(at)
             raise
         if wet_step.part_wrench is None:
+            air_lines = (*air_lines, wet_fault_line(wet_step.health_lines))
             wet_flow = wet_step = None
     flow_s += time.perf_counter() - began
     if flow.part_wrench is None:

@@ -22,6 +22,7 @@ from hydrosandbox.sim.sea_report import POINTS_ABOVE_SEA_KIND
 from hydrosandbox.sim.ventilation import (
     VENTILATION_ENDED_KIND,
     VENTILATION_STARTED_KIND,
+    VENTILATION_WET_FAULT_KIND,
     AirState,
     FlightAir,
     choked,
@@ -456,6 +457,21 @@ def test_an_error_in_the_wet_step_gives_a_fault():
     again = setup.sim.advance(state, command)
     assert not again.stepped and state.steps == 20
     assert again.health_lines[0].kind == STEP_STOPPED_BY_ERROR_KIND
+
+
+@pytest.mark.gpu
+def test_a_fault_of_the_wet_flow_gives_a_line():
+    setup, state, _ = _flown("severe", 1.5, 20)
+    command = Command(dict.fromkeys(setup.craft.controls(), 0.0), setup.sim._state_ids)
+    # The first start of a step is the main flow, the second one the wet flow.
+    _with_engine(state, Fault(state._context.engine, 2))
+    out = setup.sim.advance(state, command)
+    assert out.stepped
+    (line,) = [line for line in out.health_lines if line.kind == VENTILATION_WET_FAULT_KIND]
+    assert "the engine had a fault: a test line" in line.text and not line.kind.fault
+    out = setup.sim.advance(state, command)
+    assert out.stepped
+    assert not [line for line in out.health_lines if line.kind == VENTILATION_WET_FAULT_KIND]
 
 
 @pytest.mark.gpu
