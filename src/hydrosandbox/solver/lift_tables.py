@@ -265,7 +265,7 @@ def _trilinear(
     return out
 
 
-def _strip_frames(lay: Layout) -> tuple[NDArray, NDArray, NDArray, NDArray, NDArray]:
+def strip_frames(lay: Layout) -> tuple[NDArray, NDArray, NDArray, NDArray, NDArray]:
     """The chord plane of each strip and the places of its rings in it.
 
     Gives `(first, count, x_vortex, x_colloc, axes)`: for each strip the first ring and the
@@ -342,7 +342,7 @@ def strip_potential(lay: Layout) -> tuple[NDArray[np.float64], NDArray[np.float6
     A (`alpha_0p - alpha_0v`) is wrong by the same part of `alpha_0p`, about 2e-4 rad at
     0.08 rad.
     """
-    first, count, x_vortex, x_colloc, axes = _strip_frames(lay)
+    first, count, x_vortex, x_colloc, axes = strip_frames(lay)
     rows = (first, count, x_vortex, x_colloc, axes)
     alpha_0p = _zero_lift_angles(*rows, lay.normals, lay.ring_strip)
     tau_p = np.full(count.size, np.nan)

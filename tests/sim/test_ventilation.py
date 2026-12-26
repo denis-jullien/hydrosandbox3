@@ -1,5 +1,5 @@
-"""The start and the return of ventilation in a flight (`hydrosandbox.sim.ventilation`; ventilation
-design 4 to 7). The rule is tested with loads that are written by hand; one flight tests the
+"""The start and the return of ventilation in a flight (`hydrosandbox.sim.ventilation`; design
+2026-12-26, sections 4 to 6). The rule is tested with loads that are written by hand; one flight tests the
 connection to `Simulator.advance`."""
 
 from __future__ import annotations
@@ -16,6 +16,7 @@ from trim_craft import solve as solved_trim
 
 import hydrosandbox as hs
 from hydrosandbox.project.document import from_document, to_document
+from hydrosandbox.sea import SeaFrame
 from hydrosandbox.sim.actuators import Command
 from hydrosandbox.sim.advance import STEP_STOPPED_BY_ERROR_KIND
 from hydrosandbox.sim.low_speed import STRAIGHT_WAKE_KIND
@@ -28,12 +29,19 @@ from hydrosandbox.sim.ventilation import (
     FlightAir,
     choked,
     flight_air,
-    late_return,
-    start_limits,
+)
+from hydrosandbox.sim.ventilation_limits import (
+    strut_return_froude,
+    strut_start_angle,
+    tip_return_angle,
+    tip_start_angle,
 )
 from hydrosandbox.solver.device.compare import RUN_BAND
 from hydrosandbox.solver.layout import layout
+from hydrosandbox.solver.lift_tables import strip_frames, strip_potential
 from hydrosandbox.solver.reference.cut import FOIL_CUTS_SURFACE_KIND
+from hydrosandbox.solver.reference.step import onset_of_body
+from hydrosandbox.solver.sea_step import SeaStep, water_velocity
 from hydrosandbox.solver.surface import pose_of
 
 SPEED_MS = 6.0
@@ -54,12 +62,19 @@ def _craft(struts: tuple[float, ...]) -> hs.Craft:
                     body=hs.Body(10.0, cg_m=(0.0, 0.0, 0.0), gyradius_m=(0.5, 0.5, 0.5)))
 
 
-def _rule(setting: str, struts: tuple[float, ...] = (0.0,)) -> FlightAir:
-    craft = _craft(struts)
-    solve = hs.Solve(dt_s=0.004, reference_speed_ms=SPEED_MS, speed_range_ms=(5.0, 7.0),
-                     step_ratio_limits=(0.1, 10.0), ventilation=setting)  # type: ignore[arg-type]
+def _solve(**fields: Any) -> hs.Solve:
+    return hs.Solve(dt_s=0.004, reference_speed_ms=SPEED_MS, speed_range_ms=(5.0, 7.0),
+                    step_ratio_limits=(0.1, 10.0), **fields)
+
+
+def _rule_of(craft: hs.Craft, solve: hs.Solve | None = None) -> FlightAir:
+    solve = _solve(ventilation="on") if solve is None else solve
     mesh = hs.mesh(craft, solve)
     return FlightAir(craft, mesh, layout(craft, mesh), solve)
+
+
+def _rule(struts: tuple[float, ...] = (0.0,)) -> FlightAir:
+    return _rule_of(_craft(struts))
 
 
 def _mast_rule(tips: tuple[float, float], at_m: float, joined: bool) -> tuple[FlightAir, Any]:
@@ -73,49 +88,64 @@ def _mast_rule(tips: tuple[float, float], at_m: float, joined: bool) -> tuple[Fl
                     ends_on={"last": foil} if joined else {})
     craft = hs.Craft("air", axes=hs.Axes.BODY, parts=[foil, mast],
                      body=hs.Body(10.0, cg_m=(0.0, 0.0, 0.0), gyradius_m=(0.5, 0.5, 0.5)))
-    solve = hs.Solve(dt_s=0.004, reference_speed_ms=SPEED_MS, speed_range_ms=(5.0, 7.0),
-                     step_ratio_limits=(0.1, 10.0), ventilation="severe")
-    mesh = hs.mesh(craft, solve)
-    return FlightAir(craft, mesh, layout(craft, mesh), solve), mesh
+    solve = _solve(ventilation="on")
+    return _rule_of(craft, solve), hs.mesh(craft, solve)
 
 
 class _Flight:
-    """The rule with loads by hand: `load` by unit name, 0 for the others."""
+    """The rule with loads by hand: `load` by unit name, above 0 toward the upper side, 0 for the
+    others. The motion: 6 m/s ahead, a sway that gives the slip `slip_deg` and a heave that gives the
+    incidence `alpha_deg`; or `nu`."""
 
     def __init__(self, rule: FlightAir) -> None:
         self.rule, self.state = rule, rule.start()
 
-    def step(self, *, height_m: float = 0.0, in_sea: bool = False, drag_n: float = 0.0,
-             margin: float = 1.0, **load: float) -> tuple[Any, tuple[Any, ...]]:
+    def step(self, *, height_m: float = 0.0, roll_deg: float = 0.0, slip_deg: float = 0.0,
+             alpha_deg: float = 0.0, sea: Any = None, drag_n: float = 0.0, margin: float = 1.0,
+             speed_ms: float = SPEED_MS, nu: Any = None, angles: Any = None,
+             strip_wet: Any = None, **load: float
+             ) -> tuple[Any, tuple[Any, ...]]:
         rule = self.rule
         lay = rule._lay
         strips = len(lay.strip_part)
         by_unit = np.array([load.get(name.replace(" ", "_"), 0.0) for name in rule.names])
         parts = len(lay.part_names)
         drag = SimpleNamespace(strip_cl=by_unit[rule._unit], part_wrench=np.zeros((parts, 6)),
-                               strip_speed_ms=np.full(strips, SPEED_MS))
+                               strip_speed_ms=np.full(strips, speed_ms))
         wrench = np.zeros((parts, 6))
         wrench[0, 0] = -drag_n
-        last: Any = SimpleNamespace(drag=drag, strip_wet=np.ones(strips), part_wrench=wrench,
+        last: Any = SimpleNamespace(drag=drag, part_wrench=wrench,
+                                    strip_wet=np.ones(strips) if strip_wet is None else strip_wet,
                                     air_margin=np.full(strips, margin))
-        nu = np.array([SPEED_MS, 0.0, 0.0, 0.0, 0.0, 0.0])
-        self.state, air, lines = rule.step(replace(self.state, last=last, wet=last), nu, {},
-                                           pose_of(height_m, 0.0, 0.0), in_sea)
+        if nu is None:
+            nu = [SPEED_MS, SPEED_MS * math.tan(math.radians(slip_deg)),
+                  SPEED_MS * math.tan(math.radians(alpha_deg)), 0.0, 0.0, 0.0]
+        with np.errstate(all="raise"):
+            self.state, air, lines = rule.step(
+                replace(self.state, last=last, wet=last), np.array(nu, dtype=np.float64),
+                {} if angles is None else angles, pose_of(height_m, math.radians(roll_deg), 0.0),
+                sea)
         return air, lines
 
     def of(self, name: str) -> Any:
         return self.rule.units(self.state)[name]
 
+    def suction(self, slip_deg: float) -> float:
+        """The side of a strut (+1 upper, -1 lower) with the low pressure at a slip: the boat goes
+        to starboard with a slip above 0, so it is the port side."""
+        lay = self.rule._lay
+        strut = lay.part_names.index("strut_0")
+        upper_is_starboard = float(lay.normals[lay.ring_part == strut][0, 1]) > 0.0
+        return -math.copysign(1.0, slip_deg) * (1.0 if upper_is_starboard else -1.0)
+
 
 FROUDE = SPEED_MS / math.sqrt(9.80665 * DEPTH_M)
-SIGMA_V = (101325.0 - 1700.0) / (0.5 * 1025.0 * SPEED_MS**2)
-
-
-def test_the_limits_are_the_equations():
-    natural, closure = start_limits(np.array([4.0]), np.array([2.0]))
-    assert natural[0] == pytest.approx(0.5 * (1.0 - math.exp(-8.0)))
-    assert closure[0] == pytest.approx(5.0 / 16.0)
-    assert late_return(np.array([4.0]))[0] == pytest.approx((math.pi / 3.0) ** 3 / 20.25)
+BACK_LOAD = (float(strut_return_froude(1.0, DEPTH_M / CHORD_M)) / FROUDE) ** 2
+"""The load `C` of a strut of `_rule` with `F_r = Fn_h` (eq. 4.5 goes with `C^-0.5`)."""
+FROUDE_C = SPEED_MS / math.sqrt(9.80665 * CHORD_M)
+TIP_START_DEG = math.degrees(tip_start_angle(FROUDE_C))
+TIP_BACK_DEG = math.degrees(tip_return_angle(FROUDE_C))
+CHANGE_STEPS = math.ceil(3.5 * CHORD_M / (SPEED_MS * 0.004))
 
 
 def test_the_choking_limit_is_eq_23_of_elata():
@@ -126,9 +156,9 @@ def test_the_choking_limit_is_eq_23_of_elata():
 
 
 def test_the_units_of_a_foil_are_divided_at_its_struts():
-    assert _rule("severe", ()).names == ("foil port half", "foil starboard half")
-    assert _rule("severe").names == ("foil port half", "foil starboard half", "strut_0")
-    two = _rule("severe", (-0.25, 0.25))
+    assert _rule(()).names == ("foil port half", "foil starboard half")
+    assert _rule().names == ("foil port half", "foil starboard half", "strut_0")
+    two = _rule((-0.25, 0.25))
     assert two.names[:3] == ("foil port half", "foil middle", "foil starboard half")
     assert [(two.names[f.foil], two.names[f.strut], f.side) for f in two._feeds] == [
         ("foil port half", "strut_0", -two._feeds[1].side),
@@ -167,7 +197,7 @@ def test_a_build_has_strips_in_each_unit(tips, at_m, names):
     craft = hs.Craft("air", axes=hs.Axes.BODY, parts=parts,
                      body=hs.Body(10.0, cg_m=(0.0, 0.0, 0.0), gyradius_m=(0.5, 0.5, 0.5)))
     solve = coarse_boat_solve("image").with_(
-        parts=counts, engine="reference", ventilation="severe",
+        parts=counts, engine="reference", ventilation="on",
         tables=hs.read_section_tables(TABLES / "boat"))
     rule = hs.build(craft, hs.mesh(craft, solve), solve)._air
     assert rule is not None and rule.names == names
@@ -185,189 +215,458 @@ def test_a_junction_at_a_foil_end_gives_one_pair(tips):
     assert [(rule.names[f.foil], rule.names[f.strut]) for f in rule._feeds] == [("foil", "mast")]
 
 
-@pytest.mark.parametrize("setting", ["severe", "mild"])
-def test_a_strut_starts_above_the_limit_and_keeps_its_state_between_the_limits(setting):
-    """Check 5: up and down in the load. The start and the return are at the limits, to one
-    step."""
-    flight = _Flight(_rule(setting))
-    natural, closure = (float(v[0]) for v in start_limits(np.array([FROUDE]),
-                                                          np.array([SIGMA_V])))
-    start = natural if setting == "mild" else closure
-    back = closure if setting == "mild" else float(late_return(np.array([FROUDE]))[0])
-    assert back < start
-    for load in (0.0, 0.98 * start):
-        air, lines = flight.step(strut_0=-load)
-        assert air is None and not lines and flight.of("strut_0").air == 0.0
-    assert flight.of("strut_0").load_ratio == pytest.approx(0.98, abs=0.005)
-    _, lines = flight.step(strut_0=-1.02 * start)
-    assert [line.kind for line in lines] == [VENTILATION_STARTED_KIND]
-    # The change: 2 or 7 chords of travel, a straight line; the air is on the side of the suction.
-    chords = {"severe": 2.0, "mild": 7.0}[setting]
-    share = SPEED_MS * 0.004 / (chords * CHORD_M)
-    assert flight.of("strut_0").air == pytest.approx(-share)
-    for _ in range(math.ceil(1.0 / share)):
-        air, _ = flight.step(strut_0=-0.5 * (start + back), margin=-1.0)
-    assert flight.of("strut_0").air == -1.0 and air is not None
-    assert set(air.air) == {0.0, -1.0}
-    _, lines = flight.step(strut_0=-1.02 * back, margin=-1.0)
-    assert not lines
-    _, lines = flight.step(strut_0=-0.98 * back)
-    assert [line.kind for line in lines] == [VENTILATION_ENDED_KIND]
-    for _ in range(math.ceil(1.0 / share) + 1):
-        flight.step(strut_0=0.0)
+def _kinds(lines: Any) -> list[tuple[Any, str]]:
+    return [(line.kind, line.subject[0]) for line in lines]
+
+
+@pytest.mark.parametrize("way", [1.0, -1.0])
+def test_a_strut_starts_above_its_angle_and_returns_at_its_froude_number(way):
+    """The start: 21 deg, with a load on the side of the angle. The return: `Fn_h = F_r`, at the
+    next step. Between the two limits the state stays."""
+    flight = _Flight(_rule())
+    side = flight.suction(way)
+    load = side * 4.0 * BACK_LOAD
+    air, lines = flight.step(slip_deg=20.9 * way, strut_0=load)
+    unit = flight.of("strut_0")
+    assert air is None and not lines and unit.air == 0.0 and unit.path == "surface"
+    # The angle is the yaw angle of a strut in a tank.
+    assert unit.start_ratio == pytest.approx(20.9 / 21.0, abs=1e-9)
+    assert unit.stay_ratio == pytest.approx(2.0, rel=1e-6) and unit.load == pytest.approx(load)
+    _, lines = flight.step(slip_deg=21.1 * way, strut_0=load)
+    assert _kinds(lines) == [(VENTILATION_STARTED_KIND, "strut_0")]
+    assert lines[0].number == pytest.approx(21.1 / 21.0) and "21.1 deg" in lines[0].text
+    # The change: 3.5 chords of travel, a straight line; the air is on the low-pressure side.
+    assert flight.of("strut_0").air == pytest.approx(side * SPEED_MS * 0.004 / (3.5 * CHORD_M))
+    for _ in range(CHANGE_STEPS):
+        air, _ = flight.step(slip_deg=10.0 * way, strut_0=load, margin=-1.0)
+    assert flight.of("strut_0").air == side and air is not None and set(air.air) == {0.0, side}
+    assert not flight.step(slip_deg=5.0 * way, strut_0=side * 1.01 * BACK_LOAD, margin=-1.0)[1]
+    assert flight.of("strut_0").stay_ratio > 1.0
+    _, lines = flight.step(slip_deg=5.0 * way, strut_0=side * 0.99 * BACK_LOAD)
+    assert _kinds(lines) == [(VENTILATION_ENDED_KIND, "strut_0")]
+    for _ in range(CHANGE_STEPS):
+        flight.step()
     assert flight.of("strut_0").air == 0.0
     # The step after the last air puts the corrections of the flow back to 0; then no input.
-    flight.step(strut_0=0.0)
-    assert flight.step(strut_0=0.0)[0] is None
+    assert not flight.state.given or flight.step()[0] is not None
+    assert flight.step()[0] is None
 
 
-def test_auto_is_severe_in_a_sea_and_mild_in_calm_water():
-    natural, closure = (float(v[0]) for v in start_limits(np.array([FROUDE]),
-                                                          np.array([SIGMA_V])))
-    load = 0.5 * (natural + closure)
-    calm, sea = _Flight(_rule("auto")), _Flight(_rule("auto"))
-    assert not calm.step(strut_0=load)[1]
-    assert sea.step(strut_0=load, in_sea=True)[1]
+def test_a_strut_starts_only_where_its_air_can_stay():
+    """`Fn_h > 1.1 F_r`: a load of `1.21 BACK_LOAD`."""
+    flight = _Flight(_rule())
+    side = flight.suction(1.0)
+    assert not flight.step(slip_deg=30.0, strut_0=side * 1.20 * BACK_LOAD)[1]
+    assert flight.of("strut_0").start_ratio > 1.0 and flight.of("strut_0").stay_ratio > 1.0
+    assert len(flight.step(slip_deg=30.0, strut_0=side * 1.22 * BACK_LOAD)[1]) == 1
 
 
-@pytest.mark.parametrize("sea_first", [True, False])
-def test_auto_keeps_its_setting_while_a_unit_has_air(sea_first):
-    """The end or the start of a sea with air on a strut: the wet face, the time of the change and
-    the limit of the return stay until no unit has air. Then the next start has the new setting."""
-    flight = _Flight(_rule("auto"))
-    rule = flight.rule
-    setting = "severe" if sea_first else "mild"
-    other = "mild" if sea_first else "severe"
-    share = SPEED_MS * rule.dt_s / ({"severe": 2.0, "mild": 7.0}[setting] * CHORD_M)
-    flight.step(in_sea=sea_first, strut_0=0.8, margin=-1.0)
-    before, _ = flight.step(in_sea=sea_first, strut_0=0.8, margin=-1.0)
-    after, lines = flight.step(in_sea=not sea_first, strut_0=0.8, margin=-1.0)
-    assert before is not None and after is not None and not lines
-    assert after.faces is before.faces is rule._faces[setting]
-    assert flight.of("strut_0").air == pytest.approx(3.0 * share)
-    # The strut returns at the limit of its setting, and keeps the setting until it is wet.
-    natural, closure = (float(v[0]) for v in start_limits(np.array([FROUDE]),
-                                                          np.array([SIGMA_V])))
-    back = {"severe": float(late_return(np.array([FROUDE]))[0]), "mild": closure}[setting]
-    assert not flight.step(in_sea=not sea_first, strut_0=1.02 * back, margin=-1.0)[1]
-    assert len(flight.step(in_sea=not sea_first, strut_0=0.98 * back, margin=-1.0)[1]) == 1
-    while flight.of("strut_0").air > 0.0:
-        air, _ = flight.step(in_sea=not sea_first, margin=-1.0)
-        assert air is not None and (not flight.of("strut_0").air
-                                    or air.faces is rule._faces[setting])
-    flight.step(in_sea=not sea_first)
-    limit = {"severe": closure, "mild": natural}[other]
-    assert not flight.step(in_sea=not sea_first, strut_0=0.98 * limit)[1]
-    lines = flight.step(in_sea=not sea_first, strut_0=1.02 * limit)[1]
-    assert len(lines) == 1 and f"the {other} limit" in lines[0].text
+def test_a_strut_starts_at_a_smaller_angle_at_a_high_speed():
+    """28 deg x `sigma_v` below 0.75: 21 deg is the limit up to 16.1 m/s."""
+    flight = _Flight(_rule())
+    sigma_v = (101325.0 - 1700.0) / (0.5 * 1025.0 * 20.0**2)
+    limit = math.degrees(float(strut_start_angle(sigma_v)))
+    assert limit == pytest.approx(28.0 * sigma_v) and limit < 15.0
+    load = flight.suction(1.0) * 0.5
+    assert not flight.step(slip_deg=limit - 0.1, speed_ms=20.0, strut_0=load)[1]
+    assert flight.step(slip_deg=limit + 0.1, speed_ms=20.0, strut_0=load)[1]
 
 
-def _ventilate(flight: _Flight, steps: int = 30, **load: Any) -> list[Any]:
+@pytest.mark.parametrize("slip_deg, toward", [(0.0, 1.0), (0.0, -1.0), (0.0, 0.0), (30.0, -1.0),
+                                              (30.0, 0.0), (-30.0, -1.0)])
+def test_a_strut_with_no_load_toward_its_angle_does_not_start(slip_deg, toward):
+    """Zero slip, or a load that is 0 or opposite to the angle: `C <= 0`, no division by 0."""
+    flight = _Flight(_rule())
+    side = flight.suction(slip_deg) if slip_deg else 1.0
+    air, lines = flight.step(slip_deg=slip_deg, strut_0=toward * side * 0.8)
+    unit = flight.of("strut_0")
+    assert air is None and not lines and unit.stay_ratio == 0.0
+    assert unit.start_ratio == pytest.approx(abs(slip_deg) / 21.0)
+
+
+def test_a_load_that_turns_ends_the_air_of_a_strut():
+    flight = _Flight(_rule())
+    side = flight.suction(1.0)
+    _ventilate(flight, 5, slip_deg=25.0, strut_0=side)
+    lines = flight.step(slip_deg=25.0, strut_0=-0.1 * side)[1]
+    assert _kinds(lines) == [(VENTILATION_ENDED_KIND, "strut_0")]
+    assert flight.of("strut_0").stay_ratio == 0.0
+
+
+@pytest.mark.parametrize("case", [
+    {"speed_ms": 0.0, "nu": [0.0] * 6}, {"speed_ms": 1e-3, "nu": [1e-3, 1e-3, 0.0, 0.0, 0.0, 0.0]},
+    {"speed_ms": SPEED_MS, "nu": [0.0] * 6}, {"height_m": 1.0, "slip_deg": 30.0},
+    {"height_m": DEPTH_M, "slip_deg": 30.0}], ids=["rest", "slow", "stops", "out", "at 0 depth"])
+@pytest.mark.parametrize("with_air", [False, True])
+def test_a_boat_at_rest_or_out_of_the_water_has_finite_outputs_and_no_start(case, with_air):
+    flight = _Flight(_rule())
+    side = flight.suction(1.0)
+    if with_air:
+        _ventilate(flight, 30, slip_deg=30.0, alpha_deg=8.0, strut_0=side)
+        assert flight.of("strut_0").air == side
+    lines = [line for _ in range(3) for line in flight.step(strut_0=side, drag_n=1.0, **case)[1]]
+    assert VENTILATION_STARTED_KIND not in {line.kind for line in lines}
+    for unit in flight.rule.units(flight.state).values():
+        assert np.all(np.isfinite([unit.air, unit.load, unit.start_ratio, unit.stay_ratio]))
+    if "height_m" in case:
+        assert flight.of("strut_0").air == 0.0 and flight.of("strut_0").start_ratio == 0.0
+
+
+def test_an_angle_past_90_degrees_keeps_the_side_of_the_air():
+    """The slip goes from 30 to 330 deg, so the boat goes backward and then to port. The angle to
+    the chord LINE goes through 90 and 0 deg with no jump, and the air stays on its side."""
+    flight = _Flight(_rule())
+    side = flight.suction(1.0)
+    _ventilate(flight, 30, slip_deg=30.0, strut_0=side)
+    last = flight.of("strut_0").start_ratio
+    for slip in np.radians(np.arange(30.0, 331.0, 1.0)):
+        nu = [SPEED_MS * math.cos(slip), SPEED_MS * math.sin(slip), 0.0, 0.0, 0.0, 0.0]
+        assert not flight.step(nu=nu, strut_0=side, margin=-1.0)[1]
+        unit = flight.of("strut_0")
+        assert unit.air == side
+        assert abs(unit.start_ratio - last) < 1.01 / 21.0
+        assert unit.start_ratio == pytest.approx(
+            abs(math.degrees(math.asin(math.sin(slip)))) / 21.0, abs=1e-6)
+        last = unit.start_ratio
+
+
+def test_a_boat_that_goes_backward_with_no_slip_starts_no_foil():
+    flight = _Flight(_rule(()))
+    for way in (1.0, -1.0):
+        nu = [-SPEED_MS, 0.0, way * 1e-3, 0.0, 0.0, 0.0]
+        assert not flight.step(nu=nu, roll_deg=10.0, height_m=_height(flight.rule, 10.0, 0.5))[1]
+        assert max(unit.start_ratio for unit in flight.rule.units(flight.state).values()) < 0.01
+
+
+def _ventilate(flight: _Flight, steps: int = CHANGE_STEPS + 2, **load: Any) -> list[Any]:
     lines: list[Any] = []
     for _ in range(steps):
         lines += flight.step(**load)[1]
     return lines
 
 
-def test_severe_gives_the_air_of_a_strut_to_both_halves_with_no_test_of_their_load():
-    flight = _Flight(_rule("severe"))
-    load: dict[str, Any] = {"strut_0": 0.5, "foil_port_half": 0.05, "foil_starboard_half": 0.05}
-    lines = _ventilate(flight, **load)
-    assert [line.subject[0] for line in lines] == ["strut_0", "foil port half",
-                                                   "foil starboard half"]
-    assert flight.of("foil port half").path == "strut"
-    # The strut returns: the foil is 3 chords deep, so it returns too.
-    lines = _ventilate(flight, 1, **{**load, "strut_0": 0.0})
-    assert [line.kind for line in lines] == [VENTILATION_ENDED_KIND] * 3
+def _height(rule: FlightAir, roll_deg: float, out: float) -> float:
+    """The height at which the highest corner of the foil is `out` chords above the plane at the
+    roll angle (above 0: the port tip is up)."""
+    foil = rule._lay.lattice_of(0).nodes
+    down = pose_of(0.0, math.radians(roll_deg), 0.0).down
+    return float((foil @ down).min()) + out * CHORD_M
+
+
+def test_a_tip_starts_from_0_3_chord_out_of_the_water_and_above_its_angle():
+    high = TIP_START_DEG + 0.1
+    for out, alpha, starts in ((0.25, 15.0, False), (0.29, high, False), (0.31, high, True),
+                               (0.35, 15.0, True), (0.35, TIP_START_DEG - 0.1, False)):
+        flight = _Flight(_rule(()))
+        # The water meets the foil at `alpha` in the axes of the body.
+        lines = flight.step(roll_deg=10.0, height_m=_height(flight.rule, 10.0, out),
+                            alpha_deg=alpha)[1]
+        assert _kinds(lines) == [(VENTILATION_STARTED_KIND, "foil port half")] * starts, (out, alpha)
+        port = flight.of("foil port half")
+        assert port.path == ("surface" if out > 0.3 else None)
+        assert port.start_ratio == pytest.approx(alpha / TIP_START_DEG)
+        assert port.stay_ratio == pytest.approx(alpha / TIP_BACK_DEG)
+        assert flight.of("foil starboard half").path is None
+        assert (port.air > 0.0) == starts
+
+
+@pytest.mark.parametrize("roll_deg, starts", [(44.5, True), (45.5, False), (50.0, False)])
+def test_a_steep_part_does_not_start_at_its_tip(roll_deg, starts):
+    flight = _Flight(_rule(()))
+    lines = flight.step(roll_deg=roll_deg, height_m=_height(flight.rule, roll_deg, 1.0),
+                        alpha_deg=20.0)[1]
+    assert _kinds(lines) == [(VENTILATION_STARTED_KIND, "foil port half")] * starts
+
+
+def test_the_side_of_a_foil_is_the_sign_of_its_angle():
+    flight = _Flight(_rule(()))
+    flight.step(roll_deg=10.0, height_m=_height(flight.rule, 10.0, 0.5), alpha_deg=-10.0)
+    assert flight.of("foil port half").air < 0.0
+
+
+def test_the_air_of_a_tip_stays_to_2_chords_or_to_its_return_angle():
+    def ventilated() -> _Flight:
+        flight = _Flight(_rule(()))
+        _ventilate(flight, roll_deg=10.0, height_m=_height(flight.rule, 10.0, 0.5), alpha_deg=10.0)
+        assert flight.of("foil port half").air == 1.0
+        return flight
+
+    flight = ventilated()
+    where: dict[str, Any] = {"roll_deg": 10.0, "height_m": _height(flight.rule, 10.0, -1.98)}
+    assert not flight.step(alpha_deg=TIP_BACK_DEG + 0.01, **where)[1]
+    assert flight.of("foil port half").path is None
+    lines = flight.step(alpha_deg=TIP_BACK_DEG - 0.01, **where)[1]
+    assert _kinds(lines) == [(VENTILATION_ENDED_KIND, "foil port half")]
+    flight = ventilated()
+    lines = flight.step(roll_deg=10.0, height_m=_height(flight.rule, 10.0, -2.02), alpha_deg=10.0)[1]
+    assert _kinds(lines) == [(VENTILATION_ENDED_KIND, "foil port half")]
+    flight = ventilated()
+    lines = flight.step(height_m=1.0, alpha_deg=10.0)[1]
+    assert _kinds(lines) == [(VENTILATION_ENDED_KIND, "foil port half")]
+    assert flight.of("foil port half").air == 0.0
+
+
+def _near(flight: _Flight, slip_deg: float) -> tuple[str, str]:
+    """The half on the side of the strut with the air, and the other one."""
+    port, starboard = "foil port half", "foil starboard half"
+    return (port, starboard) if slip_deg > 0.0 else (starboard, port)
+
+
+@pytest.mark.parametrize("slip_deg", [25.0, -25.0])
+def test_the_half_on_the_side_of_the_air_gets_the_air_of_the_strut(slip_deg):
+    flight = _Flight(_rule())
+    side = flight.suction(slip_deg)
+    near, other = _near(flight, slip_deg)
+    fly: dict[str, Any] = {"slip_deg": slip_deg, "strut_0": side}
+    lines = _ventilate(flight, alpha_deg=TIP_BACK_DEG - 0.1, **fly)
+    assert _kinds(lines) == [(VENTILATION_STARTED_KIND, "strut_0")]
+    lines = _ventilate(flight, alpha_deg=TIP_BACK_DEG + 0.1, **fly)
+    assert _kinds(lines) == [(VENTILATION_STARTED_KIND, near)]
+    assert flight.of(near).path == "strut" and flight.of(near).air == 1.0
+    assert flight.of(other).path is None and flight.of(other).air == 0.0
+    # The strut returns; the foil has no path of its own.
+    lines = flight.step(alpha_deg=10.0, slip_deg=slip_deg, strut_0=0.0)[1]
+    assert _kinds(lines) == [(VENTILATION_ENDED_KIND, "strut_0"), (VENTILATION_ENDED_KIND, near)]
+
+
+def test_the_angle_ends_the_air_of_a_foil_part_at_a_strut():
+    flight = _Flight(_rule())
+    fly: dict[str, Any] = {"slip_deg": 25.0, "strut_0": flight.suction(25.0)}
+    _ventilate(flight, 40, alpha_deg=5.0, **fly)
+    assert not flight.step(alpha_deg=TIP_BACK_DEG + 0.1, **fly)[1]
+    near = _near(flight, 25.0)[0]
+    assert _kinds(flight.step(alpha_deg=TIP_BACK_DEG - 0.1, **fly)[1]) == [
+        (VENTILATION_ENDED_KIND, near)]
+
+
+def test_a_foil_keeps_its_air_from_the_tip_when_its_strut_becomes_wet():
+    """The air came from the strut and the tip is 0.5 chord out: the foil keeps its air when the strut
+    returns, and then has the rule of a tip (it keeps the air to a depth of 2 chords)."""
+    flight = _Flight(_rule())
+    side = flight.suction(25.0)
+    alpha = 0.5 * (TIP_BACK_DEG + TIP_START_DEG)  # below the start of the tip
+    fly: dict[str, Any] = {"slip_deg": 25.0, "alpha_deg": alpha, "roll_deg": 10.0}
+    fly["height_m"] = _height(flight.rule, 10.0, 0.5)
+    lines = _ventilate(flight, 40, strut_0=side, **fly)
+    assert _kinds(lines) == [(VENTILATION_STARTED_KIND, "strut_0"),
+                             (VENTILATION_STARTED_KIND, "foil port half")]
+    lines = _ventilate(flight, 40, strut_0=0.0, **fly)
+    assert _kinds(lines) == [(VENTILATION_ENDED_KIND, "strut_0")]
+    assert flight.of("foil port half").air == 1.0 and flight.of("strut_0").air == 0.0
+    fly["height_m"] = _height(flight.rule, 10.0, 0.1)
+    assert not flight.step(strut_0=0.0, **fly)[1]
 
 
 def test_a_strut_whose_lower_end_is_wet_gives_no_air():
-    flight = _Flight(_rule("severe"))
-    for _ in range(30):
-        flight.step(strut_0=0.5, foil_port_half=0.3, margin=-0.1)
-    assert flight.of("strut_0").air == 1.0 and flight.of("foil port half").air == 0.0
+    flight = _Flight(_rule())
+    side = flight.suction(25.0)
+    _ventilate(flight, 40, slip_deg=25.0, alpha_deg=10.0, strut_0=side, margin=-0.1)
+    assert flight.of("strut_0").air == side
+    assert not any(flight.of(name).air for name in _near(flight, 25.0))
 
 
-def test_mild_gives_the_air_to_the_half_on_the_side_of_the_strut_above_its_limit():
-    rule = _rule("mild")
-    sides = {rule.names[f.foil]: f.side for f in rule._feeds}
-    near = next(name for name, side in sides.items() if side > 0).replace(" ", "_")
-    high: dict[str, Any] = {"foil_port_half": 0.8, "foil_starboard_half": 0.8}
-    lines = _ventilate(_Flight(rule), 60, strut_0=0.8, **high)
-    assert [line.subject[0].replace(" ", "_") for line in lines] == ["strut_0", near]
-    lines = _ventilate(_Flight(rule), 60, strut_0=0.8, foil_port_half=0.2, foil_starboard_half=0.2)
-    assert [line.subject[0] for line in lines] == ["strut_0"]
-
-
-def test_mild_a_choked_foil_stays_wet_until_the_strut_starts_again():
-    flight = _Flight(_rule("mild"))
-    load: dict[str, Any] = {"strut_0": 0.8, "foil_port_half": 0.8, "foil_starboard_half": 0.8}
-    assert len(_ventilate(flight, 60, **load)) == 2
+def test_a_choked_foil_stays_wet_until_the_strut_starts_again():
+    flight = _Flight(_rule())
+    fly: dict[str, Any] = {"slip_deg": 25.0, "alpha_deg": 10.0, "strut_0": flight.suction(25.0)}
+    assert len(_ventilate(flight, 60, **fly)) == 2
     # A drag that is large enough closes the foil cavity.
-    lines = flight.step(drag_n=2000.0, **load)[1]
+    lines = flight.step(drag_n=2000.0, **fly)[1]
     assert [line.kind for line in lines] == [VENTILATION_ENDED_KIND] and "choked" in lines[0].text
-    assert not _ventilate(flight, 60, **load)
+    assert not _ventilate(flight, 60, **fly)
     _ventilate(flight, 60)  # the strut returns, and then all starts again
-    assert len(_ventilate(flight, 60, **load)) == 2
+    assert len(_ventilate(flight, 60, **fly)) == 2
 
 
-@pytest.mark.parametrize("setting", ["severe", "mild"])
-def test_a_tip_near_the_surface_starts_and_returns(setting):
-    """The path of a tip is less than 0.2 chord. `"severe"` keeps the cavity to 2 chords."""
-    flight = _Flight(_rule(setting, ()))
-    tips: dict[str, Any] = {"foil_port_half": 0.9, "foil_starboard_half": 0.9}
-    # The leading edge is 0.3 m under the body origin: at the height h it is at 0.3 - h.
-    assert not flight.step(height_m=DEPTH_M - 0.022, **tips)[1]
-    assert len(flight.step(height_m=DEPTH_M - 0.018, **tips)[1]) == 2
-    lines = flight.step(height_m=DEPTH_M - 0.05, **tips)[1]
-    assert len(lines) == (2 if setting == "mild" else 0)
-    if setting == "severe":
-        assert not flight.step(height_m=DEPTH_M - 0.19, **tips)[1]
-        assert len(flight.step(height_m=DEPTH_M - 0.21, **tips)[1]) == 2
+def _oracle_deg(rule: FlightAir, nu: Any, angles: Any, unit: str, sea: Any = None) -> float:
+    """The angle of a strut to its chord line, from the functions of the engine: `Layout.geometry`
+    and `onset_of_body`."""
+    lay = rule._lay
+    moved = lay.geometry(angles)
+    strips = np.flatnonzero(rule._unit == rule.names.index(unit))
+    lead = np.array([moved.corners[(lay.ring_strip == s) & (lay.ring_chord_index == 0)][0, :2]
+                     .mean(axis=0) for s in strips])
+    chord = moved.te_nodes[strips].mean(axis=1) - lead
+    chord /= np.linalg.norm(chord, axis=1, keepdims=True)
+    normal = moved.normals[lay.te_ring[strips]]
+    normal = normal - np.sum(normal * chord, axis=1, keepdims=True) * chord
+    normal /= np.linalg.norm(normal, axis=1, keepdims=True)
+    water = onset_of_body(np.asarray(nu), moved.strip_point[strips])
+    if sea is not None:
+        water = water + water_velocity(sea, moved.strip_point[strips])
+    angle = np.arctan2(np.sum(water * normal, axis=1), np.sum(water * chord, axis=1))
+    return math.degrees(float(np.average(angle, weights=rule._area[strips])))
 
 
-def test_a_strut_out_of_the_water_has_no_air():
-    flight = _Flight(_rule("severe"))
-    _ventilate(flight, 10, strut_0=0.6)
-    assert flight.of("strut_0").air > 0.0
-    flight.step(height_m=1.0, strut_0=0.6)
-    assert flight.of("strut_0").air == 0.0
+def _boat_rule() -> FlightAir:
+    return _rule_of(hs.reference_boat(), boat_solve(ventilation="on"))
+
+
+def _start_deg(flight: _Flight, unit: str) -> float:
+    """The size of the angle of a unit, from its `start_ratio` (at `SPEED_MS`)."""
+    rule = flight.rule
+    u = rule.names.index(unit)
+    limit = 21.0 if rule._strut[u] else math.degrees(tip_start_angle(
+        SPEED_MS / math.sqrt(9.80665 * rule._chord[u])))
+    return flight.of(unit).start_ratio * limit
+
+
+def test_the_angle_of_a_rudder_adds_to_the_slip():
+    """The strut of the reference boat on its yaw joint, with a yaw rate too: the angle is that of the
+    functions of the engine."""
+    flight = _Flight(_boat_rule())
+    yaw = hs.reference_boat().thing("yaw", hs.Joint).angle
+    found = []
+    for turn_deg in (0.0, 10.0, -10.0):
+        nu = [6.0, 0.5, 0.1, 0.0, 0.0, 0.2]
+        angles = {yaw: math.radians(turn_deg)}
+        flight.step(nu=nu, angles=angles)
+        found.append(_start_deg(flight, "rudder"))
+        for name in ("rudder", "front_strut"):
+            assert _start_deg(flight, name) == pytest.approx(
+                abs(_oracle_deg(flight.rule, nu, angles, name)), abs=1e-3)
+    change = [abs(value - found[0]) for value in found[1:]]
+    assert max(change) == pytest.approx(10.0, abs=0.3)
+
+
+def test_the_angle_is_the_mean_over_the_wet_area():
+    """A roll rate gives a side velocity that goes with the depth; only the lower strips are wet."""
+    flight = _Flight(_rule())
+    lay = flight.rule._lay
+    depth = lay.strip_point[:, 2]
+    wet = np.where(depth > 0.1, 0.5, 0.0)
+    flight.step(nu=[6.0, 0.0, 0.0, 2.0, 0.0, 0.0], strip_wet=wet)
+    strut = lay.strip_part == lay.part_names.index("strut_0")
+    slip = np.degrees(np.arctan2(2.0 * depth[strut], 6.0))
+    expected = np.average(slip, weights=(wet * flight.rule._area)[strut])
+    assert _start_deg(flight, "strut_0") == pytest.approx(expected)
+
+
+def test_the_angle_of_a_foil_is_to_its_zero_lift_line_with_its_flap():
+    """A flap down adds `tau_p` times its angle to the angle of its strips."""
+    rule = _boat_rule()
+    flight = _Flight(rule)
+    boat = hs.reference_boat()
+    flaps = {boat.thing(name, hs.Flap).angle: math.radians(5.0) for name in ("flap_port", "flap_stbd")}
+    alpha_0p, tau_p = strip_potential(rule._lay)
+    unit = "front_foil port half"
+    strips = rule._unit == rule.names.index(unit)
+    nu = [6.0, 0.0, 0.3, 0.0, 0.0, 0.0]
+    for angles, flap_deg in (({}, 0.0), (flaps, 5.0)):
+        flight.step(nu=nu, angles=angles)
+        # `alpha_0p` is the angle to the chord line of the strip lattice.
+        water = np.einsum("ski,si->sk", strip_frames(rule._lay)[4],
+                          onset_of_body(np.array(nu), rule._lay.strip_point))
+        each = (np.degrees(np.arctan2(water[:, 1], water[:, 0]) - alpha_0p)
+                + np.where(np.isnan(tau_p), 0.0, tau_p) * flap_deg)
+        expected = float(np.average(each[strips], weights=rule._area[strips]))
+        assert _start_deg(flight, unit) == pytest.approx(expected, abs=1e-6)
+
+
+def test_the_angle_of_a_panel_adds_to_that_of_its_strips():
+    """An all-moving panel has no flap in the section tables: its strips turn by its whole angle."""
+    wing = hs.Airfoil.naca4("0012")
+    foil = hs.Foil("foil", tuple(hs.Section((0.0, y, DEPTH_M), CHORD_M, wing) for y in (-0.5, -0.2, 0.5)),
+                   panels=(hs.MovingPanel("panel", 0.25, sections=(0, 1), limits_deg=(-20.0, 20.0)),))
+    craft = hs.Craft("air", axes=hs.Axes.BODY, parts=[foil],
+                     body=hs.Body(10.0, cg_m=(0.0, 0.0, 0.0), gyradius_m=(0.5, 0.5, 0.5)))
+    rule = _rule_of(craft)
+    flight = _Flight(rule)
+    (signal,) = rule._lay.flap_signals
+    flight.step(alpha_deg=2.0, angles={signal: math.radians(3.0)})
+    strips = rule._unit == rule.names.index("foil port half")
+    moving = (rule._lay.ring_flap[rule._lay.te_ring] >= 0)[strips]
+    assert moving.any()
+    expected = 2.0 + 3.0 * float(np.average(moving, weights=rule._area[strips]))
+    assert _start_deg(flight, "foil port half") == pytest.approx(expected, abs=1e-6)
+
+
+def test_a_side_velocity_of_the_sea_is_the_sway_of_the_boat(monkeypatch):
+    """The water goes to port at the speed of the sway: the same angle and the same start."""
+    v = SPEED_MS * math.tan(math.radians(22.0))
+    monkeypatch.setattr("hydrosandbox.sim.ventilation.water_velocity",
+                        lambda step, points: np.broadcast_to([0.0, -v, 0.0], points.shape))
+    calm, sea = _Flight(_rule()), _Flight(_rule())
+    load = calm.suction(1.0)
+    first = calm.step(slip_deg=22.0, strut_0=load)[1]
+    second = sea.step(sea=object(), strut_0=load)[1]
+    assert len(first) == 1 and [line.text for line in first] == [line.text for line in second]
+    for name in calm.rule.names:
+        assert sea.of(name).start_ratio == pytest.approx(calm.of(name).start_ratio, abs=1e-9)
+
+
+def test_the_angle_in_a_sea_is_that_of_the_water_at_all_strips():
+    """The reference boat in a short sea. The struts: the functions of the engine at all strips. All
+    units: the same rule with the sea at each strip."""
+    flight, exact = _Flight(_boat_rule()), _Flight(_boat_rule())
+    count = len(exact.rule._lay.strip_part)
+    assert len(flight.rule._sea_strips) == 2 * len(flight.rule._lay.part_names) < count // 2
+    exact.rule._sea_strips, exact.rule._sea_mix = np.arange(count), np.eye(count)
+    sea = hs.Sea.jonswap(significant_height_m=0.25, peak_period_s=2.0, from_deg=60.0, seed=1)
+    nu, worst = [6.0, 0.5, 0.0, 0.0, 0.0, 0.1], 0.0
+    for now in np.arange(0.0, 6.0, 0.3):
+        step = SeaStep(sea, SeaFrame(np.zeros(3), np.eye(3), float(now)), pose_of(0.0, 0.0, 0.0))
+        flight.step(nu=nu, sea=step)
+        exact.step(nu=nu, sea=step)
+        for name in ("front_strut", "rudder"):
+            assert _start_deg(exact, name) == pytest.approx(
+                abs(_oracle_deg(exact.rule, nu, {}, name, step)), abs=5e-3)
+        worst = max(worst, *(abs(_start_deg(flight, name) - _start_deg(exact, name))
+                             for name in flight.rule.names))
+    print(f"the largest error of the angle: {worst:.4f} deg")
+    assert worst < 0.03
 
 
 def test_a_state_is_not_written_by_a_step():
-    flight = _Flight(_rule("severe"))
+    flight = _Flight(_rule())
     before: AirState = flight.state
-    flight.step(strut_0=0.6)
-    assert not before.on.any() and not before.amount.any()
+    flight.step(slip_deg=25.0, strut_0=flight.suction(25.0))
+    assert flight.state.on.any()
+    assert not before.on.any() and not before.amount.any() and not before.origin.any()
+
+
+def test_a_saved_state_with_air_gives_the_same_steps_two_times():
+    flight = _Flight(_rule())
+    side = flight.suction(25.0)
+    _ventilate(flight, 25, slip_deg=25.0, alpha_deg=5.0, strut_0=side)
+    saved, runs = flight.state, []
+    for _ in range(2):
+        flight.state = saved
+        run = []
+        for k in range(40):
+            _, lines = flight.step(slip_deg=25.0 - k, alpha_deg=5.0, strut_0=side * (1.0 - 0.03 * k))
+            run.append((tuple(flight.rule.units(flight.state).items()),
+                        tuple(line.text for line in lines)))
+        runs.append(run)
+    assert runs[0] == runs[1] and any(lines for _, lines in runs[0])
 
 
 def test_the_default_is_off_with_no_trace_in_the_document_and_the_flow_id():
     """A document with no `ventilation` (each file made before the model) is a solve with no
-    ventilation, with the flow id that it had. Each other value has a flow id of its own."""
+    ventilation, with the flow id that it had. `"on"` has a flow id of its own."""
     base = boat_solve()
     assert base.ventilation == "off" and "ventilation" not in to_document(base)
     assert base.with_(ventilation="off").flow_id == base.flow_id
     assert from_document(to_document(base)).ventilation == "off"
-    others = [base.with_(ventilation=setting) for setting in ("auto", "severe", "mild")]
-    assert len({base.flow_id, *(solve.flow_id for solve in others)}) == 4
-    for solve in others:
-        assert to_document(solve)["ventilation"] == solve.ventilation
-        assert from_document(to_document(solve)) == solve
-        assert solve.mesh_id == base.mesh_id
-    with pytest.raises(hs.InvalidDefinition, match="ventilation"):
-        base.with_(ventilation="full")
+    solve = base.with_(ventilation="on")
+    assert solve.flow_id != base.flow_id and solve.mesh_id == base.mesh_id
+    assert to_document(solve)["ventilation"] == "on"
+    assert from_document(to_document(solve)) == solve
 
 
-def test_a_build_with_no_load_law_refuses_a_given_setting():
+@pytest.mark.parametrize("value", ["severe", "mild", "auto", "full", True])
+def test_another_setting_is_refused_with_the_two_values(value):
+    with pytest.raises(hs.InvalidDefinition, match='give "off".* or "on"'):
+        boat_solve(ventilation=value)
+
+
+def test_a_build_with_no_load_law_refuses_the_ventilation():
     craft = _craft((0.0,))
-    solve = hs.Solve(dt_s=0.004, reference_speed_ms=SPEED_MS, speed_range_ms=(5.0, 7.0),
-                     step_ratio_limits=(0.1, 10.0), engine="reference", free_surface="image")
+    solve = _solve(engine="reference", free_surface="image")
     mesh = hs.mesh(craft, solve)
     lay = layout(craft, mesh)
     assert flight_air(craft, mesh, lay, solve) is None
-    assert flight_air(craft, mesh, lay, solve.with_(ventilation="auto")) is None
     with pytest.raises(hs.InvalidDefinition, match="section tables"):
-        flight_air(craft, mesh, lay, solve.with_(ventilation="mild"))
+        flight_air(craft, mesh, lay, solve.with_(ventilation="on"))
 
 
 HEIGHT_M = 0.15
@@ -377,7 +676,7 @@ HEIGHT_M = 0.15
 def _flown(setting: str, sway_ms: float, steps: int = 40, *, base: hs.Solve | None = None,
            engine: Literal["warp", "reference"] = "warp") -> tuple[Any, Any, list[Any]]:
     """The reference boat with all velocities held, its struts through the surface, `sway_ms` from
-    the first step. `base`: the solve before its surface, tables and `setting` (None:
+    the first step. At 3 m/s (27 deg) its struts start. `base`: the solve before its surface, tables and `setting` (None:
     `boat_solve()`)."""
     solve = (boat_solve() if base is None else base).with_(
         free_surface="image", ventilation=setting,
@@ -401,20 +700,22 @@ def _forces(outputs: list[Any]) -> bytes:
 def test_a_flight_with_no_start_is_the_flight_with_no_rule():
     """Check 7: bit for bit."""
     _, _, off = _flown("off", 0.0, 6)
-    _, _, on = _flown("mild", 0.0, 6)
+    _, _, on = _flown("on", 0.0, 6)
     assert _forces(off) == _forces(on)
     assert not off[-1].ventilation and on[-1].ventilation
-    assert all(unit.air == 0.0 and unit.load_ratio < 1.0 for unit in on[-1].ventilation.values())
+    units = on[-1].ventilation
+    assert all(unit.air == 0.0 and unit.stay_ratio >= 0.0 for unit in units.values())
+    assert max(units[name].start_ratio for name in ("front_strut", "rudder")) < 0.1
 
 
 @pytest.mark.gpu
 def test_a_flight_with_a_large_slip_loses_its_side_force():
-    setup, state, out = _flown("severe", 1.5)
+    setup, state, out = _flown("on", 3.0)
     lines = [line for o in out for line in o.health_lines if line.kind == VENTILATION_STARTED_KIND]
     assert lines and all(o.stepped for o in out)
     ends = {name: unit for name, unit in out[-1].ventilation.items() if abs(unit.air) == 1.0}
     assert ends
-    _, _, wet = _flown("off", 1.5)
+    _, _, wet = _flown("off", 3.0)
     side = [abs(float(np.sum(o.strip_force_n[:, 1]))) for o in (out[-1], wet[-1])]
     assert side[0] < 0.7 * side[1]
     # A copy flies alone and gives the same steps.
@@ -429,9 +730,9 @@ def test_a_flight_with_a_large_slip_loses_its_side_force():
 @pytest.mark.gpu
 def test_the_health_says_that_ventilation_is_not_modelled_when_it_is_off():
     """The foils are at the surface of a sea. The line of a foil that cuts the plane and the line
-    of the points above the sea have these words with `"off"`, and not with a ventilation rule."""
+    of the points above the sea have these words with `"off"`, and not with the ventilation."""
     sea = hs.Sea.jonswap(significant_height_m=0.2, peak_period_s=2.0, from_deg=0.0, seed=1)
-    for setting, words in (("off", True), ("severe", False)):
+    for setting, words in (("off", True), ("on", False)):
         setup, state, _ = _flown(setting, 0.0, 1, base=coarse_boat_solve("image"))
         lay = setup.sim._layout
         foil = lay.corners[lay.ring_part == lay.part_names.index("front_foil")]
@@ -447,13 +748,13 @@ def test_the_health_says_that_ventilation_is_not_modelled_when_it_is_off():
 
 @pytest.mark.gpu
 def test_the_end_of_a_sea_makes_no_jump_of_the_load():
-    """`"auto"`, a sea of 1 mm that ends while all units have air: the step after the end changes
-    the side force no more than 5 % (with the setting changed at once: -102 N to -880 N)."""
-    setup, state, _ = _flown("auto", 1.5, 1)
+    """A sea of 1 mm that ends while the struts have air: the steps after the end change the side
+    force no more than 5 %."""
+    setup, state, _ = _flown("on", 3.0, 1)
     command = Command(dict.fromkeys(setup.craft.controls(), 0.0), setup.sim._state_ids)
     sea = hs.Sea.jonswap(significant_height_m=0.001, peak_period_s=3.0, from_deg=60.0, seed=1)
     out = [setup.sim.advance(state, command, sea=sea if k < 60 else None) for k in range(63)]
-    assert all(abs(unit.air) == 1.0 for unit in out[59].ventilation.values())
+    assert all(abs(out[59].ventilation[name].air) == 1.0 for name in ("front_strut", "rudder"))
     side = [float(np.sum(o.strip_force_n[:, 1])) for o in out[59:]]
     print("side force", [round(value, 1) for value in side])
     assert max(abs(value - side[0]) for value in side) <= 0.05 * abs(side[0])
@@ -473,7 +774,7 @@ def _with_engine(state: Any, engine: Any) -> None:
 @pytest.mark.gpu
 def test_an_error_in_the_wet_step_gives_a_fault():
     """The main flow has made the step and the body has not: the state must not fly on."""
-    setup, state, out = _flown("severe", 1.5, 20)
+    setup, state, out = _flown("on", 3.0, 20)
     assert any(unit.air for unit in out[-1].ventilation.values())
     command = Command(dict.fromkeys(setup.craft.controls(), 0.0), setup.sim._state_ids)
     engine = state._context.engine
@@ -489,7 +790,7 @@ def test_an_error_in_the_wet_step_gives_a_fault():
 
 @pytest.mark.gpu
 def test_a_fault_of_the_wet_flow_gives_a_line():
-    setup, state, _ = _flown("severe", 1.5, 20)
+    setup, state, _ = _flown("on", 3.0, 20)
     command = Command(dict.fromkeys(setup.craft.controls(), 0.0), setup.sim._state_ids)
     # The first start of a step is the main flow, the second one the wet flow.
     _with_engine(state, Fault(state._context.engine, 2))
@@ -504,7 +805,7 @@ def test_a_fault_of_the_wet_flow_gives_a_line():
 
 @pytest.mark.gpu
 def test_the_change_to_the_straight_wake_ends_the_ventilation_with_a_line():
-    setup, state, out = _flown("severe", 1.5, 20,
+    setup, state, out = _flown("on", 3.0, 20,
                                base=boat_solve().with_(straight_wake_below_ms=5.0))
     wet = {name for name, unit in out[-1].ventilation.items() if unit.air == 0.0}
     assert len(wet) < len(out[-1].ventilation)
@@ -522,8 +823,10 @@ def test_the_change_to_the_straight_wake_ends_the_ventilation_with_a_line():
 
 @pytest.mark.gpu
 def test_the_two_engines_fly_the_same_ventilation():
-    """The coarse reference boat, 25 steps: each unit starts; the same air and the same lines."""
-    flights = [_flown("severe", 1.5, 25, base=coarse_boat_solve("image"), engine=engine)[2]
+    """The coarse reference boat, 25 steps: the struts and one half of the front foil start; the
+    same air and the same lines. The slip is 23 deg: at 27 deg the two engines differ by 2.4e-4 with
+    no ventilation too."""
+    flights = [_flown("on", 2.5, 25, base=coarse_boat_solve("image"), engine=engine)[2]
                for engine in ("warp", "reference")]
     for k, (found, expected) in enumerate(zip(*flights, strict=True)):
         error = (np.abs(found.strip_force_n - expected.strip_force_n).max()
@@ -536,4 +839,41 @@ def test_the_two_engines_fly_the_same_ventilation():
             assert unit.air == pytest.approx(expected.ventilation[name].air, abs=1e-6)
         assert [(line.kind, line.subject) for line in found.health_lines] == [
             (line.kind, line.subject) for line in expected.health_lines]
-    assert all(unit.air != 0.0 for unit in flights[1][-1].ventilation.values())
+        for name, unit in found.ventilation.items():
+            other = expected.ventilation[name]
+            assert (unit.start_ratio, unit.stay_ratio) == pytest.approx(
+                (other.start_ratio, other.stay_ratio), rel=1e-3)
+    assert [name for name, unit in flights[1][-1].ventilation.items() if unit.air] == [
+        "front_foil port half", "front_strut", "rudder"]
+
+
+@pytest.mark.gpu
+@pytest.mark.parametrize("froude", [2.5, 4.0])
+def test_slip_up_and_down_gives_one_start_and_one_return(froude):
+    """Check 3 of the design: the slip goes from 0 to 30 deg and back at one `Fn_h` of the front
+    strut. One start at 21 deg and one return at `Fn_h = F_r`, to one step."""
+    setup, state, out = _flown("on", 0.0, 1, base=coarse_boat_solve("image"))
+    rule, unit = out[0]._air[0], "front_strut"
+    at = rule.names.index(unit)
+    depth = float(np.maximum.reduceat(rule._depths({}, state._pose())[0], rule._starts)[at])
+    speed = froude * math.sqrt(9.80665 * depth)
+    heave = state[hs.flight.heave] / state[hs.flight.surge]
+    command = Command(dict.fromkeys(setup.craft.controls(), 0.0), setup.sim._state_ids)
+    ramp = np.linspace(0.0, 30.0, 150)
+    slips, lines, units = [*ramp, *ramp[::-1], *[0.0] * 20], [], []
+    for k, slip in enumerate(slips):
+        # The motion goes along the calm plane, so the depth stays.
+        surge = speed * math.cos(math.radians(slip))
+        state[hs.flight.surge], state[hs.flight.heave] = surge, heave * surge
+        state[hs.flight.sway] = speed * math.sin(math.radians(slip))
+        made = setup.sim.advance(state, command)
+        assert made.stepped
+        lines += [(k, line) for line in made.health_lines if line.subject == (unit,)]
+        units.append(made.ventilation[unit])
+    assert [line.kind for _, line in lines] == [VENTILATION_STARTED_KIND, VENTILATION_ENDED_KIND]
+    (first, _), (last, _) = lines
+    print(f"Fn_h {froude}: start at {slips[first]:.2f} deg, return at {slips[last]:.2f} deg")
+    assert slips[first - 1] <= 21.05 and slips[first] >= 20.95 and first < 150 < last
+    assert units[last - 1].stay_ratio >= 1.0 > units[last].stay_ratio
+    assert abs(units[last - 1].air) == 1.0 and units[-1].air == 0.0
+    assert slips[last] < 21.0 / 1.2

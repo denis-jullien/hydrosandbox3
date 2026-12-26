@@ -5,7 +5,7 @@
     FCS_SANDBOX2=<FS2 checkout> HS_STORE=<store with the tables of the boat> \\
         systemd-run --user --scope -q -p MemoryMax=8G -p MemorySwapMax=0 \\
         pixi run python scripts/ventilation_flights.py fly --vessel poc --folder <folder> \\
-        [--setting severe] [--case turn]
+        [--setting on] [--case turn]
     pixi run python scripts/ventilation_flights.py report --folder <folder>
 
 `fly` flies the cases for each setting of `Solve.ventilation` (`--setting` and `--case`,
@@ -30,7 +30,7 @@ import fs2_lockstep
 from fs2_lockstep import PERIOD_S
 
 ROOT = Path(__file__).resolve().parents[1]
-SETTINGS = ("off", "mild", "severe")
+SETTINGS = ("off", "on")
 CASES = ("turn", "sea")
 """`turn`: calm water; the turn rate goes from 0 to its largest value in `RAMP_S`, stays for
 `HOLD_S` and goes back to 0 in `RAMP_S`. `sea`: straight flight, the sea from starboard."""
@@ -99,7 +99,7 @@ def plant(vessel: str, setting: str) -> Any:
 
 
 def fly(vessel: str, case: str, setting: str, run: Any, folder: Path) -> dict[str, Any]:
-    """One flight: a row of `FIELDS` for each step, the largest load ratio of each unit, and the
+    """One flight: a row of `FIELDS` for each step, the largest `start_ratio` of each unit, and the
     starts and returns."""
     import hydrosandbox as hs
     from hydrosandbox.sim.ventilation import VENTILATION_ENDED_KIND, VENTILATION_STARTED_KIND
@@ -133,7 +133,7 @@ def fly(vessel: str, case: str, setting: str, run: Any, folder: Path) -> dict[st
                 fault = [now, [line.text for line in out.health_lines if line.kind.fault]]
                 break
             for name, unit in out.ventilation.items():
-                ratio[name] = max(ratio.get(name, 0.0), unit.load_ratio)
+                ratio[name] = max(ratio.get(name, 0.0), unit.start_ratio)
                 on[name] = on.get(name, 0.0) + dt * abs(unit.air)
             events += [[now, line.kind.name, line.text] for line in out.health_lines
                        if line.kind in (VENTILATION_STARTED_KIND, VENTILATION_ENDED_KIND)]
@@ -176,7 +176,7 @@ def report(folder: Path) -> None:
                 units += [f"| {vessel} | {case} | {setting} | {name} | {value:.2f} "
                           f"| {found['air_s'][name]:.2f} |"
                           for name, value in found["ratio"].items()]
-    print("\n| Boat | Case | Setting | Unit | Largest load / start limit | Air, s |\n|"
+    print("\n| Boat | Case | Setting | Unit | Largest angle / start limit | Air, s |\n|"
           + "---|" * 6)
     print("\n".join(units))
 

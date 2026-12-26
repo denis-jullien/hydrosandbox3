@@ -120,11 +120,6 @@ class StripFaces:
             array.setflags(write=False)
             object.__setattr__(self, name, array)
 
-    def flat(self) -> StripFaces:
-        """The same strips with a flat wet face (the setting `"mild"`, design D5)."""
-        zero = np.zeros_like(self.lower_rad)
-        return StripFaces(zero, zero, self.flap, self.thick)
-
 
 def strip_thickness(lay: Layout) -> NDArray[np.float64]:
     """The largest thickness over chord (S,) of the section of each strip. A strip between two

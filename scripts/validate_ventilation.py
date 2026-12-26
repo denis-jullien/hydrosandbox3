@@ -1,5 +1,6 @@
-"""The load law and the start limits of ventilation against measurements: checks 1, 2, 3 and 6 of
-`docs/superpowers/specs/2026-12-25-ventilation-design.md`, in `docs/validation/ventilation.md`.
+"""The load law and the start of a foil tip of ventilation against measurements: checks
+1, 2, 3 and 6 of `docs/superpowers/specs/2026-12-25-ventilation-design.md`, in
+`docs/validation/ventilation.md`.
 
     OPENBLAS_NUM_THREADS=2 pixi run python scripts/validate_ventilation.py [struts] [foils]
 
@@ -10,8 +11,9 @@ the lift of thin-section theory (`lift="lattice"`). About one minute.
   with 20 and with 40 strips.
 - `foils`: the wings of `hauville2024` (elliptic, 949 mm) and `bot2025` (IQFoil, 900 mm; here a
   straight wing with a linear taper, because its geometry is not published) with heel, 7 m/s. The
-  wet solve and the limits give the start; a solve with air on the upper half gives the lift.
-  The section is NACA 2413 in place of H105: its coordinates are not in the corpus.
+  rule of a foil tip (`sim.ventilation_limits`) gives the start; a solve with air on the
+  upper half gives the lift. The section is NACA 2413 in place of H105: its coordinates are not
+  in the corpus.
 """
 
 import json
@@ -25,14 +27,14 @@ import numpy as np
 
 import hydrosandbox as hs
 from hydrosandbox.sim.simulator import captive_solve, largest_span_m, wave_setup
-from hydrosandbox.sim.ventilation import TIP_DEPTH, start_limits
+from hydrosandbox.sim.ventilation_limits import STEEP_RAD, TIP_OUT, tip_start_angle
+from hydrosandbox.solver.lift_tables import strip_potential
 from hydrosandbox.solver.surface import pose_of
-from hydrosandbox.solver.ventilation import AirInput, strip_faces
+from hydrosandbox.solver.ventilation import AirInput, StripFaces, strip_faces
 
 G = 9.80665
 POINTS = Path(__file__).resolve().parents[1] / "tests/data/ventilation/strut_side_force.json"
 SPEED_MS, CHORD_M = 7.0, 0.125
-SIGMA_V = (101325.0 - 1700.0) / (0.5 * 1000.0 * SPEED_MS**2)
 
 # By eye from fig. 9 of hauville2024 and fig. 6 of bot2025: (wing, heel deg, angle deg, h/c,
 # measured C_L on the full wing, ventilated).
@@ -101,7 +103,8 @@ def strut(case: tuple[Any, ...]) -> list[tuple[float, float]]:
     lay = hs.build(craft, hs.mesh(craft, solve), solve).layout
     faces = strip_faces(craft, lay)
     if name == "flat face":
-        faces = faces.flat()
+        zero = np.zeros_like(faces.lower_rad)
+        faces = StripFaces(zero, zero, faces.flap, faces.thick)
     more: dict[str, Any] = {"span_m": largest_span_m(lay), "pose": pose_of(0.0, 0.0, 0.0),
                             "wave": wave_setup(lay, solve)}
     scale = 0.5 * solve.density_kgm3 * speed**2 * chord * aspect * chord
@@ -139,8 +142,8 @@ def wing(name: str) -> tuple[hs.Craft, float, float]:
 
 
 def foil(case: tuple[Any, ...]) -> tuple[float, ...]:
-    """The wet lift, the lift with air on the upper half, the load of the upper half on its wet
-    area, the mild and the severe limit, the height of the tip above calm water in chords."""
+    """The wet lift, the lift with air on the upper half, the angle of the upper half to its
+    zero-lift line and its start limit (deg), the height of the tip above calm water in chords."""
     name, heel_deg, angle, depth, _, _ = case
     craft, area, span = wing(name)
     solve = solve_of("foil", SPEED_MS, CHORD_M, 40)
@@ -163,13 +166,12 @@ def foil(case: tuple[Any, ...]) -> tuple[float, ...]:
     air = captive_solve(lay, solve, nu, {},
                         air=AirInput(np.where(upper, 1.0, 0.0), strip_faces(craft, lay)), **more)
     mine = upper & (depth * CHORD_M + across * math.sin(heel) > 0.0)
-    cl = 2.0 * wet.gamma[lay.te_ring] / (SPEED_MS * lay.strip_chord_m)
-    load = float(np.average(cl[mine], weights=(lay.strip_chord_m * lay.strip_width_m)[mine]))
-    # The deepest point of the upper half is the middle of the wing.
-    froude = SPEED_MS / math.sqrt(G * depth * CHORD_M)
-    mild, closure = start_limits(np.array([froude]), np.array([SIGMA_V]))
+    weights = lay.strip_chord_m * lay.strip_width_m
+    zero_lift = float(np.average(strip_potential(lay)[0][mine], weights=weights[mine]))
+    chord = float(np.average(lay.strip_chord_m[upper], weights=weights[upper]))
+    limit = float(tip_start_angle(SPEED_MS / math.sqrt(G * chord)))
     out = 0.5 * span * math.sin(heel) / CHORD_M - depth
-    return (lift(wet), lift(air), load, float(mild[0]), float(min(mild[0], closure[0])), out)
+    return lift(wet), lift(air), math.degrees(alpha - zero_lift), math.degrees(limit), out
 
 
 def struts(pool: ProcessPoolExecutor) -> None:
@@ -191,22 +193,20 @@ def struts(pool: ProcessPoolExecutor) -> None:
 
 
 def foils(pool: ProcessPoolExecutor) -> None:
-    print("\n| Wing | Heel, deg | Angle, deg | h/c | Tip above water, chords | Wet C_L | Load of "
-          "the upper half | Limit severe, mild | Start severe, mild | Test | C_L ventilated "
+    print("\n| Wing | Heel, deg | Angle, deg | h/c | Tip above water, chords | Wet C_L "
+          "| Angle to the zero-lift line, deg | Limit, deg | Start | Test | C_L ventilated "
           "| C_L of the test |\n|" + "---|" * 12)
-    right = [0, 0]
+    right = 0
     for case, made in zip(FOILS, pool.map(foil, FOILS), strict=True):
         name, heel, angle, depth, measured, air = case
-        wet, dry, load, mild, severe, out = made
-        path = out > -TIP_DEPTH
-        starts = [path and load > limit for limit in (severe, mild)]
-        for k in (0, 1):
-            right[k] += starts[k] == bool(air)
-        words = ["air" if s else "wet" for s in starts]
-        print(f"| {name} | {heel} | {angle} | {depth:g} | {out:+.2f} | {wet:.3f} | {load:.3f} "
-              f"| {severe:.3f}, {mild:.3f} | {words[0]}, {words[1]} | {'air' if air else 'wet'} "
+        wet, dry, zero_lift_angle, limit, out = made
+        start = out > TIP_OUT and math.radians(heel) < STEEP_RAD and zero_lift_angle > limit
+        right += start == bool(air)
+        print(f"| {name} | {heel} | {angle} | {depth:g} | {out:+.2f} | {wet:.3f} "
+              f"| {zero_lift_angle:.2f} | {limit:.2f} | {'air' if start else 'wet'} "
+              f"| {'air' if air else 'wet'} "
               f"| {dry:.3f} | {measured:.3f} |")
-    print(f"\nRight: severe {right[0]}, mild {right[1]} of {len(FOILS)}.")
+    print(f"\nRight: {right} of {len(FOILS)}.")
 
 
 if __name__ == "__main__":

@@ -910,8 +910,9 @@ class Outputs:
     @property
     def ventilation(self) -> Mapping[str, UnitAir]:
         """The ventilation of each strut and of each part of a foil in the step, by name
-        (`sim.ventilation.UnitAir`): the air, the load against the limit of the start and the air
-        path. Empty with no ventilation rule and for a call that makes no step."""
+        (`sim.ventilation.UnitAir`): the air, the load, the start ratio, the stay ratio (above 1
+        air can stay) and the air path. Empty with no ventilation rule and for a call that makes
+        no step."""
         return _NO_AIR if self._air is None else self._air[0].units(self._air[1])
 
     @property
@@ -1526,7 +1527,7 @@ def advance(
         if not straight:
             if air_state is not None and state._context.air is not None and pose is not None:
                 air_state, air, air_lines = state._context.air.step(
-                    air_state, state._nu, wired, pose, in_sea=False)
+                    air_state, state._nu, wired, pose, None)
                 if air is not None and wet_flow is None:
                     wet_flow = engine.copy_state(state._flow)
             pending = engine.start(state._flow, state._nu, wired, Calm(pose), air=air)
@@ -1548,7 +1549,7 @@ def advance(
         if not straight:
             if air_state is not None and state._context.air is not None and pose is not None:
                 air_state, air, air_lines = state._context.air.step(
-                    air_state, state._nu, wired, pose, in_sea=True)
+                    air_state, state._nu, wired, pose, sea_step)
                 if air is not None and wet_flow is None:
                     wet_flow = engine.copy_state(state._flow)
             pending = engine.start(state._flow, state._nu, wired, sea_step, air=air)

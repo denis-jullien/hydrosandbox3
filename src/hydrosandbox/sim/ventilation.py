@@ -1,6 +1,7 @@
-"""The start and the return of ventilation in a flight (ventilation design, 2026-12-25, sections 4
-to 7). The load of a ventilated strip is in `solver.ventilation`; this module gives its input
-(`AirInput`) for each step. The rule is on the host, one time for the two engines.
+"""The start and the return of ventilation in a flight (`Solve.ventilation="on"`; design
+2026-12-26, sections 4 to 6). The load of a ventilated strip is in `solver.ventilation` and the
+limits are in `sim.ventilation_limits`; this module gives the input of the load law (`AirInput`)
+for each step. The rule is on the host, one time for the two engines.
 
 **Units.** Each strut is a unit. A foil is divided at its struts, so it has two halves with a tip
 and, with two struts, a middle part. A foil with no strut is divided at mid-span (no source), but
@@ -8,48 +9,56 @@ not when it has one strip. The strut of a foil is that of a junction of the mesh
 junction feeds each foil that is nearer to its lower end than one chord of the strut (no source;
 the mast of the SiFly).
 
+**The angle** of a unit is the mean over its wet area of the angle of the water to the strip, from
+the motion of the body and the sea at the joint angles of the step, with no induced velocity. Above
+0 the water goes toward the upper side, so the low pressure is there.
+
+- A strut: the angle to its chord line (the yaw angle of a strut in a tank).
+- A foil part: the angle to its zero-lift line: minus `alpha_0p`, plus `tau_p` times the angle of
+  a flap (`lift_tables.strip_potential`), plus the angle of a moving panel.
+- It is the angle to a **line**, -90 to 90 degrees: with the water from the trailing edge it goes
+  to 0 again. So the side does not jump when a boat goes backward (choice; no test).
+
 **The load.** `C` is the normal force coefficient of the wet area of the unit, from the circulation
 of the last step (a lag of one step), above 0 toward the upper side. For a unit with air it is
 that of the **wet flow**: a second flow state that starts at the first ventilated step and makes
 each step with no air at the same motion and water (`sim.advance`). `h` is the deepest point of
-the unit, `Fn_h = U / sqrt(g h)`.
+the unit, `c` its mean chord, `Fn_h = U / sqrt(g h)`, `Fr_c = U / sqrt(g c)`. The side of the air
+is the sign of the angle.
 
-**The start** needs an air path and a load above the limit. `sigma_v` is the vapour cavitation
-number at the surface.
+**A strut** has a path when it goes through the plane of the step.
 
-- `"mild"`: `C_16 = Fn_h^-0.5 (1 - exp(-sigma_v Fn_h))` (`damleystrnad2019` eq. 16).
-- `"severe"`: `min(5 / Fn_h^2, C_16)` (`breslin1959`: above the first a cavity stays, and a small
-  disturbance starts it).
-- The path of a strut is the surface. The path of a foil part with a tip is a point less than
-  `TIP_DEPTH` chord deep (`brentjes1964`).
-- The path of each part of a foil is also its strut, when the strut is ventilated down to its
-  lower end: the change is complete and its lowest strip is in the cavity. `"severe"`: the parts at
-  the strut get the air with no test of their load. `"mild"`: only the part on the side of the
-  strut with the air, above its own limit. No source tells which half gets the air.
+- It starts with a path, an angle above `strut_start_angle` and
+  `Fn_h > START_MARGIN strut_return_froude(C, h/c)`, with `C` toward the side of the angle.
+- It returns when `Fn_h < strut_return_froude(C, h/c)` with `C` toward its air (always when that
+  is 0 or below), or with no path.
 
-**The return.** Between the start and the return the state stays (`martin1967`, `kozlowska2020`).
+**A foil part at its tip** has a path when its highest point is more than `TIP_OUT` chords above
+the plane and the line between its ends is less than `STEEP_RAD` from the plane. It starts with an
+angle above `tip_start_angle`.
 
-- A strut, `"severe"`: `C` below `(pi/3)^3 / (Fn_h + 0.5)^2` (`damleystrnad2019` eq. 17).
-  `"mild"`: below `min(5 / Fn_h^2, C_16)`.
-- A foil part, `"severe"`: no path, and each point `CLEAR_DEPTH` chords deep or more
-  (`brentjes1964`). `"mild"`: no path, or choked.
-- Choked (`elata1967` eq. 23): the path is the strut and `Fn_h <= 5 sqrt(C_CH)`,
-  `C_CH = C_D sqrt(rho_air / rho) A / t^2`, with the drag coefficient and the area of the foil and
-  the thickness of the strut. The part then gets no air from the strut until the strut starts again.
+**A foil part at a strut** gets the air of the strut when the strut is ventilated down to its lower
+end (the change is complete and its lowest strip is in the cavity), the part is on the side of the
+strut with the air (an assumption, no source), its angle is above `tip_return_angle` and the
+cavity is not choked. Choked (`elata1967` eq. 23): `Fn_h <= 5 sqrt(C_CH)`,
+`C_CH = C_D sqrt(rho_air / rho) A / t^2`, with the drag coefficient and the area of the foil and
+the thickness of the strut. The part then gets no air from the strut until the strut starts again.
 
-**The change** is a straight line over `CHANGE_CHORDS` chords of travel: `waid1968` (1.4 to 2.1
-chords) and `aguiarferreira2026` (3.5 to 7 chords). The straight line has no source.
+**A foil part returns** when its angle toward its air is below `tip_return_angle`, or out of the
+water, or when its air has no source:
 
-**`"auto"`** is `"severe"` in a sea and `"mild"` in calm water: eq. 16 is for calm water and a wave
-is a disturbance. When a sea starts or ends while a unit has air, the setting stays until no unit
-has air: the two settings have different wet faces, and a change in one step is a jump of the load.
+- air from a strut: the strut has no more air or the cavity is choked, and the tip has no path.
+  With a path at the tip the part keeps its air, and from then on it is air from the surface;
+- air from the surface: no path, and each point `CLEAR_DEPTH` chords deep or more.
+
+**The change** is a straight line over `CHANGE_TRAVEL` chords of travel.
 
 Limits: a captive case, a prescribed march, a trim, a linear model and the straight wake of a low
-speed (`sim.low_speed`) have no air. The path of a tip reads the plane of the step, not the local
-sea. The air stays on the side where it started; when the load of a foil part changes sign, its
-strips get the wet load by the law. The
-tests of the reversed force have sections of 12 % or less; on a thicker section the load with air
-does not go below 0 (`solver.ventilation`).
+speed (`sim.low_speed`) have no air. The paths read the plane of the step, not the local sea. The
+start of a strut is for a clean, smooth surface: a rough one starts at half the angle or less, and
+only `UnitAir.stay_ratio` tells that. The angle of an aft foil has no downwash of the front foil,
+so its start is early. A tip vortex brings no air. The other limits are in
+`docs/validation/ventilation.md`.
 """
 
 from __future__ import annotations
@@ -58,7 +67,7 @@ import math
 from collections.abc import Mapping
 from dataclasses import dataclass, replace
 from types import MappingProxyType
-from typing import TYPE_CHECKING, Any, Final, Literal
+from typing import TYPE_CHECKING, Any, Final
 
 import numpy as np
 from numpy.typing import NDArray
@@ -70,8 +79,19 @@ from hydrosandbox.handles import Signal
 from hydrosandbox.health import HealthLine, Kind
 from hydrosandbox.mesh.mesh import Mesh
 from hydrosandbox.mesh.solve import Solve
+from hydrosandbox.sim.ventilation_limits import (
+    START_MARGIN,
+    STEEP_RAD,
+    TIP_OUT,
+    strut_return_froude,
+    strut_start_angle,
+    tip_return_angle,
+    tip_start_angle,
+)
 from hydrosandbox.solver.layout import Layout
+from hydrosandbox.solver.lift_tables import strip_frames, strip_potential
 from hydrosandbox.solver.reference.cut import FOIL_CUTS_SURFACE_KIND
+from hydrosandbox.solver.sea_step import SeaStep, water_velocity
 from hydrosandbox.solver.surface import Pose
 from hydrosandbox.solver.ventilation import (
     THICK,
@@ -90,11 +110,10 @@ __all__ = ["VENTILATION_ENDED_KIND", "VENTILATION_STARTED_KIND", "VENTILATION_WE
            "wet_fault_line"]
 
 Array = NDArray[np.float64]
-Setting = Literal["severe", "mild"]
 
 VENTILATION_STARTED_KIND = Kind("ventilation_started")
 """The kind of the line of the step at which air goes to a unit. Its subject: the unit. Its number:
-the load over the limit of the start."""
+the angle over the limit of the start."""
 VENTILATION_ENDED_KIND = Kind("ventilation_ended")
 """The kind of the line of the step at which a unit starts to go back to the wet load. Its subject:
 the unit. No number."""
@@ -102,29 +121,21 @@ VENTILATION_WET_FAULT_KIND = Kind("ventilation_wet_fault")
 """The kind of the line of a step whose wet flow has a fault. The flight goes on; the next step
 reads the load of the ventilated flow in place of the wet load. No subject, no number."""
 
-TIP_DEPTH: Final = 0.2
-"""The depth (chords) above which a tip has an air path (`brentjes1964`: the full upper face
-ventilates at 0.1 to 0.2 chord)."""
 CLEAR_DEPTH: Final = 2.0
 """The depth (chords) from which a cavity of a foil with no path clears (`brentjes1964`: 1.5 to 2
 chords; `wetzel1965` at 2 chords)."""
-CHANGE_CHORDS: Final[Mapping[str, float]] = MappingProxyType({"severe": 2.0, "mild": 7.0})
-"""The travel of the change (module docstring)."""
+CHANGE_TRAVEL: Final = 3.5
+"""The travel (chords) of the change from wet to ventilated and back. No source (choice): between
+the measured 1.4 to 2.1 (`waid1968`) and 3.5 to 7 (`aguiarferreira2026`)."""
+SEA_PLACES: Final = (0.21, 0.79)
+"""The angle reads the sea at two strips of each lifting part, at these shares of its strips, with a
+straight line through them (choice: the cost of a step). They are the two Gauss points, so the mean
+over a part is nearly that of all strips: the largest error of the angle of a unit of the reference
+boat in a sea of 0.25 m and 2 s is 0.05 degrees."""
 VAPOUR_MARGIN_PA: Final = 101325.0 - 1700.0
 """The pressure of the atmosphere (ISO 2533) minus that of the vapour of water at 15 degrees C."""
 AIR_DENSITY_KGM3: Final = 1.225
 """ISO 2533 at sea level."""
-
-
-def start_limits(froude: Array, sigma_v: Array) -> tuple[Array, Array]:
-    """`(C_16, min(5 / Fn_h^2, C_16))` (module docstring) at `froude` above 0."""
-    natural = (1.0 - np.exp(-sigma_v * froude)) / np.sqrt(froude)
-    return natural, np.minimum(5.0 / froude**2, natural)
-
-
-def late_return(froude: Array) -> Array:
-    """`(pi/3)^3 / (Fn_h + 0.5)^2` (`damleystrnad2019` eq. 17)."""
-    return (math.pi / 3.0) ** 3 / (froude + 0.5) ** 2
 
 
 def choked(froude: float, drag_coefficient: float, area_m2: float, thickness_m: float,
@@ -141,14 +152,19 @@ class UnitAir:
 
     - `air`: the part of the change that is done, from -1 to 1. Above 0: air on the upper side;
       below 0: on the lower side; 0: wet.
-    - `load`: `C`, and `load_ratio`: `|C|` over the limit of the start. At 1 or more the unit
-      ventilates if it has an air path.
+    - `load`: `C`, the wet load coefficient, above 0 toward the upper side.
+    - `start_ratio`: the size of the angle over its start limit. Above 1 the air starts, if there is
+      a path and, on a strut, if the air can stay.
+    - `stay_ratio`: above 1 air can stay if something starts it. A strut: `Fn_h` over that of the
+      return (0 when the load is not toward the angle, or the air). A foil part: the size of the
+      angle over that of the return.
     - `path`: where the air can come from: `"surface"`, `"strut"` or None.
     """
 
     air: float
     load: float
-    load_ratio: float
+    start_ratio: float
+    stay_ratio: float
     path: str | None
 
 
@@ -158,15 +174,18 @@ class AirState:
     makes a new state, so the copies of a flight can share it.
 
     `on`: the unit has air or gets it. `side` (+1 upper, -1 lower). `amount` (0 to 1): the part of
-    the change that is done. `blocked`: a choked foil part. `load`, `ratio`, `path` (0 none, 1 the
-    surface, 2 a strut): the values of the last step."""
+    the change that is done. `blocked`: a choked foil part. `origin`: where the air of the unit came
+    from (0 none, 1 the surface, 2 a strut). `load`, `start`, `stay` (the two ratios of `UnitAir`)
+    and `path` (the numbers of `origin`): the values of the last step."""
 
     on: NDArray[np.bool_]
     side: Array
     amount: Array
     blocked: NDArray[np.bool_]
+    origin: NDArray[np.int64]
     load: Array
-    ratio: Array
+    start: Array
+    stay: Array
     path: NDArray[np.int64]
     last: EngineStep | None = None
     """The loads of the last flow step."""
@@ -174,8 +193,6 @@ class AirState:
     """The loads of the last step of the wet flow (module docstring), or None with no air."""
     given: bool = False
     """True when the last step had an `AirInput`."""
-    setting: Setting | None = None
-    """The setting of the last step (`"auto"`: module docstring), or None before the first one."""
 
 
 @dataclass(frozen=True)
@@ -198,12 +215,10 @@ class FlightAir:
     `flight_air`."""
 
     def __init__(self, craft: Craft, mesh: Mesh, lay: Layout, solve: Solve) -> None:
-        self.setting = solve.ventilation
         self.density_kgm3 = solve.density_kgm3
         self.dt_s = solve.dt_s
         self._lay = lay
-        faces = strip_faces(craft, lay)
-        self._faces = {"severe": faces, "mild": faces.flat()}
+        self._faces = strip_faces(craft, lay)
         self._area = lay.strip_chord_m * lay.strip_width_m
         parts = craft.lifting_parts()
         struts = [isinstance(part, Strut) for part in parts]
@@ -211,6 +226,7 @@ class FlightAir:
         self.names: tuple[str, ...]
         self._make_units(lay, struts, cuts)
         self._make_points(lay)
+        self._make_angles(lay)
         self._make_feeds(lay, struts, joined)
         thick = strip_thickness(lay)
         self._thick = np.array([thick[self._unit == u].max() for u in range(len(self.names))])
@@ -275,6 +291,40 @@ class FlightAir:
         self._tip_chord = np.repeat(lay.strip_chord_m[order], 4)
         self._starts = 4 * np.searchsorted(self._unit[order], np.arange(len(self.names)))
 
+    def _make_angles(self, lay: Layout) -> None:
+        """What the angle of the water and the heel of a part need, in the rest axes of the
+        groups."""
+        axes = strip_frames(lay)[4]
+        # With the motion `nu` of a group, `-(v + w x p) . e = row . nu`, `row = -(e, p x e)`.
+        self._rows = -np.concatenate(
+            (axes, np.cross(lay.strip_point[:, None], axes)), axis=2)
+        self._axes = axes
+        self._strip_group = lay.ring_group[lay.te_ring]
+        strut = self._strut[self._unit]
+        alpha_0p, tau_p = strip_potential(lay)
+        self._zero_lift = np.where(strut, 0.0, alpha_0p)
+        # The row of a moving panel has no flap efficiency: its strips turn by the whole angle.
+        self._flap_row = lay.ring_flap[lay.te_ring]
+        whole = np.append(lay.flap_whole, False)[self._flap_row]
+        self._flap_gain = np.where(self._flap_row < 0, 0.0, np.where(whole, 1.0, tau_p))
+        # The strips where the sea is read, and the share of each in the water of each strip.
+        self._sea_strips, self._sea_mix = _sea_strips(lay)
+        # The line between the two ends of each unit, at mid-chord.
+        lead = np.empty((len(lay.te_ring), 2, 3))
+        first = np.flatnonzero(lay.ring_chord_index == 0)
+        lead[lay.ring_strip[first]] = lay.corners[first][:, :2]
+        middle = 0.5 * (lead + lay.te_nodes)
+        span, group = [], []
+        for u in range(len(self.names)):
+            strips = np.flatnonzero(self._unit == u)
+            inner = strips[np.argmin(lay.strip_eta[strips])]
+            outer = strips[np.argmax(lay.strip_eta[strips])]
+            line = middle[outer, 1] - middle[inner, 0]
+            span.append(line / np.linalg.norm(line))
+            group.append(self._strip_group[inner])
+        self._span, self._span_group = np.array(span), np.array(group)
+        self._root_gc = np.sqrt(G_MS2 * self._chord)
+
     def _make_feeds(self, lay: Layout, struts: list[bool], joined: list[tuple[int, int, float]]
                     ) -> None:
         self._feeds: list[_Feed] = []
@@ -299,8 +349,8 @@ class FlightAir:
         units = len(self.names)
         none = np.zeros(units)
         off = np.zeros(units, dtype=np.bool_)
-        return AirState(off, np.ones(units), none, off, none, none,
-                        np.zeros(units, dtype=np.int64))
+        nowhere = np.zeros(units, dtype=np.int64)
+        return AirState(off, np.ones(units), none, off, nowhere, none, none, none, nowhere)
 
     def stop(self, state: AirState) -> tuple[AirState, tuple[HealthLine, ...]]:
         """The state of a step with the straight wake, which has no air, and a line for each unit
@@ -313,11 +363,12 @@ class FlightAir:
         """`state` by unit, for a reader."""
         return MappingProxyType({
             name: UnitAir(float(state.side[u] * state.amount[u]), float(state.load[u]),
-                          float(state.ratio[u]), (None, "surface", "strut")[int(state.path[u])])
+                          float(state.start[u]), float(state.stay[u]),
+                          (None, "surface", "strut")[int(state.path[u])])
             for u, name in enumerate(self.names)})
 
-    def _depths(self, angles: Mapping[Signal, float], pose: Pose) -> Array:
-        """The depth of the points of `_make_points`."""
+    def _frames(self, angles: Mapping[Signal, float]) -> tuple[Array, Array]:
+        """The rotation (G, 3, 3) and the position (G, 3) of each group at the joint angles."""
         lay = self._lay
         key = tuple(float(angles.get(s, 0.0)) for s in lay.joint_signals)
         if self._last_angles is None or self._last_angles[0] != key:
@@ -325,23 +376,54 @@ class FlightAir:
             made: list[Any] = [lay.frames.motion_arrays(f, joints) for f in lay.group_frames]
             self._last_angles = (key, (np.array([m[0] for m in made]),
                                        np.array([m[1] for m in made])))
-        rotation, position = self._last_angles[1]
+        return self._last_angles[1]
+
+    def _depths(self, angles: Mapping[Signal, float], pose: Pose) -> tuple[Array, Array]:
+        """The depth of the points of `_make_points`, and the sine of the angle between the span
+        line of each unit and the plane (U,)."""
+        rotation, position = self._frames(angles)
         down = pose.down @ rotation  # (G, 3): the down vector in the axes of each group
         return (pose.z0_m + (position @ pose.down)[self._group]
-                + np.einsum("ij,ij->i", self._rest, down[self._group]))
+                + np.einsum("ij,ij->i", self._rest, down[self._group]),
+                np.abs(np.einsum("ij,ij->i", self._span, down[self._span_group])))
+
+    def _angles(self, nu: Array, angles: Mapping[Signal, float], sea: SeaStep | None,
+                wet: Array, area: Array) -> Array:
+        """The angle of the water of each unit (U,), rad (module docstring). `wet`: the wet area of
+        the strips. `area`: that of the units, above 0. The onset is that of the engine
+        (`reference.step.onset_of_body` at the strip points). The sea is read at two strips of
+        each lifting part (`SEA_PLACES`)."""
+        rotation, position = self._frames(angles)
+        # The motion of each group at its origin, in its own axes: (G, 6).
+        p, q, r = nu[3:].tolist()
+        turning = np.array(((0.0, r, -q), (-r, 0.0, p), (q, -p, 0.0)))  # x @ turning = w x x
+        motion = np.concatenate(((nu[:3] + position @ turning)[:, None] @ rotation,
+                                 nu[3:] @ rotation[:, None]), axis=2)[:, 0]
+        group = self._strip_group
+        water = np.einsum("ski,si->sk", self._rows, motion[group])
+        if sea is not None:
+            at = self._sea_strips
+            turn = rotation[group[at]]
+            points = np.einsum("sij,sj->si", turn, self._lay.strip_point[at]) + position[group[at]]
+            flow = np.einsum("si,sij->sj", water_velocity(sea, points), turn)
+            water = water + np.einsum("ski,si->sk", self._axes, self._sea_mix @ flow)
+        flap = np.array([float(angles.get(s, 0.0)) for s in self._lay.flap_signals] + [0.0])
+        angle = (np.arctan2(water[:, 1], water[:, 0]) - self._zero_lift
+                 + self._flap_gain * flap[self._flap_row])
+        if np.abs(angle).max() > 0.5 * math.pi:
+            # The angle to a line: past 90 degrees it goes back to 0.
+            angle = np.arctan2(np.sin(angle), np.abs(np.cos(angle)))
+        return np.bincount(self._unit, wet * angle, len(self.names)) / area
 
     def step(self, state: AirState, nu: Array, angles: Mapping[Signal, float], pose: Pose,
-             in_sea: bool) -> tuple[AirState, AirInput | None, tuple[HealthLine, ...]]:
-        """The state of the next flow step at `nu`, `angles` and the plane `pose`, its `AirInput`
-        (None: no strip has air) and the lines of the units that start or return. `state.last`
-        has the loads of the last step; with none the units stay as they are."""
+             sea: SeaStep | None) -> tuple[AirState, AirInput | None, tuple[HealthLine, ...]]:
+        """The state of the next flow step at `nu`, `angles`, the plane `pose` and the sea `sea`
+        (None: calm water), its `AirInput` (None: no strip has air) and the lines of the units that
+        start or return. `state.last` has the loads of the last step; with none the units stay as
+        they are."""
         last = state.last
         if last is None or last.drag is None or last.strip_wet is None:
             return state, None, ()
-        moving = bool(state.on.any() or state.amount.any())
-        setting: Setting = (self.setting if self.setting != "auto"  # type: ignore[assignment]
-                            else state.setting if moving and state.setting is not None
-                            else "severe" if in_sea else "mild")
         units = len(self.names)
         cl = last.drag.strip_cl
         if state.wet is not None and state.wet.drag is not None:
@@ -352,103 +434,127 @@ class FlightAir:
         dynamic = wet * speed * speed
         weight = np.bincount(self._unit, dynamic, units)
         area = np.bincount(self._unit, wet, units)
-        depths = self._depths(angles, pose)
+        depths, slope = self._depths(angles, pose)
         deep = np.maximum.reduceat(depths, self._starts)
         in_water = (weight > 0.0) & (area > 0.0) & (deep > 0.0)
         safe = np.where(in_water, 1.0, 0.0)
-        load = np.bincount(self._unit, dynamic * cl, units) / np.where(in_water, weight, 1.0) * safe
-        velocity = np.sqrt(np.where(in_water, weight, 1.0) / np.where(in_water, area, 1.0))
-        froude = velocity / np.sqrt(G_MS2 * np.where(in_water, deep, 1.0))
-        natural, closure = start_limits(
-            froude, VAPOUR_MARGIN_PA / (0.5 * self.density_kgm3 * velocity**2))
-        limit = natural if setting == "mild" else closure
-        ratio = np.abs(load) / limit * safe
+        area = np.where(in_water, area, 1.0)
+        weight = np.where(in_water, weight, 1.0)
+        deep = np.where(in_water, deep, 1.0)
+        load = np.bincount(self._unit, dynamic * cl, units) / weight * safe
+        velocity = np.sqrt(weight / area)
+        froude = velocity / np.sqrt(G_MS2 * deep)
+        froude_c = velocity / self._root_gc
+        angle = self._angles(nu, angles, sea, wet, area) * safe
+        size = np.abs(angle)
+        limit = np.where(self._strut, strut_start_angle(
+            VAPOUR_MARGIN_PA / (0.5 * self.density_kgm3 * velocity**2)), tip_start_angle(froude_c))
+        # `C` toward the air of a unit with air, else toward its low-pressure side.
+        toward = np.where(state.on, state.side, np.sign(angle)) * load
+        back = np.asarray(strut_return_froude(toward, deep / self._chord))
+        back_angle = np.asarray(tip_return_angle(froude_c))
+        start = size / limit * safe
+        stay = np.where(self._strut, froude / back, size / back_angle) * safe
         surface = in_water & np.where(
             self._strut, np.minimum.reduceat(depths, self._starts) < 0.0,
-            self._tip & (np.minimum.reduceat(depths - TIP_DEPTH * self._tip_chord, self._starts)
-                         < 0.0))
+            self._tip & (slope < math.sin(STEEP_RAD))
+            & (np.minimum.reduceat(depths + TIP_OUT * self._tip_chord, self._starts) < 0.0))
         path = surface.astype(np.int64)
-        if not moving and not np.any(surface & (ratio > 1.0)):
+        starts = surface & (start > 1.0) & (~self._strut | (froude > START_MARGIN * back))
+        made = replace(state, load=load, start=start, stay=stay, path=path, given=False)
+        if not (state.on.any() or state.amount.any() or starts.any()):
             # The usual step: nothing has air and nothing starts.
-            out = replace(state, load=load, ratio=ratio, path=path, given=False,
-                          setting=setting)
-            return out, self._dry_input(state, setting), ()
+            return made, self._dry_input(state), ()
 
-        on, side, blocked = state.on.copy(), state.side.copy(), state.blocked.copy()
+        on, side = state.on.copy(), state.side.copy()
+        blocked, origin = state.blocked.copy(), state.origin.copy()
         lines: list[HealthLine] = []
 
-        def begin(u: int, cause: str) -> None:
-            on[u], side[u] = True, 1.0 if load[u] >= 0.0 else -1.0
-            lines.append(self._started(u, float(load[u]), float(limit[u]), setting, cause,
-                                       side[u]))
+        def begin(u: int, source: int, cause: str, least: float) -> None:
+            on[u], side[u], origin[u] = True, 1.0 if angle[u] >= 0.0 else -1.0, source
+            lines.append(self._started(u, float(angle[u]), least, cause))
 
         def end(u: int, cause: str) -> None:
-            on[u] = False
+            on[u], origin[u] = False, 0
             lines.append(self._ended(u, cause))
 
-        back = late_return(froude) if setting == "severe" else closure
+        # A unit starts on another side only when its last cavity is gone.
+        free = (state.amount == 0.0) | (state.side * angle >= 0.0)
         for u in np.flatnonzero(self._strut).tolist():
             if on[u]:
-                if not in_water[u] or not surface[u]:
+                if not surface[u]:
                     end(u, "the strut does not go through the surface")
-                elif side[u] * load[u] < back[u]:
-                    end(u, f"the wet load {load[u]:.3f} is below the limit {back[u]:.3f}")
-            elif surface[u] and ratio[u] > 1.0 and self._free(state, u, load[u]):
-                begin(u, "the surface")
+                elif toward[u] <= 0.0:
+                    end(u, f"the wet load {load[u]:.3f} is not toward the air")
+                elif froude[u] < back[u]:
+                    end(u, f"the Froude number {froude[u]:.2f} is below the limit {back[u]:.2f} "
+                           f"at the wet load {load[u]:.3f} and {math.degrees(angle[u]):.1f} deg")
+            elif starts[u] and free[u]:
+                begin(u, 1, "the surface", float(limit[u]))
                 for feed in self._feeds:
                     if feed.strut == u:
                         blocked[feed.foil] = False
-        cause = {}
+        fed: dict[int, str] = {}
         for feed in self._feeds:
             s, u = feed.strut, feed.foil
-            down = on[s] and state.on[s] and state.amount[s] >= 1.0 and in_water[u] and (
-                on[u] or (last.air_margin is not None and last.air_margin[feed.low] > 0.0))
-            if not down or (setting == "mild" and (feed.side != side[s] or blocked[u])):
+            if (not (on[s] and state.on[s] and state.amount[s] >= 1.0 and in_water[u])
+                    or feed.side != side[s] or blocked[u]
+                    or not (on[u] or (last.air_margin is not None
+                                      and last.air_margin[feed.low] > 0.0))):
                 continue
-            if setting == "mild" and choked(float(froude[u]), self._drag_of(last, feed, nu),
-                                            feed.area_m2, feed.thickness_m, self.density_kgm3):
+            if choked(float(froude[u]), self._drag_of(last, feed, nu), feed.area_m2,
+                      feed.thickness_m, self.density_kgm3):
                 blocked[u] = True
                 continue
+            fed.setdefault(u, self.names[s])
             if path[u] == 0:
-                path[u], cause[u] = 2, self.names[s]
+                path[u] = 2
         shallow = np.minimum.reduceat(depths - CLEAR_DEPTH * self._tip_chord, self._starts) < 0.0
         for u in np.flatnonzero(~self._strut).tolist():
+            least = float(back_angle[u])
             if on[u]:
+                if origin[u] == 2 and u not in fed and surface[u]:
+                    origin[u] = 1
                 if not in_water[u]:
                     end(u, "it is out of the water")
-                elif path[u] == 0 and not (setting == "severe" and shallow[u]):
-                    end(u, "the foil cavity is choked" if blocked[u] else "it has no air path")
-            elif path[u] and self._free(state, u, load[u]) and (
-                    ratio[u] > 1.0 or (setting == "severe" and path[u] == 2)):
-                begin(u, cause.get(u, "the surface"))
-        travel = velocity * self.dt_s / (CHANGE_CHORDS[setting] * self._chord)
+                elif side[u] * angle[u] < least:
+                    end(u, f"the angle {math.degrees(angle[u]):.1f} deg toward the air is below "
+                           f"the limit {math.degrees(least):.1f} deg")
+                elif origin[u] == 2 and u not in fed:
+                    end(u, "the foil cavity is choked" if blocked[u]
+                        else "its strut gives no more air")
+                elif path[u] == 0 and not shallow[u]:
+                    end(u, "it has no air path")
+            elif free[u]:
+                if starts[u]:
+                    begin(u, 1, "the surface", float(limit[u]))
+                elif u in fed and size[u] > least:
+                    begin(u, 2, fed[u], least)
+        travel = velocity * self.dt_s / (CHANGE_TRAVEL * self._chord)
         amount = np.where(in_water, np.clip(state.amount + np.where(on, travel, -travel), 0.0, 1.0),
                           0.0)
-        made = replace(state, on=on, side=side, amount=amount, blocked=blocked, load=load,
-                       ratio=ratio, path=path, given=False, setting=setting)
+        made = replace(made, on=on, side=side, amount=amount, blocked=blocked, origin=origin)
         if not amount.any():
-            return made, self._dry_input(state, setting), tuple(lines)
-        air = AirInput((side * amount)[self._unit], self._faces[setting])
+            return made, self._dry_input(state), tuple(lines)
+        air = AirInput((side * amount)[self._unit], self._faces)
         return replace(made, given=True), air, tuple(lines)
 
-    def _dry_input(self, state: AirState, setting: Setting) -> AirInput | None:
+    def _dry_input(self, state: AirState) -> AirInput | None:
         """One step with no air on each strip after the last ventilated step: it puts the
         corrections of the flow state back to 0 (`solver.ventilation.air_pass`)."""
         if not state.given:
             return None
-        return AirInput(np.zeros(len(self._unit)), self._faces[setting])
-
-    @staticmethod
-    def _free(state: AirState, u: int, load: float) -> bool:
-        """A unit starts on another side only when its last cavity is gone."""
-        return state.amount[u] == 0.0 or state.side[u] * load >= 0.0
+        return AirInput(np.zeros(len(self._unit)), self._faces)
 
     def _drag_of(self, last: EngineStep, feed: _Feed, nu: Array) -> float:
-        """The drag coefficient of the foil of `feed` in the last step, on its whole area."""
+        """The drag coefficient of the foil of `feed` in the last step, on its whole area.
+        At rest `inf`: a cavity with no flow is choked."""
         force = np.asarray(last.part_wrench)[feed.part, :3].copy()
         if last.drag is not None:
             force += last.drag.part_wrench[feed.part, :3]
         speed = float(np.linalg.norm(nu[:3]))
+        if speed == 0.0:
+            return math.inf
         drag = -float(force @ nu[:3]) / speed
         return drag / (0.5 * self.density_kgm3 * speed**2 * feed.area_m2)
 
@@ -456,16 +562,34 @@ class FlightAir:
         return VENTILATION_ENDED_KIND.line(
             f"{self.names[u]}: the ventilation ends: {cause}", subject=(self.names[u],))
 
-    def _started(self, u: int, load: float, limit: float, setting: str, cause: str, side: float
-                 ) -> HealthLine:
+    def _started(self, u: int, angle: float, least: float, cause: str) -> HealthLine:
         name = self.names[u]
         thick = ("" if self._thick[u] <= THICK_ABOVE else
                  f"; its section is {100.0 * self._thick[u]:.0f} % thick and the tests of the load "
                  f"law have {100.0 * THICK:.0f} % or less")
         return VENTILATION_STARTED_KIND.line(
-            f"{name}: air goes to its {'upper' if side > 0 else 'lower'} side from {cause}: the "
-            f"wet load {load:.3f}, the {setting} limit {limit:.3f}{thick}",
-            subject=(name,), number=abs(load) / limit)
+            f"{name}: air goes to its {'upper' if angle >= 0.0 else 'lower'} side from {cause}: "
+            f"the angle {math.degrees(angle):.1f} deg, the limit {math.degrees(least):.1f} deg"
+            f"{thick}",
+            subject=(name,), number=abs(angle) / least)
+
+
+def _sea_strips(lay: Layout) -> tuple[NDArray[np.int64], Array]:
+    """The strips (K,) of `SEA_PLACES`, and the matrix (S, K) that gives the value of each strip
+    from theirs, linear in the span of each part."""
+    chosen: list[int] = []
+    count = len(lay.strip_part)
+    mix = np.zeros((count, 2 * len(lay.part_names)))
+    for part in range(len(lay.part_names)):
+        strips = np.flatnonzero(lay.strip_part == part)
+        strips = strips[np.argsort(lay.strip_eta[strips])]
+        low, high = (int(strips[round(share * (len(strips) - 1))]) for share in SEA_PLACES)
+        eta = lay.strip_eta[strips]
+        gap = lay.strip_eta[high] - lay.strip_eta[low]
+        share = (eta - lay.strip_eta[low]) / gap if gap > 0.0 else np.zeros(len(strips))
+        mix[strips, 2 * part], mix[strips, 2 * part + 1] = 1.0 - share, share
+        chosen += [low, high]
+    return np.array(chosen, dtype=np.int64), mix
 
 
 def _words(at: list[Array]) -> list[str]:
@@ -536,8 +660,8 @@ def wet_fault_line(lines: tuple[HealthLine, ...]) -> HealthLine:
 
 def flight_air(craft: Craft, mesh: Mesh, lay: Layout, solve: Solve) -> FlightAir | None:
     """The rule of the flights of a build, or None with `ventilation="off"`. The load law needs
-    section tables, `lift` not `"lattice"` and a free surface: with one of them missing `"auto"`
-    gives None, and `"severe"` and `"mild"` are refused (`InvalidDefinition`)."""
+    section tables, `lift` not `"lattice"` and a free surface: with one of them missing `"on"` is
+    refused (`InvalidDefinition`)."""
     if solve.ventilation == "off":
         return None
     missing = [text for text, bad in (
@@ -545,8 +669,6 @@ def flight_air(craft: Craft, mesh: Mesh, lay: Layout, solve: Solve) -> FlightAir
         ('lift="factors" or "coupled"', solve.lift == "lattice"),
         ('free_surface="image" or "wave"', solve.free_surface == "none")) if bad]
     if missing:
-        if solve.ventilation == "auto":
-            return None
         raise refused("build", f"ventilation={solve.ventilation!r} needs {', '.join(missing)}",
                       solve.declared_at, field="ventilation", value=solve.ventilation)
     return FlightAir(craft, mesh, lay, solve)

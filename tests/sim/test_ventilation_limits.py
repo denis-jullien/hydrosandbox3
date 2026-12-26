@@ -80,8 +80,13 @@ def test_the_foil_tips():
 def test_eq_4_5_by_hand():
     """`A = 1`, `C = 0.5`: above, `pi/2 - 4 + 18 + 8 = 23.570796`; below,
     `2.31 x 0.5 x (pi - 2 pi + 3 pi + 4) = 1.155 x 10.283185 = 11.877079`;
-    `(pi/4) sqrt(1.984562) = 0.785398 x 1.408745 = 1.106426`."""
+    `(pi/4) sqrt(1.984562) = 0.785398 x 1.408745 = 1.106426`.
+
+    `A = 2`, `C = 0.5`: above, `8 pi - 32 + 72 + 16 = 81.132741`; below,
+    `1.155 x (8 pi - 8 pi + 6 pi + 4) = 1.155 x 22.849556 = 26.391237`;
+    `(pi/4) sqrt(3.074230) = 0.785398 x 1.753348 = 1.377077`."""
     assert strut_return_froude(0.5, 1.0) == pytest.approx(1.106426, abs=2e-6)
+    assert strut_return_froude(0.5, 2.0) == pytest.approx(1.377077, abs=2e-6)
 
 
 def test_the_angles_by_hand():

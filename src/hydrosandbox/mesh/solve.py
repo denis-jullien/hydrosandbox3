@@ -181,8 +181,8 @@ LOW_SPEED_FIELDS = ("straight_wake_below_ms",)
 """The low-speed setting of a `Solve` (SiFly take-off design, section 3). The document and the
 flow id hold it only when it is not None (the pattern of `SEA_FIELDS`)."""
 
-VENTILATIONS = ("off", "auto", "severe", "mild")
-"""The values of `Solve.ventilation` (ventilation design, 2026-12-25, section 7)."""
+VENTILATIONS = ("off", "on")
+"""The values of `Solve.ventilation` (ventilation design, 2026-12-26)."""
 
 VENTILATION_FIELDS = ("ventilation",)
 """The ventilation setting of a `Solve`. The document and the flow id hold it only when it is not
@@ -482,12 +482,15 @@ class Solve:
       speed. The value has no source. A captive or a prescribed case and a trim do not read it.
       It is a flow setting. At the default it is not in the document.
     - `ventilation`: the air on the struts and the foils of a flight
-      (`hydrosandbox.sim.ventilation`). `"off"` (the default): no air. `"severe"`: early start,
-      late return, the calculated wet face. `"mild"`: late start, early return, a flat wet face.
-      `"auto"`: `"severe"` in a sea and `"mild"` in calm water, and no air when the load law
-      cannot work (no section tables, `lift="lattice"` or `free_surface="none"`: `"severe"` and
-      `"mild"` are then refused at the build). A captive or a prescribed case and a trim have no
-      air. It is a flow setting. At the default it is not in the document.
+      (`hydrosandbox.sim.ventilation`). `"off"` (the default): no air. `"on"`: air starts and
+      returns at limits that are fitted to measured starts and returns. It needs section tables,
+      `lift` not `"lattice"` and `free_surface` not `"none"`; else the build is refused. The start
+      of a strut is a best estimate for a clean, smooth surface, not a safe limit: a rough one
+      starts at half the angle or less, a start in waves was measured 2 to 7 degrees earlier, and
+      smooth struts have a scatter of a factor 1.24. So read `stay_ratio` of
+      `Outputs.ventilation` too: above 1, air can stay if something starts it. The other limits:
+      `docs/validation/ventilation.md`. A captive or a prescribed case and a trim have no air. It
+      is a flow setting. At the default it is not in the document.
     - `solid_cuts`: the rule that chooses the cuts of a solid shape
       (`hydrosandbox.cad.solid_file`). `"lattice"`: the mesh reads the exact shape, which cuts
       the solid at each place that a reader asks: the lattice lines, and also the places of the
@@ -562,7 +565,7 @@ class Solve:
     solid_tolerance: float = SOLID_TOLERANCE
     sea_surface: Literal["plane", "calm"] = "plane"
     straight_wake_below_ms: float | None = None
-    ventilation: Literal["off", "auto", "severe", "mild"] = "off"
+    ventilation: Literal["off", "on"] = "off"
     declared_at: str = field(default_factory=caller_site, compare=False, repr=False)
     _changes: Mapping[str, PartChange] | None = field(default=None, repr=False)
     """The counts of `with_part` for the parts that `parts` gives no `PartMesh` for, by part
@@ -686,8 +689,8 @@ class Solve:
         if not isinstance(self.ventilation, str) or self.ventilation not in VENTILATIONS:
             raise refused(
                 owner,
-                f"ventilation={self.ventilation!r} is not a setting; give one of "
-                f"{', '.join(VENTILATIONS)}",
+                f"ventilation={self.ventilation!r} is not a setting; give "
+                "\"off\" (no ventilation, the default) or \"on\"",
                 site,
                 field="ventilation",
                 value=self.ventilation,

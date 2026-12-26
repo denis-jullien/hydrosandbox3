@@ -53,8 +53,8 @@ def strut_return_froude(load: Values, depth_ratio: Values) -> Values:
 
     `load`: `C`; at 0 or below the air cannot stay and the value is `inf`. `depth_ratio` above 0."""
     a = depth_ratio
-    above = math.pi / 2.0 * a**4 - 4.0 * a**3 + 18.0 * a**2 + 8.0 * a
-    below = 2.31 * (math.pi * a**3 - 2.0 * math.pi * a**2 + 3.0 * math.pi * a + 4.0)
+    above = (((math.pi / 2.0 * a - 4.0) * a + 18.0) * a + 8.0) * a
+    below = 2.31 * (((a - 2.0) * a + 3.0) * math.pi * a + 4.0)
     dry = np.less_equal(load, 0.0)
     froude = math.pi / 4.0 * np.sqrt(above / below) / np.sqrt(np.where(dry, 1.0, load))
     return np.where(dry, math.inf, froude)[()]

@@ -95,9 +95,6 @@ def test_a_thick_section_with_air_has_no_reversed_load(side):
     law = 0.5 * math.pi * (0.1 - 0.3) + 0.02
     assert cl[0] == 0.0 and cl[1] == pytest.approx(side * law)
     assert margin.tolist() == pytest.approx([0.6, 0.6 - law])
-    flat, _ = ventilated_cl([side * 0.6] * 2, [-side * 0.1] * 2, [0.0] * 2, [0.0] * 2,
-                            [side] * 2, faces.flat())
-    assert flat[0] == 0.0 and flat[1] == pytest.approx(-side * 0.05 * math.pi)
 
 
 def test_a_thick_section_above_zero_keeps_the_law():
