@@ -107,7 +107,7 @@ line of the half, with its flap; the same kind of angle as `β`.
 **Start at the tip**, all three:
 
 1. the tip is more than 0.3 chord out of the water **[fit]** (chord: the largest
-   chord of the half; `hauville2024` and `bot2025` divide by the chord at the centre of
+   chord of the whole foil; `hauville2024` and `bot2025` divide by the chord at the centre of
    the wing);
 2. the heel is less than 45° (no start was measured at 50° and 60°; between 30° and 50° there is no
    test) **[choice]**;
@@ -132,7 +132,7 @@ prints this two times; `young2017` eq. 23 prints the opposite sign, and is wrong
 
 - `|α₀| < 10/Fr_c` degrees **[fit, one source: `fridsma1963`, not tested]**;
 - the half has no air path and is 2 chords deep or more at each point (`brentjes1964`: 1.5 to 2)
-  **[source]**; chord: the largest chord of the half, as for the tip **[choice]**;
+  **[source]**; chord: the largest chord of the whole foil, as for the tip **[choice]**;
 - its air came from a strut, the strut is wet again or the cavity is choked, and the tip has no path;
 - the half is out of the water.
 
