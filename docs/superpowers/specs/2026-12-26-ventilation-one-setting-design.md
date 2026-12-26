@@ -1,6 +1,6 @@
 # Ventilation with one setting: design
 
-2026-12-26. Status: **proposal, waits for the approval of Denis.** It replaces sections 4, 5 and 6 of
+2026-12-26. Status: **approved by Denis on 2026-12-26** (E1 to E4). It replaces sections 4, 5 and 6 of
 `2026-12-25-ventilation-design.md` (start, return, strut to foil), its settings and its decisions
 D3 to D6. The load law (section 3) and the solver part (section 7) stay, with one change for thick
 sections. The evidence (data, scripts, scores) is in
