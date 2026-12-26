@@ -155,7 +155,7 @@ also where the test is wet.
 | Never air | 32 | 0 | 12 |
 
 - **Check 4 is passed, but it is not a test of the limits: they were fitted to these points.** It tests
-  that a flight uses them as the fit did. The height of the tip is in the largest chord of the half, as in the
+  that a flight uses them as the fit did. The height of the tip is in the largest chord of the foil, as in the
   two papers (chord at the centre of the wing).
 - Two points (30 degrees, h/c 1.5, 6 and 4 degrees) have the tip at 0.30 chord, on the limit. The highest
   corner of the lattice is at 0.283, so they are wet. If they started, 39 would be right.
