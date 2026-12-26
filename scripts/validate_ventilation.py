@@ -218,7 +218,7 @@ class Tip(NamedTuple):
     """`wet`, `air`, `free`: the lift coefficient wet, with air on the upper half, and with air and
     no limit at 0. `ratio`: the start ratio of the upper half. `starts`: air goes to it. `out`: the
     height of the tip above calm water, chords of the wing. `fitted`: the start with `TIP_OUT` in
-    chords of the wing, as in the fit (`FlightAir` has the largest chord of the strips of the half
+    chords of the wing, as in the fit (`FlightAir` has the largest strip chord of the whole foil
     and the height of its highest strip corner)."""
 
     wet: float

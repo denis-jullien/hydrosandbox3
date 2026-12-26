@@ -9,7 +9,7 @@ Angles in rad. Each function takes floats or arrays.
   coarse sand halves the start angle or more (`rothblum1977`).
 - **A strut returns** when `Fn_h < strut_return_froude(C, h/c)`.
 - **A foil half starts at its tip** when the tip is more than `TIP_OUT` out of the water, in the
-  largest chord of the half, the heel is less than `STEEP_RAD` and
+  largest chord of the whole foil, the heel is less than `STEEP_RAD` and
   `|alpha_0| > tip_start_angle(Fr_c)`.
 - **A foil half starts from its strut** with the air of the strut on its side and
   `|alpha_0| > START_MARGIN tip_return_angle(Fr_c)`.
@@ -38,10 +38,11 @@ START_MARGIN: Final = 1.1
 part that gets the air of its strut. No source (choice): it stops a start where the air cannot
 stay, and gives a loop between the start and the return."""
 TIP_OUT: Final = 0.3
-"""The height of a tip above the water, in the largest chord of its half, from which the half can
-start. Fit (`bot2025`, `hauville2024`). Both divide the height by the chord at the centre
-of the wing. A flight has the mean chord of the half in `Fr_c` (choice; the tests have the chord at
-the centre there too)."""
+"""The height of a tip above the water, in the largest chord of the whole foil, from which its
+half can start. Fit (`bot2025`, `hauville2024`). Both divide the height by the chord at the
+centre of the wing. A flight has the mean chord of the half in `Fr_c` (choice; the tests have the
+chord at the centre there too). This makes the start limit of an elliptic wing of 0.125 m at 7
+m/s about 7 % low: 4.75 in place of 5.14 deg."""
 STEEP_RAD: Final = math.radians(45.0)
 """The heel from which no tip starts. No source (choice): no start was measured at 50 and 60 deg,
 and there is no test between 30 and 50 deg."""

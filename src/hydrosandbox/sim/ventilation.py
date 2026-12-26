@@ -34,8 +34,10 @@ is the sign of the angle.
   is 0 or below), or with no path.
 
 **A foil part at its tip** has a path when its highest point is more than `TIP_OUT` of the
-largest chord of its strips above the plane and the line between its ends is less than `STEEP_RAD`
-from the plane. It starts with an angle above `tip_start_angle`.
+largest strip chord of the whole foil above the plane and the line between its ends is less than
+`STEEP_RAD` from the plane. It starts with an angle above `tip_start_angle`. The whole foil is the
+lifting part before the cuts at the struts. A foil that is two mirrored lifting parts has the same
+largest chord in each, so the rule does not look for the other part.
 
 **A foil part at a strut** gets the air of the strut when the strut is ventilated down to its lower
 end (the change is complete and its lowest strip is in the cavity), the part is on the side of the
@@ -51,7 +53,7 @@ water, or when its air has no source:
 - air from a strut: the strut has no more air or the cavity is choked, and the tip has no path.
   With a path at the tip the part keeps its air, and from then on it is air from the surface;
 - air from the surface: no path, and each point `CLEAR_DEPTH` or more deep, in the largest
-  chord of its strips.
+  strip chord of the whole foil.
 
 **The change** takes `CHANGE_TRAVEL` chords of travel, for the start and the return. The state has
 the linear part of it (`AirState.amount`); the load law and `UnitAir.air` get its `change_shape`.
@@ -127,8 +129,8 @@ VENTILATION_WET_FAULT_KIND = Kind("ventilation_wet_fault")
 reads the load of the ventilated flow in place of the wet load. No subject, no number."""
 
 CLEAR_DEPTH: Final = 2.0
-"""The depth, in the largest chord of the strips of the part, from which a cavity of a foil with no
-path clears (`brentjes1964`: 1.5 to 2 chords; `wetzel1965` at 2 chords). The largest chord is a
+"""The depth, in the largest strip chord of the whole foil, from which a cavity of a foil part with
+no path clears (`brentjes1964`: 1.5 to 2 chords; `wetzel1965` at 2 chords). The largest chord is a
 choice: it is that of `TIP_OUT`. `Fr_c` has the mean chord of the part."""
 CHANGE_TRAVEL: Final = 3.5
 """The travel (chords) of the change from wet to ventilated and back. No source (choice): between
@@ -292,8 +294,9 @@ class FlightAir:
         units = len(names)
         self._chord = (np.bincount(self._unit, lay.strip_chord_m * self._area, units)
                        / np.bincount(self._unit, self._area, units))
-        self._largest_chord = np.array(
-            [lay.strip_chord_m[self._unit == u].max() for u in range(units)])
+        # Of the whole part, for each unit that is cut from it.
+        self._largest_chord = np.array([lay.strip_chord_m[lay.strip_part == p].max()
+                                        for p, cut in enumerate(self._part_units) for _ in cut])
 
     def _make_points(self, lay: Layout) -> None:
         """The four corners of each strip, in the order of the units."""

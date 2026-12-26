@@ -282,6 +282,26 @@ def test_the_shape_of_the_change_has_no_jump_in_its_speed():
     assert ends[0] / small < 4e-4 and (1.0 - ends[1]) / small < 4e-4
 
 
+def test_a_return_in_the_middle_of_the_change_makes_no_jump_of_the_input():
+    """A start, a return after 8 steps and a start again after 4: the input of the engine goes on from
+    its value. `s^2 (3 - 2 s)` changes by 1.5 times the travel of a step at most."""
+    flight = _Flight(_rule())
+    side, share = flight.suction(1.0), SPEED_MS * 0.004 / (3.5 * CHORD_M)
+    strips = flight.rule._unit == flight.rule.names.index("strut_0")
+    given, kinds = [0.0], []
+    for count, slip_deg, load in ((8, 25.0, 4.0), (4, 5.0, 0.5), (4, 25.0, 4.0)):
+        for _ in range(count):
+            air, lines = flight.step(slip_deg=slip_deg, strut_0=side * load * BACK_LOAD, margin=-1.0)
+            (value,) = set(air.air[strips].tolist())  # each strip of the strut has the same
+            given.append(side * value)
+            kinds += [line.kind for line in lines]
+    assert kinds == [VENTILATION_STARTED_KIND, VENTILATION_ENDED_KIND, VENTILATION_STARTED_KIND]
+    travel = share * np.array([*range(9), 7, 6, 5, 4, 5, 6, 7, 8])
+    assert 0.5 < max(given) < 0.7
+    assert given == pytest.approx(change_shape(travel).tolist(), abs=1e-6)
+    assert np.abs(np.diff(given)).max() <= 1.5 * share
+
+
 def test_half_the_time_step_does_not_change_the_load_of_the_change():
     """The march of `scripts/validate_ventilation.py` (0012, 25 deg, `Fn_h` 4) with 6 strips: 1 chord wet,
     then the change. Less than 5 % of the wet load at each step (a straight line: 5.4 %)."""
@@ -411,22 +431,27 @@ def test_a_tip_starts_from_0_3_chord_out_of_the_water_and_above_its_angle():
         assert (port.air > 0.0) == starts
 
 
-def test_the_height_and_the_depth_of_a_tapered_part_are_in_its_largest_chord():
+@pytest.mark.parametrize("struts", [(), (-0.25, 0.25)], ids=["no strut", "two struts"])
+def test_the_height_and_the_depth_of_a_tapered_part_are_in_the_largest_chord_of_the_foil(struts):
     """A tip with 0.2 of the chord of the middle. The limits have the largest chord of the strips
-    of the half, not that of the last strip and not the mean (0.69 of the middle): no start at 0.28 of
-    it out of the water, a start at 0.32. The air stays at 1.9 of it under the water and goes away at
-    2.1. The angle has the Froude number of the mean chord."""
+    of the whole foil, also for an outer part that is cut at a strut (0.6 of the middle at the
+    strut): no start at 0.28 of it out of the water, a start at 0.32. The air stays at 1.9 of it under
+    the water and goes away at 2.1. The angle has the Froude number of the mean chord of the part."""
     wing = hs.Airfoil.naca4("0012")
     foil = hs.Foil("foil", tuple(hs.Section((0.0, y, DEPTH_M), chord, wing) for y, chord in (
         (-0.5, 0.2 * CHORD_M), (0.0, CHORD_M), (0.5, 0.2 * CHORD_M))))
-    rule = _rule_of(hs.Craft("air", axes=hs.Axes.BODY, parts=[foil], body=hs.Body(
+    legs = [hs.Strut(f"strut_{k}", (hs.Section((0.0, y, -0.2), CHORD_M, wing),
+                                    hs.Section((0.0, y, DEPTH_M), CHORD_M, wing)),
+                     ends_on={"last": foil}) for k, y in enumerate(struts)]
+    rule = _rule_of(hs.Craft("air", axes=hs.Axes.BODY, parts=[foil, *legs], body=hs.Body(
         10.0, cg_m=(0.0, 0.0, 0.0), gyradius_m=(0.5, 0.5, 0.5))))
     part = "foil port half"
     strips = rule._unit == rule.names.index(part)
     chord = rule._lay.strip_chord_m[strips]
-    largest = float(chord.max()) / CHORD_M
+    largest = float(rule._lay.strip_chord_m[rule._lay.strip_part == 0].max()) / CHORD_M
     mean = float(np.average(chord, weights=rule._area[strips]))
     assert largest > 0.9 and mean < 0.75 * CHORD_M
+    assert (float(chord.max()) < 0.65 * CHORD_M) == bool(struts)
     for out, starts in ((0.28, False), (0.32, True)):
         flight = _Flight(rule)
         lines = flight.step(roll_deg=10.0, height_m=_height(rule, 10.0, out * largest),
