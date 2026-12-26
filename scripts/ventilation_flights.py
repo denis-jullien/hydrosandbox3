@@ -1,16 +1,17 @@
-"""A turn and a beam sea of the three boats with ventilation: check 10 of
-`docs/superpowers/specs/2026-12-25-ventilation-design.md`, in section 6 of
+"""A turn and a beam sea of the three boats with ventilation, and a side push on the MiniPOC: check
+8 of `docs/superpowers/specs/2026-12-26-ventilation-one-setting-design.md`, in section 6 of
 `docs/validation/ventilation.md`.
 
     FCS_SANDBOX2=<FS2 checkout> HS_STORE=<store with the tables of the boat> \\
         systemd-run --user --scope -q -p MemoryMax=8G -p MemorySwapMax=0 \\
         pixi run python scripts/ventilation_flights.py fly --vessel poc --folder <folder> \\
-        [--setting on] [--case turn]
+        [--setting on] [--case turn] [--slip]
     pixi run python scripts/ventilation_flights.py report --folder <folder>
 
-`fly` flies the cases for each setting of `Solve.ventilation` (`--setting` and `--case`,
-repeatable; the default is all) and writes `<vessel>_<case>_<setting>.json`. `report` prints the
-tables of all the files. The folder must be outside the repository.
+`fly` flies the turn and the sea for each setting of `Solve.ventilation` (`--setting` and `--case`,
+repeatable; the default is all) and writes `<vessel>_<case>_<setting>.json`. `--slip` flies the case
+`slip` in their place: the push `PUSH` to the side, which gives a start. `report` prints the tables
+of all the files. The folder must be outside the repository.
 
 The plant is that of `vessels/<vessel>/plant.py` at its trim, with no sensors. The controller is a
 strategy of the FS2 composition on the true state (`scripts/fs2_lockstep.py`): `lqi` for the
@@ -30,13 +31,28 @@ import fs2_lockstep
 from fs2_lockstep import PERIOD_S
 
 ROOT = Path(__file__).resolve().parents[1]
-SETTINGS = ("off", "on")
 CASES = ("turn", "sea")
 """`turn`: calm water; the turn rate goes from 0 to its largest value in `RAMP_S`, stays for
 `HOLD_S` and goes back to 0 in `RAMP_S`. `sea`: straight flight, the sea from starboard."""
 START_S, RAMP_S, HOLD_S, END_S = 2.0, 8.0, 2.0, 24.0
+SETTINGS = ("off", "on")
+"""The values of `Solve.ventilation`."""
 FIELDS = ("time_s", "speed_ms", "height_m", "pitch_deg", "roll_deg", "turn_deg_s", "slip_deg",
           "side_n", "down_n")
+UNIT_FIELDS = ("air", "load", "start_ratio", "stay_ratio")
+"""What a flight keeps of each unit at each step (`hs.Outputs.ventilation`)."""
+
+
+@dataclasses.dataclass(frozen=True)
+class Push:
+    """A force from outside to starboard in body axes, in calm water: the case `slip`."""
+
+    force_n: float
+    down_m: float
+    """The height of its line of action, m below the body origin, at the centre of gravity along
+    the body."""
+    start_s: float
+    seconds: float
 
 
 @dataclasses.dataclass(frozen=True)
@@ -51,6 +67,9 @@ class Boat:
 
 BOATS = {"minipoc": Boat("lqi", 30.0, (0.25, 3.0)), "poc": Boat("lqi", 8.0, (0.50, 4.0)),
          "sifly": Boat("tracking", 45.0, (0.10, 3.0))}
+PUSH = Push(force_n=1400.0, down_m=-0.1, start_s=2.0, seconds=0.5)
+"""Chosen by tries on the MiniPOC, no source: at the same place 1200 N gives no start. It is 2.6
+times the weight of the boat."""
 
 
 def turn_rate(boat: Boat, now: float) -> float:
@@ -98,9 +117,28 @@ def plant(vessel: str, setting: str) -> Any:
         hs.build = build
 
 
+def push_wrench(sim: Any, now: float) -> dict[Any, float] | None:
+    """The wrench of `PUSH` about the body origin, or None outside its time."""
+    import hydrosandbox as hs
+
+    if not PUSH.start_s - 1e-9 <= now < PUSH.start_s + PUSH.seconds - 1e-9:
+        return None
+    return {hs.rows.force_y: PUSH.force_n, hs.rows.moment_x: -PUSH.down_m * PUSH.force_n,
+            hs.rows.moment_z: sim.craft.body.cg_m[0] * PUSH.force_n}
+
+
+def ratios(units: dict[str, list[list[float]]], dt: float) -> dict[str, dict[str, float]]:
+    """From the `UNIT_FIELDS` of each unit at each step: the largest `start_ratio` and
+    `stay_ratio`, the time with `stay_ratio` above 1 and the time with air (weighted with it)."""
+    return {name: {"start": max(row[2] for row in rows), "stay": max(row[3] for row in rows),
+                   "stay_s": dt * sum(row[3] > 1.0 for row in rows),
+                   "air_s": dt * sum(abs(row[0]) for row in rows)}
+            for name, rows in units.items() if rows}
+
+
 def fly(vessel: str, case: str, setting: str, run: Any, folder: Path) -> dict[str, Any]:
-    """One flight: a row of `FIELDS` for each step, the largest `start_ratio` of each unit, and the
-    starts and returns."""
+    """One flight: a row of `FIELDS` for each step, the `UNIT_FIELDS` of each unit at each step
+    with their `ratios`, and the starts and returns."""
     import hydrosandbox as hs
     from hydrosandbox.sim.ventilation import VENTILATION_ENDED_KIND, VENTILATION_STARTED_KIND
 
@@ -115,8 +153,7 @@ def fly(vessel: str, case: str, setting: str, run: Any, folder: Path) -> dict[st
     values = {name: run.trim[control] for name, control in controls.items()}
     rows: list[list[float]] = []
     events: list[list[Any]] = []
-    ratio: dict[str, float] = {}
-    on: dict[str, float] = {}
+    units: dict[str, list[list[float]]] = {}
     every, fault = round(PERIOD_S / dt), None
     with fs2_lockstep.Controller(Path(__file__), ["--vessel", vessel],
                                  folder / f"controller_{vessel}",
@@ -128,13 +165,13 @@ def fly(vessel: str, case: str, setting: str, run: Any, folder: Path) -> dict[st
                 values = fs2.answer(state, step, values, turn_rate=asked)["values"]
                 for name, value in values.items():
                     command = command.with_(controls[name], value)
-            out = sim.advance(state, command, sea=sea)
+            out = sim.advance(state, command, sea=sea,
+                              outside=push_wrench(sim, now) if case == "slip" else None)
             if not out.stepped:
                 fault = [now, [line.text for line in out.health_lines if line.kind.fault]]
                 break
             for name, unit in out.ventilation.items():
-                ratio[name] = max(ratio.get(name, 0.0), unit.start_ratio)
-                on[name] = on.get(name, 0.0) + dt * abs(unit.air)
+                units.setdefault(name, []).append([getattr(unit, f) for f in UNIT_FIELDS])
             events += [[now, line.kind.name, line.text] for line in out.health_lines
                        if line.kind in (VENTILATION_STARTED_KIND, VENTILATION_ENDED_KIND)]
             force = out.strip_force_n.sum(axis=0)
@@ -146,7 +183,9 @@ def fly(vessel: str, case: str, setting: str, run: Any, folder: Path) -> dict[st
             if abs(state[flight.roll]) > math.radians(60.0):
                 fault = [now, ["the roll is larger than 60 deg: the flight stops"]]
                 break
-    return {"rows": rows, "events": events, "ratio": ratio, "air_s": on, "fault": fault}
+    struts = [part.name for part in sim.craft.lifting_parts() if isinstance(part, hs.Strut)]
+    return {"rows": rows, "events": events, "struts": struts, "units": units,
+            "ratio": ratios(units, dt), "fault": fault}
 
 
 def report(folder: Path) -> None:
@@ -154,15 +193,19 @@ def report(folder: Path) -> None:
     import numpy as np
 
     print("| Boat | Case | Setting | Starts | Returns | First start, s | Height, m | Roll, deg "
-          "| Pitch, deg | Slip, deg | Slowest, m/s | End |\n|" + "---|" * 12)
-    units = []
+          "| Pitch, deg | Slip, deg | Slowest, m/s | Same as off | End |\n|" + "---|" * 13)
+    units, groups = [], []
     for vessel in BOATS:
-        for case in CASES:
+        for case in (*CASES, "slip"):
+            off = None
             for setting in SETTINGS:
                 path = folder / f"{vessel}_{case}_{setting}.json"
                 if not path.exists():
                     continue
                 found = json.loads(path.read_text())
+                off = found["rows"] if setting == "off" else off
+                same = "" if off is None or setting == "off" else (
+                    "each bit" if found["rows"] == off else "no")
                 a = np.array(found["rows"])
                 starts = [e for e in found["events"] if e[1].endswith("started")]
                 span = [f"{a[:, k].min():.{n}f} to {a[:, k].max():.{n}f}"
@@ -171,13 +214,23 @@ def report(folder: Path) -> None:
                 print(f"| {vessel} | {case} | {setting} | {len(starts)} "
                       f"| {len(found['events']) - len(starts)} "
                       f"| {f'{starts[0][0]:.2f}' if starts else 'none'} | {' | '.join(span)} "
-                      f"| {a[:, 1].min():.2f} "
+                      f"| {a[:, 1].min():.2f} | {same} "
                       f"| {'flown' if fault is None else f'{fault[0]:.2f} s: {fault[1]}'} |")
-                units += [f"| {vessel} | {case} | {setting} | {name} | {value:.2f} "
-                          f"| {found['air_s'][name]:.2f} |"
+                units += [f"| {vessel} | {case} | {setting} | {name} | {value['start']:.2f} "
+                          f"| {value['stay']:.2f} | {value['stay_s']:.2f} | {value['air_s']:.2f} |"
                           for name, value in found["ratio"].items()]
-    print("\n| Boat | Case | Setting | Unit | Largest angle / start limit | Air, s |\n|"
-          + "---|" * 6)
+                for word, strut in (("struts", True), ("foils", False)):
+                    of = [v for n, v in found["ratio"].items() if (n in found["struts"]) == strut]
+                    if of:
+                        most = [f"{max(v[key] for v in of):.2f}" for key in ("start", "stay")]
+                        times = sorted(v["stay_s"] for v in of)
+                        groups.append(f"| {vessel} | {case} | {word} | {' | '.join(most)} "
+                                      f"| {times[0]:.1f} to {times[-1]:.1f} |")
+    print("\n| Boat | Case | Units | Largest start_ratio | Largest stay_ratio "
+          "| stay_ratio above 1, s, of one unit |\n|" + "---|" * 6)
+    print("\n".join(groups))
+    print("\n| Boat | Case | Setting | Unit | Largest start_ratio | Largest stay_ratio "
+          "| stay_ratio above 1, s | Air, s |\n|" + "---|" * 8)
     print("\n".join(units))
 
 
@@ -188,6 +241,8 @@ def main() -> None:
     parser.add_argument("--folder", type=Path, required=True)
     parser.add_argument("--case", action="append", choices=CASES, default=None)
     parser.add_argument("--setting", action="append", choices=SETTINGS, default=None)
+    parser.add_argument("--slip", action="store_true",
+                        help="fly the case `slip`, not the turn and the sea (MiniPOC only)")
     a = parser.parse_args()
     folder: Path = a.folder.expanduser().resolve()
     if a.what == "report":
@@ -196,12 +251,16 @@ def main() -> None:
         raise SystemExit("--vessel is necessary")
     if a.what == "controller":
         return controller(a.vessel, folder)
+    if a.slip and a.vessel != "minipoc":
+        raise SystemExit("--slip: the push is chosen for the MiniPOC")
+    if a.slip and a.case:
+        raise SystemExit("--slip flies one case of its own: give no --case")
     if folder.is_relative_to(ROOT):
         raise SystemExit("--folder must be outside the repository")
     folder.mkdir(parents=True, exist_ok=True)
     for setting in a.setting or SETTINGS:
         run = plant(a.vessel, setting)
-        for case in a.case or CASES:
+        for case in ("slip",) if a.slip else a.case or CASES:
             made = fly(a.vessel, case, setting, run, folder)
             (folder / f"{a.vessel}_{case}_{setting}.json").write_text(json.dumps(made))
             print(a.vessel, case, setting, "steps", len(made["rows"]), "events",
