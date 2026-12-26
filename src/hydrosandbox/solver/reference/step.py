@@ -467,8 +467,9 @@ class FlowState:
     - `no_wake_said`: True when the health text "no wake" was given for this state.
     - `lift_incidence` (S,): the sum of the corrections `d_alpha` (rad) of part B of the lift
       corrections of each strip after the last step done (lift-corrections design 6.3, "the
-      correction is a state of the march"); zeros at the start. Only a step with part B
-      (`StripLift.mode` `"coupled"`) reads and changes it.
+      correction is a state of the march"); zeros at the start. A step with part B
+      (`StripLift.mode` `"coupled"`) and a step with air (`StepInput.air`, each lift mode) read
+      and change it. A step with neither puts it back to zeros.
 
     `step` writes the state only when a step is done, and puts new arrays in it: it does not
     write an array of the state in place. The arrays are read-only.

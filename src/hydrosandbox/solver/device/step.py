@@ -474,8 +474,10 @@ def step_health(
 class _StateArrays:
     """The device arrays of a state: the wake buffer (`WakeBuffer.flags` is not used), the
     circulation (R,), the start corners (S, 2), the ring corners (R, 4), the patch triangles
-    (P, 4) and the summed corrections of part B `lift_incidence` (S,) (`FlowState`; zeros with
-    no part B) of the last valid step. With a free wake, the wake corners and the start corners
+    (P, 4) and the summed corrections `lift_incidence` (S,) (`FlowState`) of the last valid
+    step: those of part B, and those of a step with air in each lift mode (`ventilation`). With no
+    part B they are zeros until the first step with air, and the step with air 0 after the last
+    ventilated one makes them zeros again. With a free wake, the wake corners and the start corners
     are those after the move; `wake.core` holds the radii of the wake that the solve of the step
     used."""
 
