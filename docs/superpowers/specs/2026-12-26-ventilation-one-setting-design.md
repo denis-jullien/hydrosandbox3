@@ -150,7 +150,7 @@ prints this two times; `young2017` eq. 23 prints the opposite sign, and is wrong
 | `path` | As now: the surface, a strut or none |
 | `load` | As now: the wet load coefficient |
 | `start_ratio` | The angle over its start limit. Above 1 the air starts, if there is a path and air can stay |
-| `stay_ratio` | Above 1: **air can stay if something starts it.** Strut: `Fn_h / F_r`. Foil half: `|α₀|` over its return angle |
+| `stay_ratio` | Above 1: **air can stay if something starts it.** Strut: `Fn_h / F_r`. Foil half: `|α₀|` over its return angle; with air, the angle toward the air, and 0 when it is on the other side |
 
 - The lines `ventilation_started` and `ventilation_ended` stay, with the angle and the limit. There is
   no line for `stay_ratio` above 1, because it would come in most turns.
