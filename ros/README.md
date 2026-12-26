@@ -393,8 +393,8 @@ The docstring gives the commands; the results of 2026-12-15 are in `docs/validat
 `ros/scripts/vessel_loop_gate.py` flies the plant of a named vessel
 (`--vessel sifly`, `sifly_take_off`, `minipoc`, `poc`, `poc_hydraulic` or `poc_sensors`, necessary;
 `--run` defaults to the run file of the vessel; `poc_hydraulic` is the POC with its hydraulics and
-the FS2 node of the POC; `poc_sensors` has six height radars and a VN-300 too, for the FS2 strategy
-`mpc_waves`, which flies from `/fcs/sensors/<name>`: `docs/validation/poc_waves.md`) with a controller node of fcs-sandbox2 (branch `hs3-contract`; ROS
+the FS2 node of the POC; `poc_sensors` has six A212 radars and a VN-300 too, for the FS2 strategy
+`mpc_waves`, which flies from `/fcs/sensors/<name>`: `docs/validation/poc_a212.md`) with a controller node of fcs-sandbox2 (branch `hs3-contract`; ROS
 controller design 6.3, 8.3 and 9; MiniPOC loop design 5.5). The height setpoint and the height
 band are at the controller point of the run file (`Run.controller_point_m`; the MiniPOC: the FS2
 model origin,
