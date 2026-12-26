@@ -98,12 +98,14 @@ that the MiniPOC in its beam sea, which ventilates with `"severe"`, stays wet wi
 
 ## 5. The rule of a foil half
 
-`Fr_c = U/√(g c)`. `α₀` is the angle of the water to the zero-lift line of the half, with its flap;
-the same kind of angle as `β`.
+`Fr_c = U/√(g c)` with the mean chord of the half. `α₀` is the angle of the water to the zero-lift
+line of the half, with its flap; the same kind of angle as `β`.
 
 **Start at the tip**, all three:
 
-1. the tip is more than 0.3 chord out of the water **[fit]** (chord: the mean chord of the half);
+1. the tip is more than 0.3 chord out of the water **[fit]** (chord: the largest
+   chord of the half; `hauville2024` and `bot2025` divide by the chord at the centre of
+   the wing);
 2. the heel is less than 45° (no start was measured at 50° and 60°; between 30° and 50° there is no
    test) **[choice]**;
 3. `|α₀| > 1.3 (2 + 78/Fr_c²)` degrees **[fit]** (`fridsma1963` gives the form, the tests at 7 m/s the
@@ -126,8 +128,8 @@ prints this two times; `young2017` eq. 23 prints the opposite sign, and is wrong
 **Return**, the first of:
 
 - `|α₀| < 10/Fr_c` degrees **[fit, one source: `fridsma1963`, not tested]**;
-- the half has no air path and is 2 chords deep or more at each point (chord: the mean chord of
-  the half; `brentjes1964`: 1.5 to 2) **[source]**;
+- the half has no air path and is 2 chords deep or more at each point (`brentjes1964`: 1.5 to 2)
+  **[source]**; chord: the largest chord of the half, as for the tip **[choice]**;
 - its air came from a strut, the strut is wet again or the cavity is choked, and the tip has no path;
 - the half is out of the water.
 
