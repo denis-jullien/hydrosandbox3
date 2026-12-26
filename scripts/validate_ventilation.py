@@ -19,7 +19,8 @@ theory (`lift="lattice"`): the steady solve (`captive_solve`), and a march in `s
   949 mm), `bot2025` (IQFoil, 900 mm; here a straight wing with a linear taper, because its
   geometry is not published), both with the section NACA 2413 in place of H105, whose coordinates
   are not in the corpus, and `binns2008` (NACA 0012, linear taper 140 to 100 mm).
-- `wet`: the measured wet loads of `tests/data/ventilation/wet_loads.json`.
+- `wet`: the measured wet loads of `tests/data/ventilation/wet_loads.json`, by `kind`, and the
+  effect of the speed on one of them.
 - `steps`: a march of one strut with air: half the time step, and two times the strips.
 """
 
@@ -63,8 +64,10 @@ STEP = 1.25
 
 JUMP = ("breslin1959 fig. 12c", "4412", 2.0, 2.0, [(22.6, 0.93), (22.6, 0.845)])
 """Two filled points of fig. 12c on the dashed line of the jump from wet to ventilated, by eye."""
-THICK = [(9.2, 0.04), (12.4, 0.045), (14.5, 0.055), (18.5, 0.12)]
+THICK = [(9.2, 0.04), (10.3, 0.04), (12.4, 0.045), (14.5, 0.055), (16.5, 0.10), (18.5, 0.12)]
 """`wetzel1957` fig. 22b, ventilated: lenticular 17.5 %, 1.96 chords deep, 16 ft/s; by eye, 0.01."""
+THICK_WET = {9.2: 0.36, 14.5: 0.52}
+"""The wet load of the same strut in the same figure; by eye."""
 FAST = [(1.0, -0.092), (3.0, -0.118), (7.0, -0.10), (10.8, -0.06)]
 """`rothblum1969` fig. 22, ventilated: biogive 12 %, 0.875 chords deep, 45 kt (`Fn_h` 10.1,
 `sigma_v` 0.37); by eye, 0.01. No point of it was used to choose the load law."""
@@ -76,7 +79,7 @@ LOOPS = (("breslin1959", "NACA 4412", 1.0, 3.0), ("breslin1959", "NACA 4412", 2.
 """(source, section, h/c, Fn_h) of the rows of `loop`: chosen for a range of sources and speeds."""
 SHAPES = {"NACA 4412": "4412", "arc 12 %": "arc 12", "semi-ogive 10 %": "arc 10",
           "NACA 0010-34": "0010", "blunt biogive": "0012", "NACA 16-012": "0012",
-          "NACA 0012": "0012"}
+          "NACA 0012": "0012", "biogive 12 %": "arc 12"}
 """The section of the solve for a section of the data. The wet lattice reads only the mean line,
 so each symmetric section gives the same wet load."""
 
@@ -151,8 +154,13 @@ def strut_craft(name: str, aspect: float, chord: float) -> hs.Craft:
 
 def strut(case: tuple[Any, ...], limited: bool = True) -> list[tuple[float, float]]:
     """The wet and the ventilated coefficient at each angle of one series. `limited` False: the law
-    with no limit at 0 on a thick section."""
+    with no limit at 0 on a thick section. Angles of 0 or more, toward the upper side: a negative
+    one is refused, because a cambered section has another load there."""
     _, name, aspect, froude, measured, strips = case
+    if any(angle < 0.0 for angle, _ in measured):
+        raise ValueError(f"strut: angles of 0 or more only, got {[a for a, _ in measured]} deg. "
+                         "The larger load of the two slips is taken, so a negative angle would "
+                         "get the load of the positive one.")
     chord, speed = 0.3, froude * math.sqrt(G * 0.3)
     craft = strut_craft(name, aspect, chord)
     solve = solve_of("strut", speed, chord, strips)
@@ -218,8 +226,8 @@ class Tip(NamedTuple):
     """`wet`, `air`, `free`: the lift coefficient wet, with air on the upper half, and with air and
     no limit at 0. `ratio`: the start ratio of the upper half. `starts`: air goes to it. `out`: the
     height of the tip above calm water, chords of the wing. `fitted`: the start with `TIP_OUT` in
-    chords of the wing, as in the fit (`FlightAir` has the largest strip chord of the whole foil
-    and the height of its highest strip corner)."""
+    chords of the wing, as in the fit. `corner`: the height that `FlightAir` reads, that of the
+    highest strip corner in the largest strip chord of the whole foil."""
 
     wet: float
     air: float
@@ -228,6 +236,7 @@ class Tip(NamedTuple):
     starts: bool
     out: float
     fitted: bool
+    corner: float
 
 
 def foil(case: tuple[Any, ...]) -> Tip:
@@ -266,7 +275,10 @@ def foil(case: tuple[Any, ...]) -> Tip:
     out = 0.5 * span * math.sin(heel) / chord - depth
     # Two points of bot2025 have their tip at 0.30: 1e-9 keeps them from the rounding.
     fitted = out > TIP_OUT + 1e-9 and heel < STEEP_RAD and unit.start_ratio > 1.0
-    return Tip(lift(wet), lift(air), lift(free), unit.start_ratio, unit.air > 0.0, out, fitted)
+    unit_at = rule.names.index(half)
+    high = np.minimum.reduceat(rule._depths({}, pose)[0], rule._starts)[unit_at]
+    return Tip(lift(wet), lift(air), lift(free), unit.start_ratio, unit.air > 0.0, out, fitted,
+               float(-high / rule._largest_chord[unit_at]))
 
 
 def struts(pool: ProcessPoolExecutor) -> None:
@@ -296,7 +308,7 @@ def struts(pool: ProcessPoolExecutor) -> None:
 def thick(pool: ProcessPoolExecutor) -> None:
     speed = 16.0 * 0.3048
     print("\n| Chord, m | Angle, deg | Test | Model (0 or more) | Error | Law with no limit "
-          "| Wet, model |\n|" + "---|" * 7)
+          "| Wet, model | Wet, test |\n|" + "---|" * 8)
     cases = [(chord, ("wetzel1957", "lens 17.5", 1.96, speed / math.sqrt(G * chord), THICK, 20))
              for chord in (0.0508, 0.1, 0.2)]
     limited, free = (list(pool.map(partial(strut, limited=on), [c for _, c in cases]))
@@ -304,7 +316,7 @@ def thick(pool: ProcessPoolExecutor) -> None:
     for (chord, _), found, law in zip(cases, limited, free, strict=True):
         for (angle, c), (wet, air), (_, open_) in zip(THICK, found, law, strict=True):
             print(f"| {chord:g} | {angle} | {c:+.3f} | {air:+.3f} | {air - c:+.3f} | {open_:+.3f} "
-                  f"| {wet:.3f} |")
+                  f"| {wet:.3f} | {THICK_WET.get(angle, '-')} |")
 
 
 def fast(pool: ProcessPoolExecutor) -> None:
@@ -315,9 +327,10 @@ def fast(pool: ProcessPoolExecutor) -> None:
 
 
 def foils(pool: ProcessPoolExecutor) -> None:
-    print("\n| Wing | Heel, deg | Angle, deg | h/c | Tip above water, chords | Wet C_L "
+    print("\n| Wing | Heel, deg | Angle, deg | h/c | Tip above water, chords "
+          "| Highest corner, chords of the rule | Wet C_L "
           "| Angle / limit | Rule of a flight | Chord of the wing | Test | C_L with air "
-          "| The same, no limit at 0 | C_L of the test |\n|" + "---|" * 13)
+          "| The same, no limit at 0 | C_L of the test |\n|" + "---|" * 14)
     right = fitted = 0
     errors: list[tuple[float, float]] = []
     for case, made in zip(FOILS, pool.map(foil, FOILS), strict=True):
@@ -329,8 +342,8 @@ def foils(pool: ProcessPoolExecutor) -> None:
         rule, wide = (f"{'air' if on else 'wet'}{'' if on == bool(air) else ' **(wrong)**'}"
                       for on in (made.starts, made.fitted))
         test = "-" if math.isnan(measured) else f"{measured:.3f}"
-        print(f"| {name} | {heel} | {angle} | {depth:.4g} | {made.out:+.2f} | {made.wet:.3f} "
-              f"| {made.ratio:.2f} | {rule} | {wide} "
+        print(f"| {name} | {heel} | {angle} | {depth:.4g} | {made.out:+.2f} | {made.corner:+.3f} "
+              f"| {made.wet:.3f} | {made.ratio:.2f} | {rule} | {wide} "
               f"| {'air' if air else 'wet'} | {made.air:.3f} | {made.free:.3f} | {test} |")
     print(f"\nRight: {right} of {len(FOILS)}; with the chord of the wing: {fitted}. "
           f"Never: {sum(not c[5] for c in FOILS)}.")
@@ -384,12 +397,12 @@ def scores(_: ProcessPoolExecutor) -> None:
 def loop(pool: ProcessPoolExecutor) -> None:
     """The median of the measured angles within 15 % of `Fn_h`, rough models and waves left out,
     beside the smallest angle that starts and the largest angle that returns by the rule."""
-    angles = np.geomspace(0.05, 35.0, 60)
+    angles = np.append(0.0, np.geomspace(0.05, 35.0, 60))
     cases = [("", SHAPES[section_], ratio, froude * math.sqrt(ratio), [(a, 0.0) for a in angles],
               20) for _, section_, ratio, froude in LOOPS]
     print("\n| Source, section | h/c | Fn_h | Start, deg (points) | Return, deg (points) "
           "| Return / start | Rule: start | Rule: return |\n|" + "---|" * 8)
-    fine = np.geomspace(0.05, 35.0, 4000)
+    fine = np.append(0.0, np.geomspace(0.05, 35.0, 4000))
     for (source, name, ratio, froude), found in zip(LOOPS, pool.map(strut, cases), strict=True):
         middle, count = [], []
         sigma: list[float] = []
@@ -412,23 +425,50 @@ def loop(pool: ProcessPoolExecutor) -> None:
         print(f"| {source}, {name} | {ratio:g} | {froude:g} | {middle[0]:.1f} ({count[0]}) "
               f"| {middle[1]:.1f} ({count[1]}) | {middle[1] / middle[0]:.2f} "
               f"| {f'{starts[0]:.1f}' if starts.size else 'none'} "
-              f"| {f'{gone[-1]:.1f}' if gone.size else 'below 0.05'} |")
+              f"| {f'{gone[-1]:.1f}' if gone.size else 'below 0'} |")
 
 
 def wet(pool: ProcessPoolExecutor) -> None:
-    print("\n| Data | Points | Mean of model / test - 1 | Lowest | Highest |\n|" + "---|" * 5)
-    for one in json.loads((DATA / "wet_loads.json").read_text())["series"]:
-        cases = [("", SHAPES[one["section"]], ratio, froude * math.sqrt(ratio), [(angle, load)], 20)
-                 for ratio, froude, angle, load in one["rows"]]
-        found = np.array([made[0][0] for made in pool.map(strut, cases)])
-        rows = np.array(one["rows"])
-        error = found / rows[:, 3] - 1.0
-        print(f"| {one['source']}, {one['section']} | {len(error)} | {error.mean():+.0%} "
-              f"| {error.min():+.0%} | {error.max():+.0%} |")
-        for ratio in np.unique(rows[:, 0]):
-            part = error[rows[:, 0] == ratio]
-            print(f"| - {ratio:g} chords deep | {len(part)} | {part.mean():+.0%} "
-                  f"| {part.min():+.0%} | {part.max():+.0%} |")
+    def line(name: str, load: Any, rows: Any) -> None:
+        ratio, gap = load / rows[:, 3] - 1.0, load - rows[:, 3]
+        print(f"| {name} | {len(rows)} | {ratio.mean():+.0%} | {ratio.min():+.0%} "
+              f"| {ratio.max():+.0%} | {gap.mean():+.3f} | {gap.min():+.3f} | {gap.max():+.3f} |")
+
+    held: Any = defaultdict(list)
+    speeds: list[Any] = []
+    series = json.loads((DATA / "wet_loads.json").read_text())["series"]
+    for kind in ("compared", "cavitation", "small"):
+        print(f"\n| {kind} | Points | Mean of model / test - 1 | Lowest | Highest "
+              "| Mean of model - test | Lowest | Highest |\n|" + "---|" * 8)
+        for one in (one for one in series if one["kind"] == kind):
+            rows = np.array(one["rows"])
+            cases = [("", SHAPES[one["section"]], ratio, froude * math.sqrt(ratio),
+                      [(angle, load)], 20) for ratio, froude, angle, load in one["rows"]]
+            found = np.array([made[0][0] for made in pool.map(strut, cases)])
+            held[kind].append((found, rows))
+            if one["figure"] == "figs 31 to 33" and kind == "compared":
+                speeds = [(row, load) for row, load in zip(rows, found, strict=True)
+                          if (row[0], row[2]) == (0.5, 15.0)]
+            name = f"{one['source']} {one['figure']}, {one['section']}"
+            if kind == "small":
+                gap = found - rows[:, 3]
+                print(f"| {name} | {len(rows)} | - | - | - | {gap.mean():+.3f} | {gap.min():+.3f} "
+                      f"| {gap.max():+.3f} |")
+                continue
+            line(name, found, rows)
+            for ratio in np.unique(rows[:, 0]):
+                at = rows[:, 0] == ratio
+                line(f"- {ratio:g} chords deep", found[at], rows[at])
+        if kind != "small":
+            name = "All" if kind == "compared" else "All, with compared"
+            line(f"**{name}**", *(np.concatenate(part) for part in zip(
+                *held["compared"], *held["cavitation"], strict=True)))
+
+    print("\n| harwood2016, 0.5 chord deep, 15 deg: Fn_h | Test | Model | Return Fn_h, load of the "
+          "test | Return Fn_h, load of the model |\n|" + "---|" * 5)
+    for (ratio, froude, _, test), load in speeds:
+        print(f"| {froude:g} | {test:.3f} | {load:.4f} | {strut_return_froude(test, ratio):.2f} "
+              f"| {strut_return_froude(load, ratio):.2f} |")
 
 
 def march(case: tuple[str, float, int], start: float = 5.0, end: float = 25.0
@@ -473,7 +513,7 @@ def steps(pool: ProcessPoolExecutor) -> None:
                                  for _, share, strips in kinds]))
     print("\n| Section | Case | Wet, at 5 chords | With air, at 25 chords | Change with air "
           "| Largest change in the march, of the wet load | At, chords | From 9 chords "
-          "| Lowest below the last load, of the wet load |\n|" + "---|" * 9)
+          "| Lowest load with air | Below the last load, of the wet load |\n|" + "---|" * 10)
     for k, name in enumerate(names):
         travel, base = made[len(kinds) * k]
         wet_load = float(np.interp(5.0, travel, base))
@@ -481,10 +521,11 @@ def steps(pool: ProcessPoolExecutor) -> None:
             change = np.abs(np.interp(travel, at, load) - base) / wet_load
             change[travel < 5.0] = 0.0
             most = int(change.argmax())
-            dip = (load[-1] - load[at >= 5.0].min()) / np.interp(5.0, at, load)
+            low = load[at >= 5.0].min()
+            dip = (load[-1] - low) / np.interp(5.0, at, load)
             print(f"| {name} | {text} | {np.interp(5.0, at, load):.4f} | {load[-1]:.4f} "
                   f"| {load[-1] / base[-1] - 1.0:+.2%} | {change[most]:.2%} | {travel[most]:.2f} "
-                  f"| {change[travel >= 9.0].max():.2%} | {dip:.1%} |")
+                  f"| {change[travel >= 9.0].max():.2%} | {low:.4f} | {dip:.1%} |")
 
 
 PARTS = {"scores": scores, "loop": loop, "struts": struts, "thick": thick, "fast": fast,

@@ -3096,7 +3096,8 @@ The limits of the model:
   in the wave, not its disturbance.
 - A tip vortex of a submerged tip brings no air in the model, and an aft foil starts early (its angle
   has no downwash).
-- The wet load has an error of -62 to +65 % against the tests.
+- The wet load has an error of -79 to +65 % against the tests, and to +265 % with cavitation. It does not change
+  with `Fn_h`; the measured one does.
 - With air only the lift changes, not the centre of pressure.
 - Cavitation is only in the start limit of a strut.
 

@@ -5,8 +5,14 @@ The setting is `hs.Solve(ventilation="off" | "on")`, `"off"` by default. Code:
 `hydrosandbox.solver.ventilation` (the load), `hydrosandbox.sim.ventilation_limits` (the limits) and
 `hydrosandbox.sim.ventilation` (the flight). Sources are named by their key in the corpus.
 
-    OPENBLAS_NUM_THREADS=1 pixi run python scripts/validate_ventilation.py          # 3 minutes, no GPU
+    OPENBLAS_NUM_THREADS=1 pixi run python scripts/validate_ventilation.py          # 4 minutes, no GPU
     pixi run pytest -s tests/sim/test_ventilation_limits.py                         # the totals of 3
+
+The script reads the full wave table, which is not in the repository. If it is not in
+`~/.cache/hydrosandbox/wave/`, build it first (a heavy job):
+
+    systemd-run --user --scope -q -p MemoryMax=16G -p MemorySwapMax=0 \
+        pixi run python scripts/make_wave_table.py --grid full
 
 The script has the parts `scores`, `loop`, `struts`, `thick`, `fast`, `foils`, `wet` and `steps`. Each
 table names its part.
@@ -21,20 +27,29 @@ part is wet again. "By eye": read from a figure with no calibration of the axes.
 |---|---|---|---|
 | 5. Load with air, 62 points, 12 % or less | rms 0.05 | 0.036 | pass |
 | 5. The same with two more points of `breslin1959` | none | 0.061 | above 0.05 |
-| 5. Load with air, 17.5 % strut | report | 0.08 low to 0.001 high | chord not known |
-| 4. Start of a foil tip, the rule of a flight | 38 of 44 | 41 of 44 | pass, but the limits are fitted to these points |
+| 5. Load with air, 17.5 % strut | report | 0.088 low to 0.001 high | chord not known |
+| 4. Start of a foil tip, the rule of a flight | 38 of 44 | 41 of 44 | pass, but fitted to these points, and after two changes (below) |
 | 7. Half the time step, two times the strips: the load after the change | 5 % | 0.21 % | pass |
-| 7. The same during the change | 5 % | 2.7 % | pass |
-| 9. Wet load against the tests | report | -62 to +65 % | bad |
+| 7. The same during the change | 5 % | 2.7 % | pass; it failed first with 5.4 % (below) |
+| 9. Wet load against the tests, 357 points | report | -79 to +65 % | bad |
+| 9. The same with 5 points that have cavitation | report | -79 to +265 % | bad |
 
+- **Two checks passed only after the model was changed, with the test results known.**
+  - Half the time step, during the change: with a straight change the load differed by 5.38 % (0012) and
+    4.30 % (4412), so the check failed. The shape was then changed to `s^2 (3 - 2 s)`: 2.65 % and 2.14 %.
+  - Foil tips: 37 of 44 with the height in the chord of the tip strip (failed), 38 with the mean chord of the
+    half, 41 with the largest chord. The definition was changed after the data was seen.
 - **The load with air is good for sections of 12 % or less.** But the law was chosen on a part of
   these points, so this is not an independent test.
 - **The start of a strut is a best estimate for a smooth surface. It is not a safe limit.** 284 of 495
   measured starts are right, **181 are late** and 30 are early. A late start is on the unsafe side.
 - **On a rough surface the start is late in 80 of 110 cases.** Roughness is not in the model.
 - **The return is right for 124 of 255 points.** This is one half.
-- **While the air arrives the load goes 10 to 13 % of the wet load below its final value.** No test
-  confirms this.
+- **While the air arrives the load goes too low for a short time.** For the 0012 it goes down to 0.113 and then
+  up to 0.225: half of its final value. For the 4412: 0.263 and then 0.365. This is 10 to 13 % of the wet
+  load. No test confirms it.
+- **The calculated wet load does not change with the speed; the measured one does** (section 4). The return
+  reads this load.
 - **The struts of our boats are 16 to 18 % thick.** The load with air has one test above 12 %.
 
 ## 1. The load with air
@@ -89,10 +104,13 @@ give its chord**, and the result depends on it. Error = model minus test:
 | Angle, deg | Test | Chord 0.051 m | Error | Chord 0.10 m | Error | Chord 0.20 m | Error | Law with no limit, 0.10 m |
 |---|---|---|---|---|---|---|---|---|
 | 9.2 | +0.040 | +0.002 | -0.038 | +0.002 | -0.038 | +0.007 | -0.033 | -0.093 |
+| 10.3 | +0.040 | +0.003 | -0.037 | +0.003 | -0.037 | +0.013 | -0.027 | -0.074 |
 | 12.4 | +0.045 | +0.003 | -0.042 | +0.003 | -0.042 | +0.030 | -0.015 | -0.038 |
 | 14.5 | +0.055 | +0.004 | -0.051 | +0.012 | -0.043 | +0.056 | +0.001 | -0.003 |
+| 16.5 | +0.100 | +0.012 | -0.088 | +0.035 | -0.065 | +0.086 | -0.014 | +0.030 |
 | 18.5 | +0.120 | +0.040 | -0.080 | +0.065 | -0.055 | +0.116 | -0.004 | +0.062 |
 
+**The model is low at 17 of the 18 values, by up to 0.088** (16.5 degrees, chord 0.051 m).
 Below 9 degrees there is no test.
 
 ## 2. The start at a foil tip (`foils`)
@@ -155,10 +173,12 @@ also where the test is wet.
 | Never air | 32 | 0 | 12 |
 
 - **Check 4 is passed, but it is not a test of the limits: they were fitted to these points.** It tests
-  that a flight uses them as the fit did. The height of the tip is in the largest chord of the foil, as in the
+  that a flight uses them as the fit did. The first two definitions of the chord gave 37 and 38.
+  The height of the tip is in the largest chord of the foil, as in the
   two papers (chord at the centre of the wing).
 - Two points (30 degrees, h/c 1.5, 6 and 4 degrees) have the tip at 0.30 chord, on the limit. The highest
-  corner of the lattice is at 0.283, so they are wet. If they started, 39 would be right.
+  corner of the lattice, which the rule reads, is at 0.283 (output of `foils`), so they are wet.
+  If they started, 39 would be right.
 - `bot2025` at 30 degrees, 6 degrees, h/c 1.25 was wet in one run and ventilated in another one. No rule can be
   right for both.
 - The missed start is `binns2008`: the tip was only 5 mm out of the water.
@@ -243,16 +263,44 @@ tables, and this is not tested here. Model / test - 1:
 
 | Data | Points | Mean | Lowest | Highest |
 |---|---|---|---|---|
-| `harwood2016`, semi-ogive 10 % | 93 | -33 % | -62 % | -11 % |
-| `breslin1959`, NACA 4412 | 70 | -25 % | -48 % | -3 % |
-| `breslin1959`, arc 12 % | 56 | +17 % | +1 % | +65 % |
+| `harwood2016` figs 31 to 33, semi-ogive 10 % | 93 | -33 % | -62 % | -11 % |
+| `harwood2016` fig. 27, the same strut at the return | 82 | -46 % | -79 % | -13 % |
+| `harwood2016` fig. 16, one start | 1 | -24 % | | |
+| `breslin1959` fig. 12, NACA 4412 | 86 | -24 % | -48 % | -3 % |
+| `breslin1959` fig. 12, arc 12 % | 64 | +18 % | +1 % | +65 % |
 | `aguiarferreira2026`, semi-ogive 10 %, at the start | 12 | -40 % | -60 % | -21 % |
 | `aguiarferreira2026`, NACA 0010-34, at the start | 13 | -30 % | -54 % | -10 % |
+| `rothblum1969` fig. 22, biogive 12 % | 6 | -4 % | -5 % | 0 % |
+| **All of these** | 357 | -25 % | **-79 %** | **+65 %** |
+| `rothblum1969` fig. 10, biogive 12 %, with cavitation | 5 | +131 % | +47 % | **+265 %** |
 
-- **The load is about 30 % low for most data, and worst for a small depth**: -46 % at 0.5 chord for
-  `harwood2016`, -25 % at 1.5 chords.
-- `F_r` goes with `C^-0.5`. A load that is 30 % low gives an `F_r` that is 20 % high, so an early return.
-- The 17.5 % strut: model 0.339 and 0.526 at 9.2 and 14.5 degrees, test 0.36 and 0.52 (by eye).
+- **With cavitation the model is much too high**: +47, +94, +111, +136 and +265 %. A vapour cavity decreases
+  the load before the start, and the model does not have it. Two of the five loads are below 0.08.
+- The points of `breslin1959` are read on the same few curves, so they are not independent. The angles of
+  `harwood2016` fig. 27 were taken from the load, with an error of 1.5 degrees.
+- 37 points have a load of 0.08 or below or an angle of 2 degrees or below. A ratio says little there: model
+  minus test is -0.065 to +0.049 (`wet`).
+- **Of the 493 rows of the evidence, 94 are not used:** 67 are past the last measured angle of `breslin1959`
+  fig. 12, 14 are a strut with an end plate whose load was not measured, 11 are the lift of a section of an
+  inclined foil (`fridsma1963`), and 2 have a negative angle.
+- **The load is 25 to 46 % low for most data, and worst for a small depth**: at 0.5 chord -46 % and -69 % for
+  `harwood2016`, at 1.5 chords -25 % and -28 %.
+- `F_r` goes with `C^-0.5`. A load that is 30 % low gives an `F_r` that is 20 % high, and 46 % low gives
+  36 % high: an early return.
+- The 17.5 % strut (`thick`): model 0.339 and 0.526 at 9.2 and 14.5 degrees, test 0.36 and 0.52 (by eye).
+
+**The calculated wet load does not change with `Fn_h`.** `harwood2016`, 0.5 chord deep, 15 degrees, with the
+return speed of eq. 4.5 for each load:
+
+| Fn_h | Test | Model | Return `Fn_h`, load of the test | Return `Fn_h`, load of the model |
+|---|---|---|---|---|
+| 1.5 | 0.359 | 0.157 | 0.89 | 1.35 |
+| 2 | 0.293 | 0.157 | 0.99 | 1.35 |
+| 3 | 0.271 | 0.157 | 1.03 | 1.35 |
+| 4 | 0.265 | 0.157 | 1.04 | 1.35 |
+
+The measured load is higher at a low speed, where the return occurs. The model does not have this, so here it
+returns at an `Fn_h` that is 30 to 50 % too high: too early.
 
 ## 5. The solver
 
@@ -270,10 +318,12 @@ all strips from 5 chords of travel; the change takes 3.5 chords, with the shape 
 | 4412 | half the time step | 0.9847 | 0.3659 | +0.21 % | 2.14 %, at 8.50 chords |
 | 4412 | 40 strips | 0.9809 | 0.3655 | +0.10 % | 0.06 % |
 
-- After the change, half the time step or two times the strips change the load by 0.21 % or less, and
-  during the change by 2.65 % of the wet load or less (limit 5 %).
-- **While the air arrives the load has a dip.** At about 8 chords it is below its final value by 13 % of
-  the wet load for the 0012, and by 10 % for the 4412. The dip does not depend on the time step: it is the same
+- At 25 chords, half the time step or two times the strips change the load by 0.21 % or less. From 9 chords
+  the difference is 0.20 % of the wet load or less (0.8 % of the load with air, 0012). During the change it is
+  2.65 % of the wet load or less (limit 5 %). With a straight change it was 5.38 %, a fail.
+- **While the air arrives the load has a dip.** At about 8 chords the 0012 has 0.113 against a final 0.225,
+  and the 4412 has 0.263 against 0.365: 13 % and 10 % of the wet load.
+  The dip does not depend on the time step: it is the same
   with half the step. Its probable cause is the unsteady force of the circulation that falls.
   **No test confirms the dip.** The time and the shape of the change are choices.
 
@@ -314,7 +364,8 @@ Task 5 fills this section.
 | Chord of `Fr_c` at a foil tip | A flight has the mean chord of the half, the tests have the chord at the centre. At 7 m/s the start limit of the elliptic wing is 4.75 degrees, not 5.14 (about 7 % low), and that of the tapered wing 4.51 (12 % low). So the start is early. No point of the 44 changes |
 | One state for a whole strut or foil half | It starts and returns as a whole. A partly ventilated half does not exist in the model: the two worst lift points of section 2 come from this |
 | Air on all strips at the same time | In a flight the air does not go from the surface down |
-| Wet load | -62 to +65 % against the tests (section 4) |
+| Wet load | -79 to +65 % against the tests, to +265 % with cavitation (section 4) |
+| Wet load and speed | The calculated load does not change with `Fn_h`. `harwood2016` measured 0.359 at `Fn_h` 1.5 and 0.265 at 4 (0.5 chord, 15 degrees). The model has 0.157, so the return is too early there: `Fn_h` 1.35 in place of 0.89 to 1.04 |
 | Moments | With air the centre of pressure moves aft. The model changes only the lift |
 | Cavitation | Only through `sigma_v` in the start limit |
 

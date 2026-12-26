@@ -142,8 +142,9 @@ prints this two times; `young2017` eq. 23 prints the opposite sign, and is wrong
   measured struts (rms 0.134, limit 0.05); the calculated face passes (0.036).
 - **Sections thicker than 12 %: the load with air does not go below 0** (toward the side of the air).
   The reversed force is measured at 12 %. The only test of a thicker section (17.5 %, `wetzel1957`) has
-  +0.04 to +0.12 at 9° to 18°. The law gives -0.09 to +0.06 there; with the limit at 0 it gives 0 to
-  +0.06, still 0.04 to 0.06 low. Below 9° there is no test **[choice]**. All struts of our boats and
+  +0.04 to +0.12 at 9° to 18° (six points; the chord is not known). For a chord of 0.10 m the law gives
+  -0.09 to +0.06 there; with the limit at 0 it gives 0 to +0.065, still 0.04 to 0.065 low (0.088 low at
+  16.5° for a chord of 0.051 m). Below 9° there is no test **[choice]**. All struts of our boats and
   the foil of the SiFly are in this group, so their force with air is **less severe than today**.
 - **Time of the change: 3.5 chords of travel** for start and return **[choice]**. Measured: 1.4 to 2.1
   (`waid1968`), 3.5 and 7 (`aguiarferreira2026`).
@@ -175,7 +176,8 @@ prints this two times; `young2017` eq. 23 prints the opposite sign, and is wrong
 | Waves | A start in waves was measured 2 to 7° earlier, and one wave also prevented a start. The rule sees the angle and the depth in the wave, not its disturbance |
 | Tip vortex of a submerged tip | Can bring air (`brentjes1964`, `binns2017`). Not in the model |
 | Aft foil | `α₀` does not include the downwash of the front foil, so its start is early |
-| Wet load | -62 to +65 % against the tests, the means of the four large sets -35 to +17 %. A load that is 30 % low moves the return speed by 15 to 20 % |
+| Wet load | -79 to +65 % against the tests (to +265 % with cavitation), the means of the sets -46 to +18 %. A load that is 30 % low moves the return speed by 15 to 20 %, one that is 46 % low by 36 % |
+| Wet load and speed | The calculated wet load does not change with `Fn_h`; `harwood2016` measured 0.359 to 0.265 from `Fn_h` 1.5 to 4. The return is then too early |
 | Moments | With air the centre of pressure moves aft. The model changes only the lift |
 | Cavitation | Only through `σ_v` in the start limit |
 

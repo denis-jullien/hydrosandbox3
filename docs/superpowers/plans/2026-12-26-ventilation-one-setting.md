@@ -136,7 +136,7 @@ FlightAir.step(state, nu, angles, pose, sea: SeaStep | None) -> (AirState, AirIn
 - Modify: `scripts/validate_ventilation.py`, `docs/validation/ventilation.md`, `docs/superpowers/specs/2026-12-25-ventilation-design.md` (one line at the top: which sections the new design replaces)
 - Read: `evidence.md`, `~/claude-scratch/2026-12-26/ventilation-review/physics.md`
 
-- [ ] **Step 1: Load law (spec check 5).** The 62 points with the calculated face: rms 0.05 or less (it was 0.036). The two points of `breslin1959` that the review found missing (F = 2, 22.6°, C 0.93 and 0.845) are in the table, with the rms with and without them. The 17.5 % strut of `wetzel1957` fig. 22b, four points: report the errors, and that its chord is not known.
+- [ ] **Step 1: Load law (spec check 5).** The 62 points with the calculated face: rms 0.05 or less (it was 0.036). The two points of `breslin1959` that the review found missing (F = 2, 22.6°, C 0.93 and 0.845) are in the table, with the rms with and without them. The 17.5 % strut of `wetzel1957` fig. 22b, six points: report the errors, and that its chord is not known.
 - [ ] **Step 2: Foil tips in the real solver (check 4).** 38 of the 44 points or more. Report each error, and the lift with air as now.
 - [ ] **Step 3: Wet load against the tests (check 9).** The table of `evidence.md` section 8, with the real solver where the script has the case.
 - [ ] **Step 4: Half the time step and two times the strips (check 7)** for one strut with air: load change below 5 %.
