@@ -55,6 +55,10 @@ THICK: Final = 0.12
 """The largest thickness over chord of the sections for which the reversed force of a
 ventilated strut is measured (`breslin1959`, `waid1968`; module docstring)."""
 
+THICK_ABOVE: Final = THICK + 1e-3
+"""A section is thick when its thickness over chord is above this: `THICK` and a margin for the
+error of the points of a 12 % section (choice)."""
+
 
 def _moment_angle(slope: NDArray[np.float64], theta: NDArray[np.float64]) -> float:
     """The angle `alpha_f` of a wet face with the slope `slope` at `x = xi^2`,
@@ -162,7 +166,7 @@ def strip_faces(craft: Craft, lay: Layout) -> StripFaces:
             row = int(lay.strip_flap[s])
             hinge = hinges[row] if row >= 0 else None
             flap[s] = 0.0 if hinge is None else face_flap(hinge)
-    return StripFaces(lower, upper, flap, strip_thickness(lay) > THICK + 1e-3)
+    return StripFaces(lower, upper, flap, strip_thickness(lay) > THICK_ABOVE)
 
 
 def cavity_number(depth_m: ArrayLike, speed_ms: ArrayLike) -> NDArray[np.float64]:

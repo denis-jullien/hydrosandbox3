@@ -73,7 +73,13 @@ from hydrosandbox.mesh.solve import Solve
 from hydrosandbox.solver.layout import Layout
 from hydrosandbox.solver.reference.cut import FOIL_CUTS_SURFACE_KIND
 from hydrosandbox.solver.surface import Pose
-from hydrosandbox.solver.ventilation import THICK, AirInput, strip_faces, strip_thickness
+from hydrosandbox.solver.ventilation import (
+    THICK,
+    THICK_ABOVE,
+    AirInput,
+    strip_faces,
+    strip_thickness,
+)
 from hydrosandbox.solver.wave_table import G_MS2
 
 if TYPE_CHECKING:
@@ -453,7 +459,7 @@ class FlightAir:
     def _started(self, u: int, load: float, limit: float, setting: str, cause: str, side: float
                  ) -> HealthLine:
         name = self.names[u]
-        thick = ("" if self._thick[u] <= THICK + 1e-3 else
+        thick = ("" if self._thick[u] <= THICK_ABOVE else
                  f"; its section is {100.0 * self._thick[u]:.0f} % thick and the tests of the load "
                  f"law have {100.0 * THICK:.0f} % or less")
         return VENTILATION_STARTED_KIND.line(

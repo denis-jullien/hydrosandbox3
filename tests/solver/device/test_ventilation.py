@@ -36,15 +36,15 @@ def _air(amounts: tuple[float, ...]) -> AirInput:
     return AirInput(air, strip_faces(vessel, lay))
 
 
-def _thick(air: AirInput, parts: tuple[int, ...]) -> AirInput:
-    """`air` with thick sections on the strips of `parts`, and a face angle of -1 rad there: the
-    load of the full cavity is below 0."""
+def _convex(air: AirInput, thick: tuple[int, ...], thin: tuple[int, ...]) -> AirInput:
+    """`air` with a face angle of -1 rad on the strips of the parts `thick` and `thin`, so the load
+    of the full cavity is below 0 there. `thick` is True on the first and False on the second."""
     _, _, lay, _ = craft("minipoc")
-    group = np.isin(lay.strip_part, parts)
+    up, down = np.isin(lay.strip_part, thick), np.isin(lay.strip_part, thin)
     faces = air.faces
     return AirInput(air.air, replace(
-        faces, lower_rad=np.where(group, -1.0, faces.lower_rad),
-        upper_rad=np.where(group, -1.0, faces.upper_rad), thick=group | faces.thick))
+        faces, lower_rad=np.where(up | down, -1.0, faces.lower_rad),
+        upper_rad=np.where(up | down, -1.0, faces.upper_rad), thick=(faces.thick | up) & ~down))
 
 
 def _strips(found: NDArray[np.float64], expected: NDArray[np.float64]) -> float:
@@ -55,29 +55,32 @@ def _strips(found: NDArray[np.float64], expected: NDArray[np.float64]) -> float:
 @pytest.mark.parametrize("lift", ["factors", "coupled"])
 def test_twin_of_a_ventilated_march(gpu, lift, monkeypatch):
     """Full air, a part of the change and air on the lower side, then steps with no air: the
-    loads within `RUN_BAND`, the margin and the corrections within their bands. The first two
-    parts (air on each side) have thick sections with a cavity load below 0, so their strips
-    are at the limit 0."""
-    at_limit: list[int] = []
+    loads within `RUN_BAND`, the margin and the corrections within their bands.
+
+    All strips of the MiniPOC are thick. Parts 0, 1 (air on each side) and parts 4, 5, made not
+    thick, have a cavity load below 0: with full air the wet strips of the first stop at 0 and
+    those of the second go below 0."""
+    thick_parts, thin_parts = (0, 1), (4, 5)
+    last: list[NDArray[np.float64]] = []
     law = ventilation.ventilated_cl
 
     def counted(cl_wet, alpha_e, flap_rad, sigma, air, faces):
         cl, margin = law(cl_wet, alpha_e, flap_rad, sigma, air, faces)
-        toward = np.sign(air) * cl_wet
-        at_limit.append(int(np.sum(faces.thick & (toward > 0.0) & (margin == toward))))
+        last[:] = [np.sign(air) * cl_wet, np.sign(air) * cl]
         return cl, margin
 
     monkeypatch.setattr(ventilation, "ventilated_cl", counted)
     device = _engine(lift=lift)
     engine = _reference(lift=lift)
     mine, his = engine.new_state(), device.new_state()
-    parts = len(craft("minipoc")[2].part_names)
+    lay = craft("minipoc")[2]
+    parts = len(lay.part_names)
     amounts = tuple((1.0, -1.0, 0.4, 0.0)[k % 4] for k in range(parts))
     pose = _pose()
     for k in range(STEPS):
         air = _air(amounts) if k < STEPS - 2 else _air((0.0,) * parts) if k == STEPS - 2 else None
         if air is not None:
-            air = _thick(air, (0, 1))
+            air = _convex(air, thick_parts, thin_parts)
         nu = _nu(sway_ms=0.5)
         expected = engine.finish(engine.start(mine, nu, {}, Calm(pose), air=air))
         found = device.finish(device.start(his, nu, {}, pose=pose, air=air))
@@ -85,6 +88,14 @@ def test_twin_of_a_ventilated_march(gpu, lift, monkeypatch):
         force, moment = _errors(found.part_wrench, expected.part_wrench)
         print(f"{lift} step {k}: force {force:.1e}, moment {moment:.1e}")
         assert max(force, moment) <= RUN_BAND
+        if air is not None and k < STEPS - 2:
+            assert expected.strip_wet is not None
+            toward_wet, toward = last
+            full = (np.abs(air.air) == 1.0) & (expected.strip_wet > 0.0)
+            stops = full & np.isin(lay.strip_part, thick_parts) & (toward_wet > 0.0)
+            below = full & np.isin(lay.strip_part, thin_parts)
+            assert stops.any() and below.any()
+            assert not toward[stops].any() and (toward[below] < 0.0).all()
         if air is None:
             assert found.air_margin is None and expected.air_margin is None
             continue
@@ -94,7 +105,6 @@ def test_twin_of_a_ventilated_march(gpu, lift, monkeypatch):
         assert _strips(found.lift_incidence, expected.lift_incidence) <= CL_BAND
         if lift == "factors" and k == STEPS - 2:
             assert not found.lift_incidence.any() and not expected.lift_incidence.any()
-    assert max(at_limit) > 0
 
 
 @pytest.mark.gpu
