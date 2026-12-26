@@ -43,7 +43,7 @@ from hydrosandbox.sim.simulator import (
     largest_span_m,
     wave_setup,
 )
-from hydrosandbox.sim.ventilation import CHANGE_TRAVEL, FlightAir
+from hydrosandbox.sim.ventilation import CHANGE_TRAVEL, FlightAir, change_shape
 from hydrosandbox.sim.ventilation_limits import (
     START_MARGIN,
     STEEP_RAD,
@@ -218,7 +218,8 @@ class Tip(NamedTuple):
     """`wet`, `air`, `free`: the lift coefficient wet, with air on the upper half, and with air and
     no limit at 0. `ratio`: the start ratio of the upper half. `starts`: air goes to it. `out`: the
     height of the tip above calm water, chords of the wing. `fitted`: the start with `TIP_OUT` in
-    chords of the wing, as in the fit (`FlightAir` reads it in chords of the strip at the tip)."""
+    chords of the wing, as in the fit (`FlightAir` has the largest chord of the strips of the half
+    and the height of its highest strip corner)."""
 
     wet: float
     air: float
@@ -430,10 +431,11 @@ def wet(pool: ProcessPoolExecutor) -> None:
                   f"| {part.min():+.0%} | {part.max():+.0%} |")
 
 
-def march(case: tuple[str, float, int]) -> tuple[Any, Any]:
+def march(case: tuple[str, float, int], start: float = 5.0, end: float = 25.0
+          ) -> tuple[Any, Any]:
     """The travel (chords) and the side force coefficient of a strut at 25 deg, 2 chords deep,
-    `Fn_h` 4, in a march with the section tables of the reference boat: 5 chords wet, the change to
-    air over `CHANGE_TRAVEL` chords, to 25 chords."""
+    `Fn_h` 4, in a march with the section tables of the reference boat: `start` chords wet, the
+    change to air of a flight (`change_shape` over `CHANGE_TRAVEL` chords), to `end` chords."""
     name, share, strips = case
     chord, aspect = 0.1, 2.0
     speed = 4.0 * math.sqrt(G * aspect * chord)
@@ -451,10 +453,10 @@ def march(case: tuple[str, float, int]) -> tuple[Any, Any]:
             break
     state, faces = engine.new_state(gamma), strip_faces(craft, lay)
     step_travel = speed * solve.dt_s / chord
-    travel = step_travel * np.arange(1.0, round(25.0 / step_travel) + 1.0)
+    travel = step_travel * np.arange(1.0, round(end / step_travel) + 1.0)
     found = []
     for done in travel:
-        amount = min(max((done - 5.0) / CHANGE_TRAVEL, 0.0), 1.0)
+        amount = float(change_shape(np.clip((done - start) / CHANGE_TRAVEL, 0.0, 1.0)))
         air = AirInput(np.full(len(lay.te_ring), amount), faces) if amount else None
         step = engine.finish(engine.start(state, nu, {}, Calm(pose), air=air))
         assert step.part_wrench is not None, step.health_lines

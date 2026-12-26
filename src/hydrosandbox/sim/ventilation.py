@@ -53,7 +53,10 @@ water, or when its air has no source:
 - air from the surface: no path, and each point `CLEAR_DEPTH` or more deep, in the largest
   chord of its strips.
 
-**The change** is a straight line over `CHANGE_TRAVEL` chords of travel.
+**The change** takes `CHANGE_TRAVEL` chords of travel, for the start and the return. The state has
+the linear part of it (`AirState.amount`); the load law and `UnitAir.air` get its `change_shape`.
+Near the end of the change the load of a strut goes 10 to 13 % of the wet load below its final
+value (0012 and 4412 at 25 degrees); no test confirms this.
 
 Limits: a captive case, a prescribed march, a trim, a linear model and the straight wake of a low
 speed (`sim.low_speed`) have no air. The paths read the plane of the step, not the local sea. The
@@ -108,7 +111,7 @@ if TYPE_CHECKING:
     from hydrosandbox.sim.engines import EngineStep  # it imports the simulator, which imports this
 
 __all__ = ["VENTILATION_ENDED_KIND", "VENTILATION_STARTED_KIND", "VENTILATION_WET_FAULT_KIND",
-           "AirState", "FlightAir", "UnitAir", "flight_air", "surface_lines",
+           "AirState", "FlightAir", "UnitAir", "change_shape", "flight_air", "surface_lines",
            "wet_fault_line"]
 
 Array = NDArray[np.float64]
@@ -141,6 +144,13 @@ AIR_DENSITY_KGM3: Final = 1.225
 """ISO 2533 at sea level."""
 
 
+def change_shape(amount: Array) -> Array:
+    """The part of the air that the load law gets at the linear part `amount` (0 to 1) of the
+    change: `s^2 (3 - 2 s)`, with a slope of 0 at the two ends. No source (choice): with a straight
+    line the load depends on the time step at the end of the change."""
+    return amount * amount * (3.0 - 2.0 * amount)
+
+
 def choked(froude: float, drag_coefficient: float, area_m2: float, thickness_m: float,
            density_kgm3: float) -> bool:
     """True when the cavity of a foil on a ventilated strut closes (`elata1967` eq. 23)."""
@@ -153,8 +163,8 @@ def choked(froude: float, drag_coefficient: float, area_m2: float, thickness_m: 
 class UnitAir:
     """The ventilation of one unit at a step (`Outputs.ventilation`).
 
-    - `air`: the part of the change that is done, from -1 to 1. Above 0: air on the upper side;
-      below 0: on the lower side; 0: wet.
+    - `air`: the part of the air in the load, from -1 to 1 (`change_shape`). Above 0: air on the
+      upper side; below 0: on the lower side; 0: wet.
     - `load`: `C`, the wet load coefficient, above 0 toward the upper side.
     - `start_ratio`: the size of the angle over its start limit. Above 1 the air starts, if there is
       a path and, on a strut, if the air can stay.
@@ -176,10 +186,11 @@ class AirState:
     """The ventilation state of a flight, U units. Its arrays are never written: `FlightAir.step`
     makes a new state, so the copies of a flight can share it.
 
-    `on`: the unit has air or gets it. `side` (+1 upper, -1 lower). `amount` (0 to 1): the part of
-    the change that is done. `blocked`: a choked foil part. `origin`: where the air of the unit came
-    from (0 none, 1 the surface, 2 a strut). `load`, `start`, `stay` (the two ratios of `UnitAir`)
-    and `path` (the numbers of `origin`): the values of the last step."""
+    `on`: the unit has air or gets it. `side` (+1 upper, -1 lower). `amount` (0 to 1): the part
+    of the travel of the change that is done, linear. `blocked`: a choked foil part. `origin`:
+    where the air of the unit came from (0 none, 1 the surface, 2 a strut). `load`, `start`,
+    `stay` (the two ratios of `UnitAir`) and `path` (the numbers of `origin`): the values of the
+    last step."""
 
     on: NDArray[np.bool_]
     side: Array
@@ -364,8 +375,9 @@ class FlightAir:
 
     def units(self, state: AirState) -> Mapping[str, UnitAir]:
         """`state` by unit, for a reader."""
+        air = state.side * change_shape(state.amount)
         return MappingProxyType({
-            name: UnitAir(float(state.side[u] * state.amount[u]), float(state.load[u]),
+            name: UnitAir(float(air[u]), float(state.load[u]),
                           float(state.start[u]), float(state.stay[u]),
                           (None, "surface", "strut")[int(state.path[u])])
             for u, name in enumerate(self.names)})
@@ -541,7 +553,7 @@ class FlightAir:
         made = replace(made, on=on, side=side, amount=amount, blocked=blocked, origin=origin)
         if not amount.any():
             return made, self._dry_input(state), tuple(lines)
-        air = AirInput((side * amount)[self._unit], self._faces)
+        air = AirInput((side * change_shape(amount))[self._unit], self._faces)
         return replace(made, given=True), air, tuple(lines)
 
     def _dry_input(self, state: AirState) -> AirInput | None:

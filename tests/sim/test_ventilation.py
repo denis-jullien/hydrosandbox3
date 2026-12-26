@@ -28,6 +28,7 @@ from hydrosandbox.sim.ventilation import (
     VENTILATION_WET_FAULT_KIND,
     AirState,
     FlightAir,
+    change_shape,
     choked,
     flight_air,
 )
@@ -240,8 +241,15 @@ def test_a_strut_starts_above_its_angle_and_returns_at_its_froude_number(way):
     _, lines = flight.step(slip_deg=21.1 * way, strut_0=load)
     assert _kinds(lines) == [(VENTILATION_STARTED_KIND, "strut_0")]
     assert lines[0].number == pytest.approx(21.1 / 21.0) and "21.1 deg" in lines[0].text
-    # The change: 3.5 chords of travel, a straight line; the air is on the low-pressure side.
-    assert flight.of("strut_0").air == pytest.approx(side * SPEED_MS * 0.004 / (3.5 * CHORD_M))
+    # The change: 3.5 chords of travel. The state is linear; the engine and the output have the
+    # smooth shape of it. The air is on the low-pressure side.
+    u, share = flight.rule.names.index("strut_0"), SPEED_MS * 0.004 / (3.5 * CHORD_M)
+    for k in (1, 2, 3):
+        assert flight.state.amount[u] == pytest.approx(k * share)
+        shape = (k * share) ** 2 * (3.0 - 2.0 * k * share)
+        assert flight.of("strut_0").air == pytest.approx(side * shape)
+        air, _ = flight.step(slip_deg=10.0 * way, strut_0=load, margin=-1.0)
+        assert air is not None and np.abs(air.air).max() == abs(flight.of("strut_0").air)
     for _ in range(CHANGE_STEPS):
         air, _ = flight.step(slip_deg=10.0 * way, strut_0=load, margin=-1.0)
     assert flight.of("strut_0").air == side and air is not None and set(air.air) == {0.0, side}
@@ -265,6 +273,24 @@ def test_the_return_of_a_strut_reads_the_load_of_the_wet_flow():
         _ventilate(flight, slip_deg=25.0, strut_0=side)
         assert len(flight.step(slip_deg=5.0, strut_0=side * load * BACK_LOAD, share=share)[1]) == lines
         assert flight.of("strut_0").load == pytest.approx(side * load * BACK_LOAD)
+
+
+def test_the_shape_of_the_change_has_no_jump_in_its_speed():
+    assert change_shape(np.array([0.0, 0.25, 0.5, 1.0])).tolist() == [0.0, 0.15625, 0.5, 1.0]
+    small = 1e-4
+    ends = change_shape(np.array([small, 1.0 - small]))
+    assert ends[0] / small < 4e-4 and (1.0 - ends[1]) / small < 4e-4
+
+
+def test_half_the_time_step_does_not_change_the_load_of_the_change():
+    """The march of `scripts/validate_ventilation.py` (0012, 25 deg, `Fn_h` 4) with 6 strips: 1 chord wet,
+    then the change. Less than 5 % of the wet load at each step (a straight line: 5.4 %)."""
+    from scripts.validate_ventilation import march
+
+    (travel, load), (at, fine) = (march(("0012", share, 6), 1.0, 6.0) for share in (1.0, 0.5))
+    change = np.abs(np.interp(travel, at, fine) - load) / np.interp(1.0, travel, load)
+    print(f"the largest change: {change[travel > 1.0].max():.2%}")
+    assert change[travel > 1.0].max() < 0.05
 
 
 def test_a_strut_starts_only_where_its_air_can_stay():

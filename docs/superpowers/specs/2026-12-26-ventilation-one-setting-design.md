@@ -144,6 +144,10 @@ prints this two times; `young2017` eq. 23 prints the opposite sign, and is wrong
   the foil of the SiFly are in this group, so their force with air is **less severe than today**.
 - **Time of the change: 3.5 chords of travel** for start and return **[choice]**. Measured: 1.4 to 2.1
   (`waid1968`), 3.5 and 7 (`aguiarferreira2026`).
+- **Shape of the change:** `s²(3 - 2s)` of the linear part `s` of the travel, for start and return
+  **[choice, no source]**. Half the time step then changes the load by 2.7 % of the wet load or less at each
+  step (a straight line: 5.4 %). Near the end of the change the load goes 10 to 13 % of the wet load
+  below its final value (a straight line: 21 to 26 %), and no test confirms this dip.
 - **Outputs** for each strut and foil half (`outputs.ventilation`):
 
 | Field | Meaning |
