@@ -311,6 +311,7 @@ Task 5 fills this section.
 | Waves | A start in waves was measured 2 to 7 degrees earlier. The rule reads the angle and the depth in the wave, not its disturbance |
 | Tip vortex of a submerged tip | Can bring air (`brentjes1964`, `binns2017`). Not in the model: its three starts are missed and are not in the 44 |
 | Aft foil | Its angle has no downwash of the front foil, so its start is early |
+| Chord of `Fr_c` at a foil tip | A flight has the mean chord of the half, the tests have the chord at the centre. At 7 m/s the start limit of the elliptic wing is 4.75 degrees, not 5.14 (about 7 % low), and that of the tapered wing 4.51 (12 % low). So the start is early. No point of the 44 changes |
 | One state for a whole strut or foil half | It starts and returns as a whole. A partly ventilated half does not exist in the model: the two worst lift points of section 2 come from this |
 | Air on all strips at the same time | In a flight the air does not go from the surface down |
 | Wet load | -62 to +65 % against the tests (section 4) |
