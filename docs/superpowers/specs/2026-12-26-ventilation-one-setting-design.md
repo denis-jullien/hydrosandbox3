@@ -59,8 +59,8 @@ side of the air.
   least 1.23 times the return angle for `Fn_h` 0.6 to 14, or there is no start.
 
 **Why an angle and not a load.** For smooth struts the scatter of the start is a factor 1.28 with the
-angle and 1.59 with the load. The calculated wet load has an error of -62 to +65 % against the tests, and an
-angle does not have this error.
+angle and 1.59 with the load. The calculated wet load has an error of -79 to +65 % against the tests (to
++265 % with cavitation), and an angle does not have this error.
 
 **Scores** (495 measured starts, 178 points that stayed wet, 255 returns, 139 points that kept
 their air). Right: within 25 % of the measured angle (start) or speed (return).

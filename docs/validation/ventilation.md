@@ -299,8 +299,9 @@ return speed of eq. 4.5 for each load:
 | 3 | 0.271 | 0.157 | 1.03 | 1.35 |
 | 4 | 0.265 | 0.157 | 1.04 | 1.35 |
 
-The measured load is higher at a low speed, where the return occurs. The model does not have this, so here it
-returns at an `Fn_h` that is 30 to 50 % too high: too early.
+Here the model returns at an `Fn_h` that is 30 to 50 % too high: too early. 30 % comes from a load that is 41 %
+low also at `Fn_h` 4. The rest, up to 50 %, comes from the speed: the measured load is higher at a low
+speed, where the return occurs, and the model does not have this.
 
 ## 5. The solver
 
