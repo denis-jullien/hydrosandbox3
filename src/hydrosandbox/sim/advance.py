@@ -1517,8 +1517,8 @@ def advance(
     air_lines: tuple[HealthLine, ...] = ()
     air_state, wet_flow = state._air, state._wet_flow
     can_ventilate = state._context.air is not None and not straight
-    if straight and state._context.air is not None:
-        air_state = state._context.air.start()
+    if straight and air_state is not None and state._context.air is not None:
+        air_state, air_lines = state._context.air.stop(air_state)
     sea_step: SeaStep | None = None
     if sea is None:
         began = time.perf_counter()

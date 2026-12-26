@@ -289,6 +289,13 @@ class FlightAir:
         return AirState(off, np.ones(units), none, off, none, none,
                         np.zeros(units, dtype=np.int64))
 
+    def stop(self, state: AirState) -> tuple[AirState, tuple[HealthLine, ...]]:
+        """The state of a step with the straight wake, which has no air, and a line for each unit
+        of `state` that had air and had not started to return."""
+        return self.start(), tuple(
+            self._ended(u, "the straight wake of a low speed has no air")
+            for u in np.flatnonzero(state.on).tolist())
+
     def units(self, state: AirState) -> Mapping[str, UnitAir]:
         """`state` by unit, for a reader."""
         return MappingProxyType({
@@ -364,8 +371,7 @@ class FlightAir:
 
         def end(u: int, cause: str) -> None:
             on[u] = False
-            lines.append(VENTILATION_ENDED_KIND.line(
-                f"{self.names[u]}: the ventilation ends: {cause}", subject=(self.names[u],)))
+            lines.append(self._ended(u, cause))
 
         back = late_return(froude) if setting == "severe" else closure
         for u in np.flatnonzero(self._strut).tolist():
@@ -432,6 +438,10 @@ class FlightAir:
         speed = float(np.linalg.norm(nu[:3]))
         drag = -float(force @ nu[:3]) / speed
         return drag / (0.5 * self.density_kgm3 * speed**2 * feed.area_m2)
+
+    def _ended(self, u: int, cause: str) -> HealthLine:
+        return VENTILATION_ENDED_KIND.line(
+            f"{self.names[u]}: the ventilation ends: {cause}", subject=(self.names[u],))
 
     def _started(self, u: int, load: float, limit: float, setting: str, cause: str, side: float
                  ) -> HealthLine:

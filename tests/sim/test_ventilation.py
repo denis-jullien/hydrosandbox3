@@ -18,6 +18,7 @@ import hydrosandbox as hs
 from hydrosandbox.project.document import from_document, to_document
 from hydrosandbox.sim.actuators import Command
 from hydrosandbox.sim.advance import STEP_STOPPED_BY_ERROR_KIND
+from hydrosandbox.sim.low_speed import STRAIGHT_WAKE_KIND
 from hydrosandbox.sim.sea_report import POINTS_ABOVE_SEA_KIND
 from hydrosandbox.sim.ventilation import (
     VENTILATION_ENDED_KIND,
@@ -472,6 +473,24 @@ def test_a_fault_of_the_wet_flow_gives_a_line():
     out = setup.sim.advance(state, command)
     assert out.stepped
     assert not [line for line in out.health_lines if line.kind == VENTILATION_WET_FAULT_KIND]
+
+
+@pytest.mark.gpu
+def test_the_change_to_the_straight_wake_ends_the_ventilation_with_a_line():
+    setup, state, out = _flown("severe", 1.5, 20,
+                               base=boat_solve().with_(straight_wake_below_ms=5.0))
+    wet = {name for name, unit in out[-1].ventilation.items() if unit.air == 0.0}
+    assert len(wet) < len(out[-1].ventilation)
+    command = Command(dict.fromkeys(setup.craft.controls(), 0.0), setup.sim._state_ids)
+    state[hs.flight.surge] = 3.5
+    after = setup.sim.advance(state, command)
+    assert STRAIGHT_WAKE_KIND in {line.kind for line in after.health_lines}
+    ended = [line for line in after.health_lines if line.kind == VENTILATION_ENDED_KIND]
+    assert {line.subject[0] for line in ended} == set(after.ventilation) - wet
+    assert all("straight wake" in line.text for line in ended)
+    assert not any(unit.air for unit in after.ventilation.values())
+    again = setup.sim.advance(state, command)
+    assert not [line for line in again.health_lines if line.kind == VENTILATION_ENDED_KIND]
 
 
 @pytest.mark.gpu
