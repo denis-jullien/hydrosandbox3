@@ -132,7 +132,7 @@ SEA_PLACES: Final = (0.21, 0.79)
 """The angle reads the sea at two strips of each lifting part, at these shares of its strips, with a
 straight line through them (choice: the cost of a step). They are the two Gauss points, so the mean
 over a part is nearly that of all strips: the largest error of the angle of a unit of the reference
-boat in a sea of 0.25 m and 2 s is 0.05 degrees."""
+boat in a sea of 0.25 m and 2 s is 0.10 degrees (with the boat 0.3 m up)."""
 VAPOUR_MARGIN_PA: Final = 101325.0 - 1700.0
 """The pressure of the atmosphere (ISO 2533) minus that of the vapour of water at 15 degrees C."""
 AIR_DENSITY_KGM3: Final = 1.225
@@ -157,8 +157,8 @@ class UnitAir:
     - `start_ratio`: the size of the angle over its start limit. Above 1 the air starts, if there is
       a path and, on a strut, if the air can stay.
     - `stay_ratio`: above 1 air can stay if something starts it. A strut: `Fn_h` over that of the
-      return (0 when the load is not toward the angle, or the air). A foil part: the size of the
-      angle over that of the return.
+      return (0 when the load is not toward the angle, or the air). A foil part: the
+      angle over that of the return (with air: the angle toward the air, 0 when it is not).
     - `path`: where the air can come from: `"surface"`, `"strut"` or None.
     """
 
@@ -455,7 +455,8 @@ class FlightAir:
         back = np.asarray(strut_return_froude(toward, deep / self._chord))
         back_angle = np.asarray(tip_return_angle(froude_c))
         start = size / limit * safe
-        stay = np.where(self._strut, froude / back, size / back_angle) * safe
+        held = np.where(state.on, np.maximum(state.side * angle, 0.0), size)
+        stay = np.where(self._strut, froude / back, held / back_angle) * safe
         surface = in_water & np.where(
             self._strut, np.minimum.reduceat(depths, self._starts) < 0.0,
             self._tip & (slope < math.sin(STEEP_RAD))

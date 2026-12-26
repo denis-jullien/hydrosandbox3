@@ -128,7 +128,7 @@ prints this two times; `young2017` eq. 23 prints the opposite sign, and is wrong
 - `|α₀| < 10/Fr_c` degrees **[fit, one source: `fridsma1963`, not tested]**;
 - the half has no air path and is 2 chords deep or more at each point (`brentjes1964`: 1.5 to 2)
   **[source]**;
-- its air came from a strut, and the strut is wet again or the cavity is choked;
+- its air came from a strut, the strut is wet again or the cavity is choked, and the tip has no path;
 - the half is out of the water.
 
 ## 6. The load, the time and the outputs
