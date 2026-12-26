@@ -202,6 +202,8 @@ tells: 24 of 34 for `"mild"`. (6) Check 4 is not possible: the book has no dimen
 - Drag: the present section drag stays. `harwood2016` and `young2017` measured only a small change on
   struts. For foils this is an assumption.
 - `hs.Solve(ventilation="auto" | "severe" | "mild" | "off")`. `"auto"` is the rule of section 4.
+  Changed on 2026-12-26 (Denis): the default is `"off"`, and `"auto"` keeps its setting while a part
+  has air.
 - Lines: `VENTILATION_STARTED`, `VENTILATION_ENDED`, with the part, the time, `C`, the limit and the
   air path. A line also tells when a section is thicker than 12 % (outside the tests). The present
   line "ventilation not modelled" goes away when the model is on.

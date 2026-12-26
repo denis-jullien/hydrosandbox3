@@ -163,6 +163,7 @@ from hydrosandbox.sim.hulls import FlightHulls, HullContact, HullStep
 from hydrosandbox.sim.linearize import VELOCITIES, velocity_steps
 from hydrosandbox.sim.low_speed import march_start, straight_step, straight_wake
 from hydrosandbox.sim.sea_report import (
+    POINT_ABOVE_SEA_AIR_STEP,
     POINT_ABOVE_SEA_STEP,
     POINTS_ABOVE_SEA_KIND,
     above_counts,
@@ -178,7 +179,7 @@ from hydrosandbox.sim.trim import (
     problem_of,
     terms_of,
 )
-from hydrosandbox.sim.ventilation import AirState, FlightAir, UnitAir
+from hydrosandbox.sim.ventilation import AirState, FlightAir, UnitAir, surface_lines
 from hydrosandbox.sim.water import Calm
 from hydrosandbox.solver.sea_step import SeaFit, SeaStep, sea_steps
 from hydrosandbox.solver.surface import Pose, pose_from
@@ -1500,6 +1501,7 @@ def advance(
     air: AirInput | None = None
     air_lines: tuple[HealthLine, ...] = ()
     air_state, wet_flow = state._air, state._wet_flow
+    can_ventilate = state._context.air is not None and not straight
     if straight and state._context.air is not None:
         air_state = state._context.air.start()
     sea_step: SeaStep | None = None
@@ -1576,8 +1578,9 @@ def advance(
                 found = cast(SeaFit, fit)  # not None: the sea branch above raises before
                 count = above_counts((sea_step,), found.points, found.foil)[0]
                 if count:
+                    text = POINT_ABOVE_SEA_AIR_STEP if can_ventilate else POINT_ABOVE_SEA_STEP
                     sea_line = POINTS_ABOVE_SEA_KIND.line(
-                        POINT_ABOVE_SEA_STEP.format(count=count), number=float(count))
+                        text.format(count=count), number=float(count))
     except BaseException:
         # The engine must not stay with a pending step (also after a KeyboardInterrupt). A flow
         # step that is done is one step ahead of the body: the state gets a fault. A flow step
@@ -1590,6 +1593,8 @@ def advance(
     began = time.perf_counter()
     flow = (engine.finish(pending) if pending is not None else
             straight_step(engine, state._context.layout, state._nu, wired, pose))
+    if can_ventilate:
+        flow = flow._replace(health_lines=surface_lines(flow.health_lines))
     wet_step: EngineStep | None = None
     if air is None:
         wet_flow = None

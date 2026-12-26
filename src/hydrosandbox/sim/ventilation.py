@@ -69,6 +69,7 @@ from hydrosandbox.mesh.mesh import Mesh
 from hydrosandbox.mesh.solve import Solve
 from hydrosandbox.solver.drag_tables import strip_runs
 from hydrosandbox.solver.layout import Layout
+from hydrosandbox.solver.reference.cut import FOIL_CUTS_SURFACE_KIND
 from hydrosandbox.solver.surface import Pose
 from hydrosandbox.solver.ventilation import AirInput, strip_faces
 from hydrosandbox.solver.wave_table import G_MS2
@@ -77,7 +78,7 @@ if TYPE_CHECKING:
     from hydrosandbox.sim.engines import EngineStep  # it imports the simulator, which imports this
 
 __all__ = ["VENTILATION_ENDED_KIND", "VENTILATION_STARTED_KIND", "AirState", "FlightAir",
-           "UnitAir", "flight_air"]
+           "UnitAir", "flight_air", "surface_lines"]
 
 Array = NDArray[np.float64]
 Setting = Literal["severe", "mild"]
@@ -502,6 +503,14 @@ def _thickness(lay: Layout) -> Array:
                     known[airfoil] = float(np.max(airfoil.thickness(x)))
             out[s] = (1.0 - mix) * known[run.airfoil_from] + mix * known[run.airfoil_to]
     return out
+
+
+def surface_lines(lines: tuple[HealthLine, ...]) -> tuple[HealthLine, ...]:
+    """The lines of an engine step for a flight with a ventilation rule: `cut.FOIL_CUTS_SURFACE`
+    without its words that ventilation is not modelled."""
+    return tuple(
+        replace(line, text=f"lifting foil {', '.join(line.subject)} cuts the surface")
+        if line.kind == FOIL_CUTS_SURFACE_KIND else line for line in lines)
 
 
 def flight_air(craft: Craft, mesh: Mesh, lay: Layout, solve: Solve) -> FlightAir | None:

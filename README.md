@@ -3076,10 +3076,11 @@ is new at each step, and the wake of a march above it; it goes back at 0.8 times
 backward the foils have no load from the flow, only their added mass. Each such step has the
 health line `straight_wake`. The limits and the measured values are in `hydrosandbox.sim.low_speed`.
 
-In a flight with section tables and a free surface, a strut or a foil half can ventilate: air goes to its
-low-pressure side and its load falls. `hs.Solve(ventilation=...)` is `"auto"` (the default: `"severe"`
-in a sea, `"mild"` in calm water), `"severe"`, `"mild"` or `"off"`. **Tests of the start differ by a
-factor of about 3, so fly `"severe"` and `"mild"`.** `outputs.ventilation` gives for each strut and
+In a flight with section tables and a free surface, a strut or a foil half can ventilate: air goes to
+its low-pressure side and its load falls. The model is off by default. `hs.Solve(ventilation=...)`
+is `"off"`, `"severe"`, `"mild"` or `"auto"` (`"severe"` in a sea, `"mild"` in calm water; it does
+not change while a part has air). **Tests of the start differ by a factor of about 3, so fly
+`"severe"` and `"mild"`.** `outputs.ventilation` gives for each strut and
 foil half the air, the load and the load over its start limit. The checks and the limits (sections of
 12 % or less) are in `docs/validation/ventilation.md`.
 

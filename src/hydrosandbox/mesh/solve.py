@@ -181,12 +181,12 @@ LOW_SPEED_FIELDS = ("straight_wake_below_ms",)
 """The low-speed setting of a `Solve` (SiFly take-off design, section 3). The document and the
 flow id hold it only when it is not None (the pattern of `SEA_FIELDS`)."""
 
-VENTILATIONS = ("auto", "severe", "mild", "off")
+VENTILATIONS = ("off", "auto", "severe", "mild")
 """The values of `Solve.ventilation` (ventilation design, 2026-12-25, section 7)."""
 
 VENTILATION_FIELDS = ("ventilation",)
 """The ventilation setting of a `Solve`. The document and the flow id hold it only when it is not
-`"auto"` (the pattern of `SEA_FIELDS`)."""
+`"off"` (the pattern of `SEA_FIELDS`)."""
 
 _MESH_FIELDS = (
     "dt_s", "reference_speed_ms", "speed_range_ms", "parts", "step_ratio_limits", *SAMPLING_FIELDS
@@ -482,11 +482,11 @@ class Solve:
       speed. The value has no source. A captive or a prescribed case and a trim do not read it.
       It is a flow setting. At the default it is not in the document.
     - `ventilation`: the air on the struts and the foils of a flight
-      (`hydrosandbox.sim.ventilation`). `"severe"`: early start, late return, the calculated wet
-      face. `"mild"`: late start, early return, a flat wet face. `"auto"` (the default):
-      `"severe"` in a sea and `"mild"` in calm water; no air when the load law cannot work (no
-      section tables, `lift="lattice"` or `free_surface="none"`: `"severe"` and `"mild"` are then
-      refused at the build). `"off"`: no air. A captive or a prescribed case and a trim have no
+      (`hydrosandbox.sim.ventilation`). `"off"` (the default): no air. `"severe"`: early start,
+      late return, the calculated wet face. `"mild"`: late start, early return, a flat wet face.
+      `"auto"`: `"severe"` in a sea and `"mild"` in calm water, and no air when the load law
+      cannot work (no section tables, `lift="lattice"` or `free_surface="none"`: `"severe"` and
+      `"mild"` are then refused at the build). A captive or a prescribed case and a trim have no
       air. It is a flow setting. At the default it is not in the document.
     - `solid_cuts`: the rule that chooses the cuts of a solid shape
       (`hydrosandbox.cad.solid_file`). `"lattice"`: the mesh reads the exact shape, which cuts
@@ -562,7 +562,7 @@ class Solve:
     solid_tolerance: float = SOLID_TOLERANCE
     sea_surface: Literal["plane", "calm"] = "plane"
     straight_wake_below_ms: float | None = None
-    ventilation: Literal["auto", "severe", "mild", "off"] = "auto"
+    ventilation: Literal["off", "auto", "severe", "mild"] = "off"
     declared_at: str = field(default_factory=caller_site, compare=False, repr=False)
     _changes: Mapping[str, PartChange] | None = field(default=None, repr=False)
     """The counts of `with_part` for the parts that `parts` gives no `PartMesh` for, by part

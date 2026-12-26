@@ -2,7 +2,8 @@
 
 2026-12-25. Design: `docs/superpowers/specs/2026-12-25-ventilation-design.md`, section 10. Code:
 `hydrosandbox.solver.ventilation` (the load) and `hydrosandbox.sim.ventilation` (the start and the
-return). Sources are named by their key in the corpus.
+return). Sources are named by their key in the corpus. `Solve.ventilation` is `"off"` by default;
+the flights here give the setting.
 
     OPENBLAS_NUM_THREADS=2 pixi run python scripts/validate_ventilation.py    # sections 1 and 2
     pixi run python scripts/ventilation_flights.py fly --vessel minipoc --folder <folder>   # 6

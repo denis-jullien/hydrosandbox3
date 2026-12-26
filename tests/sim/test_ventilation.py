@@ -17,6 +17,7 @@ from trim_craft import solve as solved_trim
 import hydrosandbox as hs
 from hydrosandbox.project.document import from_document, to_document
 from hydrosandbox.sim.actuators import Command
+from hydrosandbox.sim.sea_report import POINTS_ABOVE_SEA_KIND
 from hydrosandbox.sim.ventilation import (
     VENTILATION_ENDED_KIND,
     VENTILATION_STARTED_KIND,
@@ -29,6 +30,7 @@ from hydrosandbox.sim.ventilation import (
 )
 from hydrosandbox.solver.device.compare import RUN_BAND
 from hydrosandbox.solver.layout import layout
+from hydrosandbox.solver.reference.cut import FOIL_CUTS_SURFACE_KIND
 from hydrosandbox.solver.surface import pose_of
 
 SPEED_MS = 6.0
@@ -309,11 +311,19 @@ def test_a_state_is_not_written_by_a_step():
     assert not before.on.any() and not before.amount.any()
 
 
-def test_the_setting_has_no_trace_at_its_default():
+def test_the_default_is_off_with_no_trace_in_the_document_and_the_flow_id():
+    """A document with no `ventilation` (each file made before the model) is a solve with no
+    ventilation, with the flow id that it had. Each other value has a flow id of its own."""
     base = boat_solve()
-    given = base.with_(ventilation="severe")
-    assert "ventilation" not in to_document(base) and given.flow_id != base.flow_id
-    assert from_document(to_document(given)) == given
+    assert base.ventilation == "off" and "ventilation" not in to_document(base)
+    assert base.with_(ventilation="off").flow_id == base.flow_id
+    assert from_document(to_document(base)).ventilation == "off"
+    others = [base.with_(ventilation=setting) for setting in ("auto", "severe", "mild")]
+    assert len({base.flow_id, *(solve.flow_id for solve in others)}) == 4
+    for solve in others:
+        assert to_document(solve)["ventilation"] == solve.ventilation
+        assert from_document(to_document(solve)) == solve
+        assert solve.mesh_id == base.mesh_id
     with pytest.raises(hs.InvalidDefinition, match="ventilation"):
         base.with_(ventilation="full")
 
@@ -325,6 +335,7 @@ def test_a_build_with_no_load_law_refuses_a_given_setting():
     mesh = hs.mesh(craft, solve)
     lay = layout(craft, mesh)
     assert flight_air(craft, mesh, lay, solve) is None
+    assert flight_air(craft, mesh, lay, solve.with_(ventilation="auto")) is None
     with pytest.raises(hs.InvalidDefinition, match="section tables"):
         flight_air(craft, mesh, lay, solve.with_(ventilation="mild"))
 
@@ -383,6 +394,25 @@ def test_a_flight_with_a_large_slip_loses_its_side_force():
     second = setup.sim.advance(twin, command)
     assert _forces([first]) == _forces([second])
     assert first.ventilation == second.ventilation
+
+
+@pytest.mark.gpu
+def test_the_health_says_that_ventilation_is_not_modelled_when_it_is_off():
+    """The foils are at the surface of a sea. The line of a foil that cuts the plane and the line
+    of the points above the sea have these words with `"off"`, and not with a ventilation rule."""
+    sea = hs.Sea.jonswap(significant_height_m=0.2, peak_period_s=2.0, from_deg=0.0, seed=1)
+    for setting, words in (("off", True), ("severe", False)):
+        setup, state, _ = _flown(setting, 0.0, 1, base=coarse_boat_solve("image"))
+        lay = setup.sim._layout
+        foil = lay.corners[lay.ring_part == lay.part_names.index("front_foil")]
+        state._position = np.array([0.0, 0.0, -float(foil[..., 2].min())])
+        command = Command(dict.fromkeys(setup.craft.controls(), 0.0), setup.sim._state_ids)
+        lines = [line for _ in range(40)
+                 for line in setup.sim.advance(state, command, sea=sea).health_lines]
+        for kind in (FOIL_CUTS_SURFACE_KIND, POINTS_ABOVE_SEA_KIND):
+            texts = [line.text for line in lines if line.kind == kind]
+            assert texts, kind
+            assert all(("ventilation is not modelled" in text) == words for text in texts)
 
 
 @pytest.mark.gpu
