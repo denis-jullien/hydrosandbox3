@@ -45,7 +45,8 @@ def air_pass(
     """One thread for each strip, after `strip_factors`: `solver.ventilation.air_pass`. With
     `coupled` 1 `difference` has `cl_t - cl_l` of the tables on entry (`coupling_pass`), and gets
     0 on a strip with air: the residual of part B is that of the wet strips. With `apply` 1 the
-    correction goes into `incidence`."""
+    correction goes into `incidence`. A dry strip has no load: its step puts `incidence` back to
+    0."""
     s = wp.tid()
     ring = te_ring[s]
     g = ring_group[ring]
@@ -85,7 +86,7 @@ def air_pass(
         step = -correction
     if strip_wet[s] == 0.0:
         change = wp.float32(0.0)
-        step = wp.float32(0.0)
+        step = -correction
         past = wp.float32(0.0)
     if coupled != 0:
         if amount != 0.0:

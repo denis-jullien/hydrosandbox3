@@ -1218,7 +1218,8 @@ def step(
                                  settings.lift if coupled else None)
             d_alpha, air_margin = made_pass.d_alpha, made_pass.margin
             if strip_dry is not None:
-                d_alpha[strip_dry] = 0.0
+                # A dry strip has no load: its summed correction goes back to 0.
+                d_alpha[strip_dry] = -incidence[strip_dry]
                 air_margin[strip_dry] = 0.0
             if count == AIR_PASSES:
                 # The residual of part B is that of the wet strips.

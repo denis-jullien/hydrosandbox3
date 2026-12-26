@@ -8,13 +8,16 @@ import numpy as np
 import pytest
 from numpy.typing import NDArray
 
+from hydrosandbox.sea import Sea, SeaFrame
 from hydrosandbox.sim.water import Calm
 from hydrosandbox.solver.device.compare import RUN_BAND
 from hydrosandbox.solver.device.step import DeviceStepOutput
+from hydrosandbox.solver.sea_step import fit_points, sea_steps
+from hydrosandbox.solver.surface import depth, pose_of
 from hydrosandbox.solver.ventilation import AirInput, strip_faces
 
 from .cases import craft
-from .test_wave_twin import _engine, _errors, _nu, _pose, _reference
+from .test_wave_twin import SPEED_MS, _engine, _errors, _nu, _pose, _reference
 
 STEPS = 6
 CL_BAND = 2e-4
@@ -63,6 +66,71 @@ def test_twin_of_a_ventilated_march(gpu, lift):
         assert _strips(found.lift_incidence, expected.lift_incidence) <= CL_BAND
         if lift == "factors" and k == STEPS - 2:
             assert not found.lift_incidence.any() and not expected.lift_incidence.any()
+
+
+@pytest.mark.gpu
+@pytest.mark.parametrize("lift", ["factors", "coupled"])
+def test_twin_when_ventilated_strips_are_dry_and_then_wet_again(gpu, lift):
+    """Full air; the boat goes up, so each strip is dry; one step with air 0, then none; the
+    boat goes down with no air; then air on the first part. A strip that is dry in a step with an
+    `AirInput` has the correction 0 after it, in the two engines."""
+    device, engine = _engine(lift=lift), _reference(lift=lift)
+    mine, his = engine.new_state(), device.new_state()
+    parts = len(craft("minipoc")[2].part_names)
+    full, none = _air((1.0,) * parts), _air((0.0,) * parts)
+    first = _air((1.0,) + (0.0,) * (parts - 1))
+    march = [(full, 0.15)] * 4 + [(full, 0.9), (none, 0.9), (None, 0.9), (None, 0.15),
+                                  (None, 0.15)] + [(first, 0.15)] * 3
+    nu = _nu(sway_ms=0.5)
+    for k, (air, above_m) in enumerate(march):
+        pose = _pose(above_m)
+        expected = engine.finish(engine.start(mine, nu, {}, Calm(pose), air=air))
+        found = device.finish(device.start(his, nu, {}, pose=pose, air=air))
+        assert isinstance(found, DeviceStepOutput) and expected.part_wrench is not None
+        assert expected.strip_wet is not None and expected.lift_incidence is not None
+        dry = expected.strip_wet == 0.0
+        if above_m == 0.9:
+            assert dry.all() and not found.part_wrench.any()
+        else:
+            force, moment = _errors(found.part_wrench, expected.part_wrench)
+            print(f"{lift} step {k}: force {force:.1e}, moment {moment:.1e}")
+            assert max(force, moment) <= RUN_BAND, k
+        if air is not None:
+            assert found.lift_incidence is not None
+            assert not expected.lift_incidence[dry].any() and not found.lift_incidence[dry].any()
+
+
+@pytest.mark.gpu
+@pytest.mark.parametrize("lift", ["factors", "coupled"])
+def test_twin_of_a_ventilated_march_in_a_sea(gpu, lift):
+    """The sea graph, with joints and flaps that move and strips that are partly wet."""
+    device, engine = _engine(lift=lift), _reference(lift=lift)
+    mine, his = engine.new_state(), device.new_state()
+    _, mesh, lay, _ = craft("minipoc")
+    angles = {**dict.fromkeys(lay.flap_signals, 0.1), **dict.fromkeys(lay.joint_signals, 0.05)}
+    air = _air(tuple((1.0, -1.0, 0.4, 0.0)[k % 4] for k in range(len(lay.part_names))))
+    sea = Sea.jonswap(significant_height_m=0.2, peak_period_s=3.0, from_deg=60.0, seed=1)
+    points, weights = fit_points(lay)
+    corners = lay.geometry({}).corners
+    height_m = float(np.min(depth(pose_of(0.0, 0.0, 0.0), corners))) + 0.15
+    nu = _nu(sway_ms=0.5)
+    partly = 0
+    for k in range(STEPS):
+        time_s = k * mesh.solve.dt_s
+        frame = SeaFrame(np.array([SPEED_MS * time_s, 0.0, -height_m]), np.eye(3), time_s)
+        water = sea_steps(sea, (frame,), points, weights, "plane")[0]
+        moved = {signal: angle * (1.0 + 0.1 * k) for signal, angle in angles.items()}
+        expected = engine.finish(engine.start(mine, nu, moved, water, air=air))
+        found = device.finish(device.start(his, nu, moved, pose=water.plane, sea=water, air=air))
+        assert isinstance(found, DeviceStepOutput) and expected.part_wrench is not None
+        force, moment = _errors(found.part_wrench, expected.part_wrench)
+        print(f"{lift} step {k}: force {force:.1e}, moment {moment:.1e}")
+        assert max(force, moment) <= RUN_BAND, k
+        assert found.air_margin is not None and expected.air_margin is not None
+        assert _strips(found.air_margin, expected.air_margin) <= CL_BAND
+        assert expected.strip_wet is not None
+        partly += int(np.sum((expected.strip_wet > 0.0) & (expected.strip_wet < 1.0)))
+    assert partly > 0
 
 
 @pytest.mark.gpu

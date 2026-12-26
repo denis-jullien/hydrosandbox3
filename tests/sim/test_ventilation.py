@@ -7,11 +7,11 @@ from __future__ import annotations
 import math
 from dataclasses import replace
 from types import SimpleNamespace
-from typing import Any
+from typing import Any, Literal
 
 import numpy as np
 import pytest
-from trim_craft import boat_craft, boat_solve
+from trim_craft import TABLES, boat_craft, boat_solve, coarse_boat_solve
 from trim_craft import solve as solved_trim
 
 import hydrosandbox as hs
@@ -27,6 +27,7 @@ from hydrosandbox.sim.ventilation import (
     late_return,
     start_limits,
 )
+from hydrosandbox.solver.device.compare import RUN_BAND
 from hydrosandbox.solver.layout import layout
 from hydrosandbox.solver.surface import pose_of
 
@@ -300,14 +301,15 @@ HEIGHT_M = 0.15
 """The height of the reference boat at which its struts go through the surface."""
 
 
-def _flown(setting: str, sway_ms: float, steps: int = 40) -> tuple[Any, Any, list[Any]]:
+def _flown(setting: str, sway_ms: float, steps: int = 40, *, base: hs.Solve | None = None,
+           engine: Literal["warp", "reference"] = "warp") -> tuple[Any, Any, list[Any]]:
     """The reference boat with all velocities held, its struts through the surface, `sway_ms` from
-    the first step."""
-    from trim_craft import TABLES
-
-    solve = boat_solve().with_(free_surface="image", ventilation=setting,
-                               tables=hs.read_section_tables(TABLES / "boat"))
-    setup = boat_craft(settings=solve)
+    the first step. `base`: the solve before its surface, tables and `setting` (None:
+    `boat_solve()`)."""
+    solve = (boat_solve() if base is None else base).with_(
+        free_surface="image", ventilation=setting,
+        tables=hs.read_section_tables(TABLES / "boat"))
+    setup = boat_craft(settings=solve, engine=engine)
     setup = setup._replace(pins={**setup.pins, hs.flight.height: HEIGHT_M})
     trim = solved_trim(setup).trim
     state = setup.sim.state(trim, held=[
@@ -349,3 +351,22 @@ def test_a_flight_with_a_large_slip_loses_its_side_force():
     second = setup.sim.advance(twin, command)
     assert _forces([first]) == _forces([second])
     assert first.ventilation == second.ventilation
+
+
+@pytest.mark.gpu
+def test_the_two_engines_fly_the_same_ventilation():
+    """The coarse reference boat, 25 steps: each unit starts; the same air and the same lines."""
+    flights = [_flown("severe", 1.5, 25, base=coarse_boat_solve("image"), engine=engine)[2]
+               for engine in ("warp", "reference")]
+    for k, (found, expected) in enumerate(zip(*flights, strict=True)):
+        error = (np.abs(found.strip_force_n - expected.strip_force_n).max()
+                 / np.abs(expected.strip_force_n).max())
+        print(f"step {k}: strip force {error:.1e}")
+        assert error <= RUN_BAND, k
+        assert {n: u.path for n, u in found.ventilation.items()} == {
+            n: u.path for n, u in expected.ventilation.items()}
+        for name, unit in found.ventilation.items():
+            assert unit.air == pytest.approx(expected.ventilation[name].air, abs=1e-6)
+        assert [(line.kind, line.subject) for line in found.health_lines] == [
+            (line.kind, line.subject) for line in expected.health_lines]
+    assert all(unit.air != 0.0 for unit in flights[1][-1].ventilation.values())
