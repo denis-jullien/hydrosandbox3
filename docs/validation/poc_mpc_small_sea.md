@@ -138,10 +138,38 @@ With no noise the push (713 mm), `turn` and `speed` do not change with the estim
 
 The estimate is not the cause of the refused plans. The height in HS is over the calm surface: a sensor that measures the distance to the waves gives another input to the estimate, and that is not tested.
 
-## 8. Limits
+## 8. The cause of the refused plans (2026-12-26)
 
-- One flight for each case. The values are a choice between two prices, not a search.
+**The solver goes round in a circle; it is not short of iterations.** The inputs of each solve of `kt21_1` and `kt21_2` (price 1/9, noise) were recorded and solved again with one change at a time. The flights gave the same refusals at the same times (5 and 3).
+
+| Change | Refused, `kt21_1` | Refused, `kt21_2` | Most iterations |
+|---|---|---|---|
+| None (DAQP, 200 iterations) | 5 | 3 | 200 |
+| 2000 iterations | 5 | 3 | 2000 |
+| Cold start | 5 | 3 | 200 |
+| **No soft limit on the servo angles** | 0 | 0 | 110 |
+| HPIPM (interior point) in place of DAQP | 0 | 0 | 69 |
+| Price 1/100 | 8 or more | 8 or more | 200 |
+| Price 1/100, no soft limit on the servo angles | 0 | 0 | 162 |
+
+- Each servo angle has a soft limit (pycontrol `Servo.angle_limits`), and its command has a hard limit with the same values (`mpc_bounds`). The angle follows the command with a first-order lag, so it stays in the range if it starts there. The two sets of limits are almost copies, and DAQP (active set) finds no end when many speed limits are active.
+- The soft angle limits do nothing: without them the plans use a slack of 0, and DAQP and HPIPM, with and without these limits, give the same commands (to 0.001). The time of the QP goes down (median 0.82 to 0.65 ms and 1.04 to 0.75 ms on the PC).
+- FS2 and pycontrol are not changed.
+
+**Flights without these limits: no refused plan in six, but the new weights are not better at 21 kt with noise.** Height error, mm rms, three sequences of the noise:
+
+| Case | Weights before | Price 1/9, no soft angle limits |
+|---|---|---|
+| `kt21_1` | 159.6, 150.3, 151.8 | 169.5, 167.8, 151.0 |
+| `kt21_2` | 132.4, 159.8, 174.3 | 169.2, 148.7, 161.3 |
+| Mean | 154.7 | 161.3 (+4 %; each pair -7.5 to +27.8 %) |
+
+The noise sequence alone moves one case by up to 42 mm, so +4 % is not a clear difference. The new weights move the flaps faster (11.3 to 12.4 deg/s rms in place of 9.3 to 9.9). In one flight with the new weights (`kt21_2`, first sequence) a foil came out of the water. So the refused plans were not the cause of the missing gain. The gain of 19 % at 21 kt (section 4) is for no noise.
+
+## 9. Limits
+
+- One flight for each case (section 8: three sequences of the noise). The values are a choice between two prices, not a search.
 - Head seas only.
-- The sensors of the POC are not known (section 6).
+- The POC will have six radars (distance and Doppler speed) and a VN-300. The type of the radar is not known; positions: `poc_radar_layout.md`.
 
-Files: `~/claude-scratch/2026-12-25/small-sea/` (`model.py`, `force.py`, `node_v.py`, `table.py`; sections 3 to 6: `node_n.py`, `table2.py`); `~/claude-scratch/2026-12-25/noise-cause/split.py` (one error at a time), `bias.py` and `est.py` (the estimate); section 7: `small-sea/table3.py`, `table4.py`.
+Files: `~/claude-scratch/2026-12-25/small-sea/` (`model.py`, `force.py`, `node_v.py`, `table.py`; sections 3 to 6: `node_n.py`, `table2.py`); `~/claude-scratch/2026-12-25/noise-cause/split.py` (one error at a time), `bias.py` and `est.py` (the estimate); section 7: `small-sea/table3.py`, `table4.py`; section 8: `~/claude-scratch/2026-12-26/refused/` (`rec.py`, `replay.py`, `cmp.py`, `flt.py`).
