@@ -1,4 +1,4 @@
-# tests/solver/test_ventilation.py
+# tests/solver/test_ventilation_law.py
 """The load law of a ventilated strip (`solver.ventilation`; ventilation design 3)."""
 
 from __future__ import annotations
