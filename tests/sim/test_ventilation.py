@@ -198,6 +198,38 @@ def test_auto_is_severe_in_a_sea_and_mild_in_calm_water():
     assert sea.step(strut_0=load, in_sea=True)[1]
 
 
+@pytest.mark.parametrize("sea_first", [True, False])
+def test_auto_keeps_its_setting_while_a_unit_has_air(sea_first):
+    """The end or the start of a sea with air on a strut: the wet face, the time of the change and
+    the limit of the return stay until no unit has air. Then the next start has the new setting."""
+    flight = _Flight(_rule("auto"))
+    rule = flight.rule
+    setting = "severe" if sea_first else "mild"
+    other = "mild" if sea_first else "severe"
+    share = SPEED_MS * rule.dt_s / ({"severe": 2.0, "mild": 7.0}[setting] * CHORD_M)
+    flight.step(in_sea=sea_first, strut_0=0.8, margin=-1.0)
+    before, _ = flight.step(in_sea=sea_first, strut_0=0.8, margin=-1.0)
+    after, lines = flight.step(in_sea=not sea_first, strut_0=0.8, margin=-1.0)
+    assert before is not None and after is not None and not lines
+    assert after.faces is before.faces is rule._faces[setting]
+    assert flight.of("strut_0").air == pytest.approx(3.0 * share)
+    # The strut returns at the limit of its setting, and keeps the setting until it is wet.
+    natural, closure = (float(v[0]) for v in start_limits(np.array([FROUDE]),
+                                                          np.array([SIGMA_V])))
+    back = {"severe": float(late_return(np.array([FROUDE]))[0]), "mild": closure}[setting]
+    assert not flight.step(in_sea=not sea_first, strut_0=1.02 * back, margin=-1.0)[1]
+    assert len(flight.step(in_sea=not sea_first, strut_0=0.98 * back, margin=-1.0)[1]) == 1
+    while flight.of("strut_0").air > 0.0:
+        air, _ = flight.step(in_sea=not sea_first, margin=-1.0)
+        assert air is not None and (not flight.of("strut_0").air
+                                    or air.faces is rule._faces[setting])
+    flight.step(in_sea=not sea_first)
+    limit = {"severe": closure, "mild": natural}[other]
+    assert not flight.step(in_sea=not sea_first, strut_0=0.98 * limit)[1]
+    lines = flight.step(in_sea=not sea_first, strut_0=1.02 * limit)[1]
+    assert len(lines) == 1 and f"the {other} limit" in lines[0].text
+
+
 def _ventilate(flight: _Flight, steps: int = 30, **load: Any) -> list[Any]:
     lines: list[Any] = []
     for _ in range(steps):
@@ -351,6 +383,20 @@ def test_a_flight_with_a_large_slip_loses_its_side_force():
     second = setup.sim.advance(twin, command)
     assert _forces([first]) == _forces([second])
     assert first.ventilation == second.ventilation
+
+
+@pytest.mark.gpu
+def test_the_end_of_a_sea_makes_no_jump_of_the_load():
+    """`"auto"`, a sea of 1 mm that ends while all units have air: the step after the end changes
+    the side force no more than 5 % (with the setting changed at once: -102 N to -880 N)."""
+    setup, state, _ = _flown("auto", 1.5, 1)
+    command = Command(dict.fromkeys(setup.craft.controls(), 0.0), setup.sim._state_ids)
+    sea = hs.Sea.jonswap(significant_height_m=0.001, peak_period_s=3.0, from_deg=60.0, seed=1)
+    out = [setup.sim.advance(state, command, sea=sea if k < 60 else None) for k in range(63)]
+    assert all(abs(unit.air) == 1.0 for unit in out[59].ventilation.values())
+    side = [float(np.sum(o.strip_force_n[:, 1])) for o in out[59:]]
+    print("side force", [round(value, 1) for value in side])
+    assert max(abs(value - side[0]) for value in side) <= 0.05 * abs(side[0])
 
 
 @pytest.mark.gpu

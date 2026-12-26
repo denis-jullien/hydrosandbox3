@@ -40,7 +40,8 @@ number at the surface.
 chords) and `aguiarferreira2026` (3.5 to 7 chords). The straight line has no source.
 
 **`"auto"`** is `"severe"` in a sea and `"mild"` in calm water: eq. 16 is for calm water and a wave
-is a disturbance.
+is a disturbance. When a sea starts or ends while a unit has air, the setting stays until no unit
+has air: the two settings have different wet faces, and a change in one step is a jump of the load.
 
 Limits: a captive case, a prescribed march, a trim, a linear model and the straight wake of a low
 speed (`sim.low_speed`) have no air. The path of a tip reads the plane of the step, not the local
@@ -162,6 +163,8 @@ class AirState:
     """The loads of the last step of the wet flow (module docstring), or None with no air."""
     given: bool = False
     """True when the last step had an `AirInput`."""
+    setting: Setting | None = None
+    """The setting of the last step (`"auto"`: module docstring), or None before the first one."""
 
 
 @dataclass(frozen=True)
@@ -310,7 +313,9 @@ class FlightAir:
         last = state.last
         if last is None or last.drag is None or last.strip_wet is None:
             return state, None, ()
+        moving = bool(state.on.any() or state.amount.any())
         setting: Setting = (self.setting if self.setting != "auto"  # type: ignore[assignment]
+                            else state.setting if moving and state.setting is not None
                             else "severe" if in_sea else "mild")
         units = len(self.names)
         cl = last.drag.strip_cl
@@ -338,10 +343,10 @@ class FlightAir:
             self._tip & (np.minimum.reduceat(depths - TIP_DEPTH * self._tip_chord, self._starts)
                          < 0.0))
         path = surface.astype(np.int64)
-        moving = bool(state.on.any() or state.amount.any())
         if not moving and not np.any(surface & (ratio > 1.0)):
             # The usual step: nothing has air and nothing starts.
-            out = replace(state, load=load, ratio=ratio, path=path, given=False)
+            out = replace(state, load=load, ratio=ratio, path=path, given=False,
+                          setting=setting)
             return out, self._dry_input(state, setting), ()
 
         on, side, blocked = state.on.copy(), state.side.copy(), state.blocked.copy()
@@ -396,7 +401,7 @@ class FlightAir:
         amount = np.where(in_water, np.clip(state.amount + np.where(on, travel, -travel), 0.0, 1.0),
                           0.0)
         made = replace(state, on=on, side=side, amount=amount, blocked=blocked, load=load,
-                       ratio=ratio, path=path, given=False)
+                       ratio=ratio, path=path, given=False, setting=setting)
         if not amount.any():
             return made, self._dry_input(state, setting), tuple(lines)
         air = AirInput((side * amount)[self._unit], self._faces[setting])
