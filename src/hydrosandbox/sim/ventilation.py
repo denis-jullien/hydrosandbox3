@@ -445,6 +445,12 @@ def _words(at: list[Array]) -> list[str]:
     return [ends[0], *(middle if len(at) > 2 else []), ends[1]]
 
 
+def _place(eta: Array, line: int) -> float:
+    """The `eta` of the line `line` of a foil. The first and the last line are the ends, 0 and 1:
+    at a free tip the outermost line is inside the tip, and no strip is outside of it."""
+    return 0.0 if line == 0 else 1.0 if line == len(eta) - 1 else float(eta[line])
+
+
 def _joints(mesh: Mesh, lay: Layout, struts: list[bool]
             ) -> tuple[dict[int, list[float]], list[tuple[int, int, float]]]:
     """The places of the struts on each foil, and `(strut, foil, eta)` for each pair (module
@@ -454,7 +460,7 @@ def _joints(mesh: Mesh, lay: Layout, struts: list[bool]
     for item in mesh.junctions:
         a, b = index[item.part], index[item.other]
         if struts[a] and not struts[b]:
-            pairs.append((a, b, float(lay.lattice_of(b).eta[item.line])))
+            pairs.append((a, b, _place(lay.lattice_of(b).eta, item.line)))
         elif struts[b] and not struts[a]:
             pairs.append((b, a, float(item.end)))
     known = {strut for strut, _, _ in pairs}
@@ -471,7 +477,7 @@ def _joints(mesh: Mesh, lay: Layout, struts: list[bool]
             gaps = np.linalg.norm(foil.nodes[:, :, None] - end[None, None], axis=-1)
             if float(gaps.min()) <= reach:
                 line = int(np.unravel_index(int(gaps.argmin()), gaps.shape)[0])
-                pairs.append((p, q, float(foil.eta[line])))
+                pairs.append((p, q, _place(foil.eta, line)))
     cuts: dict[int, list[float]] = {}
     for _, foil, eta in pairs:
         cuts.setdefault(foil, []).append(eta)
