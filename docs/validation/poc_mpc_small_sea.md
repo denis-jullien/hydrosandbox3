@@ -154,7 +154,7 @@ The estimate is not the cause of the refused plans. The height in HS is over the
 
 - Each servo angle has a soft limit (pycontrol `Servo.angle_limits`), and its command has a hard limit with the same values (`mpc_bounds`). The angle follows the command with a first-order lag, so it stays in the range if it starts there. The two sets of limits are almost copies, and DAQP (active set) finds no end when many speed limits are active.
 - The soft angle limits do nothing: without them the plans use a slack of 0, and DAQP and HPIPM, with and without these limits, give the same commands (to 0.001). The time of the QP goes down (median 0.82 to 0.65 ms and 1.04 to 0.75 ms on the PC).
-- FS2 and pycontrol are not changed.
+- FS2 and pycontrol were not changed for this test. FS2 has no such limits since `2c6e1f1c`.
 
 **Flights without these limits: no refused plan in six, but the new weights are not better at 21 kt with noise.** Height error, mm rms, three sequences of the noise:
 

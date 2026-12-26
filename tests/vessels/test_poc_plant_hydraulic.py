@@ -207,3 +207,23 @@ def test_the_flight_after_a_reset_is_bit_equal(run: Run, plant: Plant):
     assert first[-1][3], "the record has no signals of the drive"
     assert plant.reset().epoch == 1
     assert flight() == first
+
+
+def test_the_run_with_sensors_reads_the_water_below_its_six_radars_and_the_attitude():
+    run = _loaded("plant_sensors.py")
+    plant = Plant(run)
+    try:
+        records = _fly(plant, run, 12)
+    finally:
+        plant.close()
+    radars = {f"radar_{end}_{side}" for end in ("bow", "mid", "aft") for side in ("port", "stbd")}
+    last = {sample.sensor: sample for record in records for sample in record.samples}
+    assert set(last) == {*radars, "imu"}
+    # 1.0 m from calm water to the body origin at pitch 0, and the radars 0.10 m above it. The
+    # A121 has 14.8 mm of noise in a frame, and its cone reads some mm more than the distance.
+    for name in radars:
+        found = [s.value.distance_m for r in records for s in r.samples
+                 if s.sensor == name and s.value is not None]
+        assert len(found) == round(12 * plant.dt_s * 380)
+        assert np.nanmean(found) == pytest.approx(1.10, abs=0.02), name
+    assert last["imu"].value.vel_body_ms[0] == pytest.approx(12.86, abs=0.2)

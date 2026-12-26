@@ -7,23 +7,29 @@ design 6.10, `docs/superpowers/specs/2026-12-21-poc-craft-design.md`; POC hydrau
 `hs.plant.load_run` does not change `sys.path`, so a run file cannot import this file.
 
 `trimmed` loads the craft file `poc.py` beside it, builds the simulator with the kept section
-tables and no sensors, and trims the craft as the acceptance of the craft does (design 6.9
-item 5): 25 kt (12.861 m/s), pitch 0, the body origin 1.0 m above calm water, the two sides tied,
-yaw 0; the flaps, the rakes and the shafts are free. The controller period is 0.05 s (4 steps of
+tables and the sensors that the run file gives (none by default), and trims the craft as the
+acceptance of the craft does (design 6.9 item 5): 25 kt (12.861 m/s), pitch 0, the body origin
+1.0 m above calm water, the two sides tied, yaw 0;
+the flaps, the rakes and the shafts are free. The controller period is 0.05 s (4 steps of
 0.0125 s), the period of the FS2 POC controller. The controller point is the origin of the FS2
 POC model, the Gomboc point (6.495, 0, 1.72875): at pitch 0 and the 1.0 m trim it is 2.72875 m
 above the water. It is not the centre of gravity. The environment variable `HS_STORE` gives the
 folder of the store with the kept section tables of the POC (the solve of the craft file has
 `tables="kept"`) and the tables of its hulls (`hs hull vessels/poc/poc.py --kept <folder>`).
 
+`hydraulics` gives a new drive with the Hopsan model `hydraulics/poc_fmu.fmu`, for a run with
+`lagged=False` (POC hydraulics design 5.3).
+
 Each value below has its origin, or the words "no source".
 """
 
 import math
 import os
+from collections.abc import Sequence
 from pathlib import Path
 
 import hydrosandbox as hs
+from hydrosandbox.plant import fmu_drive
 
 HERE = Path(__file__).resolve().parent
 KNOT_MS = 1852.0 / 3600.0  # one knot in m/s (1852 m in one nautical mile, 3600 s in one hour)
@@ -35,13 +41,39 @@ HEIGHT_M = 1.0  # the same decision; at pitch 0 the base line is 1.0 m above the
 CONTROLLER_POINT_M = (6.495, 0.0, -1.72875)
 
 
-def trimmed(lagged: bool = True, at_rest: bool = False) -> hs.plant.Run:
+# The rod of each thing: the prefix of its variables in the FMU (P port, S starboard), the lever
+# in m, the end angle and the sense. The origin of the levers, the end angles and the senses is
+# `hydraulics/README.md`, "Interface sign conventions" (design review 2026-12-15).
+LINKS = tuple(
+    fmu_drive.RodLink(f"{kind}_{side}", f"{kind}_{letter}", lever_m, math.radians(end_deg),
+                      retract_is_plus)
+    for kind, lever_m, end_deg, retract_is_plus in (
+        ("flap", 0.14, 15.0, True),
+        ("rake", 0.98, 4.0, False),
+        ("yaw", 0.25, 35.0, False),   # the sense is not known (module docstring)
+    )
+    for side, letter in (("port", "P"), ("stbd", "S"))
+)
+
+
+def hydraulics() -> fmu_drive.FmuDrive:
+    """A new drive. The internal step of 50 us and the settling of 2 s come from the measurement
+    of the design, section 4: against 20 us the angles differ by 0.06 deg or less (measured with the
+    actuator loop before 2026-12-23). After 2 s at the trim each surface is within 0.005 deg of its
+    reference (`docs/validation/poc_actuator_loop.md`, section 3)."""
+    return fmu_drive.FmuDrive(HERE / "hydraulics" / "poc_fmu.fmu", LINKS,
+                              internal_step_s=5e-5, settle_s=2.0)
+
+
+def trimmed(lagged: bool = True, at_rest: bool = False,
+            sensors: tuple[Sequence[hs.HeightRadar | hs.Vn300], hs.SensorSuite] | None = None,
+            ) -> hs.plant.Run:
     """The run of the POC at its trim, with no drive. With `lagged` False the flaps, the rakes and
     the yaw joints have no actuator (`Craft.without_actuators`), so a drive can move them; the
     propellers keep their lags. The mechanism id of that craft is another one, so its trim is its
     own, from the same pins and ties. With `at_rest` the solve is `full_band=1` of `poc.py` and the
     plant starts with the hulls on calm water, with no speed; the store then needs the drag tables
-    of that solve."""
+    of that solve. `sensors`: the sensor parts that the craft gets and the suite that reads them."""
     loaded = hs.load(HERE / "poc.py", params={"full_band": 1} if at_rest else {})
     if loaded.solve is None:
         raise hs.InvalidDefinition(f"{HERE / 'poc.py'} has no solve settings")
@@ -55,7 +87,11 @@ def trimmed(lagged: bool = True, at_rest: bool = False) -> hs.plant.Run:
         craft = craft.without_actuators("flap_port", "flap_stbd", "rake_port", "rake_stbd",
                                         "yaw_port", "yaw_stbd")
 
-    sim = hs.build(craft, hs.mesh(craft, solve), solve, store=hs.Store(Path(store_folder)))
+    parts, suite = ((), None) if sensors is None else sensors
+    if parts:
+        craft = craft.with_parts(*parts)
+    sim = hs.build(craft, hs.mesh(craft, solve), solve, store=hs.Store(Path(store_folder)),
+                   sensors=suite)
 
     # The trim of design 6.9 item 5, with the calls of `tests/vessels/test_poc_flight.py`: the
     # starboard command of each pair follows the port command; the pins are the speed, the height

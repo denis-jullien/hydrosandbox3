@@ -237,6 +237,8 @@ VESSELS: dict[str, Vessel] = {
                   strategies=("lqi", "mpc")),
     "poc_hydraulic": Vessel(ROOT / "vessels/poc/plant_hydraulic.py", "poc", "fcs_poc_controller",
                             False, strategies=("lqi", "mpc")),
+    "poc_sensors": Vessel(ROOT / "vessels/poc/plant_sensors.py", "poc", "fcs_poc_controller",
+                          False, strategies=("mpc_waves", "lqi", "mpc")),
 }
 """The vessels of `--vessel` (the FS2 names: `fcs_apps.ros.controller`, the console scripts of
 `fcs_controller_node`; `raise_once.py` flies the SiFly only; the POC has no tracking strategy)."""

@@ -117,8 +117,9 @@ __all__ = [
 ]
 
 FAST_PERIOD_S = 0.010
-"""A sensor with a period below this value is published best effort with depth 1 (the brief of
-task 8 of the plan: a 400 Hz sensor; no source for the limit)."""
+"""A sensor with a period below this value is published best effort with depth 10 (the brief of
+task 8 of the plan: a 400 Hz sensor; no source for the limit). A step of 12.5 ms has 5 samples of
+it: with depth 1 about half of them were lost."""
 
 VIEW_PERIOD_S = 0.050
 """The least sim time between two messages of `/fcs/view/loads` (live desk design 6.3)."""
@@ -128,7 +129,7 @@ MAX_STEPS_PER_CALL = 2000
 5 ms (no source). The steps of one call run in one callback, so the node reads no pause, reset or
 command until the call ends; a call with more steps is refused and makes no step."""
 
-_FAST = QoSProfile(depth=1, reliability=ReliabilityPolicy.BEST_EFFORT)
+_FAST = QoSProfile(depth=10, reliability=ReliabilityPolicy.BEST_EFFORT)
 RELIABLE_QOS = QoSProfile(depth=10, reliability=ReliabilityPolicy.RELIABLE)
 _CLOCK = QoSProfile(depth=1, reliability=ReliabilityPolicy.BEST_EFFORT)
 """The QoS of the subscription of `rclpy` to `/clock` (rclpy/time_source.py)."""
@@ -311,13 +312,13 @@ class PlantNode(Node):
 
     def _publish(self, record: StepRecord, *, samples: bool) -> None:
         self._clock.publish(Clock(clock=stamp(record.time_s)))
+        if samples:  # before the truth: a controller that flies from the sensors ticks on it
+            for sample in record.samples:
+                self._sensors[sample.sensor].publish(sample_msg(sample))
         self._truth.publish(truth_msg(record))
         self._actuators.publish(actuator_state_msg(record))
         if self._drive_state is not None:
             self._drive_state.publish(drive_state_msg(record))
-        if samples:
-            for sample in record.samples:
-                self._sensors[sample.sensor].publish(sample_msg(sample))
         self._tf.publish(TFMessage(transforms=[tf_of(record)]))
         self._joints.publish(joint_state_msg(record))
         if self._view_is_due(record):

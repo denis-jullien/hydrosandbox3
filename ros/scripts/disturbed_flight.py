@@ -55,7 +55,9 @@ class Case:
     push: tuple[float, float, float] | None = None
     """A force down at the centre of gravity: N, from s, for s."""
     sea: tuple[float, float, int] | None = None
-    """JONSWAP from ahead: height m, period s, seed."""
+    """JONSWAP: height m, period s, seed."""
+    from_deg: float = 0.0
+    """Where the sea comes from: 0 is from ahead, 90 from starboard, 180 from behind."""
     sets: tuple[tuple[str, float, float], ...] = ()
     """Parameters of the controller: name, value, at s."""
     seconds: float | None = None
@@ -106,6 +108,13 @@ CALM = {"start": Case(seconds=60.0),
 """Calm water at the start height of the POC: no change, and a change from 25 to 27 kt."""
 
 
+SIDES = {"beam_1": Case(sea=(0.5, 3.53, 1), from_deg=90.0),
+         "follow_1": Case(sea=(0.5, 3.53, 1), from_deg=180.0),
+         "short_1": Case(sea=(0.1, 1.39, 1))}
+"""The sea of `h05_1` from the side and from behind, and waves of about 3 m from ahead, which the
+FS2 wave estimator cannot forecast (`docs/validation/poc_waves.md`)."""
+
+
 VESSELS = {
     "minipoc": Vessel("vessels/minipoc/plant.py", 55.54, 20.0, 0.010, {
         "push": Case(push=(2000.0, 15.0, 0.15)),
@@ -114,8 +123,12 @@ VESSELS = {
         "push": Case(push=(5e5, 15.0, 0.5), sets=(LOW,)),
         "turn": Case(sets=TURN), "turn_sea": Case(sea=(1.0, 5.0, 1), sets=TURN),
         "sea1": Case(sea=(1.0, 5.0, 1), sets=(LOW,)),
-        "sea2": Case(sea=(1.0, 5.0, 2), sets=(LOW,)), **GROWING, **SPEEDS, **CALM}),
+        "sea2": Case(sea=(1.0, 5.0, 2), sets=(LOW,)), **GROWING, **SPEEDS, **SIDES,
+        **CALM}),
 }
+VESSELS["poc_sensors"] = dataclasses.replace(
+    VESSELS["poc"], run="vessels/poc/plant_sensors.py")
+"""The POC with its radars and its VN-300, for the strategy `mpc_waves`."""
 SETTLE_S = 5.0
 LOST_ROLL_DEG, LOST_PITCH_DEG, LOST_HEIGHT_M = 30.0, 10.0, 1.0
 AT_LIMIT_DEG = 0.05
@@ -146,7 +159,8 @@ def disturbed_run(vessel: Vessel, case: Case, hulls: bool, log: Path) -> Any:
     if case.sea is not None:
         height, period, seed = case.sea
         run = dataclasses.replace(run, sea=hs.Sea.jonswap(
-            significant_height_m=height, peak_period_s=period, from_deg=0.0, seed=seed))
+            significant_height_m=height, peak_period_s=period, from_deg=case.from_deg,
+            seed=seed))
     arm_m = float(sim.craft.body.cg_m[0])
     plain = sim.advance
     surfaces = [thing for thing in sim.craft.things() if not isinstance(thing, Propeller)]
@@ -189,7 +203,8 @@ def fly(name: str, case: str, label: str, folder: Path, strategy: str,
     if twice := own & {parameter for parameter, *_ in sets}:
         raise SystemExit(f"{case} sets {', '.join(sorted(twice))} itself")
     command = [sys.executable, str(ROOT / "ros/scripts/vessel_loop_gate.py"), "first-loop",
-               "--vessel", name, "--strategy", strategy, "--run", str(Path(__file__).resolve()),
+               "--vessel", name, "--strategy", strategy,
+               "--run", str(Path(__file__).resolve()),
                "--settle", str(SETTLE_S), "--seconds",
                str(vessel.cases[case].seconds or vessel.seconds), "--folder", str(folder),
                "--label", label]
@@ -367,7 +382,7 @@ def main() -> None:
     parser.add_argument("--case", action="append", default=None)
     parser.add_argument("--no-hulls", action="store_true",
                         help="fly: the cases with no hull load; report: these beside the others")
-    parser.add_argument("--strategy", choices=("lqi", "mpc"), default="lqi",
+    parser.add_argument("--strategy", choices=("lqi", "mpc", "mpc_waves"), default="lqi",
                         help="fly: the strategy of the node (default: %(default)s)")
     parser.add_argument("--set", type=_set_argument, action="append", default=[],
                         metavar="NAME=VALUE@T",

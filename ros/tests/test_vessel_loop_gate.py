@@ -416,6 +416,13 @@ def test_the_poc_with_hydraulics_has_its_run_file_and_the_node_of_the_poc():
     assert gate.VESSELS["poc_hydraulic"].strategies == ("lqi", "mpc")
 
 
+def test_the_poc_with_sensors_flies_from_them_by_default():
+    a = gate.parse(["first-loop", "--vessel", "poc_sensors", "--folder", "/x"])
+    assert a.run == gate.ROOT / "vessels/poc/plant_sensors.py" and a.run.is_file()
+    assert a.strategy == "mpc_waves"
+    assert gate.set_service("poc_sensors") == gate.set_service("poc")
+
+
 def test_the_sifly_from_rest_has_its_run_file_and_the_node_of_the_sifly():
     a = gate.parse(["first-loop", "--vessel", "sifly_take_off", "--folder", "/x"])
     assert a.run == gate.ROOT / "vessels/sifly/plant_take_off.py" and a.run.is_file()
