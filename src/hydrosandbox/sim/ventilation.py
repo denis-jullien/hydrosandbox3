@@ -463,6 +463,7 @@ def _joints(mesh: Mesh, lay: Layout, struts: list[bool]
             pairs.append((a, b, _place(lay.lattice_of(b).eta, item.line)))
         elif struts[b] and not struts[a]:
             pairs.append((b, a, float(item.end)))
+    pairs = list(dict.fromkeys(pairs))  # an end on an end has two junctions
     known = {strut for strut, _, _ in pairs}
     for p, is_strut in enumerate(struts):
         if not is_strut or p in known:

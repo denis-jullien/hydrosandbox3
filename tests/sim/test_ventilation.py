@@ -56,6 +56,23 @@ def _rule(setting: str, struts: tuple[float, ...] = (0.0,)) -> FlightAir:
     return FlightAir(craft, mesh, layout(craft, mesh), solve)
 
 
+def _mast_rule(tips: tuple[float, float], at_m: float, joined: bool) -> tuple[FlightAir, Any]:
+    """The rule and the mesh of a foil from `tips[0]` to `tips[1]` with a mast at y = `at_m`: with
+    a junction, or with its end half a chord above the foil."""
+    wing = hs.Airfoil.naca4("0012")
+    foil = hs.Foil("foil", tuple(hs.Section((0.0, y, DEPTH_M), CHORD_M, wing) for y in tips))
+    end_m = DEPTH_M if joined else DEPTH_M - 0.5 * CHORD_M
+    mast = hs.Strut("mast", (hs.Section((0.0, at_m, -0.2), CHORD_M, wing),
+                             hs.Section((0.0, at_m, end_m), CHORD_M, wing)),
+                    ends_on={"last": foil} if joined else {})
+    craft = hs.Craft("air", axes=hs.Axes.BODY, parts=[foil, mast],
+                     body=hs.Body(10.0, cg_m=(0.0, 0.0, 0.0), gyradius_m=(0.5, 0.5, 0.5)))
+    solve = hs.Solve(dt_s=0.004, reference_speed_ms=SPEED_MS, speed_range_ms=(5.0, 7.0),
+                     step_ratio_limits=(0.1, 10.0), ventilation="severe")
+    mesh = hs.mesh(craft, solve)
+    return FlightAir(craft, mesh, layout(craft, mesh), solve), mesh
+
+
 class _Flight:
     """The rule with loads by hand: `load` by unit name, 0 for the others."""
 
@@ -119,20 +136,20 @@ def test_the_units_of_a_foil_are_divided_at_its_struts():
 def test_a_strut_with_no_junction_at_a_foil_tip_does_not_cut_the_foil(tips, at):
     """An L-foil: the mast ends half a chord above the tip. The outermost line of the lattice is
     inside the tip, so its `eta` is not 0 or 1, and a cut there gives a part with no strip."""
-    wing = hs.Airfoil.naca4("0012")
-    foil = hs.Foil("foil", tuple(hs.Section((0.0, y, DEPTH_M), CHORD_M, wing) for y in tips))
-    mast = hs.Strut("mast", (hs.Section((0.0, at, -0.2), CHORD_M, wing),
-                             hs.Section((0.0, at, DEPTH_M - 0.5 * CHORD_M), CHORD_M, wing)))
-    craft = hs.Craft("air", axes=hs.Axes.BODY, parts=[foil, mast],
-                     body=hs.Body(10.0, cg_m=(0.0, 0.0, 0.0), gyradius_m=(0.5, 0.5, 0.5)))
-    solve = hs.Solve(dt_s=0.004, reference_speed_ms=SPEED_MS, speed_range_ms=(5.0, 7.0),
-                     step_ratio_limits=(0.1, 10.0), ventilation="severe")
-    mesh = hs.mesh(craft, solve)
-    rule = FlightAir(craft, mesh, layout(craft, mesh), solve)
+    rule, _ = _mast_rule(tips, at, joined=False)
     assert rule.names == ("foil", "mast")
     assert [(rule.names[f.foil], rule.names[f.strut]) for f in rule._feeds] == [("foil", "mast")]
     # The other end of the foil is a tip with an air path of its own.
     assert rule._tip.tolist() == [True, False]
+
+
+@pytest.mark.parametrize("tips", [(0.0, 0.5), (-0.5, 0.0)])
+def test_a_junction_at_a_foil_end_gives_one_pair(tips):
+    """The mesh has two junctions for an end on an end: the strut on the foil and the foil on the
+    strut."""
+    rule, mesh = _mast_rule(tips, 0.0, joined=True)
+    assert len(mesh.junctions) == 2
+    assert [(rule.names[f.foil], rule.names[f.strut]) for f in rule._feeds] == [("foil", "mast")]
 
 
 @pytest.mark.parametrize("setting", ["severe", "mild"])
