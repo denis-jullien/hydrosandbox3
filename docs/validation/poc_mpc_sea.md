@@ -5,7 +5,7 @@
 - **The two controllers keep the boat in flight up to 1.0 m of significant wave height**, at 21, 25 and 29 kt. The largest height error is 0.53 m in the measured spans. It is 0.75 m for `lqi` in `kt21_2` while the speed changes (11 s, before the span), and also 0.75 m for `mpc` in one of the four more seeds of `poc_mpc_estimate.md`. No foil comes out of the water.
 - **`mpc` holds the height less well than `lqi` in each of the 17 cases:** 1.1 to 2.2 times the error in the push and in the seas, and 15 against 3 mm in the calm turn.
 - **After a push of 500 kN for 0.5 s** `mpc` is back within 50 mm after 3.05 s and goes 0.75 m above the setpoint. `lqi` is back after 1.82 s and does not go above it.
-- **In 1.5 and 2.0 m** `mpc` is more than 1.0 m off in 4 of 4 flights, `lqi` in 2 of 4. In 6 of these 8 flights a foil comes out of the water, and HS does not model ventilation: from that time the flight is outside the model. The errors of these flights are over the whole time, so they do not show that the real boat stays up.
+- **In 1.5 and 2.0 m** `mpc` is more than 1.0 m off in 4 of 4 flights, `lqi` in 2 of 4. In 6 of these 8 flights a foil comes out of the water, and these flights were made without the ventilation model (now `Solve.ventilation`, `"off"` by default): from that time the flight is outside the model. The errors of these flights are over the whole time, so they do not show that the real boat stays up.
 - **The largest single cause found in the 1.0 m seas is the estimate of the outside force** (time constant 1 s): without it the error of `mpc` is 19 to 20 % smaller, with 10 s 17 to 18 %. **These are single flights:** in ten flights 10 s gives 22 % (range 4 to 36 %), and 15 % without one sea that a single wave group decides (`poc_mpc_estimate.md` section 2). In the 0.5 m sea it gives only 6 to 7 %; the cause there is not found (section 3).
 
 ## 1. Setup
@@ -139,6 +139,6 @@ The calm height error is the mean from 12 to 15 s of `push`, before the push. A 
 2. **The overshoot after a push:** explained in `poc_mpc_push.md` (the memory of the estimate, and a model with no wake delay between the foils). **The error in small seas:** explained in `poc_mpc_small_sea.md` (the price on the servo speed, no weight on the vertical speed, the late command). Before this: None of the weights of height, pitch, pitch rate and command solves them (`poc_mpc_estimate.md` section 5).
 3. **`servo_rate`:** keep 10. The gain of 5 is not in all cases (2.4).
 4. **The seas that the POC must handle:** the seas here are choices. The real requirement decides if 1.0 m is enough.
-5. **Above 1.0 m** a statement about the real boat needs ventilation in HS (stage 8).
+5. **Above 1.0 m** a statement about the real boat needs flights with ventilation (`Solve.ventilation`; `ventilation.md` gives its limits).
 
 Files: `~/claude-scratch/2026-12-24/poc-mpc-sea/` (`lqi`, `mpc`, `mpc_sr5`, `var_*`, the first run in `run1`, `doc_tables.py`, `order.py`, `phase.py`).
