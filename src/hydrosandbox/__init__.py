@@ -98,6 +98,7 @@ from hydrosandbox.project.sensitivity import Sensitivity, sensitivity
 from hydrosandbox.project.status import Status, StatusLine, status
 from hydrosandbox.sea import Sea, Swell, WindSea
 from hydrosandbox.sensors.a121 import A121Model
+from hydrosandbox.sensors.a212 import A212Model
 from hydrosandbox.sensors.radar_echoes import Footprint
 from hydrosandbox.sensors.suite import SensorSuite
 from hydrosandbox.sensors.vn300 import Vn300Model
@@ -116,6 +117,7 @@ __all__ = [
     "CONVENTIONS",
     "STRAIGHT",
     "A121Model",
+    "A212Model",
     "Airfoil",
     "AirfoilRun",
     "Axes",

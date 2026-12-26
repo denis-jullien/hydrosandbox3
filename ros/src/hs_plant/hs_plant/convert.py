@@ -7,8 +7,8 @@ Only `/tf` uses the axes of ROS (REP 103): the frame `map` is east, north, up (E
 `base_link` is forward, left, up (FLU).
 
 The None values of the models go on the wire as the comments of the messages of `hs_interfaces`
-tell: NaN for `RadarSample.temperature_c` and for the distance and the amplitude of a radar sample
-with no value; an empty array for a raw IMU vector of the VN-300.
+tell: NaN for `RadarSample.temperature_c` and for the numbers of a radar sample with no value; an
+empty array for a raw IMU vector of the VN-300.
 """
 
 import math
@@ -30,6 +30,7 @@ from hs_interfaces.msg import (
     PlantTruth,
     RadarSample,
     SeaTable,
+    SurfaceSample,
     ViewLoads,
     Vn300Sample,
 )
@@ -40,10 +41,15 @@ from hydrosandbox.plant import CommandMessage, Run, StepRecord
 from hydrosandbox.plant.fade import Fade
 from hydrosandbox.sea import Sea
 from hydrosandbox.sensors.a121 import A121Model, A121Value
+from hydrosandbox.sensors.a212 import A212Model, A212Value
 from hydrosandbox.sensors.element import Sample
 from hydrosandbox.sensors.vn300 import Vn300Model, Vn300Value
 
+SampleMessage = RadarSample | SurfaceSample | Vn300Sample
+"""The messages of the sensor topics."""
+
 __all__ = [
+    "SampleMessage",
     "Timing",
     "actuator_state_msg",
     "command_of",
@@ -170,13 +176,14 @@ def _product(a: tuple[float, float, float, float], b: tuple[float, float, float,
             aw * bz + ax * by - ay * bx + az * bw)
 
 
-def sample_msg(sample: Sample) -> RadarSample | Vn300Sample:
-    """The message of one sample, stamped with its `t_sample_s`. A `Vn300Value` gives a
-    `Vn300Sample`. An `A121Value`, or no value, gives a `RadarSample` (only a radar sample with
-    the status INVALID has no value: the VN-300 always gives one). Another value: `TypeError`."""
+def sample_msg(sample: Sample, kind: type[SampleMessage]) -> SampleMessage:
+    """The message of one sample, stamped with its `t_sample_s`, of the type `kind` that the
+    topic of its sensor has (`sensor_publication`). A sample with no value (a radar: INVALID, and
+    ACQUIRING of an A212) has NaN in its numbers. A value of another sensor than `kind`:
+    `TypeError`."""
     reason = sample.reason.name if sample.reason is not None else ""
-    value = sample.value
-    if isinstance(value, Vn300Value):
+    value, status = sample.value, sample.status.value
+    if kind is Vn300Sample and isinstance(value, Vn300Value):
         return Vn300Sample(
             stamp=stamp(sample.t_sample_s), quaternion_xyzw=value.quaternion_xyzw,
             omega_rad=value.omega_rad, vel_ned_ms=value.vel_ned_ms, vel_body_ms=value.vel_body_ms,
@@ -184,34 +191,38 @@ def sample_msg(sample: Sample) -> RadarSample | Vn300Sample:
             linear_accel_body_ms2=value.linear_accel_body_ms2, ins_status=value.ins_status,
             acceleration_valid=value.acceleration_valid,
             imu_accel_body_ms2=_optional(value.imu_accel_body_ms2),
-            imu_gyro_rad=_optional(value.imu_gyro_rad),
-            status=sample.status.value, reason=reason)
-    if value is None:
-        return RadarSample(stamp=stamp(sample.t_sample_s), distance_m=math.nan,
-                           amplitude=math.nan, status=sample.status.value, saturated=False,
-                           reason=reason, temperature_c=math.nan)
-    if isinstance(value, A121Value):
+            imu_gyro_rad=_optional(value.imu_gyro_rad), status=status, reason=reason)
+    if kind is SurfaceSample and (value is None or isinstance(value, A212Value)):
+        value = value or A212Value(math.nan, math.nan, math.nan, math.nan)
+        return SurfaceSample(
+            stamp=stamp(sample.t_sample_s), range_m=value.range_m,
+            normal_along=value.normal_along, normal_across=value.normal_across,
+            closing_ms=value.closing_ms, status=status, reason=reason)
+    if kind is RadarSample and (value is None or isinstance(value, A121Value)):
+        value = value or A121Value(math.nan, math.nan, False)
         temperature = math.nan if value.temperature_c is None else value.temperature_c
         return RadarSample(stamp=stamp(sample.t_sample_s), distance_m=value.distance_m,
-                           amplitude=value.amplitude, status=sample.status.value,
+                           amplitude=value.amplitude, status=status,
                            saturated=value.saturated, reason=reason, temperature_c=temperature)
     raise TypeError(f"sample_msg: the sample of {sample.sensor!r} has a value of type "
-                    f"{type(value).__name__}; the plant node publishes A121 and VN-300 samples")
+                    f"{type(value).__name__}, which is not a value of {kind.__name__}")
 
 
 def _optional(vector: tuple[float, float, float] | None) -> list[float]:
     return [] if vector is None else [float(v) for v in vector]
 
 
-def sensor_publication(model: object) -> tuple[type[RadarSample | Vn300Sample], float]:
+def sensor_publication(model: object) -> tuple[type[SampleMessage], float]:
     """The message type and the period (s) of the samples of a sensor model. A model that is not
-    an `A121Model` or a `Vn300Model`: `TypeError`."""
+    an `A121Model`, an `A212Model` or a `Vn300Model`: `TypeError`."""
     if isinstance(model, A121Model):
         return RadarSample, model.frame_period_s
+    if isinstance(model, A212Model):
+        return SurfaceSample, model.frame_period_s
     if isinstance(model, Vn300Model):
         return Vn300Sample, 1.0 / model.rate_hz
     raise TypeError(f"the sensor model {type(model).__name__} has no message; the plant node "
-                    "publishes the samples of A121Model and Vn300Model")
+                    "publishes the samples of A121Model, A212Model and Vn300Model")
 
 
 def plant_run_msg(run: Run, run_file: Path, mode: str, realtime_factor: float, epoch: int,

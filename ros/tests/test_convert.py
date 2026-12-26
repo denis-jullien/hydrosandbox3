@@ -14,7 +14,7 @@ import numpy as np
 import pytest
 from builtin_interfaces.msg import Time
 from diagnostic_msgs.msg import DiagnosticStatus
-from hs_interfaces.msg import ActuatorCommand, RadarSample, SeaTable, Vn300Sample
+from hs_interfaces.msg import ActuatorCommand, RadarSample, SeaTable, SurfaceSample, Vn300Sample
 from hs_plant.convert import (
     Timing,
     actuator_state_msg,
@@ -26,6 +26,7 @@ from hs_plant.convert import (
     sample_msg,
     sea_of,
     seconds,
+    sensor_publication,
     stamp,
     tf_of,
     truth_msg,
@@ -36,6 +37,7 @@ import hydrosandbox as hs
 from hydrosandbox.health import Kind
 from hydrosandbox.plant import CommandMessage, StepRecord, Truth, load_run
 from hydrosandbox.sensors.a121 import A121Value
+from hydrosandbox.sensors.a212 import A212Value
 from hydrosandbox.sensors.element import Sample, Status
 from hydrosandbox.sensors.vn300 import Vn300Value
 
@@ -168,26 +170,56 @@ def test_sea_of_empty_arrays_is_none_and_a_table_is_a_sea():
 def test_a_radar_sample_keeps_its_status_code_and_reason():
     coasting = Kind("radar_coasting")
     msg = sample_msg(Sample("radar_port", 0.1234, 0.125, A121Value(0.26, 0.0, False),
-                            Status.COASTING, coasting))
+                            Status.COASTING, coasting), RadarSample)
     assert isinstance(msg, RadarSample)
     assert (msg.status, msg.reason) == (Status.COASTING.value, "radar_coasting")
     assert (msg.distance_m, msg.amplitude, msg.saturated) == (0.26, 0.0, False)
     assert math.isnan(msg.temperature_c)
     assert (msg.stamp.sec, msg.stamp.nanosec) == (0, 123_400_000)
-    invalid = sample_msg(Sample("radar_port", 0.2, 0.2, None, Status.INVALID, Kind("no_echo")))
+    invalid = sample_msg(Sample("radar_port", 0.2, 0.2, None, Status.INVALID, Kind("no_echo")),
+                         RadarSample)
     assert isinstance(invalid, RadarSample)
     assert (invalid.status, invalid.reason, invalid.saturated) == (4, "no_echo", False)
     assert math.isnan(invalid.distance_m) and math.isnan(invalid.amplitude)
     good = sample_msg(Sample("radar_port", 0.2, 0.2, A121Value(0.3, 1.0, True, 25.0),
-                             Status.MEASURED))
+                             Status.MEASURED), RadarSample)
     assert isinstance(good, RadarSample)
     assert (good.status, good.reason, good.saturated, good.temperature_c) == (0, "", True, 25.0)
+
+
+def test_a_surface_sample_has_the_value_of_an_a212_and_nan_with_none():
+    msg = sample_msg(Sample("radar", 0.1, 0.105, A212Value(1.1, 0.02, -0.01, 0.3),
+                            Status.MEASURED), SurfaceSample)
+    assert isinstance(msg, SurfaceSample)
+    assert (msg.range_m, msg.normal_along, msg.normal_across, msg.closing_ms) == (
+        1.1, 0.02, -0.01, 0.3)
+    assert (msg.stamp.nanosec, msg.status, msg.reason) == (100_000_000, 0, "")
+    none = sample_msg(Sample("radar", 0.1, 0.105, None, Status.ACQUIRING,
+                             Kind("radar_acquiring")), SurfaceSample)
+    assert isinstance(none, SurfaceSample)
+    assert (none.status, none.reason) == (2, "radar_acquiring")
+    assert all(math.isnan(v) for v in (none.range_m, none.normal_along, none.normal_across,
+                                       none.closing_ms))
+
+
+def test_a_value_of_another_sensor_is_refused():
+    with pytest.raises(TypeError, match="A121Value"):
+        sample_msg(Sample("radar", 0.1, 0.1, A121Value(1.0, 1.0, False), Status.MEASURED),
+                   SurfaceSample)
+
+
+def test_an_a212_goes_out_as_surface_samples_at_its_frame_rate():
+    model = hs.A212Model("radar", "radar", frame_period_s=0.01, frame_measure_s=0.009,
+                         range_noise_m=0.002, closing_noise_ms=0.05, slope_spread=0.09,
+                         slope_floor=0.02, slope_noise_across=0.02, min_m=0.3, max_m=2.4,
+                         max_angle_deg=30.0)
+    assert sensor_publication(model) == (SurfaceSample, 0.01)
 
 
 def test_a_vn300_sample_keeps_the_order_of_its_fields():
     value = Vn300Value((0.1, 0.2, 0.3, 0.9), (1.0, 2.0, 3.0), (4.0, 5.0, 6.0), (7.0, 8.0, 9.0),
                        (0.1, 0.2, 0.3), (0.4, 0.5, 0.6), 2, True)
-    msg = sample_msg(Sample("imu", 0.0025, 0.0025, value, Status.OK))
+    msg = sample_msg(Sample("imu", 0.0025, 0.0025, value, Status.OK), Vn300Sample)
     assert isinstance(msg, Vn300Sample)
     assert list(msg.quaternion_xyzw) == [0.1, 0.2, 0.3, 0.9]  # scalar last, as the value
     assert list(msg.omega_rad) == [1.0, 2.0, 3.0]
@@ -197,7 +229,7 @@ def test_a_vn300_sample_keeps_the_order_of_its_fields():
     raw = Vn300Value(value.quaternion_xyzw, value.omega_rad, value.vel_ned_ms, value.vel_body_ms,
                      value.linear_accel_ned_ms2, value.linear_accel_body_ms2, 2, True,
                      (0.0, 0.0, -9.8), (0.1, 0.0, 0.0))
-    with_raw = sample_msg(Sample("imu", 0.0025, 0.0025, raw, Status.OK))
+    with_raw = sample_msg(Sample("imu", 0.0025, 0.0025, raw, Status.OK), Vn300Sample)
     assert isinstance(with_raw, Vn300Sample)
     assert list(with_raw.imu_accel_body_ms2) == [0.0, 0.0, -9.8]
     assert list(with_raw.imu_gyro_rad) == [0.1, 0.0, 0.0]

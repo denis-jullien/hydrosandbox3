@@ -44,4 +44,6 @@ x is from the transom; each pair is on the centre lines of the two hulls (y = 3.
 - No turn, no speed change, no movement of the radars with the pitch and the roll of the boat, no spray, no lost echoes, no hull waves below the radars. The pair at 1 m is behind the foils: the wake of the foils is not in the model.
 - The places on the real boat are not checked (structure, height, view of the water).
 
+Later on 2026-12-26: the radar is the A212 (`poc_a212.md`). Its Doppler speed is that of the water at the surface ("particle").
+
 Files: `~/claude-scratch/2026-12-26/radars/` (`lin.py`, `tab.py`, `summ.py`, `opt.py`, `best.py`, `conv.py`; `old/`: the first method).

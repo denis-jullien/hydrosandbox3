@@ -43,4 +43,6 @@ With an ideal rate from each radar (0.05 m/s of noise; the sensors were made in 
 - The sea is linear, with long crests from one direction.
 - The time on the i.MX95 is not measured.
 
+Later on 2026-12-26: the radar of the POC is the A212. HS has a model of it, with a Doppler speed. The flights with it are in `poc_a212.md`; `plant_sensors.py` now has A212 radars.
+
 Files: `~/claude-scratch/2026-12-26/waves/fly/` (folders `T` and `M`: `mpc`; `P`: `mpc_waves`; `D`, `W`: with and without the Doppler rate; `tab.py`, `radar_err.py`).

@@ -150,7 +150,7 @@ with a transient-local publisher. (3) `hs_interfaces/PlantRun`: the identity of 
 file, the craft name, its shape and mechanism ids, the mode, the step, the controller period, the
 sensors with their periods, the control names), the epoch and the pause state. The live desk added
 three fields (2026-12-18): `mesh_id` (the `mesh_id` of the solve of the run; the scene node checks
-it), `radar_names` (each A121 of the sensor suite, in the order of the suite) and
+it), `radar_names` (each A121 of the sensor suite, in the order of the suite; not an A212, which sends `SurfaceSample`) and
 `radar_half_angle_rad` (one for each radar name: the half angle of the cone of the core,
 `Footprint.half_angle_deg` in rad; the desk draws the range cones with it). The plant
 publishes it at the end of its start, after each reset and after each change of the pause; not

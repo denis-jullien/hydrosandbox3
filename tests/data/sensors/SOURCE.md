@@ -102,3 +102,20 @@ mss 0.02, craft at 12 m/s, sensor 1.0 m above the mean water, +-10 cm heave, +-2
 reference sea, not of the roughness `mss`, so the tests do not use it (fix round 1 of task 8).
 The a212sim per-frame error has spikes to +100 mm (later glints win the peak, `simulation.rst`);
 the range noise of the model is Gaussian.
+
+## A212 numbers of a212sim, origin `a212sim`
+
+`a212sim_a212.json` holds numbers copied on 2026-12-26 from the same radar repository, branch `A212`,
+commit c4df049. The scenario is the reference scenario of `doc/a212/simulation.rst` (above). They are
+results of a simulation. No A212 was measured above water.
+
+| Key | Value | Where | What |
+| --- | --- | --- | --- |
+| `r0_rmse_m` | 0.001962 | `tools/a212sim/results/covariance_consistency.json`, case `ref`, `r0_rmse` | error of the range in a frame |
+| `ux_rmse` | 0.0375 | same case, `ux_rmse` | error of the normal along the row |
+| `sigma_ux` | 0.08797 | same case, `sigma_ux_med` | spread of the slopes that the radar sees |
+| `wy_rmse_ms` | 0.05198 | same case, `wy_rmse` | error of the boresight speed at 12 m/s |
+| `clearance_rmse_m` | 0.0034 | `doc/a212/simulation.rst`, "Reference scenario" | error of the vertical clearance in a frame (a check of the model, not a setting) |
+| `slope_floor` | 0.020 | `doc/a212/processing.rst`, "Measurement message" | constant part of the slope error along the row |
+| `slope_noise_across` | 0.0245 | same section | slope error across the row |
+| `dwell_s` | 0.00925 | `doc/a212/simulation.rst`: 19 sweeps at 2.05 kHz | time of the measurement of a frame |

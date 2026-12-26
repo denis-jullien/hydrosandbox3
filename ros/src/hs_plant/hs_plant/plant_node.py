@@ -86,6 +86,7 @@ from std_srvs.srv import SetBool, Trigger
 from tf2_msgs.msg import TFMessage
 
 from hs_plant.convert import (
+    SampleMessage,
     Timing,
     actuator_state_msg,
     command_of,
@@ -189,7 +190,7 @@ class PlantNode(Node):
         self._plant = Plant(run, command_timeout_s=timeout_s, sea_fade_s=fade_s,
                             lockstep=self._lockstep)
 
-        self._sensors: dict[str, Publisher[Any]] = {}
+        self._sensors: dict[str, tuple[Publisher[Any], type[SampleMessage]]] = {}
         suite = run.simulator.sensors
         for model in suite.models if suite is not None else ():
             try:
@@ -197,8 +198,8 @@ class PlantNode(Node):
             except TypeError as error:
                 raise StartFailure(str(error)) from error
             qos = _FAST if period_s < FAST_PERIOD_S else RELIABLE_QOS
-            self._sensors[model.name] = self.create_publisher(
-                kind, f"/fcs/sensors/{model.name}", qos)
+            self._sensors[model.name] = (self.create_publisher(
+                kind, f"/fcs/sensors/{model.name}", qos), kind)
         self._clock = self.create_publisher(Clock, "/clock", _CLOCK)
         self._truth = self.create_publisher(PlantTruth, "/fcs/plant/truth", RELIABLE_QOS)
         self._actuators = self.create_publisher(ActuatorState, "/fcs/actuators/state",
@@ -314,7 +315,8 @@ class PlantNode(Node):
         self._clock.publish(Clock(clock=stamp(record.time_s)))
         if samples:  # before the truth: a controller that flies from the sensors ticks on it
             for sample in record.samples:
-                self._sensors[sample.sensor].publish(sample_msg(sample))
+                publisher, kind = self._sensors[sample.sensor]
+                publisher.publish(sample_msg(sample, kind))
         self._truth.publish(truth_msg(record))
         self._actuators.publish(actuator_state_msg(record))
         if self._drive_state is not None:
