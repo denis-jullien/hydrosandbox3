@@ -16,37 +16,10 @@ Limits:
   of the sheets takes "extend is plus" for the two sides, and so does this file.
 """
 
-import math
 import runpy
 from dataclasses import replace
 from pathlib import Path
 
-from hydrosandbox.plant import fmu_drive
+SHARED = runpy.run_path(str(Path(__file__).resolve().with_name("trimmed.py")))
 
-HERE = Path(__file__).resolve().parent
-
-# The rod of each thing: the prefix of its variables in the FMU (P port, S starboard), the lever
-# in m, the end angle and the sense. The origin of the levers, the end angles and the senses is
-# `hydraulics/README.md`, "Interface sign conventions" (design review 2026-12-15).
-LINKS = tuple(
-    fmu_drive.RodLink(f"{kind}_{side}", f"{kind}_{letter}", lever_m, math.radians(end_deg),
-                      retract_is_plus)
-    for kind, lever_m, end_deg, retract_is_plus in (
-        ("flap", 0.14, 15.0, True),
-        ("rake", 0.98, 4.0, False),
-        ("yaw", 0.25, 35.0, False),   # the sense is not known (module docstring)
-    )
-    for side, letter in (("port", "P"), ("stbd", "S"))
-)
-
-
-def hydraulics() -> fmu_drive.FmuDrive:
-    """A new drive. The internal step of 50 us and the settling of 2 s come from the measurement
-    of the design, section 4: against 20 us the angles differ by 0.06 deg or less (measured with the
-    actuator loop before 2026-12-23). After 2 s at the trim each surface is within 0.005 deg of its
-    reference (`docs/validation/poc_actuator_loop.md`, section 3)."""
-    return fmu_drive.FmuDrive(HERE / "hydraulics" / "poc_fmu.fmu", LINKS,
-                              internal_step_s=5e-5, settle_s=2.0)
-
-
-run = replace(runpy.run_path(str(HERE / "trimmed.py"))["trimmed"](lagged=False), drive=hydraulics)
+run = replace(SHARED["trimmed"](lagged=False), drive=SHARED["hydraulics"])

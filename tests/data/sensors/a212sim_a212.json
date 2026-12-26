@@ -1,0 +1,10 @@
+{
+  "r0_rmse_m": 0.001962,
+  "clearance_rmse_m": 0.0034,
+  "ux_rmse": 0.0375,
+  "sigma_ux": 0.08797,
+  "slope_floor": 0.020,
+  "slope_noise_across": 0.0245,
+  "wy_rmse_ms": 0.05198,
+  "dwell_s": 0.00925
+}

@@ -150,7 +150,7 @@ with a transient-local publisher. (3) `hs_interfaces/PlantRun`: the identity of 
 file, the craft name, its shape and mechanism ids, the mode, the step, the controller period, the
 sensors with their periods, the control names), the epoch and the pause state. The live desk added
 three fields (2026-12-18): `mesh_id` (the `mesh_id` of the solve of the run; the scene node checks
-it), `radar_names` (each A121 of the sensor suite, in the order of the suite) and
+it), `radar_names` (each A121 of the sensor suite, in the order of the suite; not an A212, which sends `SurfaceSample`) and
 `radar_half_angle_rad` (one for each radar name: the half angle of the cone of the core,
 `Footprint.half_angle_deg` in rad; the desk draws the range cones with it). The plant
 publishes it at the end of its start, after each reset and after each change of the pause; not
@@ -391,9 +391,10 @@ of a step, the cost of a sea fade, a reset, the flight of the two environments, 
 The docstring gives the commands; the results of 2026-12-15 are in `docs/validation/plant_node.md`.
 
 `ros/scripts/vessel_loop_gate.py` flies the plant of a named vessel
-(`--vessel sifly`, `sifly_take_off`, `minipoc`, `poc` or `poc_hydraulic`, necessary;
+(`--vessel sifly`, `sifly_take_off`, `minipoc`, `poc`, `poc_hydraulic` or `poc_sensors`, necessary;
 `--run` defaults to the run file of the vessel; `poc_hydraulic` is the POC with its hydraulics and
-the FS2 node of the POC) with a controller node of fcs-sandbox2 (branch `hs3-contract`; ROS
+the FS2 node of the POC; `poc_sensors` has six A212 radars and a VN-300 too, for the FS2 strategy
+`mpc_waves`, which flies from `/fcs/sensors/<name>`: `docs/validation/poc_a212.md`) with a controller node of fcs-sandbox2 (branch `hs3-contract`; ROS
 controller design 6.3, 8.3 and 9; MiniPOC loop design 5.5). The height setpoint and the height
 band are at the controller point of the run file (`Run.controller_point_m`; the MiniPOC: the FS2
 model origin,
@@ -418,7 +419,8 @@ The gate starts everything itself: a zenoh router, the FS2 node of the vessel
 FS2 environment `ros` (an environment with no HS pixi activation; the log gives the removed names),
 the wait for its document, then `loop.launch.py`, the reset, and the measured epoch. The node gets
 `--strategy` (each vessel names its strategies and the first is the default: SiFly and MiniPOC
-`tracking`, then `lqi`; `poc` and `poc_hydraulic` `lqi`, then `mpc`) and the setpoint of the trim of the
+`tracking`, then `lqi`; `poc` and `poc_hydraulic` `lqi`, then `mpc`;
+`poc_sensors` `mpc_waves`, then `lqi` and `mpc`) and the setpoint of the trim of the
 run file as its parameters (`height` at the controller point). The gate reads `PlantTruth`,
 `ActuatorCommand` and `ControllerStep` (the module docstring has the rules).
 

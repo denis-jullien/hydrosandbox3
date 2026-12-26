@@ -115,6 +115,10 @@ class NoiseSource:
         """Normal noise with standard deviation `sigma`; an array of shape `size`."""
         return np.asarray(self._rng.normal(0.0, sigma, size), dtype=np.float64)
 
+    def uniform(self) -> float:
+        """One number from 0 to 1, each as likely."""
+        return float(self._rng.random())
+
     def walk(self, sigma_per_sqrt_s: float, dt_s: float) -> float:
         """One step of a bias random walk. It keeps its value. Give the new value."""
         self._bias += sigma_per_sqrt_s * math.sqrt(dt_s) * float(self._rng.normal())

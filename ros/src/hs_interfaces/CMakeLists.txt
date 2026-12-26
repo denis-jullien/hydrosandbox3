@@ -10,6 +10,7 @@ rosidl_generate_interfaces(${PROJECT_NAME}
   "msg/ActuatorState.msg"
   "msg/DriveState.msg"
   "msg/RadarSample.msg"
+  "msg/SurfaceSample.msg"
   "msg/Vn300Sample.msg"
   "msg/PlantTruth.msg"
   "msg/PlantRun.msg"

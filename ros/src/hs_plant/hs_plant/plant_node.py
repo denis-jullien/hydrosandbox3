@@ -86,6 +86,7 @@ from std_srvs.srv import SetBool, Trigger
 from tf2_msgs.msg import TFMessage
 
 from hs_plant.convert import (
+    SampleMessage,
     Timing,
     actuator_state_msg,
     command_of,
@@ -117,8 +118,9 @@ __all__ = [
 ]
 
 FAST_PERIOD_S = 0.010
-"""A sensor with a period below this value is published best effort with depth 1 (the brief of
-task 8 of the plan: a 400 Hz sensor; no source for the limit)."""
+"""A sensor with a period below this value is published best effort with depth 10 (the brief of
+task 8 of the plan: a 400 Hz sensor; no source for the limit). A step of 12.5 ms has 5 samples of
+it: with depth 1 about half of them were lost."""
 
 VIEW_PERIOD_S = 0.050
 """The least sim time between two messages of `/fcs/view/loads` (live desk design 6.3)."""
@@ -128,7 +130,7 @@ MAX_STEPS_PER_CALL = 2000
 5 ms (no source). The steps of one call run in one callback, so the node reads no pause, reset or
 command until the call ends; a call with more steps is refused and makes no step."""
 
-_FAST = QoSProfile(depth=1, reliability=ReliabilityPolicy.BEST_EFFORT)
+_FAST = QoSProfile(depth=10, reliability=ReliabilityPolicy.BEST_EFFORT)
 RELIABLE_QOS = QoSProfile(depth=10, reliability=ReliabilityPolicy.RELIABLE)
 _CLOCK = QoSProfile(depth=1, reliability=ReliabilityPolicy.BEST_EFFORT)
 """The QoS of the subscription of `rclpy` to `/clock` (rclpy/time_source.py)."""
@@ -188,7 +190,7 @@ class PlantNode(Node):
         self._plant = Plant(run, command_timeout_s=timeout_s, sea_fade_s=fade_s,
                             lockstep=self._lockstep)
 
-        self._sensors: dict[str, Publisher[Any]] = {}
+        self._sensors: dict[str, tuple[Publisher[Any], type[SampleMessage]]] = {}
         suite = run.simulator.sensors
         for model in suite.models if suite is not None else ():
             try:
@@ -196,8 +198,8 @@ class PlantNode(Node):
             except TypeError as error:
                 raise StartFailure(str(error)) from error
             qos = _FAST if period_s < FAST_PERIOD_S else RELIABLE_QOS
-            self._sensors[model.name] = self.create_publisher(
-                kind, f"/fcs/sensors/{model.name}", qos)
+            self._sensors[model.name] = (self.create_publisher(
+                kind, f"/fcs/sensors/{model.name}", qos), kind)
         self._clock = self.create_publisher(Clock, "/clock", _CLOCK)
         self._truth = self.create_publisher(PlantTruth, "/fcs/plant/truth", RELIABLE_QOS)
         self._actuators = self.create_publisher(ActuatorState, "/fcs/actuators/state",
@@ -311,13 +313,14 @@ class PlantNode(Node):
 
     def _publish(self, record: StepRecord, *, samples: bool) -> None:
         self._clock.publish(Clock(clock=stamp(record.time_s)))
+        if samples:  # before the truth: a controller that flies from the sensors ticks on it
+            for sample in record.samples:
+                publisher, kind = self._sensors[sample.sensor]
+                publisher.publish(sample_msg(sample, kind))
         self._truth.publish(truth_msg(record))
         self._actuators.publish(actuator_state_msg(record))
         if self._drive_state is not None:
             self._drive_state.publish(drive_state_msg(record))
-        if samples:
-            for sample in record.samples:
-                self._sensors[sample.sensor].publish(sample_msg(sample))
         self._tf.publish(TFMessage(transforms=[tf_of(record)]))
         self._joints.publish(joint_state_msg(record))
         if self._view_is_due(record):

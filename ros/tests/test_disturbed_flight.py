@@ -52,7 +52,7 @@ def test_the_seas_of_the_poc_are_in_the_range_of_jonswap():
     cases = disturbed.VESSELS["poc"].cases
     assert cases["h15_2"].sea == (1.5, 6.12, 2)
     seas = [case.sea for case in cases.values() if case.sea]
-    assert len(seas) == 19
+    assert len(seas) == 22
     assert {sea[2] for name, case in cases.items() if name.startswith("h10_")
             and (sea := case.sea)} == {1, 2, 3, 4, 5, 6}
     assert all(3.6 <= period / math.sqrt(height) <= 5.0 for height, period, _ in seas)
@@ -157,3 +157,24 @@ def test_the_report_marks_a_flight_with_a_set_that_was_not_taken(done, shown):
               "ticks": {"no_command_count": 0, "not_accepted": 0}}
     flight = disturbed.Flight(result, _rows(), np.zeros((4, 4)), {})
     assert disturbed._kept_row("start", flight, TARGET, 20.0).startswith(shown)
+
+
+def test_the_boat_with_sensors_flies_the_cases_of_the_poc(tmp_path, monkeypatch):
+    sent = {}
+
+    def ran(command, **_):
+        sent["command"] = command
+        return subprocess.CompletedProcess(command, 0)
+
+    monkeypatch.setattr(subprocess, "run", ran)
+    assert disturbed.VESSELS["poc_sensors"].cases is disturbed.VESSELS["poc"].cases
+    assert disturbed.VESSELS["poc_sensors"].run != disturbed.VESSELS["poc"].run
+    disturbed.fly("poc_sensors", "beam_1", "beam_1", tmp_path, "mpc_waves")
+    command = sent["command"]
+    assert command[command.index("--vessel") + 1] == "poc_sensors"
+
+
+def test_the_seas_from_the_side_and_from_behind():
+    cases = disturbed.VESSELS["poc"].cases
+    assert [cases[name].from_deg for name in ("h05_1", "beam_1", "follow_1")] == [0.0, 90.0, 180.0]
+    assert cases["beam_1"].sea == cases["follow_1"].sea == cases["h05_1"].sea

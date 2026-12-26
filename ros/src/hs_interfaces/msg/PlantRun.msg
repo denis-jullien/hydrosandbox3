@@ -16,5 +16,5 @@ float64[] sensor_periods_s      # one per sensor name
 string[] control_names
 string mesh_id                  # solve.mesh_id of the solve of the run
 float64 density_kgm3            # solve.density_kgm3: the water density of the run
-string[] radar_names            # each A121 model of the suite, in suite order
+string[] radar_names            # each A121 model of the suite, in suite order (not an A212)
 float64[] radar_half_angle_rad  # one per radar name: Footprint.half_angle_deg in rad (the cone of the core)

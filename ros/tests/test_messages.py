@@ -14,12 +14,14 @@ from hs_interfaces.msg import (
     PlantTruth,
     RadarSample,
     SeaTable,
+    SurfaceSample,
     ViewLoads,
     Vn300Sample,
 )
 from hs_interfaces.srv import Step
 
 from hydrosandbox.sensors.a121 import A121Value
+from hydrosandbox.sensors.a212 import A212Value
 from hydrosandbox.sensors.vn300 import Vn300Value
 
 TIME = "builtin_interfaces/Time"
@@ -42,6 +44,10 @@ EXPECTED = {
     RadarSample: {
         "stamp": TIME, "distance_m": "double", "amplitude": "double", "status": "uint8",
         "saturated": "boolean", "reason": "string", "temperature_c": "double",
+    },
+    SurfaceSample: {
+        "stamp": TIME, "range_m": "double", "normal_along": "double", "normal_across": "double",
+        "closing_ms": "double", "status": "uint8", "reason": "string",
     },
     Vn300Sample: {
         "stamp": TIME, "quaternion_xyzw": "double[4]", "omega_rad": VEC3, "vel_ned_ms": VEC3,
@@ -97,6 +103,12 @@ def test_each_field_of_the_vn300_value_is_a_field_of_the_vn300_sample():
 def test_each_field_of_the_a121_value_is_a_field_of_the_radar_sample():
     fields = RadarSample.get_fields_and_field_types()
     missing = [f.name for f in dataclasses.fields(A121Value) if f.name not in fields]
+    assert not missing
+
+
+def test_each_field_of_the_a212_value_is_a_field_of_the_surface_sample():
+    fields = SurfaceSample.get_fields_and_field_types()
+    missing = [f.name for f in dataclasses.fields(A212Value) if f.name not in fields]
     assert not missing
 
 

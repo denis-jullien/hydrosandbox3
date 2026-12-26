@@ -6,18 +6,18 @@
 
 ## 1. What the flights show
 
-Height from the target, after the push.
+Height from the target, after the push, at the point that the controller holds. (Corrected 2026-12-25: the first version had the height at the transom, for example +489 mm in place of +746 mm, and said that `mpc` dips less than `lqi`.)
 
 | Flight | Lowest | Highest | Flap angle turns |
 |---|---|---|---|
-| `lqi` | -985 mm | no overshoot | 15.55 s |
-| `mpc` | -784 mm | +489 mm | 15.85 s |
-| `mpc`, estimate held at zero | -737 mm | +298 mm | 15.84 s |
-| `lqi`, no hulls | -1005 mm | no overshoot | 15.55 s |
-| `mpc`, no hulls | -833 mm | +497 mm | 15.85 s |
-| `mpc`, no hulls, estimate held at zero | -799 mm | +303 mm | 15.85 s |
+| `lqi` | -821 mm | no overshoot | 15.55 s |
+| `mpc` | -897 mm | +746 mm | 15.85 s |
+| `mpc`, estimate held at zero | -902 mm | +426 mm | 15.84 s |
+| `lqi`, no hulls | -856 mm | no overshoot | 15.55 s |
+| `mpc`, no hulls | -960 mm | +807 mm | 15.85 s |
+| `mpc`, no hulls, estimate held at zero | -979 mm | +503 mm | 15.85 s |
 
-The hulls in the water are not the cause. `mpc` dips less than `lqi`.
+The hulls in the water are not the cause. `mpc` dips deeper than `lqi`.
 
 ## 2. The `mpc` on its own model
 
@@ -43,6 +43,6 @@ Flap speed (missing force, estimate at zero): the plan holds the flap at 17.8 de
 ## 4. Limits
 
 - The missing force is a record of one flight. On another path it would be different, so the values of section 2 show the cause and are not a forecast.
-- Not tested: a model with the delay, and whether the same delay explains the 0.5 m sea.
+- A model with the delay was flown after this: `poc_mpc_wake_delay.md`. It takes 25 % off the overshoot and does not explain the 0.5 m sea.
 
 Files: `~/claude-scratch/2026-12-25/late-flaps/` (`plans.py`, `missing.py`, `ideal.py`, `hs_side.py`, `foils.py`).
