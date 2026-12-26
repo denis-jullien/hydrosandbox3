@@ -1,5 +1,7 @@
 # Ventilation design: one automatic model for struts and foils
 
+**Replaced in part by `2026-12-26-ventilation-one-setting-design.md`: sections 4, 5 and 6, the settings and the decisions D3 to D6.**
+
 2026-12-25, revision 3. Status: approved by Denis (D1 to D6) and built. The checks are in
 `docs/validation/ventilation.md`. This revision replaces
 revision 2 (a warning and an event that the user sets). Denis asked for an automatic model, the same

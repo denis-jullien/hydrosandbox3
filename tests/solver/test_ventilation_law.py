@@ -124,7 +124,7 @@ def test_the_cavity_number_at_rest_and_above_the_water():
 
 def test_the_load_of_a_ventilated_strut_is_that_of_the_measurement():
     """`breslin1959` fig. 12c, NACA 4412, 2 chords deep, `U / sqrt(g c)` 6: 8 points of the 62 of
-    `docs/validation/ventilation.md`, section 1 (rms 0.020 there)."""
+    `docs/validation/ventilation.md`, section 1 (rms 0.017 there)."""
     from scripts.validate_ventilation import points, strut
 
     one = next(s for s in points() if s[0] == "breslin1959 fig. 12c" and s[3] == 6.0)

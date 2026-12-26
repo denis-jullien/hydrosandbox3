@@ -1,34 +1,53 @@
 # Ventilation: the checks
 
-2026-12-25. Design: `docs/superpowers/specs/2026-12-25-ventilation-design.md`, section 10. Code:
-`hydrosandbox.solver.ventilation` (the load) and `hydrosandbox.sim.ventilation` (the start and the
-return). Sources are named by their key in the corpus. `Solve.ventilation` is `"off"` by default;
-the flights here give the setting.
+2026-12-26. Design: `docs/superpowers/specs/2026-12-26-ventilation-one-setting-design.md`, section 8.
+The setting is `hs.Solve(ventilation="off" | "on")`, `"off"` by default. Code:
+`hydrosandbox.solver.ventilation` (the load), `hydrosandbox.sim.ventilation_limits` (the limits) and
+`hydrosandbox.sim.ventilation` (the flight). Sources are named by their key in the corpus.
 
-    OPENBLAS_NUM_THREADS=2 pixi run python scripts/validate_ventilation.py    # sections 1 and 2
-    pixi run python scripts/ventilation_flights.py fly --vessel minipoc --folder <folder>   # 6
+    OPENBLAS_NUM_THREADS=1 pixi run python scripts/validate_ventilation.py          # 3 minutes, no GPU
+    pixi run pytest -s tests/sim/test_ventilation_limits.py                         # the totals of 3
+
+The script has the parts `scores`, `loop`, `struts`, `thick`, `fast`, `foils`, `wet` and `steps`. Each
+table names its part.
+
+Words: `h` depth of the lower end, `c` chord, `Fn_h = U / sqrt(g h)`, `sigma_v` the vapour cavitation
+number at the surface, `C` side force / (q x wet area). "Start": air goes to the part. "Return": the
+part is wet again. "By eye": read from a figure with no calibration of the axes.
 
 ## Result
 
-- **The load is good for sections of 12 % or less.** 62 measured points of ventilated struts: rms
-  error 0.036 in the coefficient, mean -0.005. The pass limit was 0.05.
-- **The start is not exact.** On two foils with heel, `"mild"` is right for 24 of 34 points and
-  `"severe"` for 17 of 34, but `"severe"` misses no start. Check 3 of the design is **not passed**.
-- **Boats:** no start in the turns and in the beam seas, with one exception. The MiniPOC in a beam
-  sea of 0.25 m ventilates with `"severe"` and not with `"mild"`. Thus for that case the answer is
-  not known.
-- **Our struts are 16 to 18 % thick, outside the tests.** The model then reverses the force of a part
-  with air. No measurement in the corpus confirms this.
+| Check of the design | Limit | Result | |
+|---|---|---|---|
+| 5. Load with air, 62 points, 12 % or less | rms 0.05 | 0.036 | pass |
+| 5. The same with two points that the first version left out | none | 0.061 | above 0.05 |
+| 5. Load with air, 17.5 % strut | report | 0.08 low to 0.001 high | chord not known |
+| 4. Start of a foil tip, the rule of a flight | 38 of 44 | **37 of 44** | **fail** |
+| 7. Half the time step, two times the strips: the load after the change | 5 % | 0.21 % | pass |
+| 7. The same during the change | 5 % | **5.4 %** in one step | **fail** |
+| 9. Wet load against the tests | report | -62 to +65 % | bad |
 
-## 1. The load of a strut (checks 1, 2 and 6)
+- **The load with air is good for sections of 12 % or less.** But the law was chosen on a part of
+  these points, so this is not an independent test.
+- **The start of a strut is a best estimate for a smooth surface. It is not a safe limit.** 284 of 495
+  measured starts are right, **181 are late** and 30 are early. A late start is on the unsafe side.
+- **On a rough surface the start is late in 80 of 110 cases.** Roughness is not in the model.
+- **The return is right for 126 of 255 points.** This is one half.
+- **A flight starts a foil with a tapered tip too early**: see section 2 for the cause.
+- **The struts of our boats are 16 to 18 % thick.** The load with air has one test above 12 %.
+
+## 1. The load with air
+
+### 12 % or less (`struts`)
 
 The points are in `tests/data/ventilation/strut_side_force.json`, with the axis calibration of each
-figure. Reference engine, wave table, thin-section lift, all strips ventilated, 20 strips.
+figure. Steady solve of the reference engine, wave table, thin-section lift, all strips ventilated,
+20 strips.
 
 | Test | U/sqrt(g c) | Points | rms error | Mean error | Largest | 40 strips: largest change |
 |---|---|---|---|---|---|---|
 | breslin1959 fig. 12c | 4 | 9 | 0.014 | -0.005 | 0.030 | 0.0006 |
-| breslin1959 fig. 12c | 6 | 8 | 0.020 | -0.008 | 0.039 | 0.0004 |
+| breslin1959 fig. 12c | 6 | 8 | 0.017 | -0.004 | 0.039 | 0.0004 |
 | breslin1959 fig. 12c | 8 | 5 | 0.018 | +0.007 | 0.025 | 0.0003 |
 | breslin1959 fig. 12c | 2 | 9 | 0.047 | -0.040 | 0.077 | 0.0013 |
 | breslin1959 fig. 12f | 4 | 4 | 0.045 | +0.027 | 0.054 | 0.0006 |
@@ -41,134 +60,281 @@ figure. Reference engine, wave table, thin-section lift, all strips ventilated, 
 | harwood2016 fig. 12 | 2.5 | 8 | 0.036 | -0.022 | 0.083 | 0.0015 |
 | **All** | | 62 | 0.036 | -0.005 | 0.085 | |
 
-- Double strips change the coefficient by 0.0015 or less.
-- `rothblum1969` (circular arc 12 %, not used to choose the law; points read by eye, with no
-  calibration). 45 kt, 1 chord deep, yaw 3°, 7°, 11°: -0.114, -0.062, -0.011; test about -0.12, -0.10,
-  -0.06. 10 kt, 10.5°: +0.195; test +0.19. Each sign is correct.
-- Half time step on the MiniPOC (6 m/s, 9° slip, all parts ventilated, 1 s): total side force 157.4
-  and 158.1 N, total vertical force 239.8 and 240.2 N. The largest change of one strut is 4 %.
+- **Two points are not in the 62.** They are filled points of `breslin1959` fig. 12c at `F` = 2 and
+  22.6 degrees, `C` 0.93 and 0.845 (by eye). The model gives 0.611. They are on the dashed line of the jump
+  from wet to ventilated, so they can be a flow that changes (an opinion: the paper marks them as
+  "full ventilation"). With them: 64 points, rms 0.061, mean -0.013, largest error 0.319.
+- The mean hides opposite errors: -0.040 for the 4412 at `F` = 2, +0.051 for `waid1968` model 2. Two rows
+  are at 0.050 or above.
+- `harwood2016` is calculated with a flat wet face. Its section is a semi-ogive.
 
-## 2. A foil with one tip out of the water (check 3)
+`rothblum1969` fig. 22 was not used to choose the law (`fast`): 12 %, 45 kt, 0.875 chords deep, by eye.
 
-7 m/s, air on the upper half. "Start" is the rule on the steady wet load. The test values are read by
-eye.
-
-| Wing | Heel, deg | Angle, deg | h/c | Tip above water, chords | Wet C_L | Load of the upper half | Limit severe, mild | Start severe, mild | Test | C_L ventilated | C_L of the test |
-|---|---|---|---|---|---|---|---|---|---|---|---|
-| hauville2024 | 28 | 6 | 2 | -0.22 | 0.651 | 0.643 | 0.250, 0.473 | wet, wet | wet | 0.285 | 0.645 |
-| hauville2024 | 28 | 6 | 1.75 | +0.03 | 0.624 | 0.597 | 0.219, 0.457 | air, air | wet | 0.279 | 0.620 |
-| hauville2024 | 28 | 6 | 1.5 | +0.28 | 0.569 | 0.533 | 0.188, 0.440 | air, air | wet | 0.276 | 0.620 |
-| hauville2024 | 28 | 6 | 1.44 | +0.34 | 0.559 | 0.540 | 0.180, 0.436 | air, air | air | 0.274 | 0.345 |
-| hauville2024 | 28 | 6 | 1.375 | +0.41 | 0.543 | 0.528 | 0.172, 0.431 | air, air | air | 0.274 | 0.495 |
-| hauville2024 | 28 | 6 | 1.31 | +0.47 | 0.526 | 0.491 | 0.164, 0.425 | air, air | air | 0.274 | 0.330 |
-| hauville2024 | 28 | 6 | 1.25 | +0.53 | 0.512 | 0.492 | 0.156, 0.421 | air, air | air | 0.274 | 0.330 |
-| hauville2024 | 28 | 6 | 1 | +0.78 | 0.452 | 0.450 | 0.125, 0.398 | air, air | air | 0.271 | 0.325 |
-| hauville2024 | 28 | 6 | 0.75 | +1.03 | 0.392 | 0.393 | 0.094, 0.370 | air, air | air | 0.269 | 0.315 |
-| hauville2024 | 28 | 6 | 0.5 | +1.28 | 0.332 | 0.273 | 0.063, 0.334 | air, wet | air | 0.265 | 0.300 |
-| hauville2024 | 28 | 2 | 2 | -0.22 | 0.336 | 0.330 | 0.250, 0.473 | wet, wet | wet | 0.083 | 0.385 |
-| hauville2024 | 28 | 2 | 1.5 | +0.28 | 0.295 | 0.276 | 0.188, 0.440 | air, wet | wet | 0.084 | 0.355 |
-| hauville2024 | 28 | 2 | 1 | +0.78 | 0.237 | 0.235 | 0.125, 0.398 | air, wet | wet | 0.096 | 0.300 |
-| hauville2024 | 28 | 2 | 0.5 | +1.28 | 0.175 | 0.145 | 0.063, 0.334 | air, wet | wet | 0.118 | 0.225 |
-| bot2025 | 0 | 4 | 0.5 | -0.50 | 0.436 | 0.452 | 0.063, 0.334 | wet, wet | wet | 0.136 | 0.405 |
-| bot2025 | 0 | 4 | 0.25 | -0.25 | 0.380 | 0.399 | 0.031, 0.281 | wet, wet | wet | 0.109 | 0.335 |
-| bot2025 | 20 | 4 | 1.25 | -0.02 | 0.471 | 0.456 | 0.156, 0.421 | air, air | wet | 0.171 | 0.470 |
-| bot2025 | 20 | 4 | 1 | +0.23 | 0.414 | 0.409 | 0.125, 0.398 | air, air | wet | 0.173 | 0.420 |
-| bot2025 | 20 | 4 | 0.875 | +0.36 | 0.384 | 0.382 | 0.109, 0.385 | air, wet | wet | 0.175 | 0.400 |
-| bot2025 | 20 | 4 | 0.75 | +0.48 | 0.352 | 0.353 | 0.094, 0.370 | air, wet | air | 0.178 | 0.220 |
-| bot2025 | 30 | 6 | 2 | -0.20 | 0.658 | 0.650 | 0.250, 0.473 | wet, wet | wet | 0.288 | 0.625 |
-| bot2025 | 30 | 6 | 1.5 | +0.30 | 0.573 | 0.553 | 0.188, 0.440 | air, air | wet | 0.280 | 0.600 |
-| bot2025 | 30 | 6 | 1.25 | +0.55 | 0.519 | 0.515 | 0.156, 0.421 | air, air | air | 0.278 | 0.335 |
-| bot2025 | 30 | 6 | 1 | +0.80 | 0.461 | 0.470 | 0.125, 0.398 | air, air | air | 0.275 | 0.325 |
-| bot2025 | 30 | 4 | 2 | -0.20 | 0.499 | 0.493 | 0.250, 0.473 | wet, wet | wet | 0.187 | 0.500 |
-| bot2025 | 30 | 4 | 1.5 | +0.30 | 0.436 | 0.420 | 0.188, 0.440 | air, wet | wet | 0.184 | 0.477 |
-| bot2025 | 30 | 4 | 1.25 | +0.55 | 0.396 | 0.392 | 0.156, 0.421 | air, wet | air | 0.186 | 0.300 |
-| bot2025 | 30 | 2 | 1.5 | +0.30 | 0.297 | 0.286 | 0.188, 0.440 | air, wet | wet | 0.087 | 0.295 |
-| bot2025 | 30 | 2 | 1 | +0.80 | 0.241 | 0.245 | 0.125, 0.398 | air, wet | wet | 0.099 | 0.240 |
-| bot2025 | 30 | 2 | 0.5 | +1.30 | 0.178 | 0.148 | 0.063, 0.334 | air, wet | wet | 0.120 | 0.180 |
-| bot2025 | 60 | 6 | 2 | +1.12 | 0.526 | 0.523 | 0.250, 0.473 | air, air | wet | 0.294 | 0.570 |
-| bot2025 | 60 | 6 | 1 | +2.12 | 0.388 | 0.401 | 0.125, 0.398 | air, air | wet | 0.286 | 0.440 |
-| bot2025 | 60 | 6 | 0.5 | +2.62 | 0.317 | 0.276 | 0.063, 0.334 | air, wet | wet | 0.279 | 0.370 |
-| bot2025 | 60 | 2 | 1 | +2.12 | 0.201 | 0.211 | 0.125, 0.398 | air, wet | wet | 0.123 | 0.210 |
-
-- **Lift with air:** 11 points have air in the test. 8 are in the limit of 0.06: the model is low by
-  0.035 to 0.057, about 15 %. The other three are low by 0.071, 0.114 and 0.221. The last two (30°, 4°
-  and h/c 1.375) have air on only a part of the half in the test, and the model has no partial state.
-- **Start, `"mild"`:** 24 of 34 points. At 28° it starts at h/c 1.75, the test at 1.44: two steps too
-  early. At 20° it starts too early (1.25 and 1.0) and then misses the start of the test (0.75). It
-  also misses 30°, 4°, h/c 1.25, and 28°, h/c 0.5. **So `"mild"` can miss a start of a foil tip.**
-- **Start, `"severe"`:** 17 of 34 points. Each error is a start that the test does not have. It
-  misses none of the 11.
-- The model reads calm water. In the tests the foil pushes the surface up, and the tip can stay wet
-  (`bot2025`, their fig. 9). This makes the start of the model early.
-- `bot2025` has drooped tips: the tip comes out at h/c 1.09 (20°) and 1.6 (30°). The straight wing
-  here comes out at 1.23 and 1.8. This is a part of the error.
-- At 60° the tests have no ventilation, and the model starts it. `hauville2024` saw no air along the
-  span above about 40°. Our boats do not heel so far.
-
-## 3. A strut with its foil (check 4): not done
-
-`faltinsen2005` fig. 6.60 shows a loss of about 50 % of the side force, but the book does not give the
-dimensions of the strut and the foil. A comparison is not possible.
-
-## 4. The choking limit (check 4b)
-
-`elata1967` eq. 23 is tested by hand in `tests/sim/test_ventilation.py`. The tests of the source have
-`C_CH` from 0.8 to 2.9. Our boats at the trim, with the drag of the wet foil:
-
-| Foil on its strut | `C_CH` | The cavity closes below `Fn_h` |
-|---|---|---|
-| POC front foil | 0.35 | 2.97 |
-| POC elevator | 0.07 | 1.31 |
-| SiFly main foil | 0.13 | 1.82 |
-
-All are outside the tested range, on the side where the cavity stays. In flight `Fn_h` is higher, so
-this limit closes no cavity of the POC or the SiFly at the speed of the trim. (MiniPOC: not measured.)
-
-## 5. The two engines, no ventilation, and the step time (checks 5, 7, 8 and 9)
-
-- Start and return are at the limits, to one step (test).
-- A flight with no start is bit-equal to a flight with `"off"` (test).
-- Warp against the reference engine: 1.2e-6 (test).
-- MiniPOC step on the laptop: the rule takes 37 µs of about 8 ms (0.5 %). While a part has air the step
-  takes 17.4 ms, about two times more, because the wet flow marches too. The time step is 5 ms, so
-  this laptop is not in real time in either case.
-
-## 6. The boats in a turn and in a sea (check 10)
-
-`scripts/ventilation_flights.py`, 24 s, FS2 controllers on the true state (`lqi` for the MiniPOC and
-the POC, `tracking` for the SiFly). Turn: calm water, the turn rate goes up to the value in the table
-in 8 s. Sea: JONSWAP from starboard. Speeds: 6 m/s, 25 kt and 6 m/s.
-
-| Boat | Turn | Sea |
-|---|---|---|
-| MiniPOC | 30 °/s | 0.25 m, 3 s |
-| POC | 8 °/s | 0.50 m, 4 s |
-| SiFly | 45 °/s | 0.10 m, 3 s |
-
-The largest load of a strut over its limit. At 1 the strut ventilates:
-
-| Boat | Case | `"mild"` | `"severe"` |
+| Angle, deg | Test | Model | Error |
 |---|---|---|---|
-| MiniPOC | turn | 0.16 | 0.31 |
-| MiniPOC | sea | 0.43 | **starts at 8.8 s** |
-| POC | turn | 0.25 | 0.53 |
-| POC | sea | 0.37 | 0.57 |
-| SiFly | turn | 0.03 | 0.03 |
-| SiFly | sea | 0.03 | 0.03 |
+| 1 | -0.092 | -0.127 | -0.035 |
+| 3 | -0.118 | -0.103 | +0.015 |
+| 7 | -0.100 | -0.055 | +0.045 |
+| 10.8 | -0.060 | -0.011 | +0.049 |
 
-- The foils of the POC have loads up to 3.3 times the severe limit and 1.4 times the mild limit. They
-  stay wet because they have no air path: no tip is near the surface, and no strut is ventilated.
-  **So the struts keep the POC safe. If one front strut gets air, the front foil gets it too.**
-- MiniPOC, sea, `"severe"`: the starboard front strut starts at 8.80 s with a load 2 % above the limit.
-  At 8.83 s its foil gets the air, and at 9.1 s all aft parts. The heading turns at up to about
-  47 °/s, the pitch goes from -6.4° to 11.6°, the slip stays near -15°, and the lowest height is
-  -0.065 m against 0.006 m with no air. The boat does not fall over in the 24 s, but it does not
-  come back: 14 starts, 3 returns.
-- The start is only 2 % above the limit, so a small change of the sea or of the strut can remove it.
+The sign is correct: at a high speed the force with air is reversed.
 
-## 7. Not checked
+### Thicker than 12 % (`thick`)
 
-- Sections thicker than 12 %, for the load, the start and the return.
-- A start in waves: no test in the corpus has a wave and a yawed strut together with the loads.
-- The POC at 35 kt, where the severe limit is near, and where cavitation is important too.
-- The time of the change and the time of the return against a record of a test.
+There the model does not let the force go below 0 toward the side of the air (**choice**). The only test is
+the 17.5 % strut in `wetzel1957` fig. 22b, 1.96 chords deep, 16 ft/s (by eye, 0.01). **The paper does not
+give its chord**, and the result depends on it. Error = model minus test:
+
+| Angle, deg | Test | Chord 0.051 m | Error | Chord 0.10 m | Error | Chord 0.20 m | Error | Law with no limit, 0.10 m |
+|---|---|---|---|---|---|---|---|---|
+| 9.2 | +0.040 | +0.002 | -0.038 | +0.002 | -0.038 | +0.007 | -0.033 | -0.093 |
+| 12.4 | +0.045 | +0.003 | -0.042 | +0.003 | -0.042 | +0.030 | -0.015 | -0.038 |
+| 14.5 | +0.055 | +0.004 | -0.051 | +0.012 | -0.043 | +0.056 | +0.001 | -0.003 |
+| 18.5 | +0.120 | +0.040 | -0.080 | +0.065 | -0.055 | +0.116 | -0.004 | +0.062 |
+
+Below 9 degrees there is no test.
+
+## 2. The start at a foil tip (`foils`)
+
+44 points: `hauville2024`, `bot2025` (7 m/s) and one start of `binns2008` (4 m/s). "Rule of a flight" is one
+step of `FlightAir` with the loads of the steady solve. "Chord of the wing" is the same limits with the
+height of the tip in chords of the wing. "Angle / limit" above 1 is a start, if the tip is high
+enough and the heel is below 45 degrees. The test values are by eye. "C_L with air": air on the upper half,
+also where the test is wet.
+
+| Wing | Heel, deg | Angle, deg | h/c | Tip above water, chords | Wet C_L | Angle / limit | Rule of a flight | Chord of the wing | Test | C_L with air | C_L of the test |
+|---|---|---|---|---|---|---|---|---|---|---|---|
+| hauville2024 | 28 | 6 | 2 | -0.22 | 0.651 | 1.71 | wet | wet | wet | 0.296 | 0.645 |
+| hauville2024 | 28 | 6 | 1.75 | +0.03 | 0.624 | 1.71 | wet | wet | wet | 0.292 | 0.620 |
+| hauville2024 | 28 | 6 | 1.5 | +0.28 | 0.569 | 1.71 | air **(wrong)** | wet | wet | 0.288 | 0.620 |
+| hauville2024 | 28 | 6 | 1.44 | +0.34 | 0.559 | 1.71 | air | air | air | 0.287 | 0.345 |
+| hauville2024 | 28 | 6 | 1.375 | +0.41 | 0.543 | 1.71 | air | air | air | 0.286 | 0.495 |
+| hauville2024 | 28 | 6 | 1.31 | +0.47 | 0.526 | 1.71 | air | air | air | 0.285 | 0.330 |
+| hauville2024 | 28 | 6 | 1.25 | +0.53 | 0.512 | 1.71 | air | air | air | 0.284 | 0.330 |
+| hauville2024 | 28 | 6 | 1 | +0.78 | 0.452 | 1.71 | air | air | air | 0.279 | 0.325 |
+| hauville2024 | 28 | 6 | 0.75 | +1.03 | 0.392 | 1.71 | air | air | air | 0.274 | 0.315 |
+| hauville2024 | 28 | 6 | 0.5 | +1.28 | 0.332 | 1.71 | air | air | air | 0.267 | 0.300 |
+| hauville2024 | 28 | 2 | 2 | -0.22 | 0.336 | 0.87 | wet | wet | wet | 0.142 | 0.385 |
+| hauville2024 | 28 | 2 | 1.5 | +0.28 | 0.295 | 0.87 | wet | wet | wet | 0.140 | 0.355 |
+| hauville2024 | 28 | 2 | 1 | +0.78 | 0.237 | 0.87 | wet | wet | wet | 0.138 | 0.300 |
+| hauville2024 | 28 | 2 | 0.5 | +1.28 | 0.175 | 0.87 | wet | wet | wet | 0.134 | 0.225 |
+| bot2025 | 0 | 4 | 0.5 | -0.50 | 0.436 | 1.36 | wet | wet | wet | 0.181 | 0.405 |
+| bot2025 | 0 | 4 | 0.25 | -0.25 | 0.380 | 1.36 | wet | wet | wet | 0.156 | 0.335 |
+| bot2025 | 20 | 4 | 1.25 | -0.02 | 0.471 | 1.36 | wet | wet | wet | 0.211 | 0.470 |
+| bot2025 | 20 | 4 | 1 | +0.23 | 0.414 | 1.36 | air **(wrong)** | wet | wet | 0.208 | 0.420 |
+| bot2025 | 20 | 4 | 0.875 | +0.36 | 0.384 | 1.36 | air **(wrong)** | air **(wrong)** | wet | 0.206 | 0.400 |
+| bot2025 | 20 | 4 | 0.75 | +0.48 | 0.352 | 1.36 | air | air | air | 0.204 | 0.220 |
+| bot2025 | 30 | 6 | 2 | -0.20 | 0.658 | 1.80 | wet | wet | wet | 0.299 | 0.625 |
+| bot2025 | 30 | 6 | 1.5 | +0.30 | 0.573 | 1.80 | air **(wrong)** | wet | wet | 0.292 | 0.600 |
+| bot2025 | 30 | 6 | 1.25 | +0.55 | 0.519 | 1.80 | air | air | air | 0.288 | 0.335 |
+| bot2025 | 30 | 6 | 1 | +0.80 | 0.461 | 1.80 | air | air | air | 0.283 | 0.325 |
+| bot2025 | 30 | 4 | 2 | -0.20 | 0.499 | 1.36 | wet | wet | wet | 0.218 | 0.500 |
+| bot2025 | 30 | 4 | 1.5 | +0.30 | 0.436 | 1.36 | air **(wrong)** | wet | wet | 0.215 | 0.477 |
+| bot2025 | 30 | 4 | 1.25 | +0.55 | 0.396 | 1.36 | air | air | air | 0.213 | 0.300 |
+| bot2025 | 30 | 2 | 1.5 | +0.30 | 0.297 | 0.91 | wet | wet | wet | 0.142 | 0.295 |
+| bot2025 | 30 | 2 | 1 | +0.80 | 0.241 | 0.91 | wet | wet | wet | 0.140 | 0.240 |
+| bot2025 | 30 | 2 | 0.5 | +1.30 | 0.178 | 0.91 | wet | wet | wet | 0.136 | 0.180 |
+| bot2025 | 60 | 6 | 2 | +1.12 | 0.526 | 1.80 | wet | wet | wet | 0.300 | 0.570 |
+| bot2025 | 60 | 6 | 1 | +2.12 | 0.388 | 1.80 | wet | wet | wet | 0.289 | 0.440 |
+| bot2025 | 60 | 6 | 0.5 | +2.62 | 0.317 | 1.80 | wet | wet | wet | 0.280 | 0.370 |
+| bot2025 | 60 | 2 | 1 | +2.12 | 0.201 | 0.91 | wet | wet | wet | 0.142 | 0.210 |
+| hauville2024 | 50 | 6 | 2 | +0.91 | 0.536 | 1.71 | wet | wet | wet | 0.297 | 0.585 |
+| hauville2024 | 50 | 6 | 1.5 | +1.41 | 0.463 | 1.71 | wet | wet | wet | 0.291 | 0.530 |
+| hauville2024 | 50 | 6 | 1 | +1.91 | 0.382 | 1.71 | wet | wet | wet | 0.284 | 0.455 |
+| hauville2024 | 50 | 6 | 0.5 | +2.41 | 0.311 | 1.71 | wet | wet | wet | 0.275 | 0.375 |
+| hauville2024 | 50 | 2 | 2 | +0.91 | 0.277 | 0.87 | wet | wet | wet | 0.143 | 0.320 |
+| hauville2024 | 50 | 2 | 1.5 | +1.41 | 0.240 | 0.87 | wet | wet | wet | 0.142 | 0.290 |
+| hauville2024 | 50 | 2 | 1 | +1.91 | 0.198 | 0.87 | wet | wet | wet | 0.140 | 0.245 |
+| hauville2024 | 50 | 2 | 0.5 | +2.41 | 0.162 | 0.87 | wet | wet | wet | 0.138 | 0.195 |
+| bot2025 | 30 | 6 | 1.25 | +0.55 | 0.519 | 1.80 | air **(wrong)** | air **(wrong)** | wet | 0.288 | 0.570 |
+| binns2008 | 30 | 14 | 1.046 | +0.04 | 0.762 | 1.38 | wet **(wrong)** | wet **(wrong)** | air | 0.442 | - |
+
+| Rule | Right | Air too early | Start missed |
+|---|---|---|---|
+| **Rule of a flight** | **37** | 6 | 1 |
+| Chord of the wing | 41 | 2 | 1 |
+| Never air | 32 | 0 | 12 |
+
+- **Check 4 is not passed: 37, limit 38.** The limit of 0.3 chord was fitted with the chord of the wing.
+  A flight reads it in chords of the strip at the tip. The tips are tapered: the last strip has 0.24 of
+  the chord on `hauville2024`, 0.44 on `bot2025`. So a flight starts from 0.07 and 0.13 chord of the
+  wing, not 0.3. This adds four early starts. On a wing with no taper the two rules are the same.
+- The 41 are the 41 of `tests/sim/test_ventilation_limits.py`. **The limits were fitted to these points**, so
+  41 is not a test of them.
+- Two points (30 degrees, h/c 1.5, 6 and 4 degrees) have the tip at 0.30 chord, on the limit. A small
+  change of the limit moves them, and 41 becomes 39.
+- `bot2025` at 30 degrees, 6 degrees, h/c 1.25 was wet in one run and ventilated in another one. No rule can be
+  right for both.
+- The missed start is `binns2008`: the tip was only 5 mm out of the water.
+- All points but one are at 7 m/s. **The change of the limit with speed is not tested on a wing.** The two
+  angles of the tests nearest to the limit are 2 and 4 degrees, so its value is known to about 2 degrees.
+- **Lift with air:** 11 points have air and a lift in the test. The model is low for all of them, by 0.016 to 0.209.
+  9 are within 0.06. The two worst (h/c 1.375, and 30 degrees with 4 degrees) have air on only a part of the
+  half in the test. The model has no partial state.
+- The wings have the section NACA 2413 in place of H105, and `bot2025` has a straight wing in place of
+  drooped tips. The 2413 is 13 % thick, so it has the limit at 0 of section 1. With no limit 8 of
+  the 11 are within 0.06, low by 0.035 to 0.221.
+
+## 3. The start and the return of a strut
+
+### Scores (`scores`)
+
+The rows are in `tests/data/ventilation/starts_returns.json`. A start is right when the rule is wet at the
+measured angle / 1.25 and ventilated at the angle x 1.25. A return is the same with `Fn_h`. Late: the rule
+changes after the test. The factor 1.25 is a choice.
+
+| Start | Points | Right | Late | Early | Wet points that it ventilates |
+|---|---|---|---|---|---|
+| **All** | 495 | **284** | 181 | 30 | 7 of 178 |
+| Small smooth models | 232 | 160 | 51 | 21 | 0 of 26 |
+| Low `sigma_v` | 122 | 78 | 36 | 8 | 7 of 22 |
+| Rough models | 110 | 30 | **80** | 0 | none measured |
+| Waves | 25 | 16 | 8 | 1 | 0 of 4 |
+| Inclined foil (`fridsma1963`) | 6 | 0 | 6 | 0 | none measured |
+| Steady points of other tests | 0 | - | - | - | 0 of 126 |
+
+| Return | Points | Right | Late | Early | Ventilated points that it makes wet |
+|---|---|---|---|---|---|
+| **All** | 255 | **126** | 67 | 62 | 20 of 139 |
+| `breslin1959` | 104 | 44 | 50 | 10 | none measured |
+| `harwood2016` | 87 | 44 | 0 | 43 | 16 of 121 |
+| `swales1974` | 40 | 31 | 2 | 7 | none measured |
+| `rothblum1977` | 11 | 7 | 3 | 1 | none measured |
+| `rothblum1976`, `Fn_h` above 10 | 7 | 0 | 7 | 0 | 4 of 8 |
+| `fridsma1963` | 5 | 0 | 5 | 0 | none measured |
+| `young2023b` | 1 | 0 | 0 | 1 | none measured |
+| `rothblum1969` | 0 | - | - | - | 0 of 10 |
+
+- **21 degrees and 28 degrees x `sigma_v` are a fit to these starts**, chosen after the data was seen. With each
+  source counted one time, the score of the angle limit is 0.71, and 0.66 for a source that was not in the fit
+  (design, section 4).
+- The return is eq. 4.5 of `harwood2016` as printed, with no fit. That source is also in the rows.
+- **It fails at `Fn_h` above 10**: no return of `rothblum1976` is right.
+- The start of `harwood2016` is late for all 7 points.
+- **Some wet loads in the rows are wrong.** They are calculated, and for the NACA 4412 at angles below
+  about 8 degrees they are those of the other side of the section (cause: this script had the same error
+  until 2026-12-26). With these loads corrected the starts do not change, and the returns are 124 right,
+  70 late and 61 early. The rows are not changed.
+
+### The loop (`loop`)
+
+The median of the measured angles within 15 % of `Fn_h`, with no rough model and no waves, beside the
+rule with the calculated load. The number of points is in brackets: many are only one or two.
+
+| Source, section | h/c | Fn_h | Start, deg (points) | Return, deg (points) | Return / start | Rule: start | Rule: return |
+|---|---|---|---|---|---|---|---|
+| breslin1959, NACA 4412 | 1 | 3 | 26.2 (2) | 8.2 (2) | 0.31 | 21.0 | below 0 |
+| breslin1959, NACA 4412 | 2 | 1.7 | 23.0 (5) | 13.0 (2) | 0.57 | 21.0 | 3.8 |
+| breslin1959, NACA 4412 | 2 | 4 | 21.9 (2) | 1.0 (1) | 0.05 | 21.0 | below 0 |
+| breslin1959, arc 12 % | 1 | 3 | 19.1 (1) | 4.5 (1) | 0.24 | 21.0 | 3.2 |
+| breslin1959, arc 12 % | 2 | 1.7 | 22.1 (8) | 15.8 (3) | 0.71 | 21.0 | 8.8 |
+| breslin1959, arc 12 % | 2 | 3 | 19.1 (2) | 7.4 (1) | 0.39 | 21.0 | 2.8 |
+| swales1974, NACA 0012 | 2 | 2 | 15.7 (2) | 5.4 (2) | 0.34 | 21.0 | 6.3 |
+| swales1974, blunt biogive | 2 | 2 | 17.1 (6) | 5.1 (6) | 0.30 | 21.0 | 6.3 |
+| rothblum1977, NACA 0012 | 2 | 3 | 20.5 (2) | 4.6 (2) | 0.22 | 21.0 | 2.8 |
+| rothblum1976, NACA 16-012 | 1 | 11.9 | 10.0 (8) | 6.0 (5) | 0.60 | 13.2 | 0.2 |
+
+- The air stays down to a much smaller angle than the start, in the tests and in the rule. In the 55
+  pairs of the evidence the return is at 0.34 of the start angle (median; 0.03 to 0.92; design, section 1).
+- **The rule returns too late in 8 of these 10 rows**: it keeps the air to a smaller angle than the test. A
+  cambered strut (4412) at `Fn_h` 3 and 4 keeps its air at 0 degrees, because its load there is not 0.
+- `rothblum1976`: all returns are from a strut with a hinge that lets air in.
+- The rule always has a loop: start angle / return angle is 1.21 or more for a load that goes with the sine
+  of the angle (`test_there_is_a_loop_at_each_speed`).
+
+## 4. The wet load against the tests (`wet`)
+
+The return reads the calculated wet load, and so does the limit `Fn_h > 1.1 F_r` of the start. The points
+are in `tests/data/ventilation/wet_loads.json`. Steady solve, thin-section lift. A flight uses section
+tables, and this is not tested here. Model / test - 1:
+
+| Data | Points | Mean | Lowest | Highest |
+|---|---|---|---|---|
+| `harwood2016`, semi-ogive 10 % | 93 | -33 % | -62 % | -11 % |
+| `breslin1959`, NACA 4412 | 70 | -25 % | -48 % | -3 % |
+| `breslin1959`, arc 12 % | 56 | +17 % | +1 % | +65 % |
+| `aguiarferreira2026`, semi-ogive 10 %, at the start | 12 | -40 % | -60 % | -21 % |
+| `aguiarferreira2026`, NACA 0010-34, at the start | 13 | -30 % | -54 % | -10 % |
+
+- **The load is about 30 % low for most data, and worst for a small depth**: -46 % at 0.5 chord for
+  `harwood2016`, -25 % at 1.5 chords.
+- `F_r` goes with `C^-0.5`. A load that is 30 % low gives an `F_r` that is 20 % high, so an early return.
+- The design has -29 % (-86 to -4 %) for the 4412. That was the error of the side that section 3 names.
+- The 17.5 % strut: model 0.339 and 0.526 at 9.2 and 14.5 degrees, test 0.36 and 0.52 (by eye).
+
+## 5. The solver
+
+### Time step and strips (`steps`)
+
+A strut at 25 degrees, 2 chords deep, `Fn_h` 4, in a march of the reference engine with section tables. Air on
+all strips from 5 chords of travel; the change takes 3.5 chords.
+
+| Section | Case | Wet | With air, at 25 chords | Change | Largest change in the march, of the wet load |
+|---|---|---|---|---|---|
+| 0012 | dt = c / (6 U), 20 strips | 0.8554 | 0.2253 | | |
+| 0012 | half the time step | 0.8580 | 0.2255 | +0.12 % | **5.38 %**, at 8.67 chords |
+| 0012 | 40 strips | 0.8559 | 0.2256 | +0.14 % | 0.06 % |
+| 4412 | dt = c / (6 U), 20 strips | 0.9804 | 0.3651 | | |
+| 4412 | half the time step | 0.9847 | 0.3659 | +0.21 % | 4.30 %, at 8.67 chords |
+| 4412 | 40 strips | 0.9809 | 0.3655 | +0.10 % | 0.06 % |
+
+- **After the change, half the step or two times the strips change the load by 0.3 % or less** (from 9
+  chords). **At the end of the change, half the step changes it by 5.4 % of the wet load** (limit 5 %).
+- Probable cause: the change is a straight line that stops at once. The circulation then falls quickly, and this
+  adds an unsteady force. For the 0012 the load goes down to 0.004 at 8.5 chords and comes back to 0.23
+  at 9. **No test confirms this dip**: the shape of the change is a choice.
+
+### Choking
+
+`elata1967` eq. 23 is tested by hand in `tests/sim/test_ventilation.py`. The tests of the source have `C_CH`
+from 0.8 to 2.9. Our boats are outside, on the side where the cavity stays: POC front foil 0.35
+(closes below `Fn_h` 2.97), POC elevator 0.07 (1.31), SiFly main foil 0.13 (1.82). These values are of
+2025-12-25, at the trim, and were not measured again. MiniPOC: not measured.
+
+### Engines, `"off"` and step time
+
+| Check | Result | Source |
+|---|---|---|
+| Warp against the reference engine, with ventilation | In the band `RUN_BAND` of the tests | `test_the_two_engines_fly_the_same_ventilation` |
+| `"on"` with no start | Bit-equal to `"off"` | `test_a_flight_with_no_start_is_the_flight_with_no_rule` |
+| Slip up and down at `Fn_h` 2.5 and 4 | One start at 21.14 degrees, one return at 2.01 and 0.60 degrees | `test_slip_up_and_down_gives_one_start_and_one_return` |
+| Time of the rule, MiniPOC, calm / sea | 0.14 / 0.31 ms of 3.4 / 6.2 ms (4 to 5 %) | commit cec0ab0a |
+| The same with a joint that moves | 0.21 / 0.38 ms (6 %) | measured with commit f3bdbcb6 |
+
+While a part has air the wet flow marches too, so a step takes about two times longer (17.4 ms against
+8 ms on the laptop, 2025-12-25, not measured again).
+
+## 6. The boats in a turn and in a sea
+
+Task 5 fills this section.
+
+## 7. Limits
+
+| Limit | Effect |
+|---|---|
+| Rough, damaged or fouled surface | Starts earlier than the model: 0.25 mm grains on a chord of 0.10 m at 5 to 8 degrees above 6 m/s, 0.05 mm grains at 18 degrees at 6 m/s. No test on a rough chord above 0.13 m |
+| Scatter of smooth struts | A factor of 1.24 on the start angle (one standard deviation) |
+| Return | A factor of 1.5 on `Fn_h`. Above `Fn_h` 10 the formula fails |
+| Waves | A start in waves was measured 2 to 7 degrees earlier. The rule reads the angle and the depth in the wave, not its disturbance |
+| Tip vortex of a submerged tip | Can bring air (`brentjes1964`, `binns2017`). Not in the model: its three starts are missed and are not in the 44 |
+| Aft foil | Its angle has no downwash of the front foil, so its start is early |
+| Tapered foil tip | Its start is early (section 2) |
+| Wet load | -62 to +65 % against the tests (section 4) |
+| Moments | With air the centre of pressure moves aft. The model changes only the lift |
+| Cavitation | Only through `sigma_v` in the start limit |
+
+The values of the first five rows are from the design, section 7, and its evidence.
+**Read `stay_ratio` of `outputs.ventilation` too.** Above 1 air can stay if something starts it, for example a
+rough surface or a wave. `start_ratio` below 1 does not say that the boat is safe.
+
+## 8. Not checked
+
+- The load with air of a section thicker than 12 % below 9 degrees, and of the sections of our boats.
+- A start on a real boat, and on a rough chord above 0.13 m.
+- A strut with its foil. `faltinsen2005` fig. 6.60 shows a loss of about 50 % of the side force, but the book
+  gives no dimensions. That air goes to the half on the side of the air is an assumption.
+- The return of a foil tip: 10 / `Fr_c` degrees is a fit to `fridsma1963` with no other source.
+- The start of a foil from its strut: the factor 1.1 has no source.
+- No tip starts above 45 degrees of heel (choice). There is no test between 30 and 50 degrees.
+- The time of the change, 3.5 chords (choice), against a record of a test.
+- The wet load of a flight (section tables) against the wet loads of section 4.
