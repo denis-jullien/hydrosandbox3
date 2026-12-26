@@ -33,9 +33,9 @@ is the sign of the angle.
 - It returns when `Fn_h < strut_return_froude(C, h/c)` with `C` toward its air (always when that
   is 0 or below), or with no path.
 
-**A foil part at its tip** has a path when its highest point is more than `TIP_OUT` chords above
-the plane and the line between its ends is less than `STEEP_RAD` from the plane. It starts with an
-angle above `tip_start_angle`.
+**A foil part at its tip** has a path when its highest point is more than `TIP_OUT` mean
+chords `c` of the part above the plane and the line between its ends is less than `STEEP_RAD` from
+the plane. It starts with an angle above `tip_start_angle`.
 
 **A foil part at a strut** gets the air of the strut when the strut is ventilated down to its lower
 end (the change is complete and its lowest strip is in the cavity), the part is on the side of the
@@ -50,7 +50,7 @@ water, or when its air has no source:
 
 - air from a strut: the strut has no more air or the cavity is choked, and the tip has no path.
   With a path at the tip the part keeps its air, and from then on it is air from the surface;
-- air from the surface: no path, and each point `CLEAR_DEPTH` chords deep or more.
+- air from the surface: no path, and each point `CLEAR_DEPTH` mean chords deep or more.
 
 **The change** is a straight line over `CHANGE_TRAVEL` chords of travel.
 
@@ -123,8 +123,8 @@ VENTILATION_WET_FAULT_KIND = Kind("ventilation_wet_fault")
 reads the load of the ventilated flow in place of the wet load. No subject, no number."""
 
 CLEAR_DEPTH: Final = 2.0
-"""The depth (chords) from which a cavity of a foil with no path clears (`brentjes1964`: 1.5 to 2
-chords; `wetzel1965` at 2 chords)."""
+"""The depth (mean chords of the part) from which a cavity of a foil with no path clears
+(`brentjes1964`: 1.5 to 2 chords; `wetzel1965` at 2 chords)."""
 CHANGE_TRAVEL: Final = 3.5
 """The travel (chords) of the change from wet to ventilated and back. No source (choice): between
 the measured 1.4 to 2.1 (`waid1968`) and 3.5 to 7 (`aguiarferreira2026`)."""
@@ -281,15 +281,13 @@ class FlightAir:
                        / np.bincount(self._unit, self._area, units))
 
     def _make_points(self, lay: Layout) -> None:
-        """The four corners of each strip, in the order of the units, with the chord of the
-        strip."""
+        """The four corners of each strip, in the order of the units."""
         first = np.flatnonzero(lay.ring_chord_index == 0)
         lead = np.empty((len(lay.te_ring), 2, 3))
         lead[lay.ring_strip[first]] = lay.corners[first][:, :2]
         order = np.argsort(self._unit, kind="stable")
         self._rest = np.concatenate((lead, lay.te_nodes), axis=1)[order].reshape(-1, 3)
         self._group = np.repeat(lay.ring_group[lay.te_ring][order], 4)
-        self._tip_chord = np.repeat(lay.strip_chord_m[order], 4)
         self._starts = 4 * np.searchsorted(self._unit[order], np.arange(len(self.names)))
 
     def _make_angles(self, lay: Layout) -> None:
@@ -437,6 +435,7 @@ class FlightAir:
         area = np.bincount(self._unit, wet, units)
         depths, slope = self._depths(angles, pose)
         deep = np.maximum.reduceat(depths, self._starts)
+        high = np.minimum.reduceat(depths, self._starts)
         in_water = (weight > 0.0) & (area > 0.0) & (deep > 0.0)
         safe = np.where(in_water, 1.0, 0.0)
         area = np.where(in_water, area, 1.0)
@@ -458,9 +457,9 @@ class FlightAir:
         held = np.where(state.on, np.maximum(state.side * angle, 0.0), size)
         stay = np.where(self._strut, froude / back, held / back_angle) * safe
         surface = in_water & np.where(
-            self._strut, np.minimum.reduceat(depths, self._starts) < 0.0,
+            self._strut, high < 0.0,
             self._tip & (slope < math.sin(STEEP_RAD))
-            & (np.minimum.reduceat(depths + TIP_OUT * self._tip_chord, self._starts) < 0.0))
+            & (high < -TIP_OUT * self._chord))
         path = surface.astype(np.int64)
         starts = surface & (start > 1.0) & (~self._strut | (froude > START_MARGIN * back))
         made = replace(state, load=load, start=start, stay=stay, path=path, given=False)
@@ -511,7 +510,7 @@ class FlightAir:
             fed.setdefault(u, self.names[s])
             if path[u] == 0:
                 path[u] = 2
-        shallow = np.minimum.reduceat(depths - CLEAR_DEPTH * self._tip_chord, self._starts) < 0.0
+        shallow = high < CLEAR_DEPTH * self._chord
         for u in np.flatnonzero(~self._strut).tolist():
             least = float(back_angle[u])
             if on[u]:

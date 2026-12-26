@@ -385,6 +385,29 @@ def test_a_tip_starts_from_0_3_chord_out_of_the_water_and_above_its_angle():
         assert (port.air > 0.0) == starts
 
 
+def test_the_height_and_the_depth_of_a_tapered_part_are_in_its_mean_chord():
+    """A tip with 0.2 of the chord of the middle. The limits have the mean chord of the half, not the
+    chord of the last strip: no start at 0.2 of it out of the water, a start at 0.4. The air stays at
+    1.9 of it under the water and goes away at 2.1."""
+    wing = hs.Airfoil.naca4("0012")
+    foil = hs.Foil("foil", tuple(hs.Section((0.0, y, DEPTH_M), chord, wing) for y, chord in (
+        (-0.5, 0.2 * CHORD_M), (0.0, CHORD_M), (0.5, 0.2 * CHORD_M))))
+    rule = _rule_of(hs.Craft("air", axes=hs.Axes.BODY, parts=[foil], body=hs.Body(
+        10.0, cg_m=(0.0, 0.0, 0.0), gyradius_m=(0.5, 0.5, 0.5))))
+    # The mean over the area: int c^2 / int c, 0.689 of the chord of the middle.
+    mean = (1.0 + 0.2 + 0.04) / 3.0 / 0.6
+    part = "foil port half"
+    for out, starts in ((0.2, False), (0.4, True)):
+        flight = _Flight(rule)
+        lines = flight.step(roll_deg=10.0, height_m=_height(rule, 10.0, out * mean),
+                            alpha_deg=15.0)[1]
+        assert _kinds(lines) == [(VENTILATION_STARTED_KIND, part)] * starts, out
+    for deep, ends in ((1.9, False), (2.1, True)):
+        lines = flight.step(roll_deg=10.0, height_m=_height(rule, 10.0, -deep * mean),
+                            alpha_deg=15.0)[1]
+        assert _kinds(lines) == [(VENTILATION_ENDED_KIND, part)] * ends, deep
+
+
 @pytest.mark.parametrize("roll_deg, starts", [(44.5, True), (45.5, False), (50.0, False)])
 def test_a_steep_part_does_not_start_at_its_tip(roll_deg, starts):
     flight = _Flight(_rule(()))
