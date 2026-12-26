@@ -60,7 +60,7 @@ def test_the_starts():
 def test_the_returns():
     ratio, froude, _, _, fast, slow = _rows("return")
     assert _counts(_returns(froude * STEP, fast, ratio),
-                   _returns(froude / STEP, slow, ratio)) == (126, 67, 62, 255)
+                   _returns(froude / STEP, slow, ratio)) == (124, 70, 61, 255)
     ratio, froude, _, _, load = _rows("stayed ventilated")
     false = _returns(froude, load, ratio)
     assert (int(false.sum()), false.size) == (20, 139)

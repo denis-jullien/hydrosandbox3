@@ -77,9 +77,12 @@ their air). Right: within 25 % of the measured angle (start) or speed (return).
 |---|---|---|---|---|
 | `"severe"` today | 109 | 83 | 58 | 34 |
 | `"mild"` today | 13 | 9 | 228 | 118 |
-| **This rule** | **126** | 67 | 62 | 20 |
+| **This rule** | **124** | 70 | 61 | 20 |
 
-(The two rows of today are from a set with 5 returns fewer.) With each of the 12 sources counted one
+(The two rows of today are from a set with 5 returns fewer.) The row of this rule for the return has the
+calculated wet loads of the NACA 4412 as corrected on 2026-12-27: before, those at small angles were for the
+slip to the other side, and the row was 126, 67, 62 and 20; the starts did not change, and the rows of
+today were not calculated again. With each of the 12 sources counted one
 time, the angle limit is right for 10, `"mild"` for 3 and `"severe"` for 2. The constants 21° and 28°
 were chosen after the data was seen; fitted without the source under test, the mean score goes from
 0.71 to 0.66. (This paragraph is for the angle limit alone, without the condition `Fn_h > 1.1 F_r`.)

@@ -72,7 +72,7 @@ STEEP_RAD: Final = math.radians(45.0)               # no source (choice)
 - [ ] **Step 1: The data files.** `starts_returns.json`: one entry for each row of `data.json` that `rules.py` judges: source, figure, event, section, depth ratio, `Fn_h`, `sigma_v`, angle, group, and the calculated wet load at the moved values that the judge reads (angle / 1.25 and x 1.25 for a start; `Fn_h` x and / 1.25 for a return; the row itself for the other two events). `foil_tips.json`: the 44 points (source, heel, angle, zero-lift angle, tip out, `Fr_c`, ventilated). A header in each file tells how it was made and that the wet loads are calculated.
 - [ ] **Step 2: Write the failing tests.**
   - `test_the_starts`: over all rows, right / late / early = 284 / 181 / 30 of 495, and 7 of 178 wet points ventilate.
-  - `test_the_returns`: 126 / 67 / 62 of 255, and 20 of 139.
+  - `test_the_returns`: 124 / 70 / 61 of 255, and 20 of 139.
   - `test_the_foil_tips`: 41 of 44 right.
   - `test_eq_4_5_by_hand`: `load=0.5, depth_ratio=1.0` against the value of the printed formula, written out with numbers in the test.
   - `test_there_is_a_loop_at_each_speed`: for `Fn_h` 0.6 to 14, depth ratio 0.5 to 3, `sigma_v` 0.4 to 20 and a load `C = a sin(angle)` with `a` 1.5, 2.5 and 3.5: the smallest angle that starts is 1.2 times the largest angle that returns, or more, or there is no start. Report the smallest ratio in the test message. If a slope outside the evidence breaks it, state which, and do not change the limit.
