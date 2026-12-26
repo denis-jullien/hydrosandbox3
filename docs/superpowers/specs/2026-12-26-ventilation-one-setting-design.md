@@ -114,7 +114,9 @@ boats: MiniPOC 5.5°, SiFly 5.9° and 4.5°, POC 7.9° and 5.3°. **All points b
 change with speed is not tested on a wing.**
 
 **Start from a strut.** The strut has air down to its lower end. The half on the side of the strut
-with the air then gets air when `|α₀|` is above the return angle below, and the cavity is not choked.
+with the air then gets air when `|α₀|` is above 1.1 times the return angle below **[choice]**, and the
+cavity is not choked. The 1.1 is the margin of a strut (section 4): with one angle for the start and
+the return there is no loop, and an angle near it switches the air on and off.
 The side is an assumption, as before. `duncan2023` and `faltinsen2005` measured a loss of about half
 of the lift, which agrees with one half.
 

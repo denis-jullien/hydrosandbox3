@@ -10,6 +10,8 @@ Angles in rad. Each function takes floats or arrays.
 - **A strut returns** when `Fn_h < strut_return_froude(C, h/c)`.
 - **A foil half starts at its tip** when the tip is more than `TIP_OUT` chords out of the water,
   the heel is less than `STEEP_RAD` and `|alpha_0| > tip_start_angle(Fr_c)`.
+- **A foil half starts from its strut** with the air of the strut on its side and
+  `|alpha_0| > START_MARGIN tip_return_angle(Fr_c)`.
 - **A foil half returns** when `|alpha_0| < tip_return_angle(Fr_c)`.
 
 `Fn_h = U / sqrt(g h)`, `Fr_c = U / sqrt(g c)`; `sigma_v`: the vapour cavitation number at the
@@ -31,8 +33,9 @@ __all__ = ["START_MARGIN", "STEEP_RAD", "TIP_OUT", "strut_return_froude", "strut
 Values = float | NDArray[np.float64]
 
 START_MARGIN: Final = 1.1
-"""`Fn_h` of a start over that of the return, at least. No source (choice): it stops a start where
-the air cannot stay."""
+"""The margin of a start over the return, at least: of `Fn_h` for a strut, of the angle for a foil
+part that gets the air of its strut. No source (choice): it stops a start where the air cannot
+stay, and gives a loop between the start and the return."""
 TIP_OUT: Final = 0.3
 """The height (chords) of a tip above the water from which its half can start. Fit (`bot2025`,
 `hauville2024`)."""

@@ -39,8 +39,9 @@ angle above `tip_start_angle`.
 
 **A foil part at a strut** gets the air of the strut when the strut is ventilated down to its lower
 end (the change is complete and its lowest strip is in the cavity), the part is on the side of the
-strut with the air (an assumption, no source), its angle is above `tip_return_angle` and the
-cavity is not choked. Choked (`elata1967` eq. 23): `Fn_h <= 5 sqrt(C_CH)`,
+strut with the air (an assumption, no source), its angle is above `START_MARGIN tip_return_angle`
+(so there is a loop between the start and the return) and the cavity is not choked.
+Choked (`elata1967` eq. 23): `Fn_h <= 5 sqrt(C_CH)`,
 `C_CH = C_D sqrt(rho_air / rho) A / t^2`, with the drag coefficient and the area of the foil and
 the thickness of the strut. The part then gets no air from the strut until the strut starts again.
 
@@ -528,8 +529,8 @@ class FlightAir:
             elif free[u]:
                 if starts[u]:
                     begin(u, 1, "the surface", float(limit[u]))
-                elif u in fed and size[u] > least:
-                    begin(u, 2, fed[u], least)
+                elif u in fed and size[u] > START_MARGIN * least:
+                    begin(u, 2, fed[u], START_MARGIN * least)
         travel = velocity * self.dt_s / (CHANGE_TRAVEL * self._chord)
         amount = np.where(in_water, np.clip(state.amount + np.where(on, travel, -travel), 0.0, 1.0),
                           0.0)

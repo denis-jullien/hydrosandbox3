@@ -31,6 +31,7 @@ from hydrosandbox.sim.ventilation import (
     flight_air,
 )
 from hydrosandbox.sim.ventilation_limits import (
+    START_MARGIN,
     strut_return_froude,
     strut_start_angle,
     tip_return_angle,
@@ -420,13 +421,33 @@ def test_the_half_on_the_side_of_the_air_gets_the_air_of_the_strut(slip_deg):
     fly: dict[str, Any] = {"slip_deg": slip_deg, "strut_0": side}
     lines = _ventilate(flight, alpha_deg=TIP_BACK_DEG - 0.1, **fly)
     assert _kinds(lines) == [(VENTILATION_STARTED_KIND, "strut_0")]
-    lines = _ventilate(flight, alpha_deg=TIP_BACK_DEG + 0.1, **fly)
+    lines = _ventilate(flight, alpha_deg=1.12 * TIP_BACK_DEG, **fly)
     assert _kinds(lines) == [(VENTILATION_STARTED_KIND, near)]
+    assert lines[0].number == pytest.approx(1.12 / START_MARGIN)
     assert flight.of(near).path == "strut" and flight.of(near).air == 1.0
     assert flight.of(other).path is None and flight.of(other).air == 0.0
     # The strut returns; the foil has no path of its own.
     lines = flight.step(alpha_deg=10.0, slip_deg=slip_deg, strut_0=0.0)[1]
     assert _kinds(lines) == [(VENTILATION_ENDED_KIND, "strut_0"), (VENTILATION_ENDED_KIND, near)]
+
+
+def test_a_foil_part_at_a_strut_has_a_loop():
+    """An angle that moves between 1.02 and 1.08 times the return angle gives no start, and after a
+    start no return: the start is at `START_MARGIN` times the return angle."""
+    flight = _Flight(_rule())
+    fly: dict[str, Any] = {"slip_deg": 25.0, "strut_0": flight.suction(25.0)}
+    near = _near(flight, 25.0)[0]
+
+    def moves() -> list[Any]:
+        return [line for k in range(40) for line in flight.step(
+            alpha_deg=(1.02, 1.08)[k % 2] * TIP_BACK_DEG, **fly)[1]]
+
+    assert _kinds(moves()) == [(VENTILATION_STARTED_KIND, "strut_0")]
+    assert flight.of("strut_0").air != 0.0 and flight.of(near).path == "strut"
+    assert _kinds(flight.step(alpha_deg=1.12 * TIP_BACK_DEG, **fly)[1]) == [
+        (VENTILATION_STARTED_KIND, near)]
+    assert not moves()
+    assert flight.of(near).air == 1.0
 
 
 def test_the_angle_ends_the_air_of_a_foil_part_at_a_strut():
