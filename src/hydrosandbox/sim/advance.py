@@ -1430,6 +1430,14 @@ def _no_step(state: State, health_lines: tuple[HealthLine, ...], flow_step_s: fl
     )
 
 
+def _stopped_by_error(at: int) -> HealthLine:
+    """The fault of a state whose flow made the step `at` and whose body did not."""
+    (line,) = at_step([STEP_STOPPED_BY_ERROR_KIND.line(
+        "an error stopped the step after the flow step started; the flow state is one step ahead "
+        "of the body; make a new state")], at)
+    return line
+
+
 def advance(
     state: State,
     command: Command,
@@ -1467,8 +1475,9 @@ def advance(
 
     An error in the host work between `start` and `finish` of the engine (module docstring,
     item 4; not an error of the user; also a `KeyboardInterrupt` in that time) ends the pending
-    step with `finish` and is raised again. When the flow step is done, the flow state is one
-    step ahead of the body: the state is marked as faulted with a line
+    step with `finish` and is raised again. An error in the step of the wet flow of a ventilated
+    step (`sim.ventilation`), after `finish`, is raised again too. When the flow step is done, the
+    flow state is one step ahead of the body: the state is marked as faulted with a line
     (`STEP_STOPPED_BY_ERROR_KIND`). When the flow step had a fault, it did not write the flow
     state: the state stays as before, with no fault.
 
@@ -1586,9 +1595,7 @@ def advance(
         # step that is done is one step ahead of the body: the state gets a fault. A flow step
         # with a fault did not write the flow state: flow and body agree, and the state stays.
         if pending is not None and engine.finish(pending).part_wrench is not None:
-            (state._faulted,) = at_step([STEP_STOPPED_BY_ERROR_KIND.line(
-                "an error stopped the step after the flow step started; the flow state is one "
-                "step ahead of the body; make a new state")], at)
+            state._faulted = _stopped_by_error(at)
         raise
     began = time.perf_counter()
     flow = (engine.finish(pending) if pending is not None else
@@ -1601,8 +1608,13 @@ def advance(
     elif flow.part_wrench is not None:
         # The wet flow makes the same step with no air. After a fault it starts again from the
         # ventilated flow of the next step.
-        wet_step = engine.step(wet_flow, state._nu, wired,
-                               Calm(pose) if sea_step is None else sea_step)
+        try:
+            wet_step = engine.step(wet_flow, state._nu, wired,
+                                   Calm(pose) if sea_step is None else sea_step)
+        except BaseException:
+            # The flow has made the step and the body has not (also after a KeyboardInterrupt).
+            state._faulted = _stopped_by_error(at)
+            raise
         if wet_step.part_wrench is None:
             wet_flow = wet_step = None
     flow_s += time.perf_counter() - began

@@ -11,12 +11,13 @@ from typing import Any, Literal
 
 import numpy as np
 import pytest
-from trim_craft import TABLES, boat_craft, boat_solve, coarse_boat_solve
+from trim_craft import TABLES, Fault, boat_craft, boat_solve, coarse_boat_solve
 from trim_craft import solve as solved_trim
 
 import hydrosandbox as hs
 from hydrosandbox.project.document import from_document, to_document
 from hydrosandbox.sim.actuators import Command
+from hydrosandbox.sim.advance import STEP_STOPPED_BY_ERROR_KIND
 from hydrosandbox.sim.sea_report import POINTS_ABOVE_SEA_KIND
 from hydrosandbox.sim.ventilation import (
     VENTILATION_ENDED_KIND,
@@ -427,6 +428,34 @@ def test_the_end_of_a_sea_makes_no_jump_of_the_load():
     side = [float(np.sum(o.strip_force_n[:, 1])) for o in out[59:]]
     print("side force", [round(value, 1) for value in side])
     assert max(abs(value - side[0]) for value in side) <= 0.05 * abs(side[0])
+
+
+class _Stopped(Fault):
+    """The seam of an engine whose `step` (the wet flow of a flight) raises."""
+
+    def step(self, state: Any, nu: Any, angles: Any, water: Any) -> Any:
+        raise KeyboardInterrupt
+
+
+def _with_engine(state: Any, engine: Any) -> None:
+    state._context = replace(state._context, engine=engine)
+
+
+@pytest.mark.gpu
+def test_an_error_in_the_wet_step_gives_a_fault():
+    """The main flow has made the step and the body has not: the state must not fly on."""
+    setup, state, out = _flown("severe", 1.5, 20)
+    assert any(unit.air for unit in out[-1].ventilation.values())
+    command = Command(dict.fromkeys(setup.craft.controls(), 0.0), setup.sim._state_ids)
+    engine = state._context.engine
+    _with_engine(state, _Stopped(engine, 0))
+    with pytest.raises(KeyboardInterrupt):
+        setup.sim.advance(state, command)
+    assert state.steps == 20 and state.faulted
+    _with_engine(state, engine)
+    again = setup.sim.advance(state, command)
+    assert not again.stepped and state.steps == 20
+    assert again.health_lines[0].kind == STEP_STOPPED_BY_ERROR_KIND
 
 
 @pytest.mark.gpu
