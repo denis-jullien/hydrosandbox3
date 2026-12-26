@@ -16,6 +16,7 @@ from trim_craft import solve as solved_trim
 
 import hydrosandbox as hs
 from hydrosandbox.project.document import from_document, to_document
+from hydrosandbox.sim.actuators import Command
 from hydrosandbox.sim.ventilation import (
     VENTILATION_ENDED_KIND,
     VENTILATION_STARTED_KIND,
@@ -158,7 +159,7 @@ def test_auto_is_severe_in_a_sea_and_mild_in_calm_water():
     assert sea.step(strut_0=load, in_sea=True)[1]
 
 
-def _ventilate(flight: _Flight, steps: int = 30, **load: float) -> list[Any]:
+def _ventilate(flight: _Flight, steps: int = 30, **load: Any) -> list[Any]:
     lines: list[Any] = []
     for _ in range(steps):
         lines += flight.step(**load)[1]
@@ -167,7 +168,7 @@ def _ventilate(flight: _Flight, steps: int = 30, **load: float) -> list[Any]:
 
 def test_severe_gives_the_air_of_a_strut_to_both_halves_with_no_test_of_their_load():
     flight = _Flight(_rule("severe"))
-    load = {"strut_0": 0.5, "foil_port_half": 0.05, "foil_starboard_half": 0.05}
+    load: dict[str, Any] = {"strut_0": 0.5, "foil_port_half": 0.05, "foil_starboard_half": 0.05}
     lines = _ventilate(flight, **load)
     assert [line.subject[0] for line in lines] == ["strut_0", "foil port half",
                                                    "foil starboard half"]
@@ -188,7 +189,7 @@ def test_mild_gives_the_air_to_the_half_on_the_side_of_the_strut_above_its_limit
     rule = _rule("mild")
     sides = {rule.names[f.foil]: f.side for f in rule._feeds}
     near = next(name for name, side in sides.items() if side > 0).replace(" ", "_")
-    high = {"foil_port_half": 0.8, "foil_starboard_half": 0.8}
+    high: dict[str, Any] = {"foil_port_half": 0.8, "foil_starboard_half": 0.8}
     lines = _ventilate(_Flight(rule), 60, strut_0=0.8, **high)
     assert [line.subject[0].replace(" ", "_") for line in lines] == ["strut_0", near]
     lines = _ventilate(_Flight(rule), 60, strut_0=0.8, foil_port_half=0.2, foil_starboard_half=0.2)
@@ -197,7 +198,7 @@ def test_mild_gives_the_air_to_the_half_on_the_side_of_the_strut_above_its_limit
 
 def test_mild_a_choked_foil_stays_wet_until_the_strut_starts_again():
     flight = _Flight(_rule("mild"))
-    load = {"strut_0": 0.8, "foil_port_half": 0.8, "foil_starboard_half": 0.8}
+    load: dict[str, Any] = {"strut_0": 0.8, "foil_port_half": 0.8, "foil_starboard_half": 0.8}
     assert len(_ventilate(flight, 60, **load)) == 2
     # A drag that is large enough closes the foil cavity.
     lines = flight.step(drag_n=2000.0, **load)[1]
@@ -211,7 +212,7 @@ def test_mild_a_choked_foil_stays_wet_until_the_strut_starts_again():
 def test_a_tip_near_the_surface_starts_and_returns(setting):
     """The path of a tip is less than 0.2 chord. `"severe"` keeps the cavity to 2 chords."""
     flight = _Flight(_rule(setting, ()))
-    tips = {"foil_port_half": 0.9, "foil_starboard_half": 0.9}
+    tips: dict[str, Any] = {"foil_port_half": 0.9, "foil_starboard_half": 0.9}
     # The leading edge is 0.3 m under the body origin: at the height h it is at 0.3 - h.
     assert not flight.step(height_m=DEPTH_M - 0.022, **tips)[1]
     assert len(flight.step(height_m=DEPTH_M - 0.018, **tips)[1]) == 2
@@ -303,9 +304,8 @@ def test_a_flight_with_a_large_slip_loses_its_side_force():
     _, _, wet = _flown("off", 1.5)
     side = [abs(float(np.sum(o.strip_force_n[:, 1]))) for o in (out[-1], wet[-1])]
     assert side[0] < 0.7 * side[1]
-    # The load of a unit with air is that of the wet flow beside it.
     # A copy flies alone and gives the same steps.
-    twin, command = state.copy(), hs.sim.actuators.Command(
+    twin, command = state.copy(), Command(
         dict.fromkeys(setup.craft.controls(), 0.0), setup.sim._state_ids)
     first = setup.sim.advance(state, command)
     second = setup.sim.advance(twin, command)
