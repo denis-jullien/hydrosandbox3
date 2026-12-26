@@ -350,7 +350,99 @@ While a part has air the wet flow marches too, so a step takes about two times l
 
 ## 6. The boats in a turn and in a sea
 
-Task 5 fills this section.
+    FCS_SANDBOX2=<FS2 checkout> HS_STORE=<store> pixi run python scripts/ventilation_flights.py \
+        fly --vessel minipoc --folder <folder> [--slip]        # then: report --folder <folder>
+
+Flights of 24 s with the FS2 controllers on the true state (`lqi` for the MiniPOC and the POC, `tracking` for
+the SiFly), each with `"off"` and with `"on"`. All values are choices, with no source. The sea is JONSWAP from
+starboard, seed 1.
+
+| Boat | Speed | Turn, calm water | Sea |
+|---|---|---|---|
+| MiniPOC | 6 m/s | 30 deg/s | 0.25 m, 3 s |
+| POC | 25 kt | 8 deg/s | 0.50 m, 4 s |
+| SiFly | 6 m/s | 45 deg/s | 0.10 m, 3 s |
+
+The case `slip` (MiniPOC, calm water): a side force of 1400 N from 2.0 to 2.5 s, 0.1 m above the body origin.
+**This is 2.6 times the weight of the boat, so it is not a load of a normal flight.** It was chosen by tries:
+1200 N at the same place gives no start (`start_ratio` 0.94).
+
+### Result
+
+| Boat | Case | Starts / returns | Largest slip, deg | Largest roll, deg | Struts: `start_ratio` | Struts: `stay_ratio` | Struts: time with `stay_ratio` above 1, s | Foils: `start_ratio` | Foils: `stay_ratio` |
+|---|---|---|---|---|---|---|---|---|---|
+| MiniPOC | turn | 0 / 0 | 2.8 | 11.3 | 0.06 | 1.27 | 0 to 20.4 | 0.70 | 2.26 |
+| MiniPOC | sea | 0 / 0 | 2.8 | 6.6 | 0.26 | 3.37 | 1.9 to 15.4 | 1.63 | 5.46 |
+| POC | turn | 0 / 0 | 3.9 | 10.2 | 0.04 | 2.28 | 0 to 8.9 | 1.16 | 3.86 |
+| POC | sea | 0 / 0 | 0.7 | 0.8 | 0.13 | 1.94 | 0.2 to 7.8 | 1.20 | 4.02 |
+| SiFly | turn | 0 / 0 | 2.6 | 26.2 | 0.01 | 0.27 | 0 | 0.65 | 2.11 |
+| SiFly | sea | 0 / 0 | 1.0 | 3.0 | 0.03 | 0.37 | 0 | 0.66 | 2.14 |
+| MiniPOC | slip | **4 / 4** | 17.3 | 12.5 | 1.40 | 7.02 | 0.8 to 22.0 | 4.29 | 15.33 |
+
+The ratios are the largest of all struts or foil parts. The time is that of the strut with the shortest and
+of the strut with the longest time.
+
+- **No turn and no sea starts ventilation.** Each step of these six flights is bit-equal with `"on"` and `"off"`
+  (motion, side force and lift).
+- The largest angle at a strut is 0.26 of the limit: 5.5 degrees of 21 (MiniPOC, sea, 8.8 s).
+- **On the MiniPOC and the POC air can stay on a strut for a large part of the flight.** If something starts it,
+  for example a rough surface, it can stay. On the SiFly it cannot: `stay_ratio` of the mast is 0.37 at most.
+- Foils of the MiniPOC and the POC have an angle above their start limit (`start_ratio` 1.16 to 1.63), but they
+  stay wet: they have no air path. If a strut gets air, its foil can get it too, as in the case `slip`.
+
+### The case `slip`
+
+| Time, s | Event |
+|---|---|
+| 2.275, 2.300 | Air on the starboard, then the port front strut, at 21 degrees |
+| 2.320, 2.340 | Air on the middle, then the port half of the front foil, from the struts |
+| 2.500 | The push stops |
+| 2.615 | The port strut is out of the water: it and its foil half return |
+| 2.685 | The starboard strut returns (`Fn_h` 4.58, limit 6.20), and the middle of the foil |
+
+Side force and lift are the sums over all strips. "On" / "off":
+
+| Time, s | Side force, N | Lift, N | Roll, deg | Pitch, deg | Height, m | Turn rate, deg/s |
+|---|---|---|---|---|---|---|
+| 2.25 | -785 / -785 | 539 / 539 | 0.1 / 0.1 | -0.8 / -0.8 | 0.100 / 0.100 | 55 / 55 |
+| 2.35 | -302 / -821 | 267 / 511 | 0.3 / 1.6 | -1.0 / -0.8 | 0.117 / 0.115 | 89 / 59 |
+| 2.40 | -337 / -825 | 187 / 510 | -1.7 / 2.3 | -2.0 / -0.8 | 0.124 / 0.123 | 122 / 61 |
+| 2.50 | -256 / -839 | 501 / 514 | -7.0 / 3.9 | -5.6 / -1.2 | 0.138 / 0.137 | 107 / 61 |
+| 2.70 | -397 / -219 | 1023 / 420 | -3.0 / 6.9 | -13.3 / -3.3 | 0.127 / 0.163 | -17 / 1 |
+| 3.15 | -72 / -149 | -106 / 508 | 11.2 / 10.7 | -10.9 / -5.7 | 0.016 / 0.113 | -2 / -10 |
+| 5.00 | -78 / -59 | 410 / 481 | 12.0 / 5.7 | -4.8 / -6.7 | 0.067 / 0.097 | -2 / -2 |
+| 12.00 | -2 / -1 | 513 / 513 | 0.1 / 0.1 | -3.7 / -3.5 | 0.118 / 0.116 | 0 / 0 |
+
+- **0.075 s after the start the side force is 63 % smaller than with `"off"`, and 0.125 s after it the lift is
+  63 % smaller.** The later differences also come from the different motion of the two flights.
+- The boat turns at up to 168 deg/s (62 with `"off"`), pitches to -14.7 degrees (-6.7) and goes down to a
+  height of 0.016 m (0.065).
+- **The boat comes back.** Roll and slip stay within 1 degree and the height within 10 mm of the end values
+  from 11.8 s (11.1 s with `"off"`).
+- This depends on the push. 1600 N at the same place gives 10 starts and a slip of 46 degrees (17 with `"off"`),
+  and the boat also comes back. 1400 N at the body origin, 0.1 m lower, gives a slip of 56 degrees with
+  `"on"` and of 50 degrees with `"off"`, and the boat is not steady at 12 s: that loss of control is not from the air.
+
+### Against the old settings
+
+The flights with `"severe"` and `"mild"` were of 2025-12-25, with the same boats, turns and seas.
+
+- `"severe"`: the MiniPOC started in the sea at 8.80 s, with a strut load 2 % above the old limit. It had 14
+  starts and 3 returns, and did not come back in 24 s. With `"on"` the same strut has 5.5 degrees of 21 there and
+  stays wet. The start of a strut now needs a much larger angle.
+- `"mild"` had no start in these cases, as `"on"`.
+- The old ratios were a load over a limit. `start_ratio` is an angle over a limit. Do not compare the values.
+
+### What this says about a real boat
+
+- It says that a **clean, smooth** strut is far from its start limit in these turns and seas: a factor of 3.8 or
+  more. The scatter of the measured starts of smooth struts is a factor of 1.24.
+- It does **not** say that a real boat stays wet. The model has no rough surface, no damage and no disturbance by a
+  wave. Coarse sand started at 5 to 8 degrees in the tests, and the MiniPOC gets 5.5 degrees in this sea.
+- It is one sea with one seed, 24 s, one speed for each boat, and a controller that reads the true state.
+- The case `slip` shows that a start, the loss of force and a return work in a flight with a controller. **It is
+  not a test of the size of the loss or of the return of a real boat**: the struts are 16 to 18 % thick, and
+  there the load with air has one test (section 1).
 
 ## 7. Limits
 
