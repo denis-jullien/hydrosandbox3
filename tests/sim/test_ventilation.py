@@ -149,6 +149,33 @@ def test_a_strut_with_no_junction_at_a_foil_tip_does_not_cut_the_foil(tips, at):
     assert rule._tip.tolist() == [True, False]
 
 
+@pytest.mark.parametrize(("tips", "at_m", "names"), [
+    ((0.0, 0.5), 0.0, ("foil", "mast")),
+    ((-0.5, 0.5), 0.02, ("foil port half", "foil starboard half", "mast")),
+    ((0.0, 0.1), None, ("foil",))], ids=["L-foil", "mast near the middle", "one strip, no strut"])
+def test_a_build_has_strips_in_each_unit(tips, at_m, names):
+    """`hs.build` with the tables of the reference boat. A foil with one strip is not cut at
+    mid-span: one half would have no strip."""
+    wing = hs.reference_boat().part("front_foil", hs.Foil).sections[0].airfoil
+    parts: list[Any] = [hs.Foil("foil", tuple(
+        hs.Section((0.0, y, DEPTH_M), CHORD_M, wing) for y in tips))]
+    counts = {"foil": hs.PartMesh(2, least_strips=1 if at_m is None else 4, max_ring_aspect=20.0)}
+    if at_m is not None:
+        parts.append(hs.Strut("mast", tuple(hs.Section((0.0, at_m, z), CHORD_M, wing)
+                                            for z in (-0.2, DEPTH_M - 0.5 * CHORD_M))))
+        counts["mast"] = hs.PartMesh(2, least_strips=4, max_ring_aspect=20.0)
+    craft = hs.Craft("air", axes=hs.Axes.BODY, parts=parts,
+                     body=hs.Body(10.0, cg_m=(0.0, 0.0, 0.0), gyradius_m=(0.5, 0.5, 0.5)))
+    solve = coarse_boat_solve("image").with_(
+        parts=counts, engine="reference", ventilation="severe",
+        tables=hs.read_section_tables(TABLES / "boat"))
+    rule = hs.build(craft, hs.mesh(craft, solve), solve)._air
+    assert rule is not None and rule.names == names
+    assert np.all(np.bincount(rule._unit, minlength=len(names)) > 0)
+    fed = [rule.names[feed.foil] for feed in rule._feeds]
+    assert fed == [name for name in names if name != "mast" and at_m is not None]
+
+
 @pytest.mark.parametrize("tips", [(0.0, 0.5), (-0.5, 0.0)])
 def test_a_junction_at_a_foil_end_gives_one_pair(tips):
     """The mesh has two junctions for an end on an end: the strut on the foil and the foil on the

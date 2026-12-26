@@ -3,9 +3,10 @@ to 7). The load of a ventilated strip is in `solver.ventilation`; this module gi
 (`AirInput`) for each step. The rule is on the host, one time for the two engines.
 
 **Units.** Each strut is a unit. A foil is divided at its struts, so it has two halves with a tip
-and, with two struts, a middle part. A foil with no strut is divided at mid-span (no source). The
-strut of a foil is that of a junction of the mesh. A strut with no junction feeds each foil that
-is nearer to its lower end than one chord of the strut (no source; the mast of the SiFly).
+and, with two struts, a middle part. A foil with no strut is divided at mid-span (no source), but
+not when it has one strip. The strut of a foil is that of a junction of the mesh. A strut with no
+junction feeds each foil that is nearer to its lower end than one chord of the strut (no source;
+the mast of the SiFly).
 
 **The load.** `C` is the normal force coefficient of the wet area of the unit, from the circulation
 of the last step (a lag of one step), above 0 toward the upper side. For a unit with air it is
@@ -229,9 +230,16 @@ class FlightAir:
                 tips.append(False)
                 is_strut.append(True)
                 continue
-            inner = sorted({e for e in cuts.get(p, [0.5]) if 0.0 < e < 1.0})
+            inner: list[float] = []
+            eta = lay.strip_eta[strips]
+            for cut in sorted({e for e in cuts.get(p, [0.5]) if 0.0 < e < 1.0}):
+                # A cut stays only with a strip on each side of it. That of a strut is a line of
+                # the lattice, so it always has them; mid-span of a foil with one strip has not.
+                before = eta <= cut if not inner else (eta > inner[-1]) & (eta <= cut)
+                if before.any() and (eta > cut).any():
+                    inner.append(cut)
             self._cuts[p] = inner
-            piece = np.searchsorted(np.array(inner), lay.strip_eta[strips])
+            piece = np.searchsorted(np.array(inner), eta)
             count = len(inner) + 1
             at = [lay.strip_point[strips[piece == k]].mean(axis=0) for k in range(count)]
             words = _words(at)
