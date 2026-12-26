@@ -1,6 +1,6 @@
 # Ventilation: the checks
 
-2026-12-26. Design: `docs/superpowers/specs/2026-12-26-ventilation-one-setting-design.md`, section 8.
+2026-12-27. Design: `docs/superpowers/specs/2026-12-26-ventilation-one-setting-design.md`, section 8.
 The setting is `hs.Solve(ventilation="off" | "on")`, `"off"` by default. Code:
 `hydrosandbox.solver.ventilation` (the load), `hydrosandbox.sim.ventilation_limits` (the limits) and
 `hydrosandbox.sim.ventilation` (the flight). Sources are named by their key in the corpus.
@@ -20,11 +20,11 @@ part is wet again. "By eye": read from a figure with no calibration of the axes.
 | Check of the design | Limit | Result | |
 |---|---|---|---|
 | 5. Load with air, 62 points, 12 % or less | rms 0.05 | 0.036 | pass |
-| 5. The same with two points that the first version left out | none | 0.061 | above 0.05 |
+| 5. The same with two more points of `breslin1959` | none | 0.061 | above 0.05 |
 | 5. Load with air, 17.5 % strut | report | 0.08 low to 0.001 high | chord not known |
-| 4. Start of a foil tip, the rule of a flight | 38 of 44 | **37 of 44** | **fail** |
+| 4. Start of a foil tip, the rule of a flight | 38 of 44 | 41 of 44 | pass, but the limits are fitted to these points |
 | 7. Half the time step, two times the strips: the load after the change | 5 % | 0.21 % | pass |
-| 7. The same during the change | 5 % | **5.4 %** in one step | **fail** |
+| 7. The same during the change | 5 % | 2.7 % | pass |
 | 9. Wet load against the tests | report | -62 to +65 % | bad |
 
 - **The load with air is good for sections of 12 % or less.** But the law was chosen on a part of
@@ -32,8 +32,9 @@ part is wet again. "By eye": read from a figure with no calibration of the axes.
 - **The start of a strut is a best estimate for a smooth surface. It is not a safe limit.** 284 of 495
   measured starts are right, **181 are late** and 30 are early. A late start is on the unsafe side.
 - **On a rough surface the start is late in 80 of 110 cases.** Roughness is not in the model.
-- **The return is right for 126 of 255 points.** This is one half.
-- **A flight starts a foil with a tapered tip too early**: see section 2 for the cause.
+- **The return is right for 124 of 255 points.** This is one half.
+- **While the air arrives the load goes 10 to 13 % of the wet load below its final value.** No test
+  confirms this.
 - **The struts of our boats are 16 to 18 % thick.** The load with air has one test above 12 %.
 
 ## 1. The load with air
@@ -97,72 +98,67 @@ Below 9 degrees there is no test.
 ## 2. The start at a foil tip (`foils`)
 
 44 points: `hauville2024`, `bot2025` (7 m/s) and one start of `binns2008` (4 m/s). "Rule of a flight" is one
-step of `FlightAir` with the loads of the steady solve. "Chord of the wing" is the same limits with the
-height of the tip in chords of the wing. "Angle / limit" above 1 is a start, if the tip is high
+step of `FlightAir` with the loads of the steady solve. "Angle / limit" above 1 is a start, if the tip is high
 enough and the heel is below 45 degrees. The test values are by eye. "C_L with air": air on the upper half,
 also where the test is wet.
 
-| Wing | Heel, deg | Angle, deg | h/c | Tip above water, chords | Wet C_L | Angle / limit | Rule of a flight | Chord of the wing | Test | C_L with air | C_L of the test |
-|---|---|---|---|---|---|---|---|---|---|---|---|
-| hauville2024 | 28 | 6 | 2 | -0.22 | 0.651 | 1.71 | wet | wet | wet | 0.296 | 0.645 |
-| hauville2024 | 28 | 6 | 1.75 | +0.03 | 0.624 | 1.71 | wet | wet | wet | 0.292 | 0.620 |
-| hauville2024 | 28 | 6 | 1.5 | +0.28 | 0.569 | 1.71 | air **(wrong)** | wet | wet | 0.288 | 0.620 |
-| hauville2024 | 28 | 6 | 1.44 | +0.34 | 0.559 | 1.71 | air | air | air | 0.287 | 0.345 |
-| hauville2024 | 28 | 6 | 1.375 | +0.41 | 0.543 | 1.71 | air | air | air | 0.286 | 0.495 |
-| hauville2024 | 28 | 6 | 1.31 | +0.47 | 0.526 | 1.71 | air | air | air | 0.285 | 0.330 |
-| hauville2024 | 28 | 6 | 1.25 | +0.53 | 0.512 | 1.71 | air | air | air | 0.284 | 0.330 |
-| hauville2024 | 28 | 6 | 1 | +0.78 | 0.452 | 1.71 | air | air | air | 0.279 | 0.325 |
-| hauville2024 | 28 | 6 | 0.75 | +1.03 | 0.392 | 1.71 | air | air | air | 0.274 | 0.315 |
-| hauville2024 | 28 | 6 | 0.5 | +1.28 | 0.332 | 1.71 | air | air | air | 0.267 | 0.300 |
-| hauville2024 | 28 | 2 | 2 | -0.22 | 0.336 | 0.87 | wet | wet | wet | 0.142 | 0.385 |
-| hauville2024 | 28 | 2 | 1.5 | +0.28 | 0.295 | 0.87 | wet | wet | wet | 0.140 | 0.355 |
-| hauville2024 | 28 | 2 | 1 | +0.78 | 0.237 | 0.87 | wet | wet | wet | 0.138 | 0.300 |
-| hauville2024 | 28 | 2 | 0.5 | +1.28 | 0.175 | 0.87 | wet | wet | wet | 0.134 | 0.225 |
-| bot2025 | 0 | 4 | 0.5 | -0.50 | 0.436 | 1.36 | wet | wet | wet | 0.181 | 0.405 |
-| bot2025 | 0 | 4 | 0.25 | -0.25 | 0.380 | 1.36 | wet | wet | wet | 0.156 | 0.335 |
-| bot2025 | 20 | 4 | 1.25 | -0.02 | 0.471 | 1.36 | wet | wet | wet | 0.211 | 0.470 |
-| bot2025 | 20 | 4 | 1 | +0.23 | 0.414 | 1.36 | air **(wrong)** | wet | wet | 0.208 | 0.420 |
-| bot2025 | 20 | 4 | 0.875 | +0.36 | 0.384 | 1.36 | air **(wrong)** | air **(wrong)** | wet | 0.206 | 0.400 |
-| bot2025 | 20 | 4 | 0.75 | +0.48 | 0.352 | 1.36 | air | air | air | 0.204 | 0.220 |
-| bot2025 | 30 | 6 | 2 | -0.20 | 0.658 | 1.80 | wet | wet | wet | 0.299 | 0.625 |
-| bot2025 | 30 | 6 | 1.5 | +0.30 | 0.573 | 1.80 | air **(wrong)** | wet | wet | 0.292 | 0.600 |
-| bot2025 | 30 | 6 | 1.25 | +0.55 | 0.519 | 1.80 | air | air | air | 0.288 | 0.335 |
-| bot2025 | 30 | 6 | 1 | +0.80 | 0.461 | 1.80 | air | air | air | 0.283 | 0.325 |
-| bot2025 | 30 | 4 | 2 | -0.20 | 0.499 | 1.36 | wet | wet | wet | 0.218 | 0.500 |
-| bot2025 | 30 | 4 | 1.5 | +0.30 | 0.436 | 1.36 | air **(wrong)** | wet | wet | 0.215 | 0.477 |
-| bot2025 | 30 | 4 | 1.25 | +0.55 | 0.396 | 1.36 | air | air | air | 0.213 | 0.300 |
-| bot2025 | 30 | 2 | 1.5 | +0.30 | 0.297 | 0.91 | wet | wet | wet | 0.142 | 0.295 |
-| bot2025 | 30 | 2 | 1 | +0.80 | 0.241 | 0.91 | wet | wet | wet | 0.140 | 0.240 |
-| bot2025 | 30 | 2 | 0.5 | +1.30 | 0.178 | 0.91 | wet | wet | wet | 0.136 | 0.180 |
-| bot2025 | 60 | 6 | 2 | +1.12 | 0.526 | 1.80 | wet | wet | wet | 0.300 | 0.570 |
-| bot2025 | 60 | 6 | 1 | +2.12 | 0.388 | 1.80 | wet | wet | wet | 0.289 | 0.440 |
-| bot2025 | 60 | 6 | 0.5 | +2.62 | 0.317 | 1.80 | wet | wet | wet | 0.280 | 0.370 |
-| bot2025 | 60 | 2 | 1 | +2.12 | 0.201 | 0.91 | wet | wet | wet | 0.142 | 0.210 |
-| hauville2024 | 50 | 6 | 2 | +0.91 | 0.536 | 1.71 | wet | wet | wet | 0.297 | 0.585 |
-| hauville2024 | 50 | 6 | 1.5 | +1.41 | 0.463 | 1.71 | wet | wet | wet | 0.291 | 0.530 |
-| hauville2024 | 50 | 6 | 1 | +1.91 | 0.382 | 1.71 | wet | wet | wet | 0.284 | 0.455 |
-| hauville2024 | 50 | 6 | 0.5 | +2.41 | 0.311 | 1.71 | wet | wet | wet | 0.275 | 0.375 |
-| hauville2024 | 50 | 2 | 2 | +0.91 | 0.277 | 0.87 | wet | wet | wet | 0.143 | 0.320 |
-| hauville2024 | 50 | 2 | 1.5 | +1.41 | 0.240 | 0.87 | wet | wet | wet | 0.142 | 0.290 |
-| hauville2024 | 50 | 2 | 1 | +1.91 | 0.198 | 0.87 | wet | wet | wet | 0.140 | 0.245 |
-| hauville2024 | 50 | 2 | 0.5 | +2.41 | 0.162 | 0.87 | wet | wet | wet | 0.138 | 0.195 |
-| bot2025 | 30 | 6 | 1.25 | +0.55 | 0.519 | 1.80 | air **(wrong)** | air **(wrong)** | wet | 0.288 | 0.570 |
-| binns2008 | 30 | 14 | 1.046 | +0.04 | 0.762 | 1.38 | wet **(wrong)** | wet **(wrong)** | air | 0.442 | - |
+| Wing | Heel, deg | Angle, deg | h/c | Tip above water, chords | Wet C_L | Angle / limit | Rule of a flight | Test | C_L with air | C_L of the test |
+|---|---|---|---|---|---|---|---|---|---|---|
+| hauville2024 | 28 | 6 | 2 | -0.22 | 0.651 | 1.71 | wet | wet | 0.296 | 0.645 |
+| hauville2024 | 28 | 6 | 1.75 | +0.03 | 0.624 | 1.71 | wet | wet | 0.292 | 0.620 |
+| hauville2024 | 28 | 6 | 1.5 | +0.28 | 0.569 | 1.71 | wet | wet | 0.288 | 0.620 |
+| hauville2024 | 28 | 6 | 1.44 | +0.34 | 0.559 | 1.71 | air | air | 0.287 | 0.345 |
+| hauville2024 | 28 | 6 | 1.375 | +0.41 | 0.543 | 1.71 | air | air | 0.286 | 0.495 |
+| hauville2024 | 28 | 6 | 1.31 | +0.47 | 0.526 | 1.71 | air | air | 0.285 | 0.330 |
+| hauville2024 | 28 | 6 | 1.25 | +0.53 | 0.512 | 1.71 | air | air | 0.284 | 0.330 |
+| hauville2024 | 28 | 6 | 1 | +0.78 | 0.452 | 1.71 | air | air | 0.279 | 0.325 |
+| hauville2024 | 28 | 6 | 0.75 | +1.03 | 0.392 | 1.71 | air | air | 0.274 | 0.315 |
+| hauville2024 | 28 | 6 | 0.5 | +1.28 | 0.332 | 1.71 | air | air | 0.267 | 0.300 |
+| hauville2024 | 28 | 2 | 2 | -0.22 | 0.336 | 0.87 | wet | wet | 0.142 | 0.385 |
+| hauville2024 | 28 | 2 | 1.5 | +0.28 | 0.295 | 0.87 | wet | wet | 0.140 | 0.355 |
+| hauville2024 | 28 | 2 | 1 | +0.78 | 0.237 | 0.87 | wet | wet | 0.138 | 0.300 |
+| hauville2024 | 28 | 2 | 0.5 | +1.28 | 0.175 | 0.87 | wet | wet | 0.134 | 0.225 |
+| bot2025 | 0 | 4 | 0.5 | -0.50 | 0.436 | 1.36 | wet | wet | 0.181 | 0.405 |
+| bot2025 | 0 | 4 | 0.25 | -0.25 | 0.380 | 1.36 | wet | wet | 0.156 | 0.335 |
+| bot2025 | 20 | 4 | 1.25 | -0.02 | 0.471 | 1.36 | wet | wet | 0.211 | 0.470 |
+| bot2025 | 20 | 4 | 1 | +0.23 | 0.414 | 1.36 | wet | wet | 0.208 | 0.420 |
+| bot2025 | 20 | 4 | 0.875 | +0.36 | 0.384 | 1.36 | air **(wrong)** | wet | 0.206 | 0.400 |
+| bot2025 | 20 | 4 | 0.75 | +0.48 | 0.352 | 1.36 | air | air | 0.204 | 0.220 |
+| bot2025 | 30 | 6 | 2 | -0.20 | 0.658 | 1.80 | wet | wet | 0.299 | 0.625 |
+| bot2025 | 30 | 6 | 1.5 | +0.30 | 0.573 | 1.80 | wet | wet | 0.292 | 0.600 |
+| bot2025 | 30 | 6 | 1.25 | +0.55 | 0.519 | 1.80 | air | air | 0.288 | 0.335 |
+| bot2025 | 30 | 6 | 1 | +0.80 | 0.461 | 1.80 | air | air | 0.283 | 0.325 |
+| bot2025 | 30 | 4 | 2 | -0.20 | 0.499 | 1.36 | wet | wet | 0.218 | 0.500 |
+| bot2025 | 30 | 4 | 1.5 | +0.30 | 0.436 | 1.36 | wet | wet | 0.215 | 0.477 |
+| bot2025 | 30 | 4 | 1.25 | +0.55 | 0.396 | 1.36 | air | air | 0.213 | 0.300 |
+| bot2025 | 30 | 2 | 1.5 | +0.30 | 0.297 | 0.91 | wet | wet | 0.142 | 0.295 |
+| bot2025 | 30 | 2 | 1 | +0.80 | 0.241 | 0.91 | wet | wet | 0.140 | 0.240 |
+| bot2025 | 30 | 2 | 0.5 | +1.30 | 0.178 | 0.91 | wet | wet | 0.136 | 0.180 |
+| bot2025 | 60 | 6 | 2 | +1.12 | 0.526 | 1.80 | wet | wet | 0.300 | 0.570 |
+| bot2025 | 60 | 6 | 1 | +2.12 | 0.388 | 1.80 | wet | wet | 0.289 | 0.440 |
+| bot2025 | 60 | 6 | 0.5 | +2.62 | 0.317 | 1.80 | wet | wet | 0.280 | 0.370 |
+| bot2025 | 60 | 2 | 1 | +2.12 | 0.201 | 0.91 | wet | wet | 0.142 | 0.210 |
+| hauville2024 | 50 | 6 | 2 | +0.91 | 0.536 | 1.71 | wet | wet | 0.297 | 0.585 |
+| hauville2024 | 50 | 6 | 1.5 | +1.41 | 0.463 | 1.71 | wet | wet | 0.291 | 0.530 |
+| hauville2024 | 50 | 6 | 1 | +1.91 | 0.382 | 1.71 | wet | wet | 0.284 | 0.455 |
+| hauville2024 | 50 | 6 | 0.5 | +2.41 | 0.311 | 1.71 | wet | wet | 0.275 | 0.375 |
+| hauville2024 | 50 | 2 | 2 | +0.91 | 0.277 | 0.87 | wet | wet | 0.143 | 0.320 |
+| hauville2024 | 50 | 2 | 1.5 | +1.41 | 0.240 | 0.87 | wet | wet | 0.142 | 0.290 |
+| hauville2024 | 50 | 2 | 1 | +1.91 | 0.198 | 0.87 | wet | wet | 0.140 | 0.245 |
+| hauville2024 | 50 | 2 | 0.5 | +2.41 | 0.162 | 0.87 | wet | wet | 0.138 | 0.195 |
+| bot2025 | 30 | 6 | 1.25 | +0.55 | 0.519 | 1.80 | air **(wrong)** | wet | 0.288 | 0.570 |
+| binns2008 | 30 | 14 | 1.046 | +0.04 | 0.762 | 1.38 | wet **(wrong)** | air | 0.442 | - |
 
 | Rule | Right | Air too early | Start missed |
 |---|---|---|---|
-| **Rule of a flight** | **37** | 6 | 1 |
-| Chord of the wing | 41 | 2 | 1 |
+| **Rule of a flight** | **41** | 2 | 1 |
 | Never air | 32 | 0 | 12 |
 
-- **Check 4 is not passed: 37, limit 38.** The limit of 0.3 chord was fitted with the chord of the wing.
-  A flight reads it in chords of the strip at the tip. The tips are tapered: the last strip has 0.24 of
-  the chord on `hauville2024`, 0.44 on `bot2025`. So a flight starts from 0.07 and 0.13 chord of the
-  wing, not 0.3. This adds four early starts. On a wing with no taper the two rules are the same.
-- The 41 are the 41 of `tests/sim/test_ventilation_limits.py`. **The limits were fitted to these points**, so
-  41 is not a test of them.
-- Two points (30 degrees, h/c 1.5, 6 and 4 degrees) have the tip at 0.30 chord, on the limit. A small
-  change of the limit moves them, and 41 becomes 39.
+- **Check 4 is passed, but it is not a test of the limits: they were fitted to these points.** It tests
+  that a flight uses them as the fit did. The height of the tip is in the largest chord of the half, as in the
+  two papers (chord at the centre of the wing).
+- Two points (30 degrees, h/c 1.5, 6 and 4 degrees) have the tip at 0.30 chord, on the limit. The highest
+  corner of the lattice is at 0.283, so they are wet. If they started, 39 would be right.
 - `bot2025` at 30 degrees, 6 degrees, h/c 1.25 was wet in one run and ventilated in another one. No rule can be
   right for both.
 - The missed start is `binns2008`: the tip was only 5 mm out of the water.
@@ -179,7 +175,8 @@ also where the test is wet.
 
 ### Scores (`scores`)
 
-The rows are in `tests/data/ventilation/starts_returns.json`. A start is right when the rule is wet at the
+The rows are in `tests/data/ventilation/starts_returns.json`: measured angles and speeds, and calculated
+wet loads (those of the NACA 4412 were corrected on 2026-12-27). A start is right when the rule is wet at the
 measured angle / 1.25 and ventilated at the angle x 1.25. A return is the same with `Fn_h`. Late: the rule
 changes after the test. The factor 1.25 is a choice.
 
@@ -195,8 +192,8 @@ changes after the test. The factor 1.25 is a choice.
 
 | Return | Points | Right | Late | Early | Ventilated points that it makes wet |
 |---|---|---|---|---|---|
-| **All** | 255 | **126** | 67 | 62 | 20 of 139 |
-| `breslin1959` | 104 | 44 | 50 | 10 | none measured |
+| **All** | 255 | **124** | 70 | 61 | 20 of 139 |
+| `breslin1959` | 104 | 42 | 53 | 9 | none measured |
 | `harwood2016` | 87 | 44 | 0 | 43 | 16 of 121 |
 | `swales1974` | 40 | 31 | 2 | 7 | none measured |
 | `rothblum1977` | 11 | 7 | 3 | 1 | none measured |
@@ -211,10 +208,6 @@ changes after the test. The factor 1.25 is a choice.
 - The return is eq. 4.5 of `harwood2016` as printed, with no fit. That source is also in the rows.
 - **It fails at `Fn_h` above 10**: no return of `rothblum1976` is right.
 - The start of `harwood2016` is late for all 7 points.
-- **Some wet loads in the rows are wrong.** They are calculated, and for the NACA 4412 at angles below
-  about 8 degrees they are those of the other side of the section (cause: this script had the same error
-  until 2026-12-26). With these loads corrected the starts do not change, and the returns are 124 right,
-  70 late and 61 early. The rows are not changed.
 
 ### The loop (`loop`)
 
@@ -259,7 +252,6 @@ tables, and this is not tested here. Model / test - 1:
 - **The load is about 30 % low for most data, and worst for a small depth**: -46 % at 0.5 chord for
   `harwood2016`, -25 % at 1.5 chords.
 - `F_r` goes with `C^-0.5`. A load that is 30 % low gives an `F_r` that is 20 % high, so an early return.
-- The design has -29 % (-86 to -4 %) for the 4412. That was the error of the side that section 3 names.
 - The 17.5 % strut: model 0.339 and 0.526 at 9.2 and 14.5 degrees, test 0.36 and 0.52 (by eye).
 
 ## 5. The solver
@@ -267,22 +259,23 @@ tables, and this is not tested here. Model / test - 1:
 ### Time step and strips (`steps`)
 
 A strut at 25 degrees, 2 chords deep, `Fn_h` 4, in a march of the reference engine with section tables. Air on
-all strips from 5 chords of travel; the change takes 3.5 chords.
+all strips from 5 chords of travel; the change takes 3.5 chords, with the shape `s^2 (3 - 2 s)` (choice).
 
 | Section | Case | Wet | With air, at 25 chords | Change | Largest change in the march, of the wet load |
 |---|---|---|---|---|---|
 | 0012 | dt = c / (6 U), 20 strips | 0.8554 | 0.2253 | | |
-| 0012 | half the time step | 0.8580 | 0.2255 | +0.12 % | **5.38 %**, at 8.67 chords |
+| 0012 | half the time step | 0.8580 | 0.2255 | +0.12 % | 2.65 %, at 8.50 chords |
 | 0012 | 40 strips | 0.8559 | 0.2256 | +0.14 % | 0.06 % |
 | 4412 | dt = c / (6 U), 20 strips | 0.9804 | 0.3651 | | |
-| 4412 | half the time step | 0.9847 | 0.3659 | +0.21 % | 4.30 %, at 8.67 chords |
+| 4412 | half the time step | 0.9847 | 0.3659 | +0.21 % | 2.14 %, at 8.50 chords |
 | 4412 | 40 strips | 0.9809 | 0.3655 | +0.10 % | 0.06 % |
 
-- **After the change, half the step or two times the strips change the load by 0.3 % or less** (from 9
-  chords). **At the end of the change, half the step changes it by 5.4 % of the wet load** (limit 5 %).
-- Probable cause: the change is a straight line that stops at once. The circulation then falls quickly, and this
-  adds an unsteady force. For the 0012 the load goes down to 0.004 at 8.5 chords and comes back to 0.23
-  at 9. **No test confirms this dip**: the shape of the change is a choice.
+- After the change, half the time step or two times the strips change the load by 0.21 % or less, and
+  during the change by 2.65 % of the wet load or less (limit 5 %).
+- **While the air arrives the load has a dip.** At about 8 chords it is below its final value by 13 % of
+  the wet load for the 0012, and by 10 % for the 4412. The dip does not depend on the time step: it is the same
+  with half the step. Its probable cause is the unsteady force of the circulation that falls.
+  **No test confirms the dip.** The time and the shape of the change are choices.
 
 ### Choking
 
@@ -318,7 +311,8 @@ Task 5 fills this section.
 | Waves | A start in waves was measured 2 to 7 degrees earlier. The rule reads the angle and the depth in the wave, not its disturbance |
 | Tip vortex of a submerged tip | Can bring air (`brentjes1964`, `binns2017`). Not in the model: its three starts are missed and are not in the 44 |
 | Aft foil | Its angle has no downwash of the front foil, so its start is early |
-| Tapered foil tip | Its start is early (section 2) |
+| One state for a whole strut or foil half | It starts and returns as a whole. A partly ventilated half does not exist in the model: the two worst lift points of section 2 come from this |
+| Air on all strips at the same time | In a flight the air does not go from the surface down |
 | Wet load | -62 to +65 % against the tests (section 4) |
 | Moments | With air the centre of pressure moves aft. The model changes only the lift |
 | Cavitation | Only through `sigma_v` in the start limit |
@@ -336,5 +330,5 @@ rough surface or a wave. `start_ratio` below 1 does not say that the boat is saf
 - The return of a foil tip: 10 / `Fr_c` degrees is a fit to `fridsma1963` with no other source.
 - The start of a foil from its strut: the factor 1.1 has no source.
 - No tip starts above 45 degrees of heel (choice). There is no test between 30 and 50 degrees.
-- The time of the change, 3.5 chords (choice), against a record of a test.
+- The time of the change, 3.5 chords (choice), against a record of a test, and its shape.
 - The wet load of a flight (section tables) against the wet loads of section 4.

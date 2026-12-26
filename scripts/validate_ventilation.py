@@ -472,8 +472,8 @@ def steps(pool: ProcessPoolExecutor) -> None:
     made = list(pool.map(march, [(name, share, strips) for name in names
                                  for _, share, strips in kinds]))
     print("\n| Section | Case | Wet, at 5 chords | With air, at 25 chords | Change with air "
-          "| Largest change in the march, of the wet load | At, chords | From 9 chords |\n|"
-          + "---|" * 8)
+          "| Largest change in the march, of the wet load | At, chords | From 9 chords "
+          "| Lowest below the last load, of the wet load |\n|" + "---|" * 9)
     for k, name in enumerate(names):
         travel, base = made[len(kinds) * k]
         wet_load = float(np.interp(5.0, travel, base))
@@ -481,9 +481,10 @@ def steps(pool: ProcessPoolExecutor) -> None:
             change = np.abs(np.interp(travel, at, load) - base) / wet_load
             change[travel < 5.0] = 0.0
             most = int(change.argmax())
+            dip = (load[-1] - load[at >= 5.0].min()) / np.interp(5.0, at, load)
             print(f"| {name} | {text} | {np.interp(5.0, at, load):.4f} | {load[-1]:.4f} "
                   f"| {load[-1] / base[-1] - 1.0:+.2%} | {change[most]:.2%} | {travel[most]:.2f} "
-                  f"| {change[travel >= 9.0].max():.2%} |")
+                  f"| {change[travel >= 9.0].max():.2%} | {dip:.1%} |")
 
 
 PARTS = {"scores": scores, "loop": loop, "struts": struts, "thick": thick, "fast": fast,
