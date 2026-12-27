@@ -670,6 +670,67 @@ def test_a_unit_with_air_that_becomes_near_gives_no_near_line():
     assert flight.state.near.tolist() == [True, False]
 
 
+def test_the_depth_of_step_1_is_in_the_mean_chord_of_the_half():
+    """A foil whose tips have 0.2 of the chord of the middle. The limit `0.1 Fr_c C` has the mean chord of
+    the half: air at 0.97 of this depth, no air at 1.03 of it. In the largest chord the two have air."""
+    wing = hs.Airfoil.naca4("0012")
+    foil = hs.Foil("foil", tuple(hs.Section((0.0, y, DEPTH_M), chord, wing) for y, chord in (
+        (-0.5, 0.2 * CHORD_M), (0.0, CHORD_M), (0.5, 0.2 * CHORD_M))))
+    rule = _rule_of(hs.Craft("air", axes=hs.Axes.BODY, parts=[foil], body=hs.Body(
+        10.0, cg_m=(0.0, 0.0, 0.0), gyradius_m=(0.5, 0.5, 0.5))))
+    part = "foil port half"
+    strips = rule._unit == rule.names.index(part)
+    mean = float(np.average(rule._lay.strip_chord_m[strips], weights=rule._area[strips]))
+    limit_m = 0.1 * SPEED_MS / math.sqrt(9.80665 * mean) * 0.5 * mean
+    for share, starts in ((0.97, True), (1.03, False)):
+        flight = _Flight(rule)
+        lines = flight.step(roll_deg=10.0, height_m=_height(rule, 10.0, -share * limit_m / CHORD_M),
+                            alpha_deg=10.0, foil_port_half=0.5)[1]
+        assert _kinds(lines) == [(VENTILATION_STARTED_KIND, part)] * starts, share
+        assert flight.of(part).reach == pytest.approx(1.0 / share)
+
+
+def test_a_half_that_becomes_near_while_the_other_has_air_gives_one_near_line():
+    port, starboard = "foil port half", "foil starboard half"
+    flight = _Flight(_rule(()))
+    _ventilate(flight, roll_deg=10.0, height_m=_height(flight.rule, 10.0, 0.5), alpha_deg=10.0)
+    lines = _ventilate(flight, 3, roll_deg=-10.0, height_m=_height(flight.rule, -10.0, -0.25),
+                       alpha_deg=8.5, foil_starboard_half=0.5)
+    assert _kinds(lines) == [(VENTILATION_NEAR_KIND, starboard)]
+    assert flight.of(port).air == 1.0 and flight.of(starboard).air == 0.0
+
+
+def test_air_below_2_chords_stays_while_air_can_reach_the_tip_vortex():
+    """A load of 4 by hand: `0.1 Fr_c C` is 2.4 chords. At 2.1 chords the depth alone ends the air."""
+    part = "foil port half"
+    for load, ends in ((4.0, False), (3.0, True)):
+        flight = _Flight(_rule(()))
+        _ventilate(flight, roll_deg=10.0, height_m=_height(flight.rule, 10.0, 0.5), alpha_deg=10.0)
+        lines = flight.step(roll_deg=10.0, height_m=_height(flight.rule, 10.0, -2.1), alpha_deg=10.0,
+                            foil_port_half=load)[1]
+        assert _kinds(lines) == [(VENTILATION_ENDED_KIND, part)] * ends, load
+        assert (flight.of(part).reach > 1.0) == (not ends)
+
+
+def test_a_half_with_its_root_far_out_of_the_water_has_only_the_present_limit():
+    """The root is 0.35 chord out of the water and the tips are 0.15 chord under it, at 2 m/s. The highest
+    point of the half selects the limit, so it is not 9 deg."""
+    wing, speed = hs.Airfoil.naca4("0012"), 2.0
+    foil = hs.Foil("foil", tuple(hs.Section((0.0, y, z), CHORD_M, wing) for y, z in (
+        (-0.5, DEPTH_M), (0.0, DEPTH_M - 0.5 * CHORD_M), (0.5, DEPTH_M))))
+    flight = _Flight(_rule_of(hs.Craft("air", axes=hs.Axes.BODY, parts=[foil], body=hs.Body(
+        10.0, cg_m=(0.0, 0.0, 0.0), gyradius_m=(0.5, 0.5, 0.5)))))
+    limit = math.degrees(tip_start_angle(speed / math.sqrt(9.80665 * CHORD_M)))
+    lines = flight.step(height_m=_height(flight.rule, 0.0, 0.35), alpha_deg=10.0, speed_ms=speed,
+                        foil_port_half=1.0, foil_starboard_half=1.0)[1]
+    halves = ("foil port half", "foil starboard half")
+    assert _kinds(lines) == [(VENTILATION_NEAR_KIND, half) for half in halves]
+    # The angle is in the section plane of a half, which goes down 0.1 m for each metre of span.
+    angle = math.degrees(math.atan(math.tan(math.radians(10.0)) * math.cos(math.atan(0.1))))
+    for half in halves:
+        assert flight.of(half).start_ratio == pytest.approx(angle / limit)
+
+
 def _near(flight: _Flight, slip_deg: float) -> tuple[str, str]:
     """The half on the side of the strut with the air, and the other one."""
     port, starboard = "foil port half", "foil starboard half"

@@ -79,8 +79,10 @@ start of a strut is for a clean, smooth surface: a rough one starts at half the 
 only `UnitAir.stay_ratio` tells that. The angle of an aft foil has no downwash of the front foil,
 so its start is early. The air of a tip vortex covers a foil by a law of calm water, from few
 points. Above `TIP_OUT` only `tip_start_angle` applies. So below `Fr_c` 4, where it is more than
-`COVER_RAD`, a tip at the surface starts at a smaller angle than a tip far out of the water. The
-other limits are in `docs/validation/ventilation.md`.
+`COVER_RAD`, a tip at the surface starts at a smaller angle than a tip far out of the water. A foil
+end that is joined to another foil counts as a free tip. The free end is the outermost line of the
+lattice, which is a little inside the real tip, so the depth there is a little too large or too
+small. The other limits are in `docs/validation/ventilation.md`.
 """
 
 from __future__ import annotations
