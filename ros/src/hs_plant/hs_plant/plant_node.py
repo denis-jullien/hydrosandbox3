@@ -52,9 +52,10 @@ local: the identity of the run and the pause state, at the end of the start, aft
 and after each change of the pause; not for each step); `/fcs/plant/sea` (transient local: the sea
 in use with its fade, at the end of the start, after each accepted `/fcs/sea` and after each
 reset); `/fcs/plant/ventilation` (transient local: the air of each unit, at the end of the start,
-after each reset and when the set of units with air changes; while it has a reader, also at most
-each `VIEW_PERIOD_S` of sim time, and about each `POSE_REPEAT_S` of wall time while the plant is
-paused or waits, with the record of now); `/fcs/view/loads`
+after each reset, when the set of units with air changes, with the record of a fault, when a
+pause starts, after each `/fcs/plant/step` and about each `POSE_REPEAT_S` of wall time while the
+plant is paused or waits; while it has a reader, also at most each `VIEW_PERIOD_S` of sim time);
+`/fcs/view/loads`
 (the strip forces, at most each `VIEW_PERIOD_S` of sim time and only while it has a reader);
 `/fcs/plant/drive` (only for a run with a drive: the signals of the drive, same stamp and epoch
 as the truth of the step);
@@ -318,8 +319,8 @@ class PlantNode(Node):
             self._publish(plant.record, samples=False)  # the pose on `/tf` is a part of it
         elif self._paused:
             self._tf.publish(TFMessage(transforms=[tf_of(plant.record)]))
-        if ((self._paused or repeats or _waits_at_step_0(plant))
-                and self._ventilation.get_subscription_count() > 0):
+        if self._paused or repeats or _waits_at_step_0(plant):
+            # Also with no reader: the latched message is then that of a reader that starts.
             self._publish_ventilation(plant.record)
 
     def _step_and_publish(self, deadline_ns: int | None = None) -> bool:
@@ -384,10 +385,11 @@ class PlantNode(Node):
 
     def _ventilation_is_due(self, record: StepRecord) -> bool:
         """True when the last message of `/fcs/plant/ventilation` is of another epoch or of other
-        units with air, or when the topic has a reader and the message is `VIEW_PERIOD_S` old
-        (less half a step, as `_view_is_due`)."""
+        units with air, when `record` is that of a fault (it keeps the time of the step before,
+        and each unit has zeros), or when the topic has a reader and the message is
+        `VIEW_PERIOD_S` old (less half a step, as `_view_is_due`)."""
         epoch, time_s, units = self._aired
-        if record.epoch != epoch or record.air_since_s.keys() != units:
+        if record.epoch != epoch or record.air_since_s.keys() != units or _has_fault(record):
             return True
         if self._ventilation.get_subscription_count() == 0:
             return False
@@ -479,6 +481,8 @@ class PlantNode(Node):
         response.message = "paused" if self._paused else "running"
         if changed:  # before the steps of lockstep, so the reader knows the pause ended
             self._publish_run()
+            if self._paused:  # the latched message is now that of the paused record
+                self._publish_ventilation(self._plant.record)
         if self._lockstep and not self._paused:
             self._run_lockstep()
         return response
@@ -506,6 +510,7 @@ class PlantNode(Node):
             made += 1
         response.success = made == request.steps
         response.message = f"{made} of {request.steps} steps"
+        self._publish_ventilation(self._plant.record)  # the latched message, also with no reader
         if not response.success:
             response.message += f"; {'; '.join(self._plant.record.notes)}"
         return response

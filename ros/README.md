@@ -211,9 +211,10 @@ Air on the struts and the foils (near-surface and tip ventilation design 5.2).
 - **`/fcs/plant/ventilation`** (`hs_interfaces/PlantVentilation`; the comments of the message give
   each field and its unit): for each strut and foil part the air, the number for the tip vortex,
   the two ratios, the path, if the user started it and the time with air; and the unit of each
-  strip. It goes out at the end of the start, after each reset and when the set of units with air
-  changes. With a reader it goes out also each 50 ms of sim time, and each 1 s of wall time while
-  the plant is paused or waits. With ventilation off, `on` is false and the arrays are empty.
+  strip. It goes out at the end of the start, after each reset, when the set of units with air
+  changes, after a fault, when a pause starts, after each `/fcs/plant/step` and each 1 s of wall
+  time while the plant is paused or waits. With a reader it goes out also each 50 ms of sim time.
+  With ventilation off, `on` is false and the arrays are empty.
 - **`/fcs/plant/start_air`** (`hs_interfaces/StartAir`): `unit` is a name of `units`; `side` is
   `upper`, `lower` or empty (the low-pressure side). The air starts at the next step, also in a
   pause (`/fcs/plant/step`). It is not a prediction of a start: a unit that cannot keep the air

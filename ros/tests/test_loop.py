@@ -525,7 +525,7 @@ def test_the_launch_file_makes_the_plant_node_only():
     entities = module.generate_launch_description().entities
     assert [e.node_executable for e in entities if isinstance(e, LaunchNode)] == ["plant"]
     assert [e.name for e in entities if isinstance(e, DeclareLaunchArgument)] == [
-        "run", "mode", "realtime_factor"]
+        "run", "mode", "realtime_factor", "ventilation"]
 
 
 GROUP_END_S = 5.0

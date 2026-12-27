@@ -33,7 +33,8 @@ from hs_interfaces.msg import (
     Vn300Sample,
 )
 from hs_interfaces.srv import StartAir, Step
-from hs_plant.convert import sea_of, seconds, stamp
+from hs_plant import plant_node
+from hs_plant.convert import plant_ventilation_msg, sea_of, seconds, stamp
 from hs_plant.diagnostics import DIAGNOSTICS_MIN_INTERVAL_NS, DIAGNOSTICS_PERIOD_NS, DiagnosticsPace
 from hs_plant.plant_node import MAX_STEPS_PER_CALL, POSE_REPEAT_S, PlantNode, StartFailure
 from rclpy.executors import SingleThreadedExecutor
@@ -922,6 +923,19 @@ def _start_air(lp: Loop, unit: str, side: str = "") -> Any:
     return lp.call(StartAir, "/fcs/plant/start_air", StartAir.Request(unit=unit, side=side))
 
 
+def _message_of_now(lp: Loop) -> PlantVentilation:
+    """The message of the present record of the plant."""
+    core = lp.plant.plant
+    return plant_ventilation_msg(core.record, on=core.ventilation_on, units=core.air_units,
+                                 sides=core.air_sides, strip_unit=core.strip_unit)
+
+
+def _first_of_a_late_reader(lp: Loop) -> PlantVentilation:
+    got = _listen_air(lp)
+    lp.spin_until(lambda: len(got) >= 1)
+    return got[0]
+
+
 def _step_once(lp: Loop) -> None:
     assert lp.call(Step, "/fcs/plant/step", Step.Request(steps=1)).success
 
@@ -964,9 +978,10 @@ def test_the_ventilation_goes_out_each_50_ms_with_a_reader_and_only_on_a_change_
     lp = boat(ventilation="on")
     sent: list[PlantVentilation] = []
     real = lp.plant._ventilation.publish
+    _fly(lp)  # past step 0: the slow repeat of a plant that waits is over
     monkeypatch.setattr(lp.plant._ventilation, "publish",
                         lambda m: (sent.append(m), real(m)))
-    _fly(lp, 40)
+    lp.spin_until(lambda: lp.truths[-1].step >= 40)
     assert sent == []  # no reader, no periodic message
     k = lp.plant.plant.air_units.index(STRUT)
     records = _slip(lp, monkeypatch)
@@ -993,8 +1008,10 @@ def test_a_late_reader_and_a_paused_plant_have_the_ventilation(boat):
     _pause(lp, True)
     lp.spin_for(0.1)
     last = lp.truths[-1]
-    got = _listen_air(lp)  # a desk that connects during the pause
+    got = _listen_air(lp)  # a desk that connects during the pause; no reader before it
     lp.spin_until(lambda: len(got) >= 1, 0.5 * POSE_REPEAT_S)  # the latched message
+    assert got[0] == _message_of_now(lp) and got[0].stamp == last.stamp
+    assert any(got[0].start_ratio)  # not the zeros of step 0
     count = len(got)
     lp.spin_until(lambda: len(got) >= count + 2, 3.5 * POSE_REPEAT_S)
     assert got[-1].stamp == last.stamp and tuple(got[-1].units) == lp.plant.plant.air_units
@@ -1013,6 +1030,52 @@ def test_a_plant_that_waits_has_the_ventilation(boat):
     count = len(got)
     lp.spin_until(lambda: len(got) >= count + 2, 4.0 * POSE_REPEAT_S)
     assert lp.truths[-1].step == 10
+
+
+def test_a_pause_and_a_step_renew_the_latched_ventilation_at_once(boat, monkeypatch):
+    # No slow repeat in this test: the pause and the step send the message themselves.
+    monkeypatch.setattr(plant_node, "POSE_REPEAT_S", 30.0)
+    lp = boat(ventilation="on")
+    _fly(lp)
+    _pause(lp, True)
+    paused = _first_of_a_late_reader(lp)
+    assert paused == _message_of_now(lp) and any(paused.start_ratio)
+
+    other = boat(ventilation="on")
+    lp.close()  # else a reader of `other` gets the latched message of this node too
+    _fly(other)
+    _pause(other, True)
+    before = other.plant.plant.record.step
+    _step_once(other)  # no reader
+    assert other.plant.plant.record.step == before + 1
+    assert _first_of_a_late_reader(other) == _message_of_now(other)
+
+
+def test_a_late_reader_of_a_waiting_lockstep_plant_gets_the_present_record(boat):
+    lp = boat(mode="lockstep", ventilation="on")
+    lp.spin_until(lambda: len(lp.truths) >= 1)
+    lp.command(answers_step=0, command=boat_command())
+    lp.spin_until(lambda: "waits for the answer of step 10" in lp.notes())  # no reader
+    lp.spin_for(2.5 * POSE_REPEAT_S)  # the repeat of a wait starts at its second call
+    first = _first_of_a_late_reader(lp)
+    assert first == _message_of_now(lp) and any(first.start_ratio)
+
+
+def test_the_record_of_a_fault_sends_the_zeros(boat, monkeypatch):
+    # The record of a fault keeps the time of the step before, and here no unit has air.
+    lp = boat(ventilation="on")
+    got = _listen_air(lp)
+    _fly(lp)
+    lp.spin_until(lambda: len(got) >= 1 and any(got[-1].start_ratio))
+    sim = lp.plant.plant._sim  # with "on", the node builds its own simulator
+    control = sim.craft.controls()[0]
+    real = sim.advance
+    monkeypatch.setattr(sim, "advance", lambda state, command, **kwargs: real(
+        state, command.with_(control, math.nan), **kwargs))
+    lp.spin_until(lambda: "faulted" in lp.notes())
+    lp.spin_for(0.2)
+    assert lp.plant.plant.record.ventilation == {}
+    assert got[-1] == _message_of_now(lp) and not any(got[-1].start_ratio)
 
 
 def test_the_service_starts_air_and_gives_the_reason_of_a_refusal(boat, monkeypatch):
