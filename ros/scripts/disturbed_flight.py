@@ -169,7 +169,8 @@ def disturbed_run(vessel: Vessel, case: Case, hulls: bool, log: Path) -> Any:
         json.dumps({"controller_point_m": [float(v) for v in run.controller_point_m]}))
     file = log.open("w")
 
-    def advance(state: Any, command: Any, outside: Any = None, sea: Any = None) -> Any:
+    def advance(state: Any, command: Any, outside: Any = None, sea: Any = None,
+                start_air: Any = None) -> Any:
         t = state.time_s
         if case.push is not None:
             force, start, length = case.push
@@ -177,7 +178,7 @@ def disturbed_run(vessel: Vessel, case: Case, hulls: bool, log: Path) -> Any:
                 outside = {ROW_ORDER[2]: force, ROW_ORDER[4]: -arm_m * force}
         pose = [[float(v) for v in state.position_m], [float(v) for v in state.attitude],
                 float(state[flight.speed])]
-        out = plain(state, command, outside=outside, sea=sea)
+        out = plain(state, command, outside=outside, sea=sea, start_air=start_air)
         loads = list(out.hulls.values())
         lines = {line.kind.name: line.number or 0.0 for line in out.health_lines}
         angles = {}
