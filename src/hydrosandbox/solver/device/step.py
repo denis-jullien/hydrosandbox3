@@ -953,8 +953,8 @@ class DeviceEngine:
         # (plan C, ruling C9). The arrays of the sea exist and hold zeros, and the capture reads
         # no value of a sea step. Always None with `graph` False.
         self._sea_graph: Any = None
-        # The graphs of a ventilated step, with no sea and with a sea: captured at the first such
-        # step (`_run_graph`).
+        # The graphs of a ventilated step, with no sea and with a sea: captured by `capture_air`,
+        # else at the first such step (`_run_graph`).
         self._air_graphs: dict[bool, Any] = {}
         self._captive_graphs: tuple[Any, Any, Any, Any] | None = None
         if graph:
@@ -1152,7 +1152,7 @@ class DeviceEngine:
     def _launch(self, sea: bool = False, air: bool = False) -> None:
         """The launches of one march step (module docstring), with the state arrays of the
         graph. `sea` True: the launches of a step with a sea (the sea graph); False: the
-        launches of today. `air` True: those of a ventilated step (`ventilation`)."""
+        launches with no sea. `air` True: those of a ventilated step (`ventilation`)."""
         dl, form, device, settings = self._step_dl, self._form, self._device, self._settings
         inputs, geometry, patch, wake = self._inputs, self._geometry, self._patch, self._wake
         state, solver, loads = self._resident_arrays, self._solver, self._loads
@@ -1549,17 +1549,28 @@ class DeviceEngine:
     def _run_graph(self, sea: bool = False, air: bool = False) -> None:
         """Launch the graph of the step (or the same launches one by one with no graph). `sea`
         True: the sea graph (captured at the build, as the graph with no sea). `air` True: the
-        graph of a ventilated step, captured here the first time."""
+        graph of a ventilated step, captured here when `capture_air` did not."""
         if self._graph is None:
             self._launch(sea=sea, air=air)
         elif air:
-            if sea not in self._air_graphs:
-                with wp.ScopedCapture(device=self._device) as capture:
-                    self._launch(sea=sea, air=True)
-                self._air_graphs[sea] = capture.graph
+            self._capture_air(sea)
             wp.capture_launch(self._air_graphs[sea])
         else:
             wp.capture_launch(self._sea_graph if sea else self._graph)
+
+    def _capture_air(self, sea: bool) -> None:
+        if sea not in self._air_graphs:
+            with wp.ScopedCapture(device=self._device) as capture:
+                self._launch(sea=sea, air=True)
+            self._air_graphs[sea] = capture.graph
+
+    def capture_air(self) -> None:
+        """Capture the graphs of a ventilated step, with no sea and with a sea, and compile their
+        kernels (1.5 s with an empty kernel cache). A flight with ventilation calls it at the build,
+        so the first start does not stop a real-time run. Nothing to do with no graph."""
+        if self._graph is not None and self._air is not None:
+            for sea in (False, True):
+                self._capture_air(sea)
 
     def _run_again(self, pending: DevicePending) -> None:
         """The step `pending` that the graph held (module docstring): set the force flag (the

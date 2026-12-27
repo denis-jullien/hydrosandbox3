@@ -2,8 +2,9 @@
 `solve` of `reference.step.step`. The kernels are in `_ventilation_kernels`.
 
 `DeviceEngine` makes `AirArrays` at build when the settings have section tables, a lift record and
-a surface. A step with an `AirInput` runs a graph of its own, captured at the first such step: a
-step with no air runs the graph of today. The launches of a ventilated step:
+a surface. A step with an `AirInput` runs a graph of its own, captured by
+`DeviceEngine.capture_air` or at the first such step: a step with no air runs the graph with no
+air. The launches of a ventilated step:
 
 1. `launch_air_start`: the corrections `D` of the state into the right side of part A.
 2. `AIR_PASSES` times `launch_air_pass` with `apply` True and a solve, then one with `apply`

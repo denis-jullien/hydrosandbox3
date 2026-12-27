@@ -566,6 +566,8 @@ class WarpEngine:
             lay, settings, solve.speed_range_ms[0], solve.reference_speed_ms, cuda,
             straight_wake_m=STRAIGHT_WAKE_SPANS * span_m,
         )
+        if solve.ventilation == "on":
+            self._engine.capture_air()
         self._free_surface = settings.free_surface
         self.fp32_difference: float | None = fp32_test(
             lay, solve, span_m, solve.reference_speed_ms, self.captive, tables=settings.tables,

@@ -1040,6 +1040,17 @@ def test_a_fault_of_the_wet_flow_gives_a_line():
 
 
 @pytest.mark.gpu
+@pytest.mark.parametrize("setting", ["on", "off"])
+def test_the_build_makes_the_graphs_of_a_step_with_air(setting):
+    """The kernels of the air are compiled and the two graphs (calm, sea) are captured at the build,
+    so the first start of a flight does not stop a real-time run."""
+    solve = boat_solve().with_(free_surface="image", ventilation=setting,
+                               tables=hs.read_section_tables(TABLES / "boat"))
+    engine: Any = boat_craft(settings=solve, engine="warp").sim._engine
+    assert set(engine._engine._air_graphs) == ({False, True} if setting == "on" else set())
+
+
+@pytest.mark.gpu
 def test_the_change_to_the_straight_wake_ends_the_ventilation_with_a_line():
     setup, state, out = _flown("on", 3.0, 20,
                                base=boat_solve().with_(straight_wake_below_ms=5.0))
