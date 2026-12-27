@@ -342,11 +342,12 @@ from 0.8 to 2.9. Our boats are outside, on the side where the cavity stays: POC 
 | Warp against the reference engine, with ventilation | In the band `RUN_BAND` of the tests | `test_the_two_engines_fly_the_same_ventilation` |
 | `"on"` with no start | Bit-equal to `"off"` | `test_a_flight_with_no_start_is_the_flight_with_no_rule` |
 | Slip up and down at `Fn_h` 2.5 and 4 | One start at 21.14 degrees, one return at 2.01 and 0.60 degrees | `test_slip_up_and_down_gives_one_start_and_one_return` |
-| Time of the rule, MiniPOC, calm / sea | 0.14 / 0.31 ms of 3.4 / 6.2 ms (4 to 5 %) | commit cec0ab0a |
-| The same with a joint that moves | 0.21 / 0.38 ms (6 %) | measured with commit f3bdbcb6 |
+| Time of the rule, MiniPOC, calm / sea, joints still | 0.27 / 0.43 ms of 3.5 / 6.4 ms (7.8 / 6.8 %) | measured with commit 56998985 |
+| The same with joints that move | 0.34 / 0.50 ms of 3.6 / 6.4 ms (9.5 / 7.9 %) | the same |
+| First step with air, reference boat | 4.7 ms; the next steps 4.2 ms | measured with commit 4b067ed2 |
 
-While a part has air the wet flow marches too, so a step takes about two times longer (17.4 ms against
-8 ms on the laptop, 2025-12-25, not measured again).
+While a part has air the wet flow marches too, so a step takes about two times longer (reference
+boat: 3.77 ms against 1.90 ms, commit f26fbbb4).
 
 ## 6. The boats in a turn and in a sea
 
