@@ -8,7 +8,8 @@ sections 6 and 7 of `docs/validation/ventilation.md`.
         systemd-run --user --scope -q -p MemoryMax=8G -p MemorySwapMax=0 \\
         pixi run python scripts/ventilation_flights.py fly --vessel poc --folder <folder> \\
         [--setting on] [--case turn] [--slip] [--pycontrol <pycontrol checkout>] \\
-        [--tip [--ballast] [--rudder | --no-air] [--turn 20] [--height <m>]]
+        [--tip [--ballast] [--rudder | --no-air | --unit <name>] [--turn 20] [--height <m>] \\
+        [--start 11] [--hold 2]]
     pixi run python scripts/ventilation_flights.py report --folder <folder>
 
 `fly` flies the turn and the sea for each setting of `Solve.ventilation` (`--setting` and `--case`,
@@ -16,10 +17,12 @@ repeatable; the default is all) and writes `<vessel>_<case>_<setting>.json`. `--
 `slip` in their place: the push `PUSH` to the side, which gives a start. `--tip` flies the case
 `tip` of the MiniPOC, only with "on" (`TipTurn`): `--ballast` with the ballast `BALLAST`, `--rudder`
 with air on the rudder of the elevator too, `--no-air` with no start by the user, to compare,
-`--turn` with another turn rate (deg/s), `--height` with another height command (m) than that of
-the tip at the surface. Its file is
-`minipoc_tip<turn rate>[-<height>][-ballast][-rudder | -no-air]_on.json`. `report` prints the tables
-of all the files. The folder must be outside the repository.
+`--unit` (repeatable) with air on these units in their place, `--turn` with another turn rate
+(deg/s), `--height` with another height command (m) than that of the tip at the surface, `--start`
+with another time of the first start (s), `--hold` with another time from that start to the end of
+the turn command (s). Its file is `minipoc_tip<turn rate>[-<height>][-start<s>][-hold<s>][-ballast]
+[-rudder | -no-air | -<unit>...]_on.json` (`tip_case`). `report` prints the tables of all the
+files. The folder must be outside the repository.
 
 `--pycontrol`: the FS2 process imports `fcs_poc_pycontrol` from this checkout (its folder `src`),
 not the one of the FS2 environment. An FS2 checkout that imports `PlannedWater` needs a pycontrol
@@ -144,6 +147,20 @@ def turn_rate(boat: Boat, now: float) -> float:
     up = (now - START_S) / RAMP_S
     down = (START_S + 2.0 * RAMP_S + HOLD_S - now) / RAMP_S
     return math.radians(boat.turn_deg_s) * max(0.0, min(1.0, up, down))
+
+
+def tip_case(tip: TipTurn, ballast: bool, starts: tuple[str, ...]) -> str:
+    """The name of a flight of the case `tip`: only what is not the default is in it."""
+    default = TipTurn()
+    words = [f"tip{tip.turn_deg_s:g}"]
+    words += [] if tip.height_m is None else [f"{tip.height_m:.2f}"]
+    words += [] if tip.air_s == default.air_s else [f"start{tip.air_s:g}"]
+    words += [] if tip.after_s == default.after_s else [f"hold{tip.after_s:g}"]
+    words += ["ballast"] * ballast
+    if starts != TIP_UNITS[:1]:
+        words += (["no-air"] if not starts else ["rudder"] if starts == TIP_UNITS else
+                  [name.replace(" ", "_") for name in starts])
+    return "-".join(words)
 
 
 def ideal_bank(speed_ms: float, rate_rads: float) -> float:
@@ -458,11 +475,17 @@ def main() -> None:
     air = parser.add_mutually_exclusive_group()
     air.add_argument("--rudder", action="store_true",
                      help="--tip: air on the rudder of the elevator too")
+    air.add_argument("--unit", action="append", default=None,
+                     help="--tip: air on this unit (repeatable: one unit at each step)")
     air.add_argument("--no-air", action="store_true", help="--tip with no air of the user")
-    parser.add_argument("--turn", type=float, default=None,
-                        help=f"--tip: the turn rate, deg/s (default {TipTurn.turn_deg_s:.0f})")
+    parser.add_argument("--turn", type=float, default=TipTurn.turn_deg_s,
+                        help="--tip: the turn rate, deg/s")
     parser.add_argument("--height", type=float, default=None,
                         help="--tip: the height command, m (default: the tip at the surface)")
+    parser.add_argument("--start", type=float, default=TipTurn.air_s,
+                        help="--tip: the time of the first start by the user, s")
+    parser.add_argument("--hold", type=float, default=TipTurn.after_s,
+                        help="--tip: the turn command goes to 0 this time after the start, s")
     parser.add_argument("--pycontrol", type=Path, default=None,
                         help="a pycontrol checkout for the FS2 process")
     a = parser.parse_args()
@@ -480,16 +503,19 @@ def main() -> None:
         raise SystemExit("--slip and --tip: the values are chosen for the MiniPOC")
     if a.slip + a.tip + bool(a.case) > 1:
         raise SystemExit("--slip and --tip fly one case of their own: give one, and no --case")
-    if not a.tip and (a.ballast or a.rudder or a.no_air or (a.turn, a.height) != (None, None)):
-        raise SystemExit("--ballast, --rudder, --no-air, --turn and --height are for --tip")
+    if not a.tip and (a.ballast or a.rudder or a.no_air or a.unit or (
+            a.turn, a.height, a.start, a.hold) != (
+            TipTurn.turn_deg_s, None, TipTurn.air_s, TipTurn.after_s)):
+        raise SystemExit("--ballast, --rudder, --no-air, --unit, --turn, --height, --start and "
+                         "--hold are for --tip")
     if folder.is_relative_to(ROOT):
         raise SystemExit("--folder must be outside the repository")
     folder.mkdir(parents=True, exist_ok=True)
     if a.tip:
-        tip = TipTurn(turn_deg_s=a.turn or TipTurn.turn_deg_s, height_m=a.height)
-        case = (f"tip{tip.turn_deg_s:.0f}" + ("" if a.height is None else f"-{a.height:.2f}")
-                + "-ballast" * a.ballast + "-rudder" * a.rudder + "-no-air" * a.no_air)
-        starts = () if a.no_air else TIP_UNITS if a.rudder else TIP_UNITS[:1]
+        tip = TipTurn(turn_deg_s=a.turn, height_m=a.height, air_s=a.start, after_s=a.hold)
+        starts = (() if a.no_air else TIP_UNITS if a.rudder else tuple(a.unit) if a.unit else
+                  TIP_UNITS[:1])
+        case = tip_case(tip, a.ballast, starts)
         run = plant(a.vessel, "on", a.ballast)
         made = fly(a.vessel, case, "on", run, folder, pycontrol, tip, starts)
         return keep(made, folder, f"{a.vessel}_{case}_on")
