@@ -692,8 +692,8 @@ rudders and the struts stay wet in all ten.
   0.430 m and the slip from -4.6 to -9.0 degrees; the turn rate is still 19.5 deg/s. With ballast, to 11.74 s: roll 6.7
   to -0.7 degrees, height 0.275 to 0.427 m, slip -4.6 to -8.2 degrees, 17.5 deg/s.
 - **Then the front foil gets air, and only after that the turn is lost by the limit above.** The port half of the front
-  foil has air from 11.875 s and the turn is lost at 12.045 s, 0.17 s later (ballast: 11.745 and 11.960 s, 0.21 s). So
-  the loss is not from the elevator air alone.
+  foil has air from 11.875 s and the turn is lost at 12.045 s, 0.17 s later (ballast: one step at 11.745 s, then from
+  11.785 s, and 11.960 s). So these flights do not show if the elevator air alone loses the turn.
 - A and B differ little. So the place of the tip at the start changes the result less than the ballast or the inner half.
 
 ### Air on the rudder too, 0.28 m
@@ -720,7 +720,8 @@ Start at 11 s on the outer half, on the rudder 5 ms later, hold 2 s.
 | Ballast, 11.70, no air on the front foil yet | 17.3; 22.7 | -7.6; -9.6 | 14.6; 0.0 |
 
 - **With air on it the rudder loses its side force, and the turn rate and the slip grow more.** The wet rudder carries 4
-  to 5 N before the start, but 12 to 15 N when the elevator has air. The air takes this force.
+  to 5 N before the start, but 12 to 15 N when the elevator has air, until the front foil has air (then more: 38.9 N at
+  12.00 s). The air takes this force.
 - **Air on the rudder is not necessary for the loss of the turn.** The turn is lost at nearly the same time, in opposite
   directions: below 10 deg/s with the wet rudder (12.045 s; ballast 11.960 s), above 30 deg/s with air on it (11.970 s;
   ballast 11.875 s). In these flights too the front foil has air before that, from 11.880 s (ballast 11.800 s).
@@ -739,7 +740,7 @@ All flights together. **The user starts the air, and this is not a prediction.**
 | The turn had to stop too | Outer half, present craft: the air stays for the full 8 s of the turn, and ends 0.15 s after the turn command stops, at 7.4 m/s, because the angle falls. With ballast this air ends after 1.9 s, out of the water, while the turn command goes on | agrees for the present craft; does not agree with ballast |
 | The turn strongly affected | Whole port elevator, before other air: roll 6.8 to -1.3 degrees, 15 cm higher, slip -4.6 to -9.0 degrees in 0.87 s. The loss after 1.0 s has air on the front foil in it. Outer half: lost after 2.4 and 2.8 s with ballast; held with the present craft, with slip to -8.2 degrees and 17 to 23 deg/s | agrees for the whole elevator, and for the outer half with ballast; does not agree for the outer half with the present craft |
 | The elevator only | Outer half, present craft: no other unit. In C the front foil has air 0.2 s before the turn is lost. In A and B with ballast it gets air 0.2 to 0.3 s after the turn is lost | agrees for the turns that are held, and up to the loss in A and B with ballast; does not agree for C |
-| The rudder perhaps | With air on it the rudder loses its side force (12 to 15 N), and the turn rate and the slip grow more. It is not necessary: with a wet rudder (C) the turn is lost too | possible, not necessary; if it occurred on the boat: not shown |
+| The rudder perhaps | With air on it the rudder loses its side force (12 to 15 N until the front foil has air), and the turn rate and the slip grow more. It is not necessary: with a wet rudder (C) the turn is lost too | possible, not necessary; if it occurred on the boat: not shown |
 | Roll less than half of the ideal bank | It is a command: 0.45. The elevator carries 29 N with it and 16 to 18 N with the ideal bank (0.20 m, no air) | not shown |
 
 - The nearest to "clearly the elevator only" with a strong effect is C. It needs air on the inner half too, and the
