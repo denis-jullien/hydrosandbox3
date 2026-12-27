@@ -62,8 +62,9 @@ strut with the air (the photos of `duncan2023` show one half; the other one is n
 picture), its angle is above `START_MARGIN tip_return_angle`
 (so there is a loop between the start and the return) and the cavity is not choked. A strut whose
 lower end has a fairing (`Strut.faired_ends`) gives no air to the foil: `duncan2023` saw air on the
-foil in 14 cases, none with a bulb at the joint (4.5 m/s or less; the count of runs with the bulb is
-not given). That it stops all air at each speed is a choice.
+foil in 14 cases, none with a bulb at the joint (4.5 m/s or less). 12 of the 14 had a wire on the
+strut and a water spray to start the air; the count of such runs with the bulb is not given. That
+it stops all air at each speed is a choice.
 Choked (`elata1967` eq. 23): `Fn_h <= 5 sqrt(C_CH)`,
 `C_CH = C_D sqrt(rho_air / rho) A / t^2`, with the drag coefficient and the area of the foil and
 the thickness of the strut. The part then gets no air from the strut until the strut starts again.
@@ -543,7 +544,8 @@ class FlightAir:
         for strut, foil, eta in joined:
             strips = np.flatnonzero(lay.strip_part == strut)
             low = int(strips[np.argmax(lay.strip_point[strips][:, 2])])
-            leg, end = parts[strut], END_NAMES[int(lay.strip_eta[low] > 0.5)]
+            leg, nodes = parts[strut], lay.lattice_of(strut).nodes
+            end = END_NAMES[int(nodes[-1][:, 2].max() > nodes[0][:, 2].max())]
             if isinstance(leg, Strut) and end in leg.faired_ends:
                 continue  # the fairing stops the air (module docstring)
             normal = lay.normals[lay.te_ring[low]]

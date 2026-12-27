@@ -527,6 +527,8 @@ def _part_rows(part: hs.Part, row: Mapping[str, Any], file: str | None) -> list[
             rows.append(("flaps", _names(flap.name for flap in part.flaps)))
             if part.panels:
                 rows.append(("moving panels", _names(panel.name for panel in part.panels)))
+        elif part.faired_ends:
+            rows.append(("faired ends", ", ".join(part.faired_ends)))
         return rows
     if isinstance(part, hs.Pod):
         return [on, ("nose", _place(part.nose_m)),

@@ -73,6 +73,7 @@ class Description:
                     for p in doc["parts"]
                 ],
             ),
+            *_faired_text(doc["parts"]),
             *_panels_text(doc["parts"]),
             "",
             "frames:",
@@ -221,8 +222,9 @@ def describe(craft: Craft, solve: Solve | None = None, *, store: Store | None = 
 
 
 def _part_row(part: Part) -> dict[str, Any]:
-    """The row of a part. A foil with moving panels has `panels`; another part has no such key,
-    so the row of a craft with no panel does not change."""
+    """The row of a part. A foil with moving panels has `panels` and a strut with a fairing has
+    `faired_ends`; another part has no such key, so the row of a craft with none does not
+    change."""
     row: dict[str, Any] = {
         "name": part.name,
         "type": type(part).__name__,
@@ -236,7 +238,15 @@ def _part_row(part: Part) -> dict[str, Any]:
              "sections": list(panel_range(panel)), "limits_rad": list(panel.limits_rad)}
             for panel in part.panels
         ]
+    if isinstance(part, Strut) and part.faired_ends:
+        row["faired_ends"] = list(part.faired_ends)
     return row
+
+
+def _faired_text(parts: list[dict[str, Any]]) -> list[str]:
+    """The line of the struts with a faired end; no line for a craft with none."""
+    ends = [f"{part['name']} {end}" for part in parts for end in part.get("faired_ends", ())]
+    return [f"faired ends: {', '.join(ends)}"] if ends else []
 
 
 def _panels_text(parts: list[dict[str, Any]]) -> list[str]:

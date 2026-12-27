@@ -235,20 +235,21 @@ strut with a fairing at this end (`Strut.faired_ends`) gives none. The design is
 
 | Source | Test | Air on the foil |
 |---|---|---|
-| `duncan2023` | T-foil of a Waszp rudder, 4.5 m/s or less | 14 cases, from the strut to the tip. The photos show one half; the other one is not in the picture |
-| `duncan2023`, bulb at the joint | The same | No case. The count of runs with the bulb is not given |
+| `duncan2023` | T-foil of a Waszp rudder, 4.5 m/s or less | 14 cases, from the strut to the tip; 12 of them with a wire on the strut and a water spray together, to start the air. The photos show one half; the other one is not in the picture |
+| `duncan2023`, bulb at the joint | The same | No case. The count of runs with the bulb is not given, nor how many of them had the wire and the spray. So this is not a comparison of equal runs |
 | `wetzel1965` | Wedge strut with a blunt base that ends in front of the trailing edge of the foil | The two halves |
 
 - Each strut of the MiniPOC, the POC and the SiFly ends behind the trailing edge of its foil, by 0.39 to 1.43 chords of the foil.
   So none is like the strut of `wetzel1965`.
 - **The rule decides if the turn is lost.** Flights with air started by the user on the port rudder at 11 s, 7.5 m/s, 20
-  deg/s, 0.28 m, no ballast, one flight for each rule (`--unit rudder_port`):
+  deg/s, 0.28 m, no ballast, one flight for each rule. `--unit rudder_port` gives the first row. The other two are trials
+  with a scratch script:
 
 | Air of the rudder goes to | Largest slip, 11 to 13 s, deg | Turn rate, deg/s | Least lift of the port elevator, N | Units with air | |
 |---|---|---|---|---|---|
 | No half: **the MiniPOC file, with its fairing** | 5.1 | 19.4 to 20.9 | 37 | 1 | turn held |
-| One half: the model with no fairing | 7.1 | 19.4 to 21.3 | 15 | 2 | turn held |
-| The two halves: a trial, not in the model | 21.8 | -6.5 to 30.4 | -8 | 10 | turn lost |
+| One half: the model with no fairing stated | 7.1 | 19.4 to 21.3 | 15 | 2 | turn held |
+| The two halves: not in the model | 21.8 | -6.5 to 30.4 | -8 | 10 | turn lost |
 
 - **Only the two rudders of the MiniPOC state a fairing** (Denis, 2026-12-27). It is not known for its front struts, the POC and
   the SiFly.
@@ -758,6 +759,10 @@ rudders and the struts stay wet in all ten.
 ### Air on the rudder too, 0.28 m
 
 Start at 11 s on the outer half, on the rudder 5 ms later, hold 2 s.
+
+**These flights are from before the fairing of the rudders was in the craft file (2026-12-27).** With the present file the air of
+the rudder does not go to the elevator, so `--rudder` does not give this table again (section 2, "Air of a strut and its
+foil"). The same is true for the rows "elevator and rudder" of the first table of this section.
 
 | Flight | Lift of the port elevator, N | Lost | Largest slip, deg | Largest turn rate, deg/s | Units with air | |
 |---|---|---|---|---|---|---|

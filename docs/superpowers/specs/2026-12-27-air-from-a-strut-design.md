@@ -13,7 +13,7 @@ stop it? The real MiniPOC has a fairing between the rudder and the elevator (Den
 | Source | Test | Air on the foil |
 |---|---|---|
 | `duncan2023`, section 4.3, fig. 15 and 16 of the text | T-foil of a Waszp rudder, 13 % thick, up to 4.5 m/s, small yaw | From the strut to the tip, after some unstable tries. **The photos show one half only.** The text says "the whole foil horizontal" and does not name the other half. The front part of the chord stays wet |
-| The same, with a bulb at the joint | The same strut | **No case of air on the foil**, 14 cases in all without the bulb. The cavity of the strut passes above the foil. The number of runs with the bulb is not given |
+| The same, with a bulb at the joint | The same strut | **No case of air on the foil**, 14 cases in all without the bulb (12 of them with a wire on the strut and a water spray together). It is not given how many runs with the bulb had the two. The cavity of the strut passes above the foil. The number of runs with the bulb is not given |
 | `wetzel1965`, fig. 6 to 8 | Foil with a wedge strut with a blunt base at mid-span, no yaw, 3.7 to 5.5 m/s | **The two halves.** The strut ends in front of the trailing edge of the foil, so its base opens on the two halves |
 | `faltinsen2005`, section 6.3.3 | Text on design, no data | One long foil on two struts: air along one strut puts air on the whole foil |
 | `swales1974`, section 5.1 | Fence on a strut | The smallest hole in a fence removes its effect |

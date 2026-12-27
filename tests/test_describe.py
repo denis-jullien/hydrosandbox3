@@ -1,4 +1,5 @@
 # tests/test_describe.py
+import dataclasses
 import json
 
 import pytest
@@ -186,3 +187,19 @@ def test_describe_shows_the_continuation_of_an_end_with_a_stated_gap():
     assert item["moved_m"] == pytest.approx(0.15, abs=1e-9)
     assert ("continued: strut last end on wing, moved 0.15 m (end_gap_m 0.16 m)"
             in described.text().splitlines())
+
+
+def test_a_faired_end_is_in_the_description_and_a_craft_with_none_has_no_key():
+    wing = hs.Airfoil.naca4("0012")
+    foil = hs.Foil("wing", (hs.Section((0.0, -0.5, 0.4), 0.1, wing),
+                            hs.Section((0.0, 0.5, 0.4), 0.1, wing)))
+    leg = hs.Strut("leg", (hs.Section((0.0, 0.0, 0.0), 0.1, wing),
+                           hs.Section((0.0, 0.0, 0.4), 0.1, wing)), ends_on={"last": foil})
+    body = hs.Body(10.0, cg_m=(0.0, 0.0, 0.0), gyradius_m=(0.5, 0.5, 0.5))
+    plain, faired = (
+        hs.describe(hs.Craft("c", [foil, part], body=body, axes=hs.Axes.BODY))
+        for part in (leg, dataclasses.replace(leg, faired_ends=("last",))))
+    assert all("faired_ends" not in row for row in plain.document()["parts"])
+    assert "faired" not in plain.text()
+    assert [row.get("faired_ends") for row in faired.document()["parts"]] == [None, ["last"]]
+    assert "faired ends: leg last" in faired.text()

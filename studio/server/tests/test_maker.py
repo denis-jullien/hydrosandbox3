@@ -1740,3 +1740,15 @@ def test_a_fault_in_the_late_list_of_the_results_fails_them_and_the_process_stay
     row = results_rows(trees(sent)[-1])
     assert [(each["id"], each["state"], each["mark"], each["note"]) for each in row] == [
         ("results", "error", "fault", results["message"])]
+
+
+def test_the_rows_of_a_strut_name_its_faired_ends_only_when_it_has_one():
+    from hydrosandbox_studio.documents import _part_rows
+
+    wing = hs.Airfoil.naca4("0012")
+    plain = hs.Strut("leg", (hs.Section((0.0, 0.0, 0.0), 0.1, wing),
+                             hs.Section((0.0, 0.0, 0.4), 0.1, wing)))
+    faired = hs.Strut("leg", plain.sections, faired_ends=("last",))
+    rows = [dict(_part_rows(part, {"on": None, "ends_on": None}, None))
+            for part in (plain, faired)]
+    assert "faired ends" not in rows[0] and rows[1]["faired ends"] == "last"

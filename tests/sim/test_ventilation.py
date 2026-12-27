@@ -1744,3 +1744,16 @@ def test_a_fairing_of_one_strut_does_not_stop_the_air_of_the_other():
     assert [(rule.names[f.foil], rule.names[f.strut]) for f in rule._feeds] == [
         ("foil middle", "strut_1"), ("foil starboard half", "strut_1")]
     assert rule.names == _rule((-0.25, 0.25)).names
+
+
+@pytest.mark.parametrize(("ends", "feeds"), [((), 2), (("last",), 0), (("first",), 2)])
+def test_a_fairing_stops_the_air_of_a_strut_with_one_strip(ends, feeds):
+    """The one strip is at mid-span: it does not show which end is the low one."""
+    craft = _craft((0.0,))
+    leg = replace(craft.part("strut_0", hs.Strut), faired_ends=ends)
+    craft = hs.Craft("air", axes=hs.Axes.BODY, body=craft.body, parts=[craft.parts[0], leg])
+    solve = _solve(ventilation="on").with_(parts={"strut_0": hs.PartMesh(
+        2, least_strips=1, max_ring_aspect=200.0, tip_inset=0.0)})
+    rule = _rule_of(craft, solve)
+    assert np.count_nonzero(rule._lay.strip_part == 1) == 1
+    assert len(rule._feeds) == feeds
