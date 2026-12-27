@@ -1,0 +1,119 @@
+# Cavitation trial: can our CFD give the forces after cavitation starts?
+
+Status: proposal, 2026-12-27. Denis has not approved it. No code exists.
+Base: branch `cfd-cloud` (the runner for this computer and for a rented machine).
+
+## 1. Goal
+
+Denis, 2026-12-27: the objective is the forces **after** cavitation starts, from CFD. This needs four steps:
+
+1. **This trial:** compare our CFD with a water tunnel test on lift, drag and moment.
+2. Run the sections of the POC over incidence, flap and cavitation number.
+3. Add the cavitation number to the section tables of the simulator.
+4. Fly the POC to 35 kt and in waves.
+
+Steps 2 to 4 are not in this work. Each needs its own decision. If the trial fails, they do not start.
+
+The cavitation number is `K = (p - p_v) / (0.5 rho U^2)`. The POC has about 1.3 at 25 kt and 0.66 to 0.69 at 35 kt. The MiniPOC at 8 m/s has 3.2.
+
+## 2. The reference: `kermeen1956`
+
+NACA 4412, chord 76.2 mm, in a closed channel 4.67 chords high, 9.14 m/s, Reynolds number 0.8e6. Table IC gives lift, drag and
+moment about the quarter chord from wet flow to a full cavity. The values below are read from the scan. The OCR text of the table has
+errors (a lost row, rows moved, wrong digits) and must not be used.
+
+| Incidence | K | CL | CD | CM | Lift, part of the wet value |
+|---|---|---|---|---|---|
+| 4 deg | 5.033 (wet) | 0.788 | 0.0179 | -0.096 | 1 |
+| | 0.850 | 0.772 | 0.0208 | -0.098 | 0.98 |
+| | 0.661 | 0.708 | 0.0410 | -0.109 | 0.90 |
+| | 0.505 | 0.503 | 0.0514 | -0.093 | 0.64 |
+| | 0.345 | 0.256 | 0.0453 | -0.055 | 0.32 |
+| 8 deg | 5.182 (wet) | 1.102 | 0.0308 | -0.084 | 1 |
+| | 1.331 | 1.092 | 0.0731 | -0.106 | 0.99 |
+| | 0.971 | 0.966 | 0.1135 | -0.141 | 0.88 |
+| | 0.675 | 0.713 | 0.1037 | -0.114 | 0.65 |
+| | 0.358 | 0.326 | 0.0659 | -0.047 | 0.30 |
+
+At the K of the POC at 35 kt and 4 deg, lift is thus 10 % lower and drag is more than two times the wet drag.
+
+**Limits of this reference:**
+
+- **The pressure in the cavity is not known well.** K uses the vapour pressure. The report also measured the cavity pressure in other runs.
+  For a full cavity it is 28 % above the vapour pressure, which moves K by only about 0.02. For a cavity shorter than the chord the
+  difference is large: at 4 deg, K 0.532 becomes 0.379. The report calls these last values approximate. Our CFD sets the cavity to the vapour pressure.
+  A difference in K of up to about 0.15 between CFD and test can thus come from the test, and lift is steep there.
+- The report says that wall interference exists in cavitating flow and that its size is not known. The CFD must therefore contain the channel.
+- The support had a gap that cavitated before the foil. It increases drag. We compare the **change** of drag from the wet value of the same run.
+- Forces shake when the cavity is 0.5 to 1 chord long. The test gives a mean value only.
+
+## 3. Approaches
+
+| | For | Against |
+|---|---|---|
+| **A. `interPhaseChangeFoam`, Schnerr-Sauer, k-omega SST** | In our OpenFOAM. `kasi2021` used the same solver and models | Eddy viscosity is too high in the cavity, which stops the jet that breaks it (`akcabay2014`) |
+| **B. A with less eddy viscosity in the cavity (recommended, with A as the check)** | The correction has sources: `akcabay2014` eq. 3 with n = 3 for k-omega SST; `wang2022a` eq. 12 with n = 10 for k-epsilon | One more setting. The two sources use different n |
+| C. A potential-flow method with a cavity (`kinnas1993`, `celik2014`) | Much cheaper for one point | New code, no viscous drag, a separate rule for the end of the cavity, steady cavity only |
+
+The correction of B multiplies the eddy viscosity by
+
+`[rho_v + (1 - phi)^n (rho_l - rho_v)] / [rho_v + (1 - phi) (rho_l - rho_v)]`
+
+where `phi` is the part of vapour. We use n = 3, because its source has our turbulence model. We do not tune n to the test.
+
+OpenFOAM has a function object (`exprField`, action `modify`) that can change a field after each time step. B can thus need no compiled
+code. **This is not tested.** The first check of the work is that the solver really uses the changed field. If it does not, B needs a small compiled part.
+
+C stays possible if CFD is good but costs too much for a table.
+
+## 4. The CFD case
+
+| Item | Value | Source |
+|---|---|---|
+| Size and speed | The real ones: 76.2 mm, 9.14 m/s, not the unit chord of our wet cases | The number of nuclei is for 1 m3, so the scale has an effect |
+| Domain | The channel, 4.67 chords high, slip walls | `kermeen1956`; slip is a choice |
+| Nuclei | 1.6e13 for 1 m3, 2e-6 m, Cc = Cv = 1 | `kasi2021`, OpenFOAM tutorial |
+| Vapour | 0.023 kg/m3, the real density ratio | `ji2013`: better than a ratio of 1000 |
+| Time step | 5e-4 chord/U | `kasi2021` |
+| Length of a run | 50 chords/U, start from the wet flow | `kasi2021`. One cycle of the cavity is about 3.4 cavity lengths/U (`delange1998`) |
+| Mesh | That of our wet cases near the foil, with a new outer shape. A second, finer mesh for the check | `kasi2021`: lift went from 0.72 to 0.59 with a finer mesh, so **the mesh can decide the result** |
+
+2-D only. `kasi2021` had errors below 10 % at small incidence and above 10 % when the cavity broke up.
+
+## 5. The work, with two gates
+
+**Gate 1, small:** wet flow at 4 deg, then 4 deg and K 0.661 with A and with B, each on two meshes.
+It gives the real time for one step, the effect of the mesh and the effect of the correction.
+*Stop here* if lift or the change of drag moves by more than 10 % between the two meshes, and report it.
+
+**Gate 2:** the ten points of section 2 with B, and two of them with A.
+
+**Good means** (limits are a choice, set before the runs):
+
+| Quantity | Limit |
+|---|---|
+| Wet lift | 5 % |
+| Lift as a part of the wet value | 0.05 |
+| Change of drag from wet | 20 %, or 0.005 where the change is small |
+| Change of moment from wet | 0.015 |
+
+A point that misses is a miss. For each miss we also give the change of K that would remove it, and compare it with the measured difference
+in section 2. This tells us if the cavity pressure can explain the miss. It does not turn a miss into a pass.
+
+The result is one of three: good for the full range; good only for a part of it (then the table gets that part); not good.
+
+## 6. Cost
+
+Our wet unsteady runs take 0.37 to 0.55 s for one step on one core (33 000 cells). A run has 100 000 steps, so about **10 to 15 core-hours for one
+point**, before the extra work for the vapour, which is not measured. A finer mesh costs more.
+
+- Gate 1 is five runs; gate 2 is about ten more. At this rate that is 150 to 230 core-hours: 13 to 19 h on the 12 cores of this computer.
+- A later table of 200 points would be 2000 to 3000 core-hours: 7 to 10 days here, or about 20 to 30 $ on spot machines of Google
+  at the present price. Gate 1 replaces this estimate with a measured one.
+
+The trial runs on this computer. It rents nothing. Memory limit, `choom` and a time limit as for all heavy jobs.
+
+## 7. What gets built
+
+A cavitating case beside the wet one in `cfd/`, with its own key, so that the stored wet results stay valid; the channel mesh;
+the reference table, typed from the scan and checked; one script and one report page. No change in `src/`.
