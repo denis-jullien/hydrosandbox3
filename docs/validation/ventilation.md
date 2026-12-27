@@ -759,12 +759,35 @@ first three rows) have a turn rate of 19.3 to 20.1 deg/s in the turn, and no sta
 - **The other way to end, by depth, is missed by a little.** Air with no path ends when the tip is 2 chords under water, 13.6
   cm for this elevator. When the turn stops the boat rolls upright, and in the added flights at 6 m/s the tip goes from 4 to
   12.8 cm (1.9 chords). `brentjes1964` gives 1.5 to 2 chords for the air in a tip vortex, and
-  says that a full cavity on a lowered foil stays "many seconds". The model has 2. The recorded flights read with 1.5 chords
-  (10.2 cm): the air ends 0.6 to 0.7 s after the end of the turn at 6 m/s, and never in the turn of these
-  flights, where the tip is 1.24 chords deep at most. This is a reading of the records. No flight was made with 1.5.
+  says that a full cavity on a lowered foil stays "many seconds". The model has 2; the
+  trial below has 1.5.
 - With ballast, the turn is held when the boat slows down from the start of the air. At a constant 7.5 m/s it is lost after
   2.4 s (B, 8 s).
 - No other unit gets air in these flights.
+
+### Trial: the end by depth at 1.5 chords
+
+The same flights with `CLEAR_DEPTH` 1.5 (10.2 cm for this elevator) in place of 2. **This is a trial: the model keeps 2.** The
+value is set in the program that starts the flight, not in the repository.
+
+| Flight | Air ends with 2 chords | Air ends with 1.5 chords |
+|---|---|---|
+| Present craft, 7.5 to 6 m/s from 11 s, turn to 17 s | no | 17.655 s, 0.66 s after the end of the turn, 6.0 m/s |
+| Ballast, the same | no | 17.63 s, 0.63 s after, 6.0 m/s |
+| Present craft, 7.5 to 6 m/s from 17 s, turn to 22 s | no | 22.685 s, 0.69 s after, 5.9 m/s |
+| Present craft, 7.5 to 5 m/s from 11 s, turn to 23 s | no | 23.93 s, 0.93 s after, 5.05 m/s |
+| Ballast, the same | no | 23.88 s, 0.88 s after, 5.05 m/s |
+| Present craft, 7.5 m/s, turn to 19 s: the speed constant; B, 8 s | by the angle, 19.36 s; 19.15 s | each bit the same |
+| B, ballast, 8 s (7.5 m/s) | the turn is lost at 13.425 s; 7 starts; roll above 60 degrees at 20.985 s | lost at 13.425 s too; 22 starts; flown to 24 s, largest roll 9 degrees |
+| C, 8 s (7.5 m/s) | lost at 12.045 s; roll above 60 degrees at 20.955 s | lost at 12.07 s; the same end at 20.785 s |
+
+- **With 1.5 chords the air stays in the turn at each speed and ends when the turn stops, also at 6 m/s.** This is
+  the order of the event. It is the depth that ends it, when the boat rolls upright, and not the speed.
+- It does not change the loss of the turn. After the loss in B with ballast the air comes and goes more often.
+- The side push (case `slip`) has no end by depth with 1.5, so this value does not touch it.
+- **The published points cannot select the value.** The 59 points of a near tip and the 44 points of a foil tip are starts or
+  wet points; none is an end by depth. The 1067 rows of starts and returns are struts, which do not read this limit. A new
+  search of the corpus gave no other measurement: `brentjes1964` is the only source, for a foil with aspect ratio 1.33.
 
 ### Against the event
 
@@ -786,8 +809,8 @@ All flights together. **The user starts the air, and this is not a prediction.**
 - In the flights of 2 and 8 s the turn command and the speed command change at the same time. The flight with only the end
   of the turn shows that the turn is sufficient at 7.5 m/s.
 - **The end of the air is the part of the model that agrees least with the event.** The end by depth at 1.5 chords
-  would give a stop at 6 m/s that also needs the end of the turn, as in the event. The value is inside the range of its
-  source, but one event with no log is not a reason to select it: the model keeps 2.
+  gives a stop at 6 m/s that also needs the end of the turn, as in the event (trial above). The value is inside the
+  range of its source, but one event with no log is not a reason to select it: the model keeps 2.
 
 ## 8. Limits
 
