@@ -479,13 +479,15 @@ def main() -> None:
                      help="--tip: air on this unit (repeatable: one unit at each step)")
     air.add_argument("--no-air", action="store_true", help="--tip with no air of the user")
     parser.add_argument("--turn", type=float, default=TipTurn.turn_deg_s,
-                        help="--tip: the turn rate, deg/s")
+                        help="--tip: the turn rate, deg/s (default: %(default)g)")
     parser.add_argument("--height", type=float, default=None,
                         help="--tip: the height command, m (default: the tip at the surface)")
     parser.add_argument("--start", type=float, default=TipTurn.air_s,
-                        help="--tip: the time of the first start by the user, s")
+                        help="--tip: the time of the first start by the user, s "
+                             "(default: %(default)g)")
     parser.add_argument("--hold", type=float, default=TipTurn.after_s,
-                        help="--tip: the turn command goes to 0 this time after the start, s")
+                        help="--tip: the turn command goes to 0 this time after the start, s "
+                             "(default: %(default)g)")
     parser.add_argument("--pycontrol", type=Path, default=None,
                         help="a pycontrol checkout for the FS2 process")
     a = parser.parse_args()
