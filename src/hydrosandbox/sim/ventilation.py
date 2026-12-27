@@ -143,7 +143,7 @@ straight line through them (choice: the cost of a step). They are the two Gauss 
 over a part is nearly that of all strips: the largest error of the angle of a unit of the reference
 boat in a sea of 0.25 m and 2 s is 0.10 degrees for a foil half (with the boat 0.3 m up) and 0.03
 degrees for a strut."""
-_NEXT, _LAST = [1, 2, 0], [2, 0, 1]
+_NEXT, _LAST = (1, 2, 0), (2, 0, 1)
 """The axes of a vector product: `(a x b)_i = a_next b_last - a_last b_next`."""
 VAPOUR_MARGIN_PA: Final = 101325.0 - 1700.0
 """The pressure of the atmosphere (ISO 2533) minus that of the vapour of water at 15 degrees C."""
