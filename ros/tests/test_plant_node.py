@@ -8,6 +8,7 @@ run file in `tmp_path`; its simulator and trim are made one time for the session
 spins until a condition, with a time limit; a `realtime_factor` above 1 keeps the tests short.
 """
 
+import dataclasses
 import math
 import os
 import subprocess
@@ -58,6 +59,7 @@ from tf2_msgs.msg import TFMessage
 import hydrosandbox as hs
 from hydrosandbox.errors import HsError
 from hydrosandbox.plant import DriveFault
+from hydrosandbox.sensors.kinds import LOCKED_ON_HULL_ECHO_KIND
 from hydrosandbox.solver.sea_step import SEA_ROWS
 
 sys.path.insert(0, str(Path(__file__).resolve().parents[1] / "scripts"))
@@ -1076,6 +1078,30 @@ def test_the_record_of_a_fault_sends_the_zeros(boat, monkeypatch):
     lp.spin_for(0.2)
     assert lp.plant.plant.record.ventilation == {}
     assert got[-1] == _message_of_now(lp) and not any(got[-1].start_ratio)
+
+
+def test_a_health_line_of_a_fault_kind_on_a_step_that_was_made_sends_no_ventilation(
+        boat, monkeypatch):
+    # A radar locked on the hull echo is a fault kind, and the plant goes on to step.
+    lp = boat(ventilation="on")
+    _fly(lp)  # past step 0: the slow repeat of a plant that waits is over
+    core = lp.plant.plant
+    real_step, real_send = core.step, lp.plant._ventilation.publish
+    records: list[Any] = []
+    sent: list[PlantVentilation] = []
+
+    def step() -> Any:
+        record = real_step()
+        line = LOCKED_ON_HULL_ECHO_KIND.line("locked on the hull echo")
+        records.append(dataclasses.replace(record, health_lines=(*record.health_lines, line)))
+        return records[-1]
+
+    monkeypatch.setattr(core, "step", step)
+    monkeypatch.setattr(lp.plant._ventilation, "publish",
+                        lambda m: (sent.append(m), real_send(m)))
+    lp.spin_until(lambda: len(records) >= 20)
+    assert LOCKED_ON_HULL_ECHO_KIND.fault and "faulted" not in records[-1].notes
+    assert sent == []  # no reader
 
 
 def test_the_service_starts_air_and_gives_the_reason_of_a_refusal(boat, monkeypatch):

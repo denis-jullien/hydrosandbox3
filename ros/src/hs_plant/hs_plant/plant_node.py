@@ -97,6 +97,7 @@ from std_srvs.srv import SetBool, Trigger
 from tf2_msgs.msg import TFMessage
 
 from hs_plant.convert import (
+    FAULTED_NOTE,
     SampleMessage,
     Timing,
     actuator_state_msg,
@@ -385,11 +386,12 @@ class PlantNode(Node):
 
     def _ventilation_is_due(self, record: StepRecord) -> bool:
         """True when the last message of `/fcs/plant/ventilation` is of another epoch or of other
-        units with air, when `record` is that of a fault (it keeps the time of the step before,
-        and each unit has zeros), or when the topic has a reader and the message is
-        `VIEW_PERIOD_S` old (less half a step, as `_view_is_due`)."""
+        units with air, when `record` is that of a plant that a fault stopped (`FAULTED_NOTE`: it
+        keeps the time of the step before, and each unit has zeros), or when the topic has a
+        reader and the message is `VIEW_PERIOD_S` old (less half a step, as `_view_is_due`)."""
         epoch, time_s, units = self._aired
-        if record.epoch != epoch or record.air_since_s.keys() != units or _has_fault(record):
+        if (record.epoch != epoch or record.air_since_s.keys() != units
+                or FAULTED_NOTE in record.notes):
             return True
         if self._ventilation.get_subscription_count() == 0:
             return False

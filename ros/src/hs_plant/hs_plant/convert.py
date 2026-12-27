@@ -51,6 +51,7 @@ SampleMessage = RadarSample | SurfaceSample | Vn300Sample
 """The messages of the sensor topics."""
 
 __all__ = [
+    "FAULTED_NOTE",
     "SampleMessage",
     "Timing",
     "actuator_state_msg",
@@ -68,6 +69,11 @@ __all__ = [
     "tf_of",
     "truth_msg",
 ]
+
+FAULTED_NOTE = "faulted"
+"""The note that the core puts in each record of a plant that a fault stopped (`Plant`). A health
+line of a fault kind does not say that: the plant can go on to step (a radar locked on the hull
+echo)."""
 
 _NS_PER_S = 1_000_000_000
 _HARDWARE_ID = "hs_plant"
@@ -133,8 +139,11 @@ def plant_ventilation_msg(record: StepRecord, *, on: bool, units: Sequence[str],
     """The ventilation of the record (near-surface and tip ventilation design 5.2). `on`,
     `units`, `sides` and `strip_unit` are those of the plant (`Plant.ventilation_on`,
     `air_units`, `air_sides`, `strip_unit`). Each array of the units has the order of `units`. A
-    record with no ventilation (step 0, a fault) gives zeros, "" and false."""
-    found = [record.ventilation.get(name) for name in units]
+    record with no ventilation (step 0, a fault) and a record of a stopped plant (`FAULTED_NOTE`;
+    it can keep the values of the step before) give zeros, "" and false."""
+    faulted = FAULTED_NOTE in record.notes
+    found = [None if faulted else record.ventilation.get(name) for name in units]
+    since = {} if faulted else record.air_since_s
     return PlantVentilation(
         stamp=stamp(record.time_s), epoch=record.epoch, on=on, units=list(units),
         upper_side=[upper for upper, _ in sides], lower_side=[lower for _, lower in sides],
@@ -144,8 +153,7 @@ def plant_ventilation_msg(record: StepRecord, *, on: bool, units: Sequence[str],
         stay_ratio=[0.0 if unit is None else float(unit.stay_ratio) for unit in found],
         path=["" if unit is None or unit.path is None else unit.path for unit in found],
         by_user=[unit is not None and bool(unit.by_user) for unit in found],
-        air_age_s=[float(record.time_s - record.air_since_s.get(name, record.time_s))
-                   for name in units],
+        air_age_s=[float(record.time_s - since.get(name, record.time_s)) for name in units],
         strip_unit=strip_unit.tolist())
 
 

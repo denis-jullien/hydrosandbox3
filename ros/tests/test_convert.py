@@ -285,6 +285,12 @@ def test_plant_ventilation_has_the_units_in_order_and_zeros_with_no_record_of_th
     assert [list(v) for v in (empty.air, empty.reach, empty.start_ratio, empty.stay_ratio,
                               empty.air_age_s)] == [[0.0, 0.0]] * 5
     assert list(empty.path) == ["", ""] and list(empty.by_user) == [False, False]
+    # A plant that an error of its drive stopped keeps the values of the step before in its
+    # record: the message has the zeros.
+    faulted = plant_ventilation_msg(dataclasses.replace(record, notes=("faulted",)), on=True,
+                                    units=units, sides=sides, strip_unit=strip_unit)
+    assert faulted == plant_ventilation_msg(_record(time_s=2.0), on=True, units=units,
+                                            sides=sides, strip_unit=strip_unit)
     off = plant_ventilation_msg(_record(), on=False, units=(), sides=(),
                                 strip_unit=np.zeros(0, dtype=np.int64))
     assert not off.on and list(off.units) == [] == list(off.strip_unit) == list(off.air)
