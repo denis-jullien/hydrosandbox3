@@ -19,8 +19,8 @@ Angles in rad. Each function takes floats or arrays.
 - **A foil half returns** when `|alpha_0| < tip_return_angle(Fr_c)`.
 
 `Fn_h = U / sqrt(g h)`, `Fr_c = U / sqrt(g c)`; `sigma_v`: the vapour cavitation number at the
-surface; `C`: the wet load coefficient toward the low-pressure side, to which the air goes;
-`alpha_0`: the angle of the water to the zero-lift line.
+surface; `C`: the wet load coefficient toward the low-pressure side, or toward the air of a unit
+that has air; `alpha_0`: the angle of the water to the zero-lift line.
 """
 
 from __future__ import annotations

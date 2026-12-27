@@ -3,8 +3,9 @@
 2026-12-27. Status: **approved by Denis, built on the branch `tip-ventilation`, not merged.**
 Built: the start at a near tip and `reach`, the start by the user (`hs.StartAir`), the ROS message, the
 service and the launch argument, the colour, the label and the button of the desk, and the check flights
-of section 6. The live run with pictures is not recorded here. The results are in
-`docs/validation/ventilation.md`, sections 2, 5 and 7. It adds to
+of section 6. The results are in `docs/validation/ventilation.md`, sections 2, 5 and 7. The live run:
+its step times are in section 5 of that page, and `desk/web/README.md` ("The air on the foils") tells
+what the desk shows. This design adds to
 `2026-12-26-ventilation-one-setting-design.md`; the setting stays `hs.Solve(ventilation="off" | "on")`.
 
 Marks: **[source]** from a paper, **[observed]** told by Denis, **[test]** a scratch flight of

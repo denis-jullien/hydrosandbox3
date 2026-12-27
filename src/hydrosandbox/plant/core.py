@@ -403,7 +403,11 @@ class Plant:
         return self._made(out.samples, out.health_lines, command, out)
 
     def _advanced(self, command: Command) -> Outputs:
-        """The step of the state with `command`, the sea of now and the start of air that waits."""
+        """The step of the state with `command`, the sea of now and the start of air that waits.
+
+        The note "start of air refused" is a guard. No real flight reaches it: `air_refusal` reads
+        only the state, `start_air` asked it about the same state, and a reset takes the start
+        away."""
         start = self._waiting_air
         reason = None if start is None else self._sim.air_refusal(self._state, start)
         if reason is not None:
