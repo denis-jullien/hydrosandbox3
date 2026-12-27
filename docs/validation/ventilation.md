@@ -491,7 +491,7 @@ The flights with `"severe"` and `"mild"` were of 2025-12-25, with the same boats
 | Air on all strips at the same time | In a flight the air does not go from the surface down |
 | Wet load | -79 to +65 % against the tests, to +265 % with cavitation (section 4) |
 | Wet load and speed | The calculated load does not change with `Fn_h`. `harwood2016` measured 0.359 at `Fn_h` 1.5 and 0.265 at 4 (0.5 chord, 15 degrees). The model has 0.157, so the return is too early there: `Fn_h` 1.35 in place of 0.89 to 1.04. `breslin1959` (conclusion 13): above `U / sqrt(g c)` = 2, with the chord, the wet coefficient does not change with the speed any more; this limit changes a little with the depth |
-| Free lower end of the tests | The struts of the tests have a free lower end. For such a strut `hydrofoilhandbook1954vol2` eq. 7.7 adds `sin^2(psi) cos(psi)` to the side force coefficient: 0.065 at 15 degrees (an assumption of the book, with no test). For a strut that carries a foil it adds nothing. The model has no such term, so a part of the low wet load of section 4 can come from it (an opinion, not tested) |
+| Free lower end of the tests | The struts of the tests have a free lower end. For such a strut `hydrofoilhandbook1954vol2` eq. 7.7 adds `sin^2(psi) cos(psi)` to the side force coefficient: 0.065 at 15 degrees (the book assumes its size, and finds close agreement with towing tank tests of struts with a free end, fig. 7.4). For a strut that carries a foil it adds nothing. The model has no such term, so a part of the low wet load of section 4 can come from it (an opinion: not tested with this model) |
 | Moments | With air the centre of pressure moves aft. The model changes only the lift |
 | Cavitation | Only through `sigma_v` in the start limit |
 
