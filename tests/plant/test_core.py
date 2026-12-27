@@ -11,9 +11,11 @@ it cannot come through `Plant.offer`).
 import dataclasses
 import math
 import os
+import sys
 from collections.abc import Callable
 from pathlib import Path
-from typing import Any
+from types import SimpleNamespace
+from typing import Any, cast
 
 import numpy as np
 import pytest
@@ -28,6 +30,7 @@ from hydrosandbox.plant import (
     Fade,
     Plant,
     Refusal,
+    Rest,
     Run,
     StepRecord,
     load_run,
@@ -575,7 +578,8 @@ def test_the_plant_refuses_a_start_with_the_reason(made, ventilated, monkeypatch
     _flying(plant)
     unknown, side = plant.start_air("x", None), plant.start_air(STRUT, "port")
     assert unknown is not None and "there is no unit 'x'; the units are" in unknown
-    assert side is not None and 'give "upper" or "lower"' in side
+    assert side == ("StartAir: side='port', give \"upper\" or \"lower\" (or None: the low-pressure "
+                    "side)")  # no source position: the desk shows the text
     assert not _started(_slip(plant)) and plant.record.notes == ()  # no refused start flies
     assert plant.start_air(STRUT, None) is None
     assert plant.start_air("rudder", None) == "a start of air waits for the next step"
@@ -675,3 +679,54 @@ def test_with_ventilation_keeps_the_run_and_its_trim(ventilated):
     (found, record), (expected, other) = trim_arrays(off.trim), trim_arrays(trim)
     assert record == other and found.keys() == expected.keys()
     assert all(found[name].tobytes() == expected[name].tobytes() for name in found)
+
+
+def test_with_ventilation_of_a_simulator_builds_with_the_same_arguments(monkeypatch):
+    solve = boat_solve(free_surface="image", ventilation="on",
+                       tables=hs.read_section_tables(TABLES / "boat"))
+    own = SimpleNamespace(_solve=solve, _craft=object(), _mesh=object(), _device=object(),
+                          _store=object(), _sensors=object(), _with_hulls=False)
+    real = hs.Simulator.with_ventilation
+    calls: list[tuple[tuple[Any, ...], dict[str, Any]]] = []
+    built = object()
+
+    def spy(*args: Any, **kwargs: Any) -> Any:
+        calls.append((args, kwargs))
+        return built
+
+    monkeypatch.setattr(sys.modules[hs.Simulator.__module__], "Simulator", spy)
+    assert real(cast(Any, own), "on") is own and calls == []
+    assert real(cast(Any, own), "off") is built
+    [(args, kwargs)] = calls
+    assert args[0] is own._craft and args[1] is own._mesh
+    assert args[2:] == (solve.with_(ventilation="off"),)
+    assert kwargs.keys() == {"device", "store", "sensors", "hulls"}
+    assert kwargs["device"] is own._device and kwargs["store"] is own._store
+    assert kwargs["sensors"] is own._sensors and kwargs["hulls"] is False
+
+
+class _NoBuild:
+    """The parts of a simulator that `Run` and `with_ventilation` use, with no build."""
+
+    def __init__(self) -> None:
+        self.solve = SimpleNamespace(dt_s=0.005)
+
+    def command(self, trim: Any) -> None:
+        pass
+
+    def rest_state(self, *, height_m: float, pitch_rad: float) -> tuple[float, float]:
+        return height_m, pitch_rad
+
+    def with_ventilation(self, setting: str) -> _NoBuild:
+        return _NoBuild()
+
+    def trim_problem(self, *, motion: Any, ties: Any) -> Any:
+        return SimpleNamespace(solve=lambda pins, guess: SimpleNamespace(case=None))
+
+
+def test_with_ventilation_keeps_a_start_at_rest():
+    case = SimpleNamespace(motion=None, ties={}, pins={}, guess=None)
+    run = Run(cast(Any, _NoBuild()), cast(Any, SimpleNamespace(case=case)), rest=Rest(0.3, 0.1))
+    other = with_ventilation(run, "off")
+    assert other.simulator is not run.simulator
+    assert other.rest == Rest(0.3, 0.1) and other.start_state() == (0.3, 0.1)

@@ -146,6 +146,9 @@ class StepRecord:
     - `command_active`: False while the plant waits, after a fault, or when the command is stale.
     - `notes`: "waits for the first command", "waits for the answer of step N", "command stale",
       "faulted", "drive closed", "sea refused: <reason>" and "start of air refused: <reason>".
+      The last two are for one event: they are in the record of that step only (a command that
+      the plant accepts before the next step makes a record without them). A caller that sends
+      notes at a slower pace keeps them.
     - `ventilation`: the ventilation of each unit in the step (`Outputs.ventilation`). Empty with
       `ventilation="off"`, at step 0 and in the record of a fault.
     - `air_since_s`: for each unit with air in this step, the time of the record in which its air
@@ -347,13 +350,14 @@ class Plant:
 
     def start_air(self, unit: str, side: str | None) -> str | None:
         """Start air on `unit` at the next step (module docstring); `side` is that of
-        `hs.StartAir`. None when the plant accepts it, else the reason: that of `hs.StartAir` or
-        of `Simulator.air_refusal`, a plant that is faulted or whose drive is closed, or a start
-        that waits already."""
+        `hs.StartAir`. None when the plant accepts it, else the reason: that of `hs.StartAir`
+        (without its source position) or of `Simulator.air_refusal`, a plant that is faulted or
+        whose drive is closed, or a start that waits already."""
         try:
             start = StartAir(unit, cast(Literal["upper", "lower"] | None, side))
         except InvalidDefinition as error:
-            return error.message
+            # Without the source position: the reason goes to a user of the plant.
+            return error.message.removesuffix(f", declared at {error.data['site']}")
         if unit in self.air_units:
             if self._faulted:
                 return "the plant is faulted: reset it"
