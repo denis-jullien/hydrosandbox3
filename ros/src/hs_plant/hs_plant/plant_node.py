@@ -41,7 +41,9 @@ Pacing:
   held and goes out with the newest record when the 0.1 s are done (a change that lasts less
   can thus not be seen); a fault (an ERROR status) goes out at once. The notes "sea refused" and
   "start of air refused" are for one event: the core has each in the record of one step only, so
-  the node keeps it for the next message, and it goes out exactly one time. With no
+  the node keeps it for the next message, and it goes out exactly one time. The same is true for the
+  note "air did not stay: <end line>" of the node: the air of `/fcs/plant/start_air` that ended in
+  its own step, thus with no air on `/fcs/plant/ventilation`. With no
   change, one time per second of wall time. The status "timing" has the counts and the sums of the
   wall times of the steps from the start, and the largest wall time of one step since the message
   before.
@@ -54,7 +56,8 @@ in use with its fade, at the end of the start, after each accepted `/fcs/sea` an
 reset); `/fcs/plant/ventilation` (transient local: the air of each unit, at the end of the start,
 after each reset, when the set of units with air changes, with the record of a fault, when a
 pause starts, after each `/fcs/plant/step` and about each `POSE_REPEAT_S` of wall time while the
-plant is paused or waits; while it has a reader, also at most each `VIEW_PERIOD_S` of sim time);
+plant is paused or makes no step (it waits or is faulted); while it has a reader,
+also at most each `VIEW_PERIOD_S` of sim time);
 `/fcs/view/loads`
 (the strip forces, at most each `VIEW_PERIOD_S` of sim time and only while it has a reader);
 `/fcs/plant/drive` (only for a run with a drive: the signals of the drive, same stamp and epoch
@@ -120,6 +123,7 @@ from hs_plant.diagnostics import DiagnosticsPace
 from hs_plant.entry import run_node
 from hydrosandbox.errors import HsError
 from hydrosandbox.plant import Plant, StepRecord, load_run, with_ventilation
+from hydrosandbox.sim.ventilation import VENTILATION_ENDED_KIND
 
 __all__ = [
     "COMMAND_QOS",
@@ -162,13 +166,16 @@ _SEA_REFUSED = "sea refused: "
 """The start of the note of a refused sea, of the core (`Plant.set_sea`) and of the node."""
 _AIR_REFUSED = "start of air refused: "
 """The start of the note of the core for a start of air that became impossible before its step."""
+_AIR_NOT_KEPT = "air did not stay: "
+"""The start of the note of the node for air of the user that ended in its own step. The desk
+reads it with the text after it, "<unit>: ..." (`desk/web/src/lib/vessel/startAir.ts`)."""
 _EVENT_NOTES = (_SEA_REFUSED, _AIR_REFUSED)
 """The notes of one event: the node sends each one time (`_note_once`)."""
 POSE_REPEAT_S = 1.0
 """The wall time between two repeats of the pose on `/tf` while the plant is paused (no source;
 the value of R-T8 of `hs_scene`). Also the wall time between two repeats of the record of a
 lockstep plant that waits at a step above 0 (command order design, section 9 ruling 1), and of
-`/fcs/plant/ventilation` while the plant is paused or waits."""
+`/fcs/plant/ventilation` while the plant is paused or makes no step."""
 
 
 class StartFailure(Exception):
@@ -251,6 +258,8 @@ class PlantNode(Node):
 
         self._paused = False
         self._waited: tuple[int, int] | None = None  # by `_on_pose_repeat`
+        self._stood: tuple[int, int] | None = None  # by `_on_pose_repeat`
+        self._asked_air: str | None = None  # the unit of an accepted start, until its step
         self._steps = 0
         self._late_steps = 0
         self._step_ns = 0
@@ -320,9 +329,12 @@ class PlantNode(Node):
             self._publish(plant.record, samples=False)  # the pose on `/tf` is a part of it
         elif self._paused:
             self._tf.publish(TFMessage(transforms=[tf_of(plant.record)]))
-        if self._paused or repeats or _waits_at_step_0(plant):
+        # A plant that makes no step: it waits or is faulted. A health line does not say that.
+        record = plant.record
+        stood, self._stood = self._stood, None if plant.ready() else (record.epoch, record.step)
+        if self._paused or (self._stood is not None and self._stood == stood):
             # Also with no reader: the latched message is then that of a reader that starts.
-            self._publish_ventilation(plant.record)
+            self._publish_ventilation(record)
 
     def _step_and_publish(self, deadline_ns: int | None = None) -> bool:
         """One step and its publication when `Plant.ready()`; False when the plant makes no step.
@@ -342,11 +354,21 @@ class PlantNode(Node):
         self._worst_step_ns = max(self._worst_step_ns or 0, stepped_ns - start_ns)
         self._worst_publish_ns = max(self._worst_publish_ns or 0, end_ns - stepped_ns)
         self._late_since_publish = self._late_since_publish or late
-        refused = tuple(note for note in record.notes if note.startswith(_AIR_REFUSED))
-        if refused:
-            self._note_once(*refused)
+        events = (*(note for note in record.notes if note.startswith(_AIR_REFUSED)),
+                  *self._air_not_kept(record))
+        if events:
+            self._note_once(*events)
         self._diagnostics_on_change(record)
         return True
+
+    def _air_not_kept(self, record: StepRecord) -> tuple[str, ...]:
+        """The note of the air that the user started in the step of `record`, when it ended in that
+        step; else empty."""
+        unit, self._asked_air = self._asked_air, None
+        if unit is None or unit in record.air_since_s:
+            return ()
+        return tuple(f"{_AIR_NOT_KEPT}{line.text}" for line in record.health_lines
+                     if line.kind is VENTILATION_ENDED_KIND and line.subject == (unit,))
 
     def _run_lockstep(self) -> None:
         while self._step_and_publish():
@@ -459,7 +481,7 @@ class PlantNode(Node):
 
     def _note_once(self, *notes: str) -> None:
         """Put the notes of an event in the next `/diagnostics` message, one time (at once when
-        the pace allows it). The core has such a note in the record of one step only."""
+        the pace allows it). The core has such an event in the record of one step only."""
         self._node_notes = (*self._node_notes, *notes)
         if self._pace.change(self._now_ns(), fault=False):
             self._publish_diagnostics(self._plant.record)
@@ -467,6 +489,7 @@ class PlantNode(Node):
     def _on_reset(self, request: Trigger.Request, response: Trigger.Response
                   ) -> Trigger.Response:
         record = self._plant.reset()
+        self._asked_air = None
         self._publish(record, samples=False)
         self._diagnostics_on_change(record)
         self._publish_run()
@@ -491,7 +514,16 @@ class PlantNode(Node):
 
     def _on_start_air(self, request: StartAir.Request, response: StartAir.Response
                       ) -> StartAir.Response:
-        reason = self._plant.start_air(request.unit, request.side or None)
+        # The texts of the core for these two are for a user of Python.
+        if not self._plant.ventilation_on:
+            reason = "ventilation is off: start the plant with ventilation:=on"
+        elif request.side not in ("", "upper", "lower"):
+            reason = (f'side={request.side!r}, give "upper", "lower" or "" '
+                      "(the low-pressure side)")
+        else:
+            reason = self._plant.start_air(request.unit, request.side or None)
+        if reason is None:
+            self._asked_air = request.unit
         response.success = reason is None
         response.message = (f"air starts on {request.unit} at the next step" if reason is None
                             else reason)

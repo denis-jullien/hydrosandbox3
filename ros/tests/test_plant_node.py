@@ -60,6 +60,7 @@ import hydrosandbox as hs
 from hydrosandbox.errors import HsError
 from hydrosandbox.plant import DriveFault
 from hydrosandbox.sensors.kinds import LOCKED_ON_HULL_ECHO_KIND
+from hydrosandbox.sim.ventilation import VENTILATION_ENDED_KIND
 from hydrosandbox.solver.sea_step import SEA_ROWS
 
 sys.path.insert(0, str(Path(__file__).resolve().parents[1] / "scripts"))
@@ -1080,6 +1081,49 @@ def test_the_record_of_a_fault_sends_the_zeros(boat, monkeypatch):
     assert got[-1] == _message_of_now(lp) and not any(got[-1].start_ratio)
 
 
+def test_a_faulted_plant_that_is_not_paused_repeats_its_ventilation(boat, monkeypatch):
+    # The desk drops data that is 3 s old, and then it cannot show why a start is refused.
+    lp = boat(ventilation="on")
+    got = _listen_air(lp)
+    _fly(lp)
+    sim = lp.plant.plant._sim
+    control = sim.craft.controls()[0]
+    real = sim.advance
+    monkeypatch.setattr(sim, "advance", lambda state, command, **kwargs: real(
+        state, command.with_(control, math.nan), **kwargs))
+    lp.spin_until(lambda: "faulted" in lp.notes())
+    lp.spin_for(0.2)
+    count = len(got)
+    lp.spin_until(lambda: len(got) >= count + 2, 3.5 * POSE_REPEAT_S)
+    assert not lp.plant._paused and got[-1] == _message_of_now(lp)
+    refused = _start_air(lp, STRUT)
+    assert (refused.success, refused.message) == (False, "the plant is faulted: reset it")
+
+
+def test_a_waiting_plant_with_a_hull_echo_line_repeats_its_ventilation(boat, monkeypatch):
+    # A line of a fault kind is not a fault of the plant.
+    lp = boat(mode="lockstep", ventilation="on")
+    got = _listen_air(lp)
+    lp.spin_until(lambda: len(lp.truths) >= 1)
+    core = lp.plant.plant
+    real = core.step
+
+    def step() -> Any:
+        record = real()
+        line = LOCKED_ON_HULL_ECHO_KIND.line("locked on the hull echo")
+        core._record = dataclasses.replace(record, health_lines=(*record.health_lines, line))
+        return core._record
+
+    monkeypatch.setattr(core, "step", step)
+    lp.command(answers_step=0, command=boat_command())
+    lp.spin_until(lambda: "waits for the answer of step 10" in lp.notes())
+    lp.spin_for(0.1)
+    assert any(line.kind.fault for line in core.record.health_lines)
+    count = len(got)
+    lp.spin_until(lambda: len(got) >= count + 2, 3.5 * POSE_REPEAT_S)
+    assert got[-1] == _message_of_now(lp)
+
+
 def test_a_health_line_of_a_fault_kind_on_a_step_that_was_made_sends_no_ventilation(
         boat, monkeypatch):
     # A radar locked on the hull echo is a fault kind, and the plant goes on to step.
@@ -1113,7 +1157,8 @@ def test_the_service_starts_air_and_gives_the_reason_of_a_refusal(boat, monkeypa
     _pause(lp, True)
     unknown, side = _start_air(lp, "x"), _start_air(lp, STRUT, "port")
     assert not unknown.success and "there is no unit 'x'" in unknown.message
-    assert not side.success and side.message.endswith("(or None: the low-pressure side)")
+    assert not side.success
+    assert side.message == """side='port', give "upper", "lower" or "" (the low-pressure side)"""
     _slip(lp, monkeypatch)
     _step_once(lp)  # the start of air uses the angle of the step before
     started = _start_air(lp, STRUT, "lower")
@@ -1154,6 +1199,62 @@ def test_a_refused_start_of_air_just_after_a_message_is_on_diagnostics_exactly_o
         now_ns += DIAGNOSTICS_PERIOD_NS
         lp.spin_until(lambda count=count: len(lp.notes()) > count, 5.0)
     assert refusals() == 1
+
+
+def test_air_of_the_user_that_ends_in_its_own_step_is_on_diagnostics_exactly_one_time(
+        boat, monkeypatch):
+    # The end line is in the record of one step only, so the pace of /diagnostics can lose it.
+    lp = boat(ventilation="on")
+    _fly(lp)
+    _pause(lp, True)
+    now_ns = lp.plant._now_ns()
+    monkeypatch.setattr(lp.plant, "_now_ns", lambda: now_ns)
+    lp.plant._publish_diagnostics(lp.plant.plant.record)
+    assert _start_air(lp, STRUT).success  # with no sway the strut cannot keep the air
+    _step_once(lp)
+    ended = [line.text for line in lp.plant.plant.record.health_lines
+             if line.kind is VENTILATION_ENDED_KIND]
+    assert len(ended) == 1 and ended[0].startswith(f"{STRUT}: the ventilation ends: ")
+    _step_once(lp)  # the record of this step does not have the line
+
+    def ends() -> int:
+        return sum(note.count(f"air did not stay: {ended[0]}") for note in lp.notes())
+
+    lp.spin_for(0.1)
+    assert ends() == 0  # held: the last message is 0 ms old
+    now_ns += DIAGNOSTICS_MIN_INTERVAL_NS
+    lp.spin_until(lambda: ends() > 0, 5.0)
+    for _ in range(2):
+        count = len(lp.notes())
+        now_ns += DIAGNOSTICS_PERIOD_NS
+        lp.spin_until(lambda count=count: len(lp.notes()) > count, 5.0)
+    assert ends() == 1
+
+
+@pytest.mark.parametrize("then", ["air stays", "reset"])
+def test_no_note_says_that_the_air_did_not_stay(boat, monkeypatch, then):
+    lp = boat(ventilation="on")
+    _fly(lp)
+    _pause(lp, True)
+    if then == "air stays":
+        _slip(lp, monkeypatch)
+        _step_once(lp)  # the start of air uses the angle of the step before
+    assert _start_air(lp, STRUT).success
+    if then == "reset":  # it takes the start away
+        assert lp.call(Trigger, "/fcs/plant/reset", Trigger.Request()).success
+        lp.command(epoch=1, command=boat_command())
+        lp.spin_until(lambda: lp.plant.plant.ready())
+    _step_once(lp)
+    assert (STRUT in lp.plant.plant.record.air_since_s) == (then == "air stays")
+    lp.spin_for(2.0 * DIAGNOSTICS_MIN_INTERVAL_NS / 1e9)
+    assert not any("air did not stay" in note for note in lp.notes())
+
+
+def test_a_refusal_with_ventilation_off_names_the_launch_argument(boat):
+    lp = boat()
+    refused = _start_air(lp, STRUT)
+    assert not refused.success
+    assert refused.message == "ventilation is off: start the plant with ventilation:=on"
 
 
 def test_the_parameter_ventilation_wins_over_the_run_file(boat, tmp_path):

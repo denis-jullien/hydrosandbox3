@@ -1,8 +1,8 @@
 # The ventilation of the plant (near-surface and tip ventilation design 5.2):
 # /fcs/plant/ventilation. Reliable, depth 1, transient local: at the end of the start, after each
 # reset, when the set of units with air changes, after a fault, when a pause starts, after each
-# /fcs/plant/step and each 1 s of wall time while the plant is paused or waits; with a reader, also
-# each 50 ms of sim time. With ventilation off, `on` is false and the arrays are empty. The arrays
+# /fcs/plant/step and each 1 s of wall time while the plant is paused, waits or is faulted; with a
+# reader, also each 50 ms of sim time. With ventilation off, `on` is false and the arrays are empty. The arrays
 # from `upper_side` to `air_age_s` have the order of `units`. At step 0 and after a fault each unit
 # has zeros, "" and false.
 builtin_interfaces/Time stamp   # the sim time of the plant at the message

@@ -216,14 +216,19 @@ Air on the struts and the foils (near-surface and tip ventilation design 5.2).
   the two ratios, the path, if the user started it and the time with air; and the unit of each
   strip. It goes out at the end of the start, after each reset, when the set of units with air
   changes, after a fault, when a pause starts, after each `/fcs/plant/step` and each 1 s of wall
-  time while the plant is paused or waits. With a reader it goes out also each 50 ms of sim time.
+  time while the plant is paused, waits or is faulted. With a reader it goes out also each 50 ms of sim time.
   With ventilation off, `on` is false and the arrays are empty.
 - **`/fcs/plant/start_air`** (`hs_interfaces/StartAir`): `unit` is a name of `units`; `side` is
   `upper`, `lower` or empty (the low-pressure side). The air starts at the next step, also in a
   pause (`/fcs/plant/step`). It is not a prediction of a start: a unit that cannot keep the air
-  loses it in the same step. A refusal has the reason in `message`. A start that becomes
+  loses it in the same step. Then `/diagnostics` has the note "air did not stay: <unit>: the
+  ventilation ends: <cause>", one time. A refusal has the reason in `message`. A start that becomes
   impossible before its step gives the note "start of air refused: <reason>" on `/diagnostics`,
   one time.
+- **Limit of `/diagnostics`.** The health lines of a start of air, of an end of air and of air near a
+  tip are in the record of one step only. `/diagnostics` sends at most 10 messages per second, so
+  such a line can be lost. Read `/fcs/plant/ventilation` for the state: `air` for the air, `reach`
+  for a near tip.
 
 ```sh
 pixi run -e ros ros2 launch hs_plant loop.launch.py run:=vessels/minipoc/plant.py ventilation:=on
