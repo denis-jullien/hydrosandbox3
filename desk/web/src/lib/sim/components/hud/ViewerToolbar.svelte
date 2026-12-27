@@ -3,7 +3,7 @@
   G overlay, X exact surface, C camera: free / follow / on board, V graphics settings, ? help);
   clickable, highlighted when on. A reset chip first while the bridge offers the
   plant's /fcs/plant/reset (one click; its reply shown on the chip), and beside it the start-air chip
-  (StartAir) while it offers /fcs/plant/start_air. The help popover lists the camera, layer and
+  (StartAir) while it offers /fcs/plant/start_air; below the chips, why there is no air (StartAirReason). The help popover lists the camera, layer and
   panel keys and the manual-input keyboard / gamepad legend.
 -->
 <script lang="ts">
@@ -12,6 +12,7 @@
     import { simReset } from '$lib/sim/stores/simReset';
     import WingStripLoads from './WingStripLoads.svelte';
     import StartAir from './StartAir.svelte';
+    import StartAirReason from './StartAirReason.svelte';
 
     let loadsOpen = $state(false);
 
@@ -81,6 +82,7 @@
             ?
         </button>
     </div>
+    <StartAirReason />
     <WingStripLoads open={loadsOpen} />
     {#if $viewerOptions.helpOpen}
         <div class="w-80 rounded-md border border-slate-700 bg-slate-900/90 p-3 font-mono text-[11px] text-slate-200 backdrop-blur-sm space-y-2">

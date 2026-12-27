@@ -2,15 +2,11 @@
   StartAir — beside the reset chip while the bridge offers the plant's /fcs/plant/start_air: a list
   of the units of /fcs/plant/ventilation, each with its low-pressure side and its two sides by their
   words ("upper" of a rudder is port or starboard). A choice starts air at the next step of the
-  plant; the reply is shown on the chip as that of the reset. It is not a prediction of a start.
+  plant. It is not a prediction of a start: an accepted request shows "start sent", not a success, and
+  StartAirReason tells why there is no air.
 -->
-<script module lang="ts">
-    import { createPlantCall } from '$lib/ros/plantCall';
-
-    const startAir = createPlantCall('/fcs/plant/start_air', 10_000);
-</script>
-
 <script lang="ts">
+    import { startAir } from '$lib/vessel/startAir';
     import { ventilation } from '$lib/vessel/ventilation';
 
     let open = $state(false);
@@ -24,11 +20,11 @@
         if (!units || !$startAir.available) open = false;
     });
 
-    const LABEL = { idle: 'start air', pending: 'starting air…', done: 'start air ✓', failed: 'start air failed' } as const;
+    const LABEL = { idle: 'start air', pending: 'starting air…', done: 'start sent', failed: 'start air failed' } as const;
     const TONE = {
         idle: 'bg-slate-900/70 border-slate-700 text-slate-400 enabled:hover:text-slate-100 disabled:opacity-50',
         pending: 'bg-amber-500/25 border-amber-400/60 text-amber-50',
-        done: 'bg-emerald-500/25 border-emerald-400/60 text-emerald-50',
+        done: 'bg-slate-900/70 border-slate-500 text-slate-100',
         failed: 'bg-red-500/25 border-red-400/60 text-red-50',
     } as const;
     const title = $derived((off ?? 'Start air on one unit at the next step of the plant (/fcs/plant/start_air)')
@@ -47,7 +43,7 @@
 
     function choose(unit: string, side: '' | 'upper' | 'lower') {
         close();
-        startAir.call({ unit, side });
+        startAir.start(unit, side);
     }
 </script>
 

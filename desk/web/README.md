@@ -235,9 +235,16 @@ a user started, then other air, then near air:
 
 The button **start air** is there while the bridge offers `/fcs/plant/start_air`. It opens a list of the
 units, each with "low-pressure side" and its two sides (up and down, or port and starboard). A choice
-starts air at the next step of the plant. Escape, or a press outside, closes the list. The button shows the result for 3 s,
-and its title has the reason of a refusal. This is not a prediction of a start: a unit that cannot keep the air loses it in the same
-step. The button is disabled:
+starts air at the next step of the plant. Escape, or a press outside, closes the list. This is not a
+prediction of a start. The button shows for 3 s that the plant accepted the request (`start sent`) or
+refused it (`start air failed`). When the unit has air, the colour and the label show it. When there is
+no air, a line below the buttons shows the reason for 10 s, or until the next request:
+
+- the reason of a refusal, for example `rudder_port has air`;
+- for a unit that cannot keep the air and loses it in the same step, the note of the plant on
+  `/diagnostics`, for example `air did not stay: elevator_port port half: the ventilation ends: it has no air path`.
+
+Air that ends some steps later has no such line. The button is disabled:
 
 - while a call waits for its answer (10 s at most);
 - with no ventilation data from the plant (title: "no ventilation data from the plant");
