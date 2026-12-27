@@ -312,6 +312,7 @@ and `hs.write_params`).
   - `property solve: Solve`
   - `property layout: Layout`
   - `property air_units: tuple[str, ...]`
+  - `property air_sides: tuple[tuple[str, str], ...]`
   - `property strip_unit: NDArray[np.int64]`
   - `property engine: str`
   - `property platform: str`

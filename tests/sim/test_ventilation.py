@@ -834,6 +834,63 @@ def test_by_user_stays_until_the_air_is_gone():
     assert not flight.of(PORT).by_user and not flight.state.user.any()
 
 
+def test_air_of_a_foil_half_does_not_go_to_its_wet_strut():
+    """The strut has 10 deg and a load that would keep air, but no path from the foil exists."""
+    flight = _Flight(_rule())
+    side = flight.suction(10.0)
+    near, _ = _near(flight, 10.0)
+    fly: dict[str, Any] = {"slip_deg": 10.0, "alpha_deg": 5.0, "strut_0": side * 4.0 * BACK_LOAD,
+                           "height_m": DEPTH_M - CHORD_M}  # the foil is 1 chord deep
+    for k in range(CHANGE_STEPS + 2):
+        lines = flight.step(start=hs.StartAir(near) if k == 0 else None, **fly)[1]
+        assert _kinds(lines) == ([(VENTILATION_STARTED_KIND, near)] if k == 0 else [])
+        assert flight.of("strut_0").air == 0.0 and flight.of(near).air != 0.0
+    assert abs(flight.of(near).air) == 1.0
+
+
+def test_the_line_of_the_user_has_the_note_of_a_thick_section():
+    wing = hs.Airfoil.naca4("0025")
+    foil = hs.Foil("foil", tuple(hs.Section((0.0, y, DEPTH_M), CHORD_M, wing)
+                                 for y in (-0.5, 0.5)))
+    craft = hs.Craft("air", axes=hs.Axes.BODY, parts=[foil],
+                     body=hs.Body(10.0, cg_m=(0.0, 0.0, 0.0), gyradius_m=(0.5, 0.5, 0.5)))
+    rule = _rule_of(craft)
+    of_user = _Flight(rule).step(alpha_deg=5.0, start=hs.StartAir(PORT), **_tip_at(rule, 0.25))[1]
+    of_rule = _Flight(rule).step(alpha_deg=10.0, roll_deg=10.0,
+                                 height_m=_height(rule, 10.0, 0.5))[1]
+    note = "; its section is 25 % thick and the tests of the load law have "
+    assert note in of_rule[0].text
+    assert of_user[0].text == (f"{PORT}: air goes to its upper side: started by the user"
+                               + of_rule[0].text[of_rule[0].text.index(note):])
+
+
+def test_the_sides_of_a_unit_have_words():
+    """The order of the sections of a part gives its upper side."""
+    wing = hs.Airfoil.naca4("0012")
+
+    def sides(*ends: tuple[float, float, float], strut: bool) -> tuple[tuple[str, str], ...]:
+        sections = tuple(hs.Section(end, CHORD_M, wing) for end in ends)
+        part = hs.Strut("part", sections) if strut else hs.Foil("part", sections)
+        rule = _rule_of(hs.Craft("air", axes=hs.Axes.BODY, parts=[part], body=hs.Body(
+            10.0, cg_m=(0.0, 0.0, 0.0), gyradius_m=(0.5, 0.5, 0.5))))
+        assert len(rule.sides) == len(rule.names)
+        # The upper side by the motion: the water goes toward it at an angle above 0.
+        for (upper, _), name in zip(rule.sides, rule.names, strict=True):
+            toward = rule._angles(np.array([SPEED_MS, 0.5, 0.5, 0.0, 0.0, 0.0]), {},
+                                  pose_of(0.0, 0.0, 0.0), None, rule._area,
+                                  np.bincount(rule._unit, rule._area))[rule.names.index(name)]
+            # The boat goes to starboard and down: the water goes to port and up.
+            assert (toward > 0.0) == (upper in ("port", "up"))
+        return rule.sides
+
+    top, foot = (0.0, 0.0, -0.2), (0.0, 0.0, DEPTH_M)
+    down, up = sides(top, foot, strut=True), sides(foot, top, strut=True)
+    assert {down[0], up[0]} == {("port", "starboard"), ("starboard", "port")}
+    port, starboard = (0.0, -0.5, DEPTH_M), (0.0, 0.5, DEPTH_M)
+    assert sides(port, starboard, strut=False) == (("up", "down"),) * 2
+    assert sides(starboard, port, strut=False) == (("down", "up"),) * 2
+
+
 def test_a_start_with_a_wrong_unit_or_side_is_refused():
     side: Any
     for side in ("port", "Upper", 1, True):
@@ -1471,12 +1528,16 @@ def test_each_refusal_names_its_cause_and_writes_nothing():
     strut = hs.StartAir("front_strut")
     off, off_state, _ = _flown("off", 0.0, 1)
     assert off.sim.air_units == () and off.sim.strip_unit.shape == (0,)
+    assert off.sim.air_sides == () and not off.sim.strip_unit.flags.writeable
     slow, slow_state, _ = _flown("on", 0.0, 1, base=boat_solve().with_(straight_wake_below_ms=5.0))
     slow_state[hs.flight.surge] = 3.5  # below 0.8 x 5 m/s: the next step has the straight wake
     setup, state, _ = _flown("on", 3.0, 3)  # the struts have air
     _, new, _ = _flown("on", 3.0, 0)
     units = setup.sim.air_units
     assert units == tuple(_fly(setup, state.copy()).ventilation) and "front_strut" in units
+    words = dict(zip(units, setup.sim.air_sides, strict=True))
+    assert words["front_foil port half"] == ("up", "down")
+    assert set(words["front_strut"]) == {"port", "starboard"}
     lay = setup.sim.layout
     parts = [lay.part_names[p] for p in lay.strip_part]
     assert setup.sim.strip_unit.dtype == np.int64 and not setup.sim.strip_unit.flags.writeable

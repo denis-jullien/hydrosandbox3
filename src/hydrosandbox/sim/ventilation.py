@@ -201,7 +201,8 @@ class StartAir:
 
     - `unit`: a name of `Simulator.air_units`: a strut or a part of a foil.
     - `side`: `"upper"` or `"lower"`. None: the low-pressure side at the step, from the sign of the
-      angle.
+      angle. `"upper"` is the upper side of the section. On a strut it is the port or the starboard
+      side, by the order of the sections of the strut: `Simulator.air_sides` gives the two words.
 
     It is not a prediction of a start. The air stays or goes away by the rules of
     `sim.ventilation`: a unit that cannot keep it gives a line of the start and a line of the end in
@@ -497,6 +498,7 @@ class FlightAir:
         groups."""
         axes = strip_frames(lay)[4]
         # With the motion `nu` of a group, `-(v + w x p) . e = row . nu`, `row = -(e, p x e)`.
+        self.sides = _side_words(self._unit, self._area, axes[:, 1], len(self.names))
         self._rows = -np.concatenate(
             (axes, np.cross(lay.strip_point[:, None], axes)), axis=2)
         self._axes = axes
@@ -842,21 +844,24 @@ class FlightAir:
                 subject=(self.names[u],), number=float(reach[u])))
         return tuple(lines)
 
+    def _thick_note(self, u: int) -> str:
+        """The end of the line of a start: a section thicker than those of the tests."""
+        return ("" if self._thick[u] <= THICK_ABOVE else
+                f"; its section is {100.0 * self._thick[u]:.0f} % thick and the tests of the load "
+                f"law have {100.0 * THICK:.0f} % or less")
+
     def _started(self, u: int, angle: float, least: float, cause: str) -> HealthLine:
         name = self.names[u]
-        thick = ("" if self._thick[u] <= THICK_ABOVE else
-                 f"; its section is {100.0 * self._thick[u]:.0f} % thick and the tests of the load "
-                 f"law have {100.0 * THICK:.0f} % or less")
         return VENTILATION_STARTED_KIND.line(
             f"{name}: air goes to its {'upper' if angle >= 0.0 else 'lower'} side from {cause}: "
             f"the angle {math.degrees(angle):.1f} deg, the limit {math.degrees(least):.1f} deg"
-            f"{thick}",
+            f"{self._thick_note(u)}",
             subject=(name,), number=abs(angle) / least)
 
     def _started_by_user(self, u: int, side: float, ratio: float) -> HealthLine:
         name, place = self.names[u], "upper" if side > 0.0 else "lower"
         return VENTILATION_STARTED_KIND.line(
-            f"{name}: air goes to its {place} side: started by the user",
+            f"{name}: air goes to its {place} side: started by the user{self._thick_note(u)}",
             subject=(name,), number=ratio)
 
 
@@ -881,6 +886,19 @@ def _sea_strips(lay: Layout) -> tuple[NDArray[np.int64], Array]:
         mix[strips, 2 * part], mix[strips, 2 * part + 1] = 1.0 - share, share
         chosen += [low, high]
     return np.array(chosen, dtype=np.int64), mix
+
+
+def _side_words(unit: NDArray[np.int64], area_m2: Array, upward: Array, units: int
+                ) -> tuple[tuple[str, str], ...]:
+    """For each unit the word of its upper side and that of its lower side: the larger of the sway
+    and the heave part of its mean upper normal decides. `upward` (S, 3): the direction toward the
+    upper side of each strip at rest, body axes."""
+    words = []
+    for u in range(units):
+        _, sway, heave = (area_m2[unit == u] @ upward[unit == u]).tolist()
+        pair = ("starboard", "port") if abs(sway) > abs(heave) else ("down", "up")
+        words.append(pair if (sway if abs(sway) > abs(heave) else heave) > 0.0 else pair[::-1])
+    return tuple(words)
 
 
 def _words(at: list[Array]) -> list[str]:

@@ -1146,10 +1146,19 @@ class Simulator:
         return () if self._air is None else self._air.names
 
     @property
+    def air_sides(self) -> tuple[tuple[str, str], ...]:
+        """For each unit of `air_units` the word of its upper side and the word of its lower side:
+        `("up", "down")`, `("down", "up")`, `("starboard", "port")` or `("port", "starboard")`, from
+        its mean normal at rest in body axes. Empty with `ventilation="off"`."""
+        return () if self._air is None else self._air.sides
+
+    @property
     def strip_unit(self) -> NDArray[np.int64]:
         """The place in `air_units` of the unit of each strip of `layout` (S,), read-only. Empty
         with `ventilation="off"`."""
-        return np.zeros(0, dtype=np.int64) if self._air is None else self._air.strip_unit
+        if self._air is not None:
+            return self._air.strip_unit
+        return _read_only_rows(np.zeros(0, dtype=np.int64))
 
     @property
     def engine(self) -> str:
@@ -1488,7 +1497,8 @@ class Simulator:
         this step. The health line says that the user started it, and `UnitAir.by_user` is True
         until the air is 0. A start with a cause of `air_refusal` is refused with that cause before
         anything is written (`InvalidDefinition`, field `start_air`); a state with a fault gives its
-        record, as with no start. A call that makes no step starts no air.
+        record, as with no start. A call that makes no step starts no air: after a fault of the flow
+        step the record can have the line of the start, although the state has no air.
 
         Sensors (sensors design 6.8): when `state` holds a sensor state (a state of a simulator
         with a sensor suite), each step runs its sensors on the trajectory of the step (the
