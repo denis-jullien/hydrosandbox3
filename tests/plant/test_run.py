@@ -14,6 +14,7 @@ that names a store with no tables of the craft fails the test; it does not skip 
 import dataclasses
 import math
 import os
+import time
 from pathlib import Path
 
 import numpy as np
@@ -23,7 +24,7 @@ from trim_craft import minipoc_craft, solve
 
 import hydrosandbox as hs
 from hydrosandbox.errors import InvalidDefinition
-from hydrosandbox.plant import Plant, Run, findings_of, load_run
+from hydrosandbox.plant import Plant, Run, findings_of, load_run, with_ventilation
 from hydrosandbox.sensors.element import Status
 
 pytestmark = pytest.mark.gpu
@@ -201,6 +202,32 @@ def test_the_minipoc_run_file_loads_and_its_trim_holds_100_steps():
         assert len(distances) > 100, (name, len(distances))
         assert abs(float(np.mean(distances)) - expected) < 0.01, (name, np.mean(distances))
         assert max(abs(d - expected) for d in distances) < 5 * 0.01479, name
+
+
+@pytest.mark.plant_run
+@pytest.mark.skipif("HS_STORE" not in os.environ,
+                    reason="needs HS_STORE: the folder of a store with the kept drag tables")
+def test_with_ventilation_keeps_the_mesh_and_the_trim():
+    run = load_run(RUN_FILE)
+    assert with_ventilation(run, "off") is run
+    began = time.perf_counter()
+    on = with_ventilation(run, "on")
+    print(f"with_ventilation of the MiniPOC: {time.perf_counter() - began:.2f} s")
+    sim, other = run.simulator, on.simulator
+    assert other.solve.ventilation == "on" and other.air_units
+    assert other.solve.mesh_id == sim.solve.mesh_id and other.mesh is sim.mesh
+    assert other.solve.viscous_id == sim.solve.viscous_id  # the kept tables of the run
+    assert other.sensors is sim.sensors
+    # The flow id is the one id of a state that has the setting: the hulls are the same too.
+    ids, other_ids = sim.state(run.trim).made_by, other.state(on.trim).made_by
+    assert {name for name in {*ids, *other_ids} if ids.get(name) != other_ids.get(name)} == {"flow"}
+    assert on.trim.case.document() == run.trim.case.document()
+    for name in ("values", "angles", "speeds"):
+        found, expected = getattr(on.trim, name), getattr(run.trim, name)
+        assert {str(h): float(v).hex() for h, v in found.items()} == {
+            str(h): float(v).hex() for h, v in expected.items()}, name
+    assert on.trim.nu.tobytes() == run.trim.nu.tobytes()
+    assert dataclasses.replace(on, simulator=sim, trim=run.trim) == run
 
 
 def test_the_sifly_run_file_refuses_with_no_store(monkeypatch):

@@ -27,6 +27,10 @@ The rules:
   of `sea_fade_s` from the sea of that instant; a refusal of `Fade` comes back as its text and as
   the note "sea refused: <text>", and the fade in progress goes on. When the fade is done the sea
   of a step is the new sea itself.
+- `start_air` (`Simulator.advance`, `start_air`) keeps a start of air until the next step that is
+  made. When `Simulator.air_refusal` has a reason at that step, the step is made with no start and
+  its record has the note "start of air refused: <reason>". `warm`, the start of the drive and a
+  call that makes no step do not use it; a reset takes it away.
 - `reset`: epoch + 1, a new state of the trim (`sim.state`, so the sensor noise starts again from
   the seed), step 0, the plant waits. The sea is kept: the new sea of the last `set_sea`, at once
   (the time starts again at 0, so a fade in progress does not go on).
@@ -69,6 +73,7 @@ import math
 from collections.abc import Callable, Iterable, Mapping
 from dataclasses import dataclass, field, replace
 from types import MappingProxyType
+from typing import Final, Literal, cast
 
 import numpy as np
 from numpy.typing import NDArray
@@ -87,7 +92,8 @@ from hydrosandbox.plant.run import Run
 from hydrosandbox.sea import Sea
 from hydrosandbox.sensors.element import Sample
 from hydrosandbox.sim.actuators import COMMAND_LIMITED_KIND, Command
-from hydrosandbox.sim.advance import State
+from hydrosandbox.sim.advance import Outputs, State
+from hydrosandbox.sim.ventilation import StartAir, UnitAir
 
 __all__ = ["Plant", "StepRecord", "Truth"]
 
@@ -95,6 +101,8 @@ _WAITS = "waits for the first command"
 _STALE = "command stale"
 _FAULTED = "faulted"
 _CLOSED = "drive closed"
+_NO_AIR: Final[Mapping[str, UnitAir]] = MappingProxyType({})
+_NO_TIMES: Final[Mapping[str, float]] = MappingProxyType({})
 
 
 @dataclass(frozen=True)
@@ -137,7 +145,11 @@ class StepRecord:
       fault).
     - `command_active`: False while the plant waits, after a fault, or when the command is stale.
     - `notes`: "waits for the first command", "waits for the answer of step N", "command stale",
-      "faulted", "drive closed" and "sea refused: <reason>".
+      "faulted", "drive closed", "sea refused: <reason>" and "start of air refused: <reason>".
+    - `ventilation`: the ventilation of each unit in the step (`Outputs.ventilation`). Empty with
+      `ventilation="off"`, at step 0 and in the record of a fault.
+    - `air_since_s`: for each unit with air in this step, the time of the record in which its air
+      began (`UnitAir.air` not 0), a read-only mapping. Empty when `ventilation` is empty.
     """
 
     epoch: int
@@ -152,6 +164,8 @@ class StepRecord:
     command_active: bool
     notes: tuple[str, ...]
     strip_force_n: NDArray[np.float64] | None = field(default=None, compare=False, repr=False)
+    ventilation: Mapping[str, UnitAir] = _NO_AIR
+    air_since_s: Mapping[str, float] = _NO_TIMES
 
 
 class Plant:
@@ -199,6 +213,7 @@ class Plant:
         self._faulted = False
         self._events: tuple[str, ...] = ()
         self._signals: Mapping[str, float] = MappingProxyType({})
+        self._waiting_air: StartAir | None = None
         lines = () if self._run.drive is None else self._start_drive(self._run.drive)
         self._record = self._made((), lines, self._base)
 
@@ -310,6 +325,47 @@ class Plant:
         gives the sea at a time). A fade that is done has the sea in use as its `new`."""
         return self._fade
 
+    @property
+    def ventilation_on(self) -> bool:
+        """True when the simulator of the run has a ventilation rule (`hs.Solve.ventilation`)."""
+        return self._sim.solve.ventilation == "on"
+
+    @property
+    def air_units(self) -> tuple[str, ...]:
+        """The units that `start_air` can name (`Simulator.air_units`)."""
+        return self._sim.air_units
+
+    @property
+    def air_sides(self) -> tuple[tuple[str, str], ...]:
+        """The words of the upper and the lower side of each unit (`Simulator.air_sides`)."""
+        return self._sim.air_sides
+
+    @property
+    def strip_unit(self) -> NDArray[np.int64]:
+        """The place in `air_units` of the unit of each strip (`Simulator.strip_unit`)."""
+        return self._sim.strip_unit
+
+    def start_air(self, unit: str, side: str | None) -> str | None:
+        """Start air on `unit` at the next step (module docstring); `side` is that of
+        `hs.StartAir`. None when the plant accepts it, else the reason: that of `hs.StartAir` or
+        of `Simulator.air_refusal`, a plant that is faulted or whose drive is closed, or a start
+        that waits already."""
+        try:
+            start = StartAir(unit, cast(Literal["upper", "lower"] | None, side))
+        except InvalidDefinition as error:
+            return error.message
+        if unit in self.air_units:
+            if self._faulted:
+                return "the plant is faulted: reset it"
+            if self._closed():
+                return "the drive is closed: reset the plant"
+        reason = self._sim.air_refusal(self._state, start)
+        if reason is None and self._waiting_air is not None:
+            reason = "a start of air waits for the next step"
+        if reason is None:
+            self._waiting_air = start
+        return reason
+
     def ready(self) -> bool:
         """True when `step()` makes a step."""
         return (self._command is not None and not self._faulted and not self._closed()
@@ -339,10 +395,21 @@ class Plant:
 
     def _stepped(self, command: Command) -> StepRecord:
         """One step of a run with no drive."""
-        out = self._sim.advance(self._state, command, sea=self._sea_now())
+        out = self._advanced(command)
+        return self._made(out.samples, out.health_lines, command, out)
+
+    def _advanced(self, command: Command) -> Outputs:
+        """The step of the state with `command`, the sea of now and the start of air that waits."""
+        start = self._waiting_air
+        reason = None if start is None else self._sim.air_refusal(self._state, start)
+        if reason is not None:
+            self._waiting_air = start = None
+            self._events = (*self._events, f"start of air refused: {reason}")
+        out = self._sim.advance(self._state, command, sea=self._sea_now(), start_air=start)
         self._faulted = not out.stepped
-        return self._made(out.samples, out.health_lines, command,
-                          out.strip_force_n if out.stepped else None)
+        if out.stepped:
+            self._waiting_air = None
+        return out
 
     def _driven_step(self, drive: Drive, command: Command) -> StepRecord:
         """One step of a run with a drive (module docstring)."""
@@ -352,13 +419,10 @@ class Plant:
         except DriveFault as fault:
             return self._made((), self._drive_fault(fault.message, limited), command)
         lines = at_step((*limited, *lines), self._state.steps)
-        out = self._sim.advance(self._state, Command({**command.values, **angles},
-                                                     command.made_by), sea=self._sea_now())
-        self._faulted = not out.stepped
+        out = self._advanced(Command({**command.values, **angles}, command.made_by))
         if out.stepped:
             self._loads = loads_of(self._sim.craft, tuple(self._driven), out)
-        return self._made(out.samples, (*lines, *out.health_lines), command,
-                          out.strip_force_n if out.stepped else None)
+        return self._made(out.samples, (*lines, *out.health_lines), command, out)
 
     def warm(self) -> None:
         """One throwaway step (ruling P19): `advance` of a copy of the state with the last
@@ -419,11 +483,13 @@ class Plant:
         return True, self._events
 
     def _made(self, samples: tuple[Sample, ...], health_lines: tuple[HealthLine, ...],
-              command: Command,
-              strip_force_n: NDArray[np.float64] | None = None) -> StepRecord:
+              command: Command, out: Outputs | None = None) -> StepRecord:
         """The record of the present state; `command` is the command of the step that made it
-        (the command of the trim at step 0)."""
+        (the command of the trim at step 0); `out`: the call of `advance` of that step."""
         state = self._state
+        made = out if out is not None and out.stepped else None
+        ventilation = _NO_AIR if made is None else made.ventilation
+        since = _NO_TIMES if made is None else self._record.air_since_s
         active, notes = self._status()
         return StepRecord(
             epoch=self._epoch,
@@ -437,7 +503,10 @@ class Plant:
             health_lines=health_lines,
             command_active=active,
             notes=notes,
-            strip_force_n=strip_force_n,
+            strip_force_n=None if made is None else made.strip_force_n,
+            ventilation=ventilation,
+            air_since_s=MappingProxyType({name: since.get(name, state.time_s)
+                                          for name, unit in ventilation.items() if unit.air}),
         )
 
     def _remade(self) -> StepRecord:

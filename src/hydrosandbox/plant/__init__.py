@@ -14,7 +14,7 @@ from hydrosandbox.plant.drive import (
 )
 from hydrosandbox.plant.fade import Fade, joined
 from hydrosandbox.plant.gate import CommandMessage, Refusal, checked
-from hydrosandbox.plant.run import Findings, Rest, Run, findings_of, load_run
+from hydrosandbox.plant.run import Findings, Rest, Run, findings_of, load_run, with_ventilation
 
 __all__ = [
     "DRIVE_FAULT_KIND",
@@ -35,4 +35,5 @@ __all__ = [
     "joined",
     "load_run",
     "loads_of",
+    "with_ventilation",
 ]

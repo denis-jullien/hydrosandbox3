@@ -18,7 +18,8 @@ from typing import Any
 import numpy as np
 import pytest
 from built_crafts import typed_project
-from trim_craft import TrimSetup, solve
+from lag_drive import DriveMaker, LagDrive
+from trim_craft import TABLES, TrimSetup, boat_craft, boat_solve, solve
 
 import hydrosandbox as hs
 from hydrosandbox.errors import InvalidDefinition
@@ -30,7 +31,10 @@ from hydrosandbox.plant import (
     Run,
     StepRecord,
     load_run,
+    with_ventilation,
 )
+from hydrosandbox.sim.kept import trim_arrays
+from hydrosandbox.sim.ventilation import VENTILATION_STARTED_KIND
 
 pytestmark = pytest.mark.gpu
 
@@ -481,3 +485,193 @@ def test_the_same_command_two_times_does_not_change_the_run(made):
 
     one, two = flight(1), flight(2)
     assert [r.truth for r in one] == [r.truth for r in two]
+
+
+STRUT = "front_strut"
+FLAPS = ("flap_port", "flap_stbd")
+
+
+@pytest.fixture(scope="module")
+def ventilated() -> tuple[hs.Simulator, hs.Trim]:
+    """The reference boat with its struts through the surface and `ventilation="on"`. Its flaps have
+    no actuator, so a run with a drive can use the same simulator."""
+    setup = boat_craft(hs.reference_boat().without_actuators(*FLAPS), settings=boat_solve(
+        free_surface="image", ventilation="on", tables=hs.read_section_tables(TABLES / "boat")))
+    setup = setup._replace(pins={**setup.pins, hs.flight.height: 0.15})
+    return setup.sim, solve(setup).trim
+
+
+def _slip(plant: Plant, sway_ms: float = 1.5) -> StepRecord:
+    """One step with a sway of `sway_ms`. At 1.5 m/s (14 deg) no strut starts by the rule, and air
+    that the user starts stays."""
+    plant._state[hs.flight.sway] = sway_ms
+    return plant.step()
+
+
+def _flying(plant: Plant, steps: int = 3) -> Plant:
+    """`plant` after `steps` steps with a slip."""
+    sim, trim = plant._run.simulator, plant._run.trim
+    assert plant.offer(_message(sim.command(trim), epoch=plant.record.epoch)) is None
+    for _ in range(steps):
+        _slip(plant)
+    return plant
+
+
+def _force(record: StepRecord) -> bytes:
+    assert record.strip_force_n is not None
+    return record.strip_force_n.tobytes()
+
+
+def _started(record: StepRecord) -> list[Any]:
+    return [line for line in record.health_lines if line.kind == VENTILATION_STARTED_KIND]
+
+
+def test_the_plant_starts_air_at_the_next_step(ventilated):
+    sim, trim = ventilated
+    plain, plant = _flying(Plant(Run(sim, trim))), Plant(Run(sim, trim))
+    assert plant.record.ventilation == {} and plant.record.air_since_s == {}
+    _flying(plant)
+    assert plant.ventilation_on and plant.air_units == sim.air_units == tuple(
+        plant.record.ventilation)
+    assert plant.air_sides == sim.air_sides and plant.strip_unit is sim.strip_unit
+    before = plant.record
+    assert plant.start_air(STRUT, None) is None
+    assert plant.record == before and before.air_since_s == {}  # no change before the step
+    assert _force(before) == _force(plain.record)
+    record, other = _slip(plant), _slip(plain)
+    assert record.step == before.step + 1 and record.notes == ()
+    assert record.air_since_s == {STRUT: record.time_s}
+    assert record.ventilation[STRUT].by_user and record.ventilation[STRUT].air != 0.0
+    assert [line.subject for line in _started(record)] == [(STRUT,)] and not _started(other)
+    assert _force(record) != _force(other)
+    with pytest.raises(TypeError):
+        record.air_since_s[STRUT] = 0.0  # pyright: ignore[reportIndexIssue]
+    later = _slip(plant)  # one start only, and the time stays
+    assert not _started(later) and later.air_since_s == record.air_since_s
+    # The air goes away with no slip, and the next air has its own time.
+    gone, steps = _slip(plant, 0.0), 1
+    while gone.air_since_s and steps < 20:
+        gone, steps = _slip(plant, 0.0), steps + 1
+    assert gone.air_since_s == {} and gone.ventilation[STRUT].air == 0.0
+    _slip(plant)
+    assert plant.start_air(STRUT, None) is None
+    again = _slip(plant)
+    assert again.air_since_s == {STRUT: again.time_s} and again.time_s > record.time_s
+
+
+def test_the_plant_refuses_a_start_with_the_reason(made, ventilated, monkeypatch):
+    off = Plant(Run(*made))
+    assert not off.ventilation_on and off.air_units == () and off.air_sides == ()
+    assert off.offer(_message(made[0].command(made[1]))) is None
+    assert off.step().ventilation == {} and off.record.air_since_s == {}
+    assert off.start_air(STRUT, None) == (
+        'ventilation is off: build with hs.Solve(ventilation="on")')
+    assert off.step().step == 2
+
+    sim, trim = ventilated
+    plant = Plant(Run(sim, trim))
+    assert plant.start_air(STRUT, None) == (
+        "the flight has made no step: start the air after the first step")
+    _flying(plant)
+    unknown, side = plant.start_air("x", None), plant.start_air(STRUT, "port")
+    assert unknown is not None and "there is no unit 'x'; the units are" in unknown
+    assert side is not None and 'give "upper" or "lower"' in side
+    assert not _started(_slip(plant)) and plant.record.notes == ()  # no refused start flies
+    assert plant.start_air(STRUT, None) is None
+    assert plant.start_air("rudder", None) == "a start of air waits for the next step"
+    record = _slip(plant)
+    assert set(record.air_since_s) == {STRUT}  # the first request only
+    assert plant.start_air(STRUT, None) == f"{STRUT} has air"
+
+    faulted = _flying(Plant(Run(sim, trim)))
+    control = sim.craft.controls()[0]
+    _spy(monkeypatch, sim, lambda _, command: command.with_(control, math.nan))
+    assert faulted.start_air(STRUT, None) is None
+    record = faulted.step()
+    assert record.notes == ("faulted",)
+    assert record.ventilation == {} and record.air_since_s == {}
+    assert faulted.start_air(STRUT, None) == "the plant is faulted: reset it"
+    monkeypatch.undo()
+    faulted.reset()
+    assert not _started(_flying(faulted).record) and faulted.record.air_since_s == {}
+
+
+def test_a_start_that_becomes_impossible_before_its_step_is_a_note(ventilated, monkeypatch):
+    sim, trim = ventilated
+    plant = _flying(Plant(Run(sim, trim)))
+    assert plant.start_air(STRUT, None) is None
+    monkeypatch.setattr(sim, "air_refusal", lambda state, start: "a reason")
+    record = _slip(plant)
+    assert record.step == 4 and record.command_active
+    assert record.notes == ("start of air refused: a reason",)
+    assert not _started(record) and record.air_since_s == {}
+    monkeypatch.undo()
+    assert _slip(plant).notes == () and not _started(plant.record)  # the start does not wait
+    assert plant.start_air(STRUT, None) is None
+
+
+def test_a_reset_takes_the_air_and_a_waiting_start_away(ventilated):
+    plant = _flying(Plant(Run(*ventilated)))
+    assert plant.start_air(STRUT, None) is None
+    assert _slip(plant).air_since_s
+    assert plant.start_air("rudder", None) is None
+    record = plant.reset()
+    assert record.ventilation == {} and record.air_since_s == {}
+    _flying(plant)
+    assert plant.record.air_since_s == {} and not _started(plant.record)
+    assert plant.start_air("rudder", None) is None  # no other start waits
+
+
+def test_a_call_with_no_step_keeps_the_waiting_start(ventilated):
+    sim, trim = ventilated
+    plant = Plant(Run(sim, trim, controller_period_s=2 * sim.solve.dt_s), lockstep=True)
+    base = sim.command(trim)
+    assert plant.offer(_message(base, answers_step=0)) is None
+    _slip(plant)
+    _slip(plant)
+    assert plant.start_air(STRUT, None) is None
+    assert not plant.ready() and _slip(plant).step == 2 and not plant.record.air_since_s
+    assert plant.start_air(STRUT, None) == "a start of air waits for the next step"
+    assert plant.offer(_message(base, stamp_s=plant.record.time_s, answers_step=2)) is None
+    record = _slip(plant)
+    assert record.step == 3 and record.air_since_s == {STRUT: record.time_s}
+
+
+def test_a_throwaway_step_does_not_use_a_waiting_start(ventilated, monkeypatch):
+    sim, trim = ventilated
+    starts: list[Any] = []
+    real = sim.advance
+
+    def advance(*args: Any, **kwargs: Any) -> Any:
+        starts.append(kwargs.get("start_air"))
+        return real(*args, **kwargs)
+
+    monkeypatch.setattr(sim, "advance", advance)
+    plant = _flying(Plant(Run(sim, trim, drive=DriveMaker(lambda: LagDrive(FLAPS)))))
+    assert plant.start_air(STRUT, "lower") is None
+    plant.warm()
+    assert starts == [None] * 5  # the step of the start of the drive, 3 steps, the warm step
+    _slip(plant)
+    assert starts[5:] == [hs.StartAir(STRUT, "lower")]
+    assert plant.start_air("rudder", None) is None
+    plant.reset()
+    _flying(plant)
+    assert starts[6:] == [None] * 4
+    plant.close()
+    assert plant.start_air(STRUT, None) == "the drive is closed: reset the plant"
+
+
+def test_with_ventilation_keeps_the_run_and_its_trim(ventilated):
+    sim, trim = ventilated
+    run = Run(sim, trim, sea=A, controller_period_s=0.05, controller_point_m=(0.1, 0.0, 0.2),
+              drive=DriveMaker(lambda: LagDrive(FLAPS)))
+    assert with_ventilation(run, "on") is run
+    with pytest.raises(InvalidDefinition, match="ventilation='x' is not a setting"):
+        with_ventilation(run, "x")
+    off = with_ventilation(run, "off")
+    assert off.simulator.solve.ventilation == "off" and sim.solve.ventilation == "on"
+    assert off.simulator.mesh is sim.mesh and off.simulator.craft is sim.craft
+    assert dataclasses.replace(off, simulator=sim, trim=trim) == run
+    (found, record), (expected, other) = trim_arrays(off.trim), trim_arrays(trim)
+    assert record == other and found.keys() == expected.keys()
+    assert all(found[name].tobytes() == expected[name].tobytes() for name in found)

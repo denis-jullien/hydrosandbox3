@@ -938,6 +938,7 @@ class Simulator:
                     parts=[part for _, part in missing],
                 )
         self._sensors = sensors
+        self._device, self._with_hulls = device, hulls  # for `with_ventilation`
         engine = solve.engine
         if device is not None and not isinstance(device, str):
             raise refused(
@@ -1115,6 +1116,17 @@ class Simulator:
     def sensors(self) -> SensorSuite | None:
         """The sensor suite of `build` (None: no sensor)."""
         return self._sensors
+
+    def with_ventilation(self, setting: str) -> Simulator:
+        """This simulator when its `Solve.ventilation` is `setting`, else a new build with that
+        setting and with the craft, the mesh, the device, the store, the sensors and the choice of
+        the hulls of this one. The `Solve` refuses an unknown setting. A state or a trim of this
+        simulator is not one of the new simulator: the flow id has the setting."""
+        solve = self._solve.with_(ventilation=setting)
+        if solve.ventilation == self._solve.ventilation:
+            return self
+        return Simulator(self._craft, self._mesh, solve, device=self._device, store=self._store,
+                         sensors=self._sensors, hulls=self._with_hulls)
 
     @property
     def craft(self) -> Craft:

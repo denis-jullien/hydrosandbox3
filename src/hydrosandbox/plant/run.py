@@ -20,6 +20,9 @@ itself (also a syntax error, or a trim that does not converge) comes back with t
 line of the run file in its text: an `HsError` keeps its class, another error becomes an
 `InvalidDefinition`. The data of the error has `file` and `line` (None when no line of the file
 is in the traceback).
+
+`with_ventilation(run, setting)` gives a run with another `Solve.ventilation`: the start of a plant
+can set it, and the run file does not change.
 """
 
 from __future__ import annotations
@@ -57,6 +60,7 @@ __all__ = [
     "Run",
     "findings_of",
     "load_run",
+    "with_ventilation",
 ]
 
 _MODULE_PREFIX: Final = "hs_run_file"
@@ -224,6 +228,21 @@ def load_run(path: str | os.PathLike[str]) -> Run:
     if not isinstance(made, Run):
         raise _refused(file, f"run() gives a {type(made).__name__}, not a Run")
     return made
+
+
+def with_ventilation(run: Run, setting: str) -> Run:
+    """`run` with the ventilation `setting` (`hs.Solve.ventilation`): `run` itself when it has it,
+    else a run on `Simulator.with_ventilation(setting)`. The flow id of a trim has the setting, so
+    the trim is solved again for the same case (motion, ties, pins and guess). A trim has no air,
+    so its values are the same. The other fields of the run stay. The `Solve` refuses an unknown
+    setting."""
+    simulator = run.simulator.with_ventilation(setting)
+    if simulator is run.simulator:
+        return run
+    case = run.trim.case
+    trim = simulator.trim_problem(motion=case.motion, ties=case.ties).solve(
+        case.pins, guess=case.guess)
+    return replace(run, simulator=simulator, trim=trim)
 
 
 def _refused(file: Path, problem: str) -> InvalidDefinition:

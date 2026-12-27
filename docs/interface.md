@@ -307,6 +307,7 @@ and `hs.write_params`).
 - `class Simulator(craft: Craft, mesh: Mesh, solve: Solve, *, device: str | None = None, store: Store | None = None, sensors: SensorSuite | None = None, hulls: bool = True)`
   - `property id: str`
   - `property sensors: SensorSuite | None`
+  - `def with_ventilation(self, setting: str) -> Simulator`
   - `property craft: Craft`
   - `property mesh: Mesh`
   - `property solve: Solve`
@@ -600,6 +601,11 @@ and `hs.write_params`).
   - `def offer(self, message: CommandMessage) -> Refusal | None`
   - `def set_sea(self, sea: Sea | None) -> str | None`
   - `property sea_fade: Fade`
+  - `property ventilation_on: bool`
+  - `property air_units: tuple[str, ...]`
+  - `property air_sides: tuple[tuple[str, str], ...]`
+  - `property strip_unit: NDArray[np.int64]`
+  - `def start_air(self, unit: str, side: str | None) -> str | None`
   - `def ready(self) -> bool`
   - `def step(self) -> StepRecord`
   - `def warm(self) -> None`
@@ -611,13 +617,14 @@ and `hs.write_params`).
 - `class Run(simulator: Simulator, trim: Trim, sea: Sea | None = None, controller_period_s: float = 0.02, controller_point_m: tuple[float, float, float] = (0.0, 0.0, 0.0), drive: Callable[[], Drive] | None = None, rest: Rest | None = None)`
   - `def start_state(self) -> State`
   - `def start_command(self) -> Command`
-- `class StepRecord(epoch: int, step: int, time_s: float, truth: Truth, actuators: Mapping[str, float], command: Mapping[str, float], drive: Mapping[str, float], samples: tuple[Sample, ...], health_lines: tuple[HealthLine, ...], command_active: bool, notes: tuple[str, ...], strip_force_n: NDArray[np.float64] | None = None)`
+- `class StepRecord(epoch: int, step: int, time_s: float, truth: Truth, actuators: Mapping[str, float], command: Mapping[str, float], drive: Mapping[str, float], samples: tuple[Sample, ...], health_lines: tuple[HealthLine, ...], command_active: bool, notes: tuple[str, ...], strip_force_n: NDArray[np.float64] | None = None, ventilation: Mapping[str, UnitAir] = mappingproxy({}), air_since_s: Mapping[str, float] = mappingproxy({}))`
 - `class Truth(position_ned_m: tuple[float, float, float], quaternion_wxyz: tuple[float, float, float, float], velocity_body_ms: tuple[float, float, float], rate_body_rads: tuple[float, float, float])`
 - `def checked(message: CommandMessage, *, epoch: int, now_s: float, timeout_s: float, base: Command) -> Command | Refusal`
 - `def findings_of(found: Trim | Jacobian) -> Findings`
 - `def joined(parts: Sequence[tuple[Sea | None, float]]) -> Sea | None`
 - `def load_run(path: str | os.PathLike[str]) -> Run`
 - `def loads_of(craft: Craft, things: Sequence[str], out: Outputs) -> dict[str, float]`
+- `def with_ventilation(run: Run, setting: str) -> Run`
 
 ## `hydrosandbox.reference`
 
