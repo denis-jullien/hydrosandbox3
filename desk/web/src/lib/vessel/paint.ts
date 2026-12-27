@@ -3,11 +3,12 @@
 // WebGPURenderer, so node materials, not ShaderMaterial. Each material picks, per its mode
 // uniform, the base colour (0), the texture at its vertex `strip` attribute (1: all three vertices
 // of a triangle carry the strip of the triangle, scene.ts, so edges are crisp; a triangle with no
-// strip, -1, keeps the base colour), or its own colour uniform (2).
+// strip, -1, keeps the base colour), or its own colour uniform (2). In mode 1 the alpha of the texel
+// is its share over the base colour (the load overlay: 255; the air of ventilation.ts: 0 to 255).
 
 import { Color, DataTexture, NearestFilter, RGBAFormat, UnsignedByteType, type Mesh } from 'three';
 import { MeshPhysicalNodeMaterial, type Node } from 'three/webgpu';
-import { attribute, select, texture, uniform, vec2 } from 'three/tsl';
+import { attribute, mix, select, texture, uniform, vec2 } from 'three/tsl';
 import type { PaintMode } from './overlay';
 import { cloudReceivedShadow } from '$lib/sim/clouds/field';
 
@@ -39,7 +40,7 @@ export class PanelPaint {
         const material = new MeshPhysicalNodeMaterial({ roughness: 0.3, metalness: 0.0 });
         material.receivedShadowNode = cloudReceivedShadow;
         const baseColour = uniform(new Color(base));
-        material.colorNode = select(mode.equal(1).and(strip.greaterThanEqual(0)), sampled.rgb,
+        material.colorNode = select(mode.equal(1).and(strip.greaterThanEqual(0)), mix(baseColour, sampled.rgb, sampled.a),
             select(mode.equal(2), own, baseColour)) as Node<'vec3'>;
         (mesh.material as { dispose(): void }).dispose();
         mesh.material = material;

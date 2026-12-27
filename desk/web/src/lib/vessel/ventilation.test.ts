@@ -1,0 +1,127 @@
+import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
+import { get } from 'svelte/store';
+import { Color } from 'three';
+
+vi.mock('$lib/stores/ros-connection', async () => ({ rosConnection: (await import('$lib/ros/testing/fakeBridge')).fakeBridge }));
+const { fakeBridge } = await import('$lib/ros/testing/fakeBridge');
+const { message, advertiseVentilation, sendVentilation } = await import('./testing/ventilationMsg');
+const { STALE_AFTER_MS } = await import('$lib/sim/stores/diagnostics');
+const { ventilation, airRgba, airLabels, paintPlan } = await import('./ventilation');
+
+/** The bytes of a CSS colour in the linear values of the paint texture (paint.ts). */
+const linear = (hex: string) => new Color(hex).toArray().map((c) => Math.round(c * 255));
+const AMBER = linear('#facc15');
+const WHITE = linear('#f8fafc');
+const rgba = (m: Parameters<typeof airRgba>[0]) => Array.from(airRgba(m));
+
+describe('airRgba: one RGBA for each strip (design 5.2)', () => {
+    it('a wet unit keeps the colour of the part (alpha 0)', () => {
+        expect(rgba(message([{ name: 'a', reach: 1 }]))[3]).toBe(0);
+    });
+    it('near: amber, also with an infinite reach', () => {
+        expect(rgba(message([{ name: 'a', reach: 1.5 }]))).toEqual([...AMBER, 255]);
+        expect(rgba(message([{ name: 'a', reach: Infinity }]))).toEqual([...AMBER, 255]);
+    });
+    it('air: white, its alpha the size of the air of each sign', () => {
+        expect(rgba(message([{ name: 'a', air: 1 }]))).toEqual([...WHITE, 255]);
+        expect(rgba(message([{ name: 'a', air: -0.5 }]))).toEqual([...WHITE, 128]);
+    });
+    it('air on a near unit: from amber to white by the size of the air, alpha 255', () => {
+        const mixed = new Color('#facc15').lerp(new Color('#f8fafc'), 0.25).toArray().map((c) => Math.round(c * 255));
+        expect(rgba(message([{ name: 'a', air: -0.25, reach: 2 }]))).toEqual([...mixed, 255]);
+    });
+    it('each strip has the colour of its unit; a strip with no unit is wet', () => {
+        const m = message([{ name: 'a' }, { name: 'b', air: 1 }], { strip_unit: [1, 0, 1, 2, -1] });
+        const out = rgba(m);
+        expect(out).toHaveLength(20);
+        expect([3, 7, 11, 15, 19].map((i) => out[i])).toEqual([255, 0, 255, 0, 0]);
+    });
+});
+
+describe('airLabels', () => {
+    const texts = (m: Parameters<typeof airLabels>[0]) => airLabels(m).map((l) => l.text);
+    it('air names the word of the side that has the air, and the age of the message', () => {
+        expect(airLabels(message([{ name: 'rudder', upper: 'port', lower: 'starboard', air: 0.4, age: 1.23 }])))
+            .toEqual([{ text: 'AIR  rudder, port side  1.2 s', warn: false }]);
+        expect(texts(message([{ name: 'rudder', upper: 'port', lower: 'starboard', air: -0.4, age: 1.2 }])))
+            .toEqual(['AIR  rudder, starboard side  1.2 s']);
+    });
+    it('a start of the user keeps the side', () => {
+        expect(texts(message([{ name: 'port elevator', air: 1, byUser: true, age: 1.2 }])))
+            .toEqual(['AIR  port elevator, up side, started by user  1.2 s']);
+    });
+    it('near and no air: NEAR AIR, amber', () => {
+        expect(airLabels(message([{ name: 'port elevator', reach: Infinity }])))
+            .toEqual([{ text: 'NEAR AIR  port elevator tip', warn: true }]);
+    });
+    it('a run with no ventilation', () => {
+        expect(airLabels(message([], { on: false }))).toEqual([{ text: 'ventilation off', warn: false }]);
+    });
+    it('one line for each unit; wet units have none; a near unit with air has only AIR', () => {
+        expect(texts(message([
+            { name: 'a', air: 1, age: 0.5 }, { name: 'b' }, { name: 'c', air: -1, reach: 3, age: 2 },
+        ]))).toEqual(['AIR  a, up side  0.5 s', 'AIR  c, down side  2.0 s']);
+    });
+});
+
+describe('the ventilation store', () => {
+    beforeEach(() => {
+        vi.useFakeTimers();
+        fakeBridge.reset();
+        fakeBridge.setConnected(true);
+        advertiseVentilation();
+    });
+    afterEach(() => vi.useRealTimers());
+
+    it('is null before a message, then has the message', () => {
+        expect(get(ventilation)).toBeNull();
+        sendVentilation(message([{ name: 'a', air: -0.5, reach: Infinity }]));
+        expect(get(ventilation)).toMatchObject({ on: true, units: ['a'], air: [-0.5], reach: [Infinity], by_user: [false], strip_unit: [0] });
+    });
+    it('is null STALE_AFTER_MS after the last message', () => {
+        sendVentilation(message([{ name: 'a', air: 1 }]));
+        vi.advanceTimersByTime(STALE_AFTER_MS - 1);
+        sendVentilation(message([{ name: 'a', air: 1 }]));
+        vi.advanceTimersByTime(STALE_AFTER_MS - 1);
+        expect(get(ventilation)).not.toBeNull();
+        vi.advanceTimersByTime(2);
+        expect(get(ventilation)).toBeNull();
+    });
+    it('is null after a disconnect', () => {
+        sendVentilation(message([{ name: 'a', air: 1 }]));
+        fakeBridge.setConnected(false);
+        expect(get(ventilation)).toBeNull();
+    });
+    it('a message of a new epoch replaces the air', () => {
+        sendVentilation(message([{ name: 'a', air: 1 }]));
+        sendVentilation(message([{ name: 'a' }], { epoch: 1 }));
+        expect(get(ventilation)).toMatchObject({ epoch: 1, air: [0] });
+    });
+    it('a message whose unit arrays do not agree in length is no message', () => {
+        const warn = vi.spyOn(console, 'warn').mockImplementation(() => {});
+        sendVentilation(message([{ name: 'a', air: 1 }], { upper_side: [] }));
+        expect(get(ventilation)).toBeNull();
+        expect(warn).toHaveBeenCalled();
+        warn.mockRestore();
+    });
+});
+
+describe('paintPlan: the load overlay has priority', () => {
+    const targets = [{ joint: '', flap: false, maxPanel: 1 }, { joint: '', flap: false, maxPanel: 5 }];
+    const air = message([{ name: 'a' }, { name: 'b', air: 1 }]);
+    it('with no overlay signal, the air paints each mesh that the strips cover', () => {
+        const plan = paintPlan(null, null, air, targets);
+        expect(plan.panelRgba).toEqual(airRgba(air));
+        expect(plan.modes.map((m) => m.mode)).toEqual([1, 0]);
+    });
+    it('with an overlay signal, the air changes nothing', () => {
+        expect(paintPlan('cl', null, air, targets)).toEqual(paintPlan('cl', null, null, targets));
+    });
+    it('no message, or a message with no strips, gives the base colour and no upload', () => {
+        for (const v of [null, message([], { on: false })]) {
+            const plan = paintPlan(null, null, v, targets);
+            expect(plan.panelRgba).toBeNull();
+            expect(plan.modes.map((m) => m.mode)).toEqual([0, 0]);
+        }
+    });
+});

@@ -1,8 +1,8 @@
 <!--
   WorkspaceToolbar — the sidebar toggle, the bridge connection, live / paused and the plots' window
-  (PlotLiveControls), the diagnostics chip (an ERROR or a WARN of /diagnostics), the Layout menu (3D, Plots,
-  Both; Reset: Both with every closed panel back, the diagnostics closed), the Panels menu (closed panels
-  to reopen), Configure Graphs and Graphics (side drawers).
+  (PlotLiveControls), the diagnostics chip (an ERROR or a WARN of /diagnostics), the air of the plant
+  (AirChip), the Layout menu (3D, Plots, Both; Reset: Both with every closed panel back, the diagnostics
+  closed), the Panels menu (closed panels to reopen), Configure Graphs and Graphics (side drawers).
 -->
 <script lang="ts">
     import { DropdownMenu } from 'bits-ui';
@@ -15,6 +15,7 @@
     import { rosConnection } from '$lib/stores/ros-connection';
     import PlotLiveControls from './PlotLiveControls.svelte';
     import DiagnosticsChip from './DiagnosticsChip.svelte';
+    import AirChip from './AirChip.svelte';
     import { workspace } from './store';
     import { PRESETS, type PaneInfo, type PresetName } from './layout';
 
@@ -30,6 +31,7 @@
     <SidebarTrigger class="h-7 w-7" />
     <PlotLiveControls connected={$rosConnection.connected} />
     <DiagnosticsChip {panes} />
+    <AirChip />
     <div class="flex-1"></div>
     <DropdownMenu.Root>
         <DropdownMenu.Trigger class={triggerClass}><LayoutGrid class="h-3.5 w-3.5" /> Layout</DropdownMenu.Trigger>

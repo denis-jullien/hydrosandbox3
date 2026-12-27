@@ -20,6 +20,10 @@ function createFakeBridge() {
     /** Each subscribeChannel call, by topic, in order. */
     const subscribed: string[] = [];
     const serviceCalls: string[] = [];
+    /** Each callService call with its request, in order. */
+    const serviceRequests: { name: string; request: unknown }[] = [];
+    let serviceReply: () => Promise<unknown> = () => Promise.resolve({ success: true, message: '' });
+    let nextService = 1;
 
     const emit = (event: string, arg: unknown) => listeners[event]?.forEach((cb) => cb(arg));
 
@@ -45,9 +49,10 @@ function createFakeBridge() {
         unsubscribeChannel(subscriptionId: number) {
             subscriptions.delete(subscriptionId);
         },
-        callService(name: string) {
+        callService(name: string, request: unknown = {}) {
             serviceCalls.push(name);
-            return Promise.resolve({ success: true, message: '' });
+            serviceRequests.push({ name, request });
+            return serviceReply();
         },
         getParameters() {},
         setParameters() {},
@@ -55,6 +60,16 @@ function createFakeBridge() {
         // The test side.
         subscribed,
         serviceCalls,
+        serviceRequests,
+        /** The reply of each call from now on (a success with no message until this is set). */
+        setServiceReply(reply: () => Promise<unknown>) {
+            serviceReply = reply;
+        },
+        advertiseService(name: string, type: string) {
+            const service = { id: nextService++, name, type };
+            services.set(service.id, service);
+            emit('advertiseServices', [service]);
+        },
         /** The topics with a subscription now. */
         active(): string[] {
             return [...subscriptions.values()].map((id) => channels.get(id)?.topic ?? `#${id}`).sort();
@@ -62,6 +77,7 @@ function createFakeBridge() {
         setConnected(connected: boolean) {
             if (!connected) {
                 channels.clear();
+                services.clear();
                 subscriptions.clear();
             }
             state = { connected, url: connected ? 'ws://fake:8865' : '' };
@@ -87,6 +103,8 @@ function createFakeBridge() {
         reset() {
             subscribed.length = 0;
             serviceCalls.length = 0;
+            serviceRequests.length = 0;
+            serviceReply = () => Promise.resolve({ success: true, message: '' });
             nextChannel = 1;
             this.setConnected(false);
         },

@@ -1,0 +1,123 @@
+// The air of the plant, from /fcs/plant/ventilation (hs_interfaces/PlantVentilation; near-surface
+// and tip ventilation design 5.2): the store, the colour of each strip and the lines of the toolbar.
+// A real boat sends no such message: then there is no colour and no line.
+import { readable, type Readable } from 'svelte/store';
+import { Color } from 'three';
+import { watchTopics } from '$lib/ros/topics';
+import { rosConnection } from '$lib/stores/ros-connection';
+import { STALE_AFTER_MS } from '$lib/sim/stores/diagnostics';
+import { planOverlay, type OverlayPlan, type OverlaySample, type PaintTarget } from './overlay';
+
+export const VENTILATION_TOPIC = '/fcs/plant/ventilation';
+
+/** The message, with its field names (the .msg file gives each of them). */
+export interface Ventilation {
+    stamp: { sec: number; nanosec: number };
+    epoch: number;
+    on: boolean;
+    units: string[];
+    upper_side: string[];
+    lower_side: string[];
+    air: number[];
+    reach: number[];
+    start_ratio: number[];
+    stay_ratio: number[];
+    path: string[];
+    by_user: boolean[];
+    air_age_s: number[];
+    strip_unit: number[];
+}
+
+const UNIT_ARRAYS = ['upper_side', 'lower_side', 'air', 'reach', 'start_ratio', 'stay_ratio', 'path', 'by_user', 'air_age_s'] as const;
+
+/** A copy of a decoded message (its typed arrays can be views on the socket's buffer), or null when
+ *  an array of the units does not have one value for each unit. */
+function copyOf(m: Ventilation): Ventilation | null {
+    if (UNIT_ARRAYS.some((key) => m[key].length !== m.units.length)) return null;
+    const arrays = Object.fromEntries(
+        [...UNIT_ARRAYS, 'units' as const, 'strip_unit' as const].map((key) => [key, Array.from<unknown>(m[key])]));
+    return { stamp: { ...m.stamp }, epoch: m.epoch, on: m.on, ...arrays } as Ventilation;
+}
+
+function createVentilation(): Readable<Ventilation | null> {
+    let current: Ventilation | null = null;
+    let stale: ReturnType<typeof setTimeout> | undefined;
+    const listeners = new Set<(v: Ventilation | null) => void>();
+    const set = (v: Ventilation | null) => {
+        if (v === current) return;
+        current = v;
+        listeners.forEach((l) => l(v));
+    };
+    // The watch starts at load: the latched message of a shared subscription comes one time only.
+    watchTopics((topic) => topic === VENTILATION_TOPIC, (_topic, message: Ventilation) => {
+        const next = copyOf(message);
+        if (!next) {
+            console.warn(`[ventilation] bad ${VENTILATION_TOPIC}: the arrays do not agree in length`);
+            return;
+        }
+        clearTimeout(stale);
+        stale = setTimeout(() => set(null), STALE_AFTER_MS);
+        set(next);
+    });
+    rosConnection.subscribe((state) => {
+        if (state.connected) return;
+        clearTimeout(stale);
+        set(null);
+    });
+    return readable<Ventilation | null>(current, (setStore) => {
+        setStore(current);
+        listeners.add(setStore);
+        return () => { listeners.delete(setStore); };
+    });
+}
+
+/** The last message; null before one, after a disconnect and STALE_AFTER_MS after the last one. */
+export const ventilation = createVentilation();
+
+/** The paint texture holds linear values (paint.ts): `Color` turns the CSS colour into them. */
+const AMBER = new Color('#facc15');
+const WHITE = new Color('#f8fafc');
+
+/** One RGBA for each strip; the alpha is the share of the colour over the colour of the part.
+ *  Wet: 0. Near (`reach` above 1): amber. Air: white, its share the size of the air; on a near unit
+ *  from amber to white by the size of the air. A strip with no unit is wet. */
+export function airRgba(v: Ventilation): Uint8Array {
+    const colour = new Color();
+    const rgba = new Uint8Array(v.strip_unit.length * 4);
+    v.strip_unit.forEach((unit, strip) => {
+        const air = Math.min(1, Math.abs(v.air[unit] ?? 0));
+        const near = v.reach[unit] > 1;
+        if (!near && !(air > 0)) return;
+        if (near) colour.copy(AMBER).lerp(WHITE, air || 0);
+        else colour.copy(WHITE);
+        const alpha = near ? 1 : air;
+        rgba.set([colour.r, colour.g, colour.b, alpha].map((c) => Math.round(c * 255)), 4 * strip);
+    });
+    return rgba;
+}
+
+/** The lines of the toolbar: one for each unit with air or near air, or that the run has none.
+ *  `warn`: near air (amber). */
+export function airLabels(v: Ventilation): { text: string; warn: boolean }[] {
+    if (!v.on) return [{ text: 'ventilation off', warn: false }];
+    return v.units.flatMap((unit, i): { text: string; warn: boolean }[] => {
+        if (v.air[i] > 0 || v.air[i] < 0) {
+            const side = v.air[i] > 0 ? v.upper_side[i] : v.lower_side[i];
+            const user = v.by_user[i] ? ', started by user' : '';
+            return [{ text: `AIR  ${unit}, ${side} side${user}  ${v.air_age_s[i].toFixed(1)} s`, warn: false }];
+        }
+        return v.reach[i] > 1 ? [{ text: `NEAR AIR  ${unit} tip`, warn: true }] : [];
+    });
+}
+
+/** What the painted meshes show: the load overlay (overlay.ts) while a signal is selected, else the
+ *  air, else the base colour. */
+export function paintPlan(overlaySignal: string | null, sample: OverlaySample | null, v: Ventilation | null,
+                          targets: PaintTarget[]): OverlayPlan {
+    const strips = v?.strip_unit.length ?? 0;
+    if (overlaySignal !== null || !v || strips === 0) return planOverlay(sample, targets);
+    return {
+        panelRgba: airRgba(v),
+        modes: targets.map((t) => ({ mode: t.maxPanel < strips ? 1 : 0, rgb: [0, 0, 0] })),
+    };
+}

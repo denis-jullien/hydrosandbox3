@@ -2,7 +2,8 @@
   ViewerToolbar — top-right chips mirroring the viewer toggles (F arrows, B vortex wake,
   G overlay, X exact surface, C camera: free / follow / on board, V graphics settings, ? help);
   clickable, highlighted when on. A reset chip first while the bridge offers the
-  plant's /fcs/plant/reset (one click; its reply shown on the chip). The help popover lists the camera, layer and
+  plant's /fcs/plant/reset (one click; its reply shown on the chip), and beside it the start-air chip
+  (StartAir) while it offers /fcs/plant/start_air. The help popover lists the camera, layer and
   panel keys and the manual-input keyboard / gamepad legend.
 -->
 <script lang="ts">
@@ -10,6 +11,7 @@
     import { viewerOptions } from '$lib/sim/stores/viewerOptions';
     import { simReset } from '$lib/sim/stores/simReset';
     import WingStripLoads from './WingStripLoads.svelte';
+    import StartAir from './StartAir.svelte';
 
     let loadsOpen = $state(false);
 
@@ -50,6 +52,7 @@
                 {RESET_LABEL[$simReset.phase]}
             </button>
         {/if}
+        <StartAir />
         <button type="button" class={chip($viewerOptions.showArrows)} onclick={viewerOptions.toggleArrows} title="Force arrows (F)">
             <span class="text-slate-500">F</span> arrows
         </button>

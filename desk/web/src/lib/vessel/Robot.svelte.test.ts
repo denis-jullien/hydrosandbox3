@@ -1,0 +1,60 @@
+// @vitest-environment happy-dom
+// The paint of the Robot: the air of /fcs/plant/ventilation, and the load overlay above it. The 3D
+// parts are stubs: only the calls of the paint are read.
+import { beforeEach, describe, expect, it, vi } from 'vitest';
+import { flushSync, mount, unmount } from 'svelte';
+import { writable } from 'svelte/store';
+
+const painted = vi.hoisted(() => ({ colours: [] as number[][], modes: [] as number[] }));
+const options = writable({ overlaySignal: null as string | null });
+vi.mock('$lib/sim/stores/viewerOptions', () => ({ viewerOptions: options }));
+vi.mock('@threlte/core', () => ({ T: () => {}, useTask: () => {} }));
+vi.mock('$lib/vessel/LinkOverlays.svelte', () => ({ default: () => {} }));
+vi.mock('$lib/vessel/VortexLayer.svelte', () => ({ default: () => {} }));
+vi.mock('$lib/vessel/paint', () => ({
+    PanelPaint: class {
+        paint() { return { set: (mode: number) => painted.modes.push(mode) }; }
+        setColours(rgba: Uint8Array) { painted.colours.push(Array.from(rgba)); }
+        dispose() {}
+    },
+}));
+vi.mock('$lib/vessel/scene', () => ({
+    FOIL_COLOUR: '#000000', FLAP_COLOUR: '#000000',
+    vesselScene: writable({ vessel: { root: {}, links: {}, painted: [{ mesh: {}, joint: '', flap: false, maxPanel: 0 }] } }),
+}));
+vi.mock('$lib/stores/ros-connection', async () => ({ rosConnection: (await import('$lib/ros/testing/fakeBridge')).fakeBridge }));
+const { fakeBridge } = await import('$lib/ros/testing/fakeBridge');
+const { message, advertiseVentilation, sendVentilation } = await import('./testing/ventilationMsg');
+const Robot = (await import('./Robot.svelte')).default;
+
+describe('Robot: the paint of the air', () => {
+    beforeEach(() => {
+        fakeBridge.reset();
+        fakeBridge.setConnected(true);
+        advertiseVentilation();
+    });
+
+    it('a message paints the strips; with a load overlay it does not change the colours', () => {
+        const target = document.body.appendChild(document.createElement('div'));
+        const c = mount(Robot, { target });
+        flushSync();
+        sendVentilation(message([{ name: 'a', air: 1 }]));
+        flushSync();
+        expect(painted.colours.at(-1)?.[3]).toBe(255);
+        expect(painted.modes.at(-1)).toBe(1);
+
+        options.set({ overlaySignal: 'cl' });
+        flushSync();
+        const calls = painted.colours.length + painted.modes.length;
+        sendVentilation(message([{ name: 'a', air: -0.5 }]));
+        flushSync();
+        expect(painted.colours.length + painted.modes.length).toBe(calls);
+        expect(painted.modes.at(-1)).toBe(0);
+
+        options.set({ overlaySignal: null });
+        flushSync();
+        expect(painted.colours.at(-1)?.[3]).toBe(128);
+        unmount(c);
+        target.remove();
+    });
+});

@@ -4,7 +4,8 @@
   `hs/<name>` (tfTracker) at the render clock of the body pose (poseTracker.currentSimT), every
   frame. Foil and flap meshes are painted with the selected overlay signal
   (`viewerOptions.overlaySignal`): per-panel signals through the shared panel texture, per-flap
-  signals as a tint per flap mesh by signal name, else the base colour.
+  signals as a tint per flap mesh by signal name, else the base colour. With no overlay signal the
+  air of `/fcs/plant/ventilation` (ventilation.ts) paints the strips.
 -->
 <script lang="ts">
     import { T, useTask } from '@threlte/core';
@@ -13,7 +14,8 @@
     import LinkOverlays from '$lib/vessel/LinkOverlays.svelte';
     import VortexLayer from '$lib/vessel/VortexLayer.svelte';
     import { PanelPaint, type PaintHandle } from '$lib/vessel/paint';
-    import { planOverlay, type OverlaySample } from '$lib/vessel/overlay';
+    import type { OverlaySample } from '$lib/vessel/overlay';
+    import { paintPlan, ventilation } from '$lib/vessel/ventilation';
     import { poseTracker } from '$lib/sim/stores/poseTracker';
     import { auxOutputsTracker } from '$lib/sim/stores/auxOutputsTracker';
     import { viewerOptions } from '$lib/sim/stores/viewerOptions';
@@ -49,8 +51,10 @@
         const v = vessel;
         const key = $viewerOptions.overlaySignal;
         const sample = key ? ($auxOutputsTracker.samples.get(key) ?? null) : null;
+        // read only with no overlay: else a ventilation message must not paint again
+        const air = key === null ? $ventilation : null;
         if (!v || !paint) return;
-        const plan = planOverlay(sample as OverlaySample | null, v.painted);
+        const plan = paintPlan(key, sample as OverlaySample | null, air, v.painted);
         if (plan.panelRgba) paint.setColours(plan.panelRgba);
         plan.modes.forEach((m, i) => handles[i]?.set(m.mode, m.rgb));
     });
