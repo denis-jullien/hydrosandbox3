@@ -430,6 +430,7 @@ and `hs.write_params`).
   - `property source_distance_m: float | None`
   - `property source_distance_eta: float | None`
   - `property frames: StationFrames`
+- `class UnitAir(air: float, load: float, start_ratio: float, stay_ratio: float, path: str | None)`
 - `class UnitMismatch(message: str, *, data: dict[str, object] | None = None)`
   - `property kind: str`
   - `def document(self) -> dict[str, object]`
