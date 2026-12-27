@@ -208,7 +208,7 @@ the foil):
 |---|---|---|
 | `hauville2024` | Wing on a mast with a fuselage, heel 28 degrees, 7 m/s | From the tip along the wing to the mast, on the upper half, only with a heel below about 40 degrees |
 | `bot2025` | Wing on a mast with a fuselage, heel 20 and 30 degrees, 7 m/s | On the upper half; the photo shows air to the mast and a wet lower half |
-| `duncan2023` | T-foil, upright, air from the **strut**, up to 4.5 m/s | Outward from the strut, across the whole foil |
+| `duncan2023` | T-foil, upright, air from the **strut**, up to 4.5 m/s | Outward from the strut to the tip; the photos show one half only |
 
 The lift of the 11 points with air (output of `foils`; `test_the_lift_of_a_wing_with_air_is_that_of_air_to_the_strut`):
 
@@ -226,8 +226,8 @@ The lift of the 11 points with air (output of `foils`; `test_the_lift_of_a_wing_
   tests than its craft file, which has no fairing: there the lowest strip of the rudder covers only about the last 10 % of
   the chord of the elevator. The size and the shape of the fairing are not known here, so it is not shown that it stops the
   air: in `swales1974` the smallest hole in a fence removes its effect.
-- Air from a strut is a different case: the model gives it to one half of the foil, `duncan2023` saw it on the whole foil
-  (section 9).
+- Air from a strut is a different case: the model gives it to one half of the foil. The photos of `duncan2023` show air on one
+  half and do not show the other one (section 9).
 
 ### A tip near the surface
 
@@ -874,8 +874,10 @@ rough surface or a wave. `start_ratio` below 1 does not say that the boat is saf
 - The load with air of a section thicker than 12 % below 9 degrees, and of the sections of our boats.
 - A start on a real boat, and on a rough chord above 0.13 m. The event of section 7 has no log.
 - A strut with its foil. `faltinsen2005` fig. 6.60 shows a loss of about 50 % of the side force, but the book
-  gives no dimensions. That air goes only to the half on the side of the air is an assumption. `duncan2023` saw air from
-  the strut across the whole foil, and `faltinsen2005` section 6.3.3 says the same of a long foil on two struts.
+  gives no dimensions. That air goes only to the half on the side of the air is an assumption. The photos of
+  `duncan2023` show it on one half, from the strut to the tip; the other half is not in the picture. `wetzel1965` shows air on
+  the two halves, for a strut with a blunt base that ends in front of the trailing edge of the foil; no strut of our boats
+  ends there. `faltinsen2005` section 6.3.3 says, with no data, that one strut gives air to a whole long foil on two struts.
 - The return of a foil tip: 10 / `Fr_c` degrees is a fit to `fridsma1963` with no other source.
 - The start of a foil from its strut: the factor 1.1 has no source.
 - No tip starts above 45 degrees of heel (choice). There is no test between 30 and 50 degrees.
