@@ -37,4 +37,14 @@ describe('AirChip', () => {
         expect(t.target.querySelector('*')).toBeNull();
         t.done();
     });
+
+    it('the title of the row has each line, because a full toolbar does not show them all', () => {
+        fakeBridge.setConnected(true);
+        advertiseVentilation();
+        const t = mountChip();
+        sendVentilation(message([{ name: 'a', air: 1, age: 1.2 }, { name: 'b', reach: 2 }]));
+        flushSync();
+        expect(t.target.querySelector('div')!.title).toBe('AIR  a, up side  1.2 s\nNEAR AIR  b tip');
+        t.done();
+    });
 });

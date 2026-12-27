@@ -49,16 +49,18 @@
 <svelte:window onkeydowncapture={(e) => { if (open && e.key === 'Escape') { e.preventDefault(); close(); } }} />
 
 {#if $startAir.available}
-    <div class="relative">
+    <!-- not positioned: the list (absolute, below the chip) takes its right edge and its width from
+         the bar of the panel, so the panel does not cut the names of the units -->
+    <div>
         <!-- while a call waits: aria-disabled, because a disabled button loses the focus -->
         <button type="button" data-start-air bind:this={chip} aria-expanded={open} {title}
             disabled={off !== null} aria-disabled={off !== null || $startAir.phase === 'pending'}
             onclick={() => { if ($startAir.phase !== 'pending') open = !open; }}
-            class="px-2 py-1 rounded-md border font-mono text-[11px] backdrop-blur-sm transition-colors {TONE[$startAir.phase]}">
+            class="block h-full px-2 py-1 rounded-md border font-mono text-[11px] backdrop-blur-sm transition-colors {TONE[$startAir.phase]}">
             {LABEL[$startAir.phase]}
         </button>
         {#if open && units}
-            <div class="absolute right-0 top-full z-10 mt-2 max-h-80 w-max overflow-y-auto rounded-md border border-slate-700 bg-slate-900/90 p-2 font-mono text-[11px] text-slate-200 backdrop-blur-sm space-y-1">
+            <div data-start-air-list class="absolute right-0 z-10 mt-2 max-h-[min(20rem,calc(100cqh-5rem))] w-max max-w-full overflow-auto rounded-md border border-slate-700 bg-slate-900/90 p-2 font-mono text-[11px] text-slate-200 backdrop-blur-sm space-y-1">
                 {#each units.units as unit, i (unit)}
                     <div class="flex items-center justify-between gap-3">
                         <span class="text-slate-400">{unit}</span>

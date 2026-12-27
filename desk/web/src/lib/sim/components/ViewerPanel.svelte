@@ -101,7 +101,8 @@
   Threlte; exposure writes from child components stick.
 -->
 
-<div class="relative h-full w-full overflow-hidden select-none bg-gradient-to-b from-sky-200 to-slate-300">
+<!-- a size container: the list of StartAir is not higher than the panel (cqh) -->
+<div class="relative h-full w-full overflow-hidden [container-type:size] select-none bg-gradient-to-b from-sky-200 to-slate-300">
 
     <div class="w-full h-full">
         {#if view === 'scene' && atmosphere}

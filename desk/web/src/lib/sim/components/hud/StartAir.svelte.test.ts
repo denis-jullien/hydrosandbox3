@@ -133,6 +133,20 @@ describe('StartAir', () => {
         t.done();
     });
 
+    // The panel cuts what is outside it: a list placed from the chip lost the names of the units at
+    // the left edge of a panel of 705 px (live run of 2026-12-27).
+    it('the list is placed from the bar of the panel, not from the button, and is not higher than the panel', () => {
+        const t = mountButton();
+        service();
+        send();
+        t.open();
+        const list = t.target.querySelector('[data-start-air-list]')!;
+        expect(list.closest('.relative')).toBeNull();
+        expect(list.className).toContain('max-w-full');
+        expect(list.className).toContain('100cqh');
+        t.done();
+    });
+
     it('Escape closes the list and gives the focus back to the button', () => {
         const t = mountButton();
         service();
