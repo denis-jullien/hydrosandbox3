@@ -52,9 +52,9 @@ which can act as a fence.
 
 - With ballast (57.5 kg) the air on the outer half alone loses the turn in the model, after 2.4 to 2.8 s. **So the load of that
   day can explain the strong effect, with no air on the inner half.** This is not a proof: the load is not known.
-- **The MiniPOC can be different from the tests.** Its elevator has no fuselage at the joint, and the rudder covers only about the
-  last 10 % of the chord of the elevator there. So air on the two halves is possible, and no source tests it. The
-  user can start the air on the two halves to see that case (flights C of the page).
+- **The real MiniPOC has a fairing at the joint of the rudder and the elevator** (Denis, 2026-12-27), as the wings of the tests
+  have a fuselage. So the stop at the strut is the likely case for it. The craft file has no fairing, and its size is not
+  known here. The user can start the air on the two halves to see the other case (flights C of the page).
 - Air on the rudder goes to the elevator, by a rule that exists. The model gives it to one half only, the one on the side
   of the air, and this has no source. `duncan2023` reports the whole foil. This is a different question
   (section 6).

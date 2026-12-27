@@ -222,10 +222,10 @@ The lift of the 11 points with air (output of `foils`; `test_the_lift_of_a_wing_
 - No source shows air from a tip that goes past a strut, and no source gives the speed of the air along the span.
 - These are two wings of one laboratory at one speed. **The two have a fuselage at the joint, which can
   act as a fence. No test has a joint with no fuselage.**
-- **The elevator of the MiniPOC is such a joint.** The craft file has no fuselage there. The lowest strip of the rudder is behind
-  the elevator: it covers about the last 10 % of the chord of the elevator (x 0.009 to 0.064 m against 0.057 to 0.126 m).
-  So nothing on the upper side stops the air near the leading edge. For this boat the stop at the strut is
-  not tested: air on the two halves is possible.
+- **The real MiniPOC has a fairing at the joint of the rudder and the elevator** (Denis, 2026-12-27). So it is nearer to the
+  tests than its craft file, which has no fairing: there the lowest strip of the rudder covers only about the last 10 % of
+  the chord of the elevator. The size and the shape of the fairing are not known here, so it is not shown that it stops the
+  air: in `swales1974` the smallest hole in a fence removes its effect.
 - Air from a strut is a different case: the model gives it to one half of the foil, `duncan2023` saw it on the whole foil
   (section 9).
 
