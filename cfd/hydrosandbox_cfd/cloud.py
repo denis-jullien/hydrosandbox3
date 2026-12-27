@@ -17,6 +17,7 @@ leaves a name to delete.
 """
 
 import fcntl
+import heapq
 import importlib
 import json
 import math
@@ -35,8 +36,6 @@ from functools import partial
 from pathlib import Path
 from typing import TYPE_CHECKING, Any, NamedTuple, Protocol
 
-from hydrosandbox_cfd.case import CaseResult
-
 if TYPE_CHECKING:
     from hydrosandbox_cfd.task import Task
 
@@ -45,9 +44,6 @@ PREFIX = "hs-cfd-"
 SUPPLIERS = {"google": "hydrosandbox_cfd.google:GoogleMachine"}
 """The class of each supplier. It is imported only when a task uses it."""
 
-CASE_HOURS = 1.4
-"""The time of one case on one core, until the task has finished cases: 63 core-hours for the 46
-runs of 2026-12-07 (Ryzen 9 5900X)."""
 SETUP_HOURS = 0.25
 """The time to start a machine and install OpenFOAM. A choice, not measured."""
 MARGIN = 1.2
@@ -239,17 +235,24 @@ def real_tools(supplier: str) -> Tools:
                  host=lambda rented, key: SshHost(rented.address, machine.user, key))
 
 
-def choose(offers: Sequence[Offer], n: int, case_hours: float, cores: int | None) -> Choice:
-    """The machine for `n` cases of `case_hours` on one physical core each."""
+def choose(offers: Sequence[Offer], case_hours: Sequence[float], cores: int | None) -> Choice:
+    """The machine for cases that take `case_hours`, on one physical core each."""
     if not offers:
         raise NoOffer("the supplier has no machine for this task now (type, zone or quota)")
     found = []
     for offer in offers:
-        at_once = min(offer.cores, n, cores or n)
-        hours = math.ceil(n / at_once) * case_hours + SETUP_HOURS
+        hours = _all_hours(case_hours, min(offer.cores, cores or offer.cores)) + SETUP_HOURS
         found.append(Choice(offer, hours, hours * offer.price_per_hour * MARGIN))
     lowest = min(c.cost for c in found)
     return min((c for c in found if c.cost <= NEAR * lowest), key=lambda c: (c.hours, c.cost))
+
+
+def _all_hours(case_hours: Sequence[float], cores: int) -> float:
+    """The time of all the cases: each core takes the next case when it is free."""
+    free = [0.0] * min(cores, len(case_hours))
+    for hours in case_hours:
+        heapq.heapreplace(free, free[0] + hours)
+    return max(free)
 
 
 # ---------------------------------------------------------------- the record of the rents
@@ -275,14 +278,14 @@ def _spent(rents: list[dict[str, Any]], now: float) -> float:
 # ---------------------------------------------------------------- the run
 
 
-def _todo(task: Task) -> list[int]:
-    return [i for i, o in enumerate(task.outcomes()) if not isinstance(o, CaseResult)]
-
-
-def _case_hours(task: Task) -> float:
-    done = [o.wall_s / 3600.0 for o in task.outcomes()
-            if isinstance(o, CaseResult) and o.wall_s > 0.0]
-    return statistics.median(done) if done else CASE_HOURS
+def _hours(task: Task, todo: Sequence[int]) -> list[float]:
+    """The time of each case of `todo`: its estimate, times the median of (time / estimate) of the
+    finished cases."""
+    walls = [getattr(o, "wall_s", 0.0) for o in task.outcomes()]  # an error has no time
+    rates = [wall / (3600.0 * case.hours) for case, wall in zip(task.cases, walls, strict=True)
+             if wall > 0.0]
+    rate = statistics.median(rates) if rates else 1.0
+    return [rate * task.cases[i].hours for i in todo]
 
 
 def _new_key(work: Path) -> str:
@@ -359,7 +362,7 @@ def open_rents(work: Path) -> list[str]:
 
 def has_work(task: Task) -> bool:
     """If a case has no result, or a machine of this task has no end in the record."""
-    return bool(_todo(task)) or bool(open_rents(task.work))
+    return bool(task.unfinished()) or bool(open_rents(task.work))
 
 
 def wait(task: Task, on: Cloud, tools: Tools) -> None:
@@ -388,7 +391,7 @@ class _Run:
         """(type, zone) of the offers with no free machine."""
 
     def _todo(self) -> list[int]:
-        return [i for i in _todo(self.task) if i not in self.failed]
+        return [i for i in self.task.unfinished() if i not in self.failed]
 
     def _save(self) -> None:
         _write_rents(self.work, self.rents)
@@ -448,7 +451,7 @@ class _Run:
         spent = _spent(self.rents, self.tools.clock())
         left = on.max_cost - spent
         offers = [o for o in self.machine.offers(on.spot) if (o.type, o.zone) not in self.full]
-        choice = choose(offers, len(todo), _case_hours(self.task), on.cores)
+        choice = choose(offers, _hours(self.task, todo), on.cores)
         offer = choice.offer
         plan = (f"{len(todo)} cases on {offer.type} ({offer.cores} cores, zone {offer.zone}, "
                 f"{offer.price_per_hour:.3f} $ for one hour): about {choice.hours:.1f} h, cost "
@@ -562,7 +565,8 @@ class _Copies:
     def __init__(self, task: Task, sent: Sequence[str], host: Host,
                  say: Callable[[str], None], failed: set[int]):
         self.task, self.host, self.say, self.failed = task, host, say, failed
-        self.index = {task.folders[i].name: i for i in _todo(task) if task.folders[i].name in sent}
+        self.index = {task.folders[i].name: i for i in task.unfinished()
+                      if task.folders[i].name in sent}
         self.here: set[str] = set()
         self.listed: set[str] = set()
         self.why: dict[str, str] = {}
@@ -623,9 +627,9 @@ def _copy(task: Task, host: Host, i: int) -> str:
         result, error = part / "result.json", part / "error.txt"
         if result.is_file():
             try:
-                key = CaseResult.from_json(result.read_text()).key
-            except (ValueError, TypeError, KeyError, AttributeError) as exc:
-                raise CloudError(f"the copy of result.json does not read ({exc!r})") from exc
+                key = task.read_result(i, result).key
+            except ValueError as exc:
+                raise CloudError(f"the copy of {exc}") from exc
             if key != task.cases[i].key:
                 raise OtherKey(f"the result of {folder.name} has another key ({key[:12]}) than "
                                f"the case here ({task.cases[i].key[:12]}): the versions of the "

@@ -23,7 +23,8 @@ FAMILIES = {"t2d": 1, "n2d": 2, "c2d": 2}
 """The machine types that we use and their threads for each physical core."""
 IMAGE = "projects/ubuntu-os-cloud/global/images/family/ubuntu-2404-lts-amd64"
 DISK_GB = 50
-"""The environment has 5.4 GB. A case has up to 0.1 GB, and it is trimmed after its copy."""
+"""The environment has 5.4 GB. A section case has up to 0.1 GB, a cavitating case up to
+0.3 GB, and it is trimmed after its copy."""
 EXTRA = 0.015
 """Dollars for one hour of the disk and the address, for each machine. Not read from the price list:
 50 GB of pd-balanced at about 0.10 $ for 1 GB and one month is 0.007 $, the address 0.0025 to

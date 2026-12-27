@@ -1,9 +1,9 @@
 """The resource, the task and the hinge check points (spec 5.8 and section 9).
 
 The shape is that of the Inductiva Python client: a resource (`Local`, or `Cloud` for a rented
-machine: `hydrosandbox_cfd.cloud`), frozen cases
-(`SectionCase`), a `Task` with `wait()` and `results()`. The state of a task is on disk, so that
-`attach(work)` finds a task again and the two resources use the same folders:
+machine: `hydrosandbox_cfd.cloud`), frozen cases (`SectionCase`, or `CavitatingCase` of
+`hydrosandbox_cfd.cavitation`), a `Task` with `wait()` and `results()`. The state of a task is on
+disk, so that `attach(work)` finds a task again and the two resources use the same folders:
 
     work/
       task.json         the resource and the cases (all values and the airfoil points), in order
@@ -35,6 +35,7 @@ from typing import Any, NamedTuple
 import hydrosandbox as hs
 from hydrosandbox_cfd import cloud
 from hydrosandbox_cfd.case import CaseResult, SectionCase
+from hydrosandbox_cfd.cavitation import CavitatingCase, CavitatingResult, run_cavitating
 from hydrosandbox_cfd.cloud import Cloud, Tools
 from hydrosandbox_cfd.foam import Scope
 from hydrosandbox_cfd.run import run_case
@@ -60,8 +61,20 @@ VIEWS = "views"
 FORMAT = 1
 """The version of the form of `task.json`."""
 
-Runner = Callable[[SectionCase, Path, Scope], CaseResult]
-"""The runner of one case: `run_case(case, folder, scope)`. The folder is empty."""
+Case = SectionCase | CavitatingCase
+Result = CaseResult | CavitatingResult
+CAVITATING = "cavitating"
+"""The "kind" of a cavitating case in `task.json`. A section case has no kind."""
+Runner = Callable[[Any, Path, Scope], Any]
+"""The runner of one case: `run(case, folder, scope)` gives its result. The folder is empty."""
+RUNNERS: dict[type, Runner] = {SectionCase: run_case, CavitatingCase: run_cavitating}
+
+
+def run_any(case: Case, folder: Path, scope: Scope) -> Result:
+    """Run one case with the runner of its kind."""
+    return RUNNERS[type(case)](case, folder, scope)
+
+
 ScopeMaker = Callable[[float], Scope]
 """What makes the scope of a run from the total memory cap in GB: `Scope` (a systemd user
 slice). The tests give a scope that starts no systemd unit."""
@@ -98,9 +111,11 @@ class CaseFailed(RuntimeError):
 # ---------------------------------------------------------------- the manifest
 
 
-def _case_document(case: SectionCase, folder: str) -> dict[str, Any]:
+def _case_document(case: Case, folder: str) -> dict[str, Any]:
     """All the values of `case` (with the airfoil points) and the name of its folder."""
     doc: dict[str, Any] = {"folder": folder}
+    if isinstance(case, CavitatingCase):
+        doc["kind"] = CAVITATING
     for f in dataclasses.fields(case):
         value = getattr(case, f.name)
         if isinstance(value, hs.Airfoil):
@@ -110,17 +125,16 @@ def _case_document(case: SectionCase, folder: str) -> dict[str, Any]:
     return doc
 
 
-def _case_of(doc: dict[str, Any]) -> SectionCase:
-    values = {k: v for k, v in doc.items() if k != "folder"}
+def _case_of(doc: dict[str, Any]) -> Case:
+    values = {k: v for k, v in doc.items() if k not in ("folder", "kind")}
     a = values["airfoil"]
     values["airfoil"] = hs.Airfoil(a["name"], a["upper"], a["lower"])
-    return SectionCase(**values)
+    return CavitatingCase(**values) if doc.get("kind") == CAVITATING else SectionCase(**values)
 
 
-def _folder_name(index: int, case: SectionCase) -> str:
+def _folder_name(index: int, case: Case) -> str:
     label = re.sub(r"[^A-Za-z0-9_.+-]", "_", case.label)
-    return (f"{index:02d}_{label}_a{case.alpha_deg:+g}_d{case.flap_deg:+g}_re{case.re:.4g}"
-            f"_f{case.f:.3g}")
+    return f"{index:02d}_{label}_{case.tag}"
 
 
 Resource = Local | Cloud
@@ -153,7 +167,7 @@ def _read_manifest(work: Path) -> dict[str, Any]:
 class Task:
     """The cases of one `work` folder and their runs. Make it with `submit` or `attach`."""
 
-    def __init__(self, work: Path, cases: Sequence[SectionCase], folders: Sequence[Path],
+    def __init__(self, work: Path, cases: Sequence[Case], folders: Sequence[Path],
                  on: Resource, runner: Runner, scope: ScopeMaker = Scope,
                  tools: Tools | None = None):
         self.work = work
@@ -165,15 +179,24 @@ class Task:
         self.tools = tools
         self._stopping = threading.Event()
 
-    def _read(self, index: int, key: str) -> CaseResult | CaseFailed:
+    def read_result(self, index: int, path: Path) -> Result:
+        """The result in the file `path`, in the form of the case `index`. Raises `ValueError` when
+        it does not read."""
+        kind = CavitatingResult if isinstance(self.cases[index], CavitatingCase) else CaseResult
+        try:
+            return kind.from_json(path.read_text())
+        except (ValueError, TypeError, KeyError, AttributeError) as exc:
+            raise ValueError(f"{RESULT} does not read ({exc!r})") from exc
+
+    def _read(self, index: int, key: str) -> Result | CaseFailed:
         """The result of the case `index` on disk, or why there is none."""
         case, folder = self.cases[index], self.folders[index]
         path = folder / RESULT
         if path.is_file():
             try:
-                result = CaseResult.from_json(path.read_text())
-            except (ValueError, TypeError, KeyError, AttributeError) as exc:
-                return CaseFailed(case.label, folder, f"{RESULT} does not read ({exc!r})")
+                result = self.read_result(index, path)
+            except ValueError as exc:
+                return CaseFailed(case.label, folder, str(exc))
             if result.key == key:
                 return result
             return CaseFailed(case.label, folder,
@@ -186,11 +209,15 @@ class Task:
                               home_text(lines[0]) if lines else "the runner stopped")
         return CaseFailed(case.label, folder, f"no {RESULT}: the case did not run to its end")
 
-    def outcomes(self) -> list[CaseResult | CaseFailed]:
+    def outcomes(self) -> list[Result | CaseFailed]:
         """For each case, in the order of the cases: its result, or why it has none."""
         return [self._read(i, case.key) for i, case in enumerate(self.cases)]
 
-    def results(self) -> list[CaseResult]:
+    def unfinished(self) -> list[int]:
+        """The numbers of the cases with no result."""
+        return [i for i, o in enumerate(self.outcomes()) if isinstance(o, CaseFailed)]
+
+    def results(self) -> list[Result]:
         """The result of each case, in the order of the cases. Raises `CaseFailed` (the first
         case with no result, and the count of the others) when a case has no result."""
         found = self.outcomes()
@@ -199,7 +226,7 @@ class Task:
             first = failed[0]
             more = f" (and {len(failed) - 1} more cases with no result)" if len(failed) > 1 else ""
             raise CaseFailed(first.label, first.folder, first.reason + more)
-        return [o for o in found if isinstance(o, CaseResult)]
+        return [o for o in found if not isinstance(o, CaseFailed)]
 
     def wait(self) -> None:
         """With a `Cloud` resource: `hydrosandbox_cfd.cloud.wait`. With `Local`: run each case
@@ -218,9 +245,7 @@ class Task:
             return
         for line in cloud.open_rents(self.work):
             print(line, file=sys.stderr)
-        keys = [case.key for case in self.cases]
-        todo = [i for i, key in enumerate(keys)
-                if not isinstance(self._read(i, key), CaseResult)]
+        todo = self.unfinished()
         if not todo:
             return
         self._stopping.clear()
@@ -264,7 +289,7 @@ class Task:
         """In each finished case folder, delete all but `result.json` and `views/`. A case
         folder that is not finished stays as it is."""
         for i, case in enumerate(self.cases):
-            if not isinstance(self._read(i, case.key), CaseResult):
+            if isinstance(self._read(i, case.key), CaseFailed):
                 continue
             for entry in self.folders[i].iterdir():
                 if entry.name in (RESULT, VIEWS):
@@ -294,8 +319,8 @@ def _write_error(folder: Path, text: str) -> None:
         pass
 
 
-def submit(cases: Sequence[SectionCase], on: Resource, work: Path,
-           runner: Runner = run_case, *, scope: ScopeMaker = Scope,
+def submit(cases: Sequence[Case], on: Resource, work: Path,
+           runner: Runner = run_any, *, scope: ScopeMaker = Scope,
            tools: Tools | None = None) -> Task:
     """A task of `cases` on the resource `on`, with its state in the folder `work` (outside the
     repository). It writes `work/task.json`; `wait()` runs the cases, each in a scope made by
@@ -308,8 +333,9 @@ def submit(cases: Sequence[SectionCase], on: Resource, work: Path,
     if not cases:
         raise ValueError("submit: give one case or more")
     for case in cases:
-        if not isinstance(case, SectionCase):  # pyright: ignore[reportUnnecessaryIsInstance]
-            raise TypeError(f"submit: a case is {type(case).__name__}, not SectionCase")
+        if not isinstance(case, Case):  # pyright: ignore[reportUnnecessaryIsInstance]
+            raise TypeError(f"submit: a case is {type(case).__name__}, not SectionCase or "
+                            "CavitatingCase")
     if not isinstance(on, Resource):  # pyright: ignore[reportUnnecessaryIsInstance]
         raise TypeError(f"submit: the resource is {type(on).__name__}, not Local or Cloud")
     work = Path(work).resolve()
@@ -325,7 +351,7 @@ def submit(cases: Sequence[SectionCase], on: Resource, work: Path,
     return Task(work, cases, [work / d["folder"] for d in docs], on, runner, scope, tools)
 
 
-def attach(work: Path, *, runner: Runner = run_case, on: Resource | None = None,
+def attach(work: Path, *, runner: Runner = run_any, on: Resource | None = None,
            scope: ScopeMaker = Scope, tools: Tools | None = None) -> Task:
     """The task of the folder `work` (from `work/task.json`), with the resource of the file or
     `on`, and the scope maker `scope`. Its `wait()` runs only the cases that are not finished."""
@@ -369,7 +395,7 @@ class Slopes(NamedTuple):
 _SAME = ("airfoil_sha256", "hinge", "re", "f", "radius_c", "urans_limit")
 
 
-def hinge_slopes(results: Sequence[CaseResult]) -> Slopes:
+def hinge_slopes(results: Sequence[Result]) -> Slopes:
     """The central differences of the 5 check points of `hinge_points` (in any order; each
     result is found by its incidence and flap). Raises `ValueError` when a result has no value,
     when the results are not of one section, hinge, Reynolds number and grid, or when they are
@@ -377,6 +403,8 @@ def hinge_slopes(results: Sequence[CaseResult]) -> Slopes:
     values = {}
     first = results[0].case if results else {}
     for r in results:
+        if not isinstance(r, CaseResult):
+            raise TypeError("hinge_slopes: a result is of a cavitating case, which has no flap")
         name = (f"{r.case['name']} (incidence {r.case['alpha_deg']:g}, flap "
                 f"{r.case['flap_deg']:g} deg)")
         if r.value is None:

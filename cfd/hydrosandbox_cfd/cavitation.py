@@ -15,6 +15,7 @@ function object `exprField` changes `nut` after each time step, and the next ste
 leaves the turbulence model as it is.
 """
 
+import dataclasses
 import hashlib
 import json
 import math
@@ -23,7 +24,7 @@ import subprocess
 import time
 from dataclasses import dataclass
 from pathlib import Path
-from typing import Any
+from typing import Any, Self
 
 import numpy as np
 from numpy.typing import NDArray
@@ -69,6 +70,15 @@ MEAN_FROM = 20.0
 FORCES_EVERY = 10
 """The time steps between two rows of the force output."""
 RUN = "cavitating"
+HOURS = 27.0
+"""The time of one case with `f` = 1 and `end` = 50 on one core, with 7 cases at the same time
+(Ryzen 9 5900X, 2026-12-27): 0.96, 0.29 and 0.11 s for one step at `f` = 1, 1.41 and 2. So the time
+goes with 1 / f^3."""
+LONGEST = 3.0
+"""A run is ended at this times its estimate. A choice."""
+HISTORY = "views/history.csv"
+"""The rows of the cavitating run (`cavitating_history`). A copy from a rented machine and `clean`
+keep the folder `views`."""
 
 
 @dataclass(frozen=True)
@@ -105,6 +115,23 @@ class CavitatingCase:
         }
 
     @property
+    def label(self) -> str:
+        """The name of the case in messages."""
+        return self.airfoil.name
+
+    @property
+    def tag(self) -> str:
+        """The values in the name of the case folder."""
+        n = self.viscosity_power
+        return (f"a{self.alpha_deg:+g}_K{self.k:.4g}_re{self.re:.4g}_f{self.f:.3g}"
+                f"_{'plain' if n is None else f'n{n:g}'}")
+
+    @property
+    def hours(self) -> float:
+        """The estimate of the time on one core, before any case of the task is finished."""
+        return HOURS * (self.end / 50.0) / self.f**3
+
+    @property
     def key(self) -> str:
         values = {**self.as_dict(), "cavitation": CAVITATION_VERSION,
                   "openfoam": foam.openfoam_version()}
@@ -123,6 +150,37 @@ class CavitatingCase:
     def second(self) -> float:
         """The time for one chord at the speed, c / U, in s."""
         return self.chord / self.speed
+
+
+@dataclass(frozen=True)
+class CavitatingResult:
+    """The result record of one case (`result.json` in the case folder).
+
+    `value` has the means from `MEAN_FROM` to `t_end` (c / U) and `halves` those of the two halves
+    of this time; both are `None` when the run ended before. `wet` is the steady run, and
+    `wet_two_phase` has the means of the cavitating solver at `K_WET`: the change by cavitation is
+    `value` less `wet_two_phase`. `timed_out`: the run was ended at its time limit."""
+
+    key: str
+    case: dict[str, Any]
+    openfoam: str
+    mesh: dict[str, Any]
+    wet: dict[str, Any]
+    wet_two_phase: dict[str, float] | None
+    t_end: float
+    timed_out: bool
+    steps: int
+    seconds_per_step: float
+    value: dict[str, float] | None
+    halves: list[dict[str, float]] | None
+    wall_s: float
+
+    def to_json(self) -> str:
+        return json.dumps(dataclasses.asdict(self), indent=1)
+
+    @classmethod
+    def from_json(cls, text: str) -> Self:
+        return cls(**json.loads(text))
 
 
 def viscosity_factor(n: float) -> str:
@@ -368,11 +426,14 @@ def means(h: dict[str, NDArray[np.float64]], start: float, end: float) -> dict[s
 
 
 def run_cavitating(case: CavitatingCase, folder: Path, scope: foam.Scope, *,
-                   limit_s: float, poll_s: float = POLL_S) -> dict[str, Any]:
+                   limit_s: float | None = None, poll_s: float = POLL_S) -> CavitatingResult:
     """Run the wet and the cavitating run of the case in `folder` (absent or empty) and give the
-    record, also as `folder/result.json`. After `limit_s` seconds of the cavitating run its
-    process is ended, and the record has the time that it reached."""
+    record, also as `folder/result.json`. After `limit_s` seconds of the cavitating run (default:
+    `LONGEST` times the estimate) its process is ended, and the record has the time that it
+    reached."""
     t0 = time.monotonic()
+    if limit_s is None:
+        limit_s = LONGEST * 3600.0 * case.hours
     folder = Path(folder)
     key = case.key
     plan = write_wet(case, folder)
@@ -397,21 +458,21 @@ def run_cavitating(case: CavitatingCase, folder: Path, scope: foam.Scope, *,
         raise foam.OpenFoamFailed(f"interPhaseChangeFoam failed with code {proc.returncode} in "
                                   f"{run} (see log.interPhaseChangeFoam)")
     h = cavitating_history(case, run)
+    (folder / HISTORY).parent.mkdir()
+    np.savetxt(folder / HISTORY, np.column_stack(list(h.values())), fmt="%.7g", delimiter=",",
+               header=",".join(h), comments="")
     wall = time.monotonic() - t1
     steps = (run / "log.interPhaseChangeFoam").read_text().count("\nTime = ")
     reached = float(h["t"][-1])
     middle = 0.5 * (MEAN_FROM + reached)
-    record: dict[str, Any] = {
-        "key": key, "case": case.as_dict(), "openfoam": foam.openfoam_version(),
-        "mesh": {"n_cells": plan.n_cells, "check_mesh": numbers, "flags": flags},
-        "wet": steady,
-        "wet_two_phase": means(h, 0.5 * HOLD, HOLD) if reached > HOLD else None,
-        "t_end": reached, "timed_out": timed_out, "steps": steps,
-        "seconds_per_step": wall / max(steps, 1),
-        "value": means(h, MEAN_FROM, reached) if reached > MEAN_FROM else None,
-        "halves": [means(h, MEAN_FROM, middle), means(h, middle, reached)]
+    result = CavitatingResult(
+        key=key, case=case.as_dict(), openfoam=foam.openfoam_version(),
+        mesh={"n_cells": plan.n_cells, "check_mesh": numbers, "flags": flags}, wet=steady,
+        wet_two_phase=means(h, 0.5 * HOLD, HOLD) if reached > HOLD else None,
+        t_end=reached, timed_out=timed_out, steps=steps, seconds_per_step=wall / max(steps, 1),
+        value=means(h, MEAN_FROM, reached) if reached > MEAN_FROM else None,
+        halves=[means(h, MEAN_FROM, middle), means(h, middle, reached)]
         if reached > MEAN_FROM else None,
-        "wall_s": time.monotonic() - t0,
-    }
-    (folder / "result.json").write_text(json.dumps(record, indent=1))
-    return record
+        wall_s=time.monotonic() - t0)
+    (folder / "result.json").write_text(result.to_json())
+    return result

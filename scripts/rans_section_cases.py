@@ -32,6 +32,7 @@ from pathlib import Path
 import aerosandbox as asb  # pyright: ignore[reportMissingImports]
 import numpy as np
 from hydrosandbox_cfd import (  # pyright: ignore[reportMissingImports]
+    CaseFailed,
     CaseResult,
     Local,
     SectionCase,
@@ -275,9 +276,9 @@ def main(argv: Sequence[str] | None = None) -> int:
         # test sees a failure and not a case that did not run.
         failed = read_failed(args.data)
         count = 0
-        for case, key, folder, outcome in zip(task.cases, [k for _, k in todo], task.folders,
-                                              task.outcomes(), strict=True):
-            if isinstance(outcome, CaseResult):
+        for (case, key), folder, outcome in zip(todo, task.folders, task.outcomes(), strict=True):
+            if not isinstance(outcome, CaseFailed):
+                assert isinstance(outcome, CaseResult)  # this set has no cavitating case
                 (args.data / f"{outcome.key}.json").write_text(outcome.to_json() + "\n")
                 failed.pop(outcome.key, None)
                 value = "no value" if outcome.value is None else f"ch_f {outcome.value.ch_f:.6g}"

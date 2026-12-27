@@ -29,9 +29,8 @@ from typing import Any, cast
 import hydrosandbox as hs
 from hydrosandbox.solver.table_jobs import TableJob
 from hydrosandbox.store import Store
-from hydrosandbox_cfd.case import CaseResult
+from hydrosandbox_cfd.case import CASE_HOURS, CaseResult, SectionCase
 from hydrosandbox_cfd.cloud import (
-    CASE_HOURS,
     PREFIX,
     SUPPLIERS,
     Cloud,
@@ -42,7 +41,6 @@ from hydrosandbox_cfd.cloud import (
     supplier_machine,
 )
 from hydrosandbox_cfd.foam import NoCaps, NoSystemdSession, OpenFoamMissing, Scope
-from hydrosandbox_cfd.run import run_case
 from hydrosandbox_cfd.task import (
     MAX_CASES,
     CaseFailed,
@@ -53,6 +51,7 @@ from hydrosandbox_cfd.task import (
     attach,
     hinge_points,
     hinge_slopes,
+    run_any,
     submit,
 )
 
@@ -103,7 +102,9 @@ def _case_line(outcome: CaseResult | CaseFailed, folder: Path) -> dict[str, Any]
 def report(task: Task, jobs: Sequence[TableJob], res: Sequence[float]) -> tuple[dict, bool]:
     """The JSON object of the command and True when each case has a value. The cases of the task
     are in the order of `jobs`, then `res`, then `hinge_points`."""
-    outcomes = task.outcomes()
+    # The command makes only section cases.
+    points = cast("tuple[SectionCase, ...]", task.cases)
+    outcomes = cast("list[CaseResult | CaseFailed]", task.outcomes())
     checks = []
     complete = True
     n = 0
@@ -112,7 +113,7 @@ def report(task: Task, jobs: Sequence[TableJob], res: Sequence[float]) -> tuple[
             found = outcomes[n:n + 5]
             cases = [{"alpha_deg": c.alpha_deg, "flap_deg": c.flap_deg,
                       **_case_line(o, folder)}
-                     for c, o, folder in zip(task.cases[n:n + 5], found, task.folders[n:n + 5],
+                     for c, o, folder in zip(points[n:n + 5], found, task.folders[n:n + 5],
                                              strict=True)]
             n += 5
             done = [o for o in found if isinstance(o, CaseResult)]
@@ -150,7 +151,7 @@ def cloud_command(args: argparse.Namespace, machine: Machine) -> int:
             if not fit:
                 print(f"{at_once} cores: no machine (price list, zone or quota)")
                 continue
-            c = choose(fit, at_once, CASE_HOURS, None)
+            c = choose(fit, [CASE_HOURS] * at_once, None)
             print(f"{at_once} cores: {c.offer.type} in {c.offer.zone}, {c.offer.cores} physical "
                   f"cores, {c.offer.price_per_hour:.3f} $ for one hour")
         return 0
@@ -172,7 +173,7 @@ def cloud_command(args: argparse.Namespace, machine: Machine) -> int:
     return 0
 
 
-def main(argv: Sequence[str] | None = None, *, runner: Runner = run_case,
+def main(argv: Sequence[str] | None = None, *, runner: Runner = run_any,
          scope: ScopeMaker = Scope, tools: Tools | None = None) -> int:
     parser = argparse.ArgumentParser(prog="python -m hydrosandbox_cfd",
                                      description="2-D OpenFOAM RANS checks of flapped sections.")

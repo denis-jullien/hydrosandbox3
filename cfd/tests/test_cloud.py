@@ -17,7 +17,7 @@ from hydrosandbox_cfd.case import CaseResult
 from hydrosandbox_cfd.cloud import Cloud, HostLost, NotDeleted, Offer, Rented, TooExpensive
 from hydrosandbox_cfd.task import CaseFailed, Local, attach, submit
 
-from .test_task import cases, synthetic
+from .test_task import cases, cavitating, synthetic
 
 CHEAP = Offer("small-4", "zone-a", cores=4, memory_gb=16.0, price_per_hour=0.10, spot=True)
 LARGE = Offer("large-40", "zone-a", cores=40, memory_gb=160.0, price_per_hour=1.00, spot=True)
@@ -116,6 +116,7 @@ class FalseHost:
         self.started = False
         self.prepared = 0
         self.disk = world.folder / machine.name
+        self.cores = next(o.cores for name, o, _ in reversed(world.rents) if name == machine.name)
 
     def prepare(self, manifest, seconds: float) -> None:
         assert seconds > 0.0
@@ -123,7 +124,8 @@ class FalseHost:
         self.disk.mkdir(parents=True)
         (self.disk / "task.json").write_text(json.dumps(manifest))
         self.task = attach(self.disk)
-        assert self.task.on == Local(cores=min(4, len(self.task.cases)), memory_gb=14)
+        assert self.task.on == Local(cores=min(self.cores, len(self.task.cases)),
+                                     memory_gb=14)
 
     def start(self) -> None:
         self.started = True
@@ -240,11 +242,78 @@ def test_no_offer_rents_nothing(world, tmp_path):
 def test_a_large_task_takes_a_fast_machine_and_a_small_one_a_small_machine():
     slow = Offer("one", "z", cores=1, memory_gb=4.0, price_per_hour=0.025, spot=True)
     offers = [slow, CHEAP, LARGE]
-    assert cloud.choose(offers, n=1752, case_hours=1.4, cores=None).offer is LARGE
-    assert cloud.choose(offers, n=1, case_hours=1.4, cores=None).offer is slow
+    assert cloud.choose(offers, [1.4] * 1752, cores=None).offer is LARGE
+    assert cloud.choose(offers, [1.4], cores=None).offer is slow
     # `cores` is a limit of the cases at the same time
-    assert cloud.choose([LARGE], n=40, case_hours=1.0, cores=20).hours == pytest.approx(
+    assert cloud.choose([LARGE], [1.0] * 40, cores=20).hours == pytest.approx(
         2.0 + cloud.SETUP_HOURS)
+
+
+def test_the_time_of_a_machine_is_that_of_its_cases_one_after_the_other():
+    """Two cores: 10 h on one, then 3 + 3 + 3 h on the other."""
+    two = dataclasses.replace(CHEAP, cores=2)
+    assert cloud.choose([two], [10.0, 3.0, 3.0, 3.0], cores=None).hours == pytest.approx(
+        10.0 + cloud.SETUP_HOURS)
+    assert cloud.choose([two], [3.0, 3.0, 3.0, 10.0], cores=None).hours == pytest.approx(
+        13.0 + cloud.SETUP_HOURS)
+
+
+def test_a_cavitating_case_has_the_time_of_its_mesh_until_one_is_finished(world, tmp_path):
+    fine, coarse = cavitating(0.661, f=1.0)[0], cavitating(0.661, f=2.0)[0]
+    assert fine.hours == pytest.approx(8.0 * coarse.hours)
+    task = submit([fine, coarse, *cavitating(0.505, f=2.0)], on=Cloud(max_cost=9.0),
+                  work=tmp_path / "w", tools=world.tools())
+    assert cloud._hours(task, [0, 1, 2]) == [fine.hours, coarse.hours, coarse.hours]
+    # a finished case that took half its estimate halves the others
+    task.folders[1].mkdir()
+    done = dataclasses.replace(synthetic(coarse), wall_s=1800.0 * coarse.hours)
+    (task.folders[1] / "result.json").write_text(done.to_json())
+    assert cloud._hours(task, [0, 2]) == pytest.approx([0.5 * fine.hours, 0.5 * coarse.hours])
+
+
+def test_a_cloud_task_brings_the_cavitating_results(world, tmp_path):
+    task = submit(cavitating(0.661, 0.505), on=Cloud(max_cost=9.0), work=tmp_path / "w",
+                  tools=world.tools())
+    task.wait()
+    assert [r.case["k"] for r in task.results()] == [0.661, 0.505]
+    assert world.machines == {}
+
+
+def test_two_tasks_have_two_machines_at_the_same_time_inside_one_quota(world, tmp_path):
+    """The quota of 12 cores: the first task takes 8, the second one the 4 that are left. Each
+    task deletes its own machine only."""
+    sizes = [dataclasses.replace(CHEAP, type=f"t-{n}", cores=n, price_per_hour=0.01 * n)
+             for n in (4, 8)]
+    used = {}
+    world.offers = lambda spot: [
+        o for o in sizes if o.cores <= 12 - sum(used[m] for m in world.machines)]
+    rent = world.rent
+
+    def counted(name, offer, public_key, hours):
+        used[name] = offer.cores
+        return rent(name, offer, public_key, hours)
+
+    world.rent = counted
+    first = submit(cavitating(*(0.3 + 0.1 * i for i in range(8))), on=Cloud(max_cost=9.0),
+                   work=tmp_path / "a", tools=world.tools())
+    second = submit(cavitating(0.5, 0.6, 0.7, 0.8, f=1.41), on=Cloud(max_cost=9.0),
+                    work=tmp_path / "b", tools=world.tools())
+    at_once = []
+
+    def sleep(seconds):
+        world.now += seconds
+        if len(world.rents) == 1:  # the first machine works: now the second task starts
+            second.wait()
+            at_once.append(set(world.machines))
+
+    first.tools = dataclasses.replace(world.tools(), sleep=sleep)
+    first.wait()
+    (one, big, _), (two, small, _) = world.rents
+    assert (big.cores, small.cores) == (8, 4)
+    assert at_once == [{one}]  # the second task deleted its machine and left the first one
+    assert world.deleted == [two, one] and world.machines == {}
+    assert len(first.results()) == 8 and len(second.results()) == 4
+    assert any("other machines of ours" in line and one in line for line in world.said)
 
 
 @pytest.mark.parametrize("stop", [RuntimeError("no"), KeyboardInterrupt()])

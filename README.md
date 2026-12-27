@@ -2206,6 +2206,10 @@ time from it, and Google then deletes it also when this computer is off. A later
 and `wait()` goes on with the same machine, or with a new one for the cases that have no result.
 `cfd-hinge` has the option `--max-cost 5`.
 
+A task has one machine. For two machines at the same time, start two tasks with two folders (two
+programs): the second one takes a machine inside the quota that is left. Each has its own
+`max_cost`.
+
 One time, in the Google Cloud console: make a project and switch on the APIs "Compute Engine" and
 "Cloud Billing" (the second one gives the price list). Then:
 

@@ -1,6 +1,6 @@
 # Cavitation trial: can our CFD give the forces after cavitation starts?
 
-Status: proposal, 2026-12-27. Denis has not approved it. No code exists.
+Status: approved by Denis on 2026-12-27 for gate 1 on this computer. The case is built, gate 1 runs. Gate 2 needs a new approval.
 Base: branch `cfd-cloud` (the runner for this computer and for a rented machine).
 
 ## 1. Goal
@@ -62,7 +62,7 @@ The correction of B multiplies the eddy viscosity by
 where `phi` is the part of vapour. We use n = 3, because its source has our turbulence model. We do not tune n to the test.
 
 OpenFOAM has a function object (`exprField`, action `modify`) that can change a field after each time step. B can thus need no compiled
-code. **This is not tested.** The first check of the work is that the solver really uses the changed field. If it does not, B needs a small compiled part.
+code. The first check of the work was that the solver really uses the changed field. It does: a factor of 1000 changes the drag (`test_cavitation.py`).
 
 C stays possible if CFD is good but costs too much for a table.
 
@@ -117,3 +117,17 @@ The trial runs on this computer. It rents nothing. Memory limit, `choom` and a t
 
 A cavitating case beside the wet one in `cfd/`, with its own key, so that the stored wet results stay valid; the channel mesh;
 the reference table, typed from the scan and checked; one script and one report page. No change in `src/`.
+
+## 8. The cavitating case as a task (added 2026-12-27)
+
+`cfd.submit` takes a `CavitatingCase` as it takes a `SectionCase`, on this computer or on a rented machine. One task can have the two kinds.
+
+- **Time.** Each case has its own estimate, because the time goes with 1 / f^3: 27 h for f = 1, 9.6 h for 1.41, 3.4 h for 2, on one core of this
+  computer with 7 cases at the same time (0.96, 0.29 and 0.11 s for one step, first part of gate 1). A finished case corrects the estimate of the others.
+  The solver is ended at 3 times the estimate (a choice). The record then has the time that it reached.
+- **What comes back.** The record, the logs and `views/history.csv` (lift, drag, moment, K at the inlet and the volume of the vapour over time).
+  The fields do not come back.
+- **A lost machine loses the case that runs.** There is no restart in the middle of a case. For f = 1.41 that is up to about 10 hours for each core.
+- **Several machines.** One task has one machine. Two tasks, each with its own folder, have two machines at the same time. The second task reads
+  the quota that is left and takes a machine inside it. Each task deletes only its own machine. `max_cost` is the limit of one task, so two tasks
+  can cost two times this limit.

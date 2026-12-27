@@ -55,6 +55,11 @@ def _points_digest(airfoil: hs.Airfoil) -> str:
     return hashlib.sha256(data.encode()).hexdigest()
 
 
+CASE_HOURS = 1.4
+"""The time of one case on one core: 63 core-hours for the 46 runs of 2026-12-07 (Ryzen 9
+5900X)."""
+
+
 @dataclass(frozen=True)
 class SectionCase:
     """One CFD case: the section, the hinge (x / c), the flap and the incidence (degrees), the
@@ -77,6 +82,16 @@ class SectionCase:
     def label(self) -> str:
         """The name of the case in messages: `name`, or the name of the airfoil."""
         return self.name or self.airfoil.name
+
+    @property
+    def tag(self) -> str:
+        """The values in the name of the case folder."""
+        return f"a{self.alpha_deg:+g}_d{self.flap_deg:+g}_re{self.re:.4g}_f{self.f:.3g}"
+
+    @property
+    def hours(self) -> float:
+        """The estimate of the time on one core, before any case of the task is finished."""
+        return CASE_HOURS
 
     def as_dict(self) -> dict[str, Any]:
         """The values of the case for the result record. The airfoil is its name and the

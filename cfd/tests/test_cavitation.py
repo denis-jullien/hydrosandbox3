@@ -1,14 +1,14 @@
 """The cavitating case: its key, its means and (with OpenFOAM) the viscosity correction."""
 
 import dataclasses
-import json
 import math
+from typing import cast
 
 import aerosandbox as asb  # pyright: ignore[reportMissingImports]
 import numpy as np
 import pytest
 from hydrosandbox_cfd import cavitation, foam
-from hydrosandbox_cfd.cavitation import CavitatingCase, means, viscosity_factor
+from hydrosandbox_cfd.cavitation import CavitatingCase, CavitatingResult, means, viscosity_factor
 
 import hydrosandbox as hs
 
@@ -60,11 +60,13 @@ def test_a_short_run_starts_wet_and_the_solver_uses_the_correction(case, tmp_pat
         monkeypatch.setattr(cavitation, "viscosity_factor", lambda n: "1000")
         wrong = cavitation.run_cavitating(dataclasses.replace(short, end=1.0), tmp_path / "b",
                                           scope, limit_s=600)
-    wet = r["wet"]["means"]
-    two = r["wet_two_phase"] or r["halves"][1]
+    wet = r.wet["means"]
+    two = r.wet_two_phase or cast(list, r.halves)[1]
     assert two["cl"] == pytest.approx(wet["cl"], rel=0.02)
     assert two["cm"] == pytest.approx(wet["cm"], abs=0.004)
     assert two["k"] == pytest.approx(5.0, abs=0.05)
-    assert not math.isclose(wrong["halves"][1]["cd"] if wrong["halves"] else 0.0, two["cd"],
+    assert not math.isclose(wrong.halves[1]["cd"] if wrong.halves else 0.0, two["cd"],
                             rel_tol=0.2)
-    assert json.loads((tmp_path / "a/result.json").read_text()) == r
+    assert CavitatingResult.from_json((tmp_path / "a/result.json").read_text()) == r
+    rows = np.loadtxt(tmp_path / "a/views/history.csv", delimiter=",", skiprows=1)
+    assert rows[-1, 0] == pytest.approx(r.t_end) and rows.shape[1] == 6

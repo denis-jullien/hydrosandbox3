@@ -10,6 +10,7 @@ MAKER_VERSION: int = 2  # 2: the stop of each run is at a fixed checkpoint (ruli
 
 # The public names. They come after MAKER_VERSION: `case` reads it.
 from hydrosandbox_cfd.case import CaseResult, SectionCase
+from hydrosandbox_cfd.cavitation import CavitatingCase, CavitatingResult
 from hydrosandbox_cfd.cloud import Cloud
 from hydrosandbox_cfd.foam import Scope
 from hydrosandbox_cfd.run import run_case
@@ -28,6 +29,8 @@ __all__ = [
     "MAKER_VERSION",
     "CaseFailed",
     "CaseResult",
+    "CavitatingCase",
+    "CavitatingResult",
     "Cloud",
     "Local",
     "Scope",

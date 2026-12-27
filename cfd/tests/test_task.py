@@ -14,10 +14,13 @@ import pytest
 from hydrosandbox_cfd import foam, task
 from hydrosandbox_cfd.__main__ import main
 from hydrosandbox_cfd.case import CaseResult, SectionCase
+from hydrosandbox_cfd.cavitation import CavitatingCase, CavitatingResult
 from hydrosandbox_cfd.post import Coefficients
 from hydrosandbox_cfd.task import (
+    Case,
     CaseFailed,
     Local,
+    Result,
     attach,
     hinge_points,
     hinge_slopes,
@@ -57,8 +60,14 @@ class FakeScope(foam.Scope):
         raise AssertionError("a test scope must not start a systemd slice")
 
 
-def synthetic(case: SectionCase) -> CaseResult:
+def synthetic(case: Case) -> Result:
     """A result record with linear coefficients in the incidence `a` and the flap `d` (deg)."""
+    if isinstance(case, CavitatingCase):
+        value = {"t": 35.0, "cl": 0.7, "cd": 0.04, "cm": -0.1, "k": case.k, "vapour": 0.02}
+        return CavitatingResult(
+            key=case.key, case=case.as_dict(), openfoam=foam.openfoam_version(), mesh={}, wet={},
+            wet_two_phase=value, t_end=case.end, timed_out=False, steps=1, seconds_per_step=1.0,
+            value=value, halves=[value, value], wall_s=0.0)
     a, d = case.alpha_deg, case.flap_deg
     ch_f = -0.18 - 0.007 * a - 0.011 * d
     value = Coefficients(cl=0.2 + 0.11 * a + 0.05 * d, cd=0.01, cm=-0.03,
@@ -80,10 +89,10 @@ class Fake:
         self.lock = threading.Lock()
         self.now = 0
         self.most = 0
-        self.calls: list[SectionCase] = []
+        self.calls: list[Case] = []
         self.seen: list[list[str] | None] = []
 
-    def __call__(self, case: SectionCase, folder: Path, scope: foam.Scope) -> CaseResult:
+    def __call__(self, case: Case, folder: Path, scope: foam.Scope) -> Result:
         with self.lock:
             self.calls.append(case)
             self.seen.append(sorted(p.name for p in folder.iterdir()) if folder.exists() else None)
@@ -105,6 +114,11 @@ def cases(n: int, hinge: float = 0.8) -> list[SectionCase]:
     airfoil = hs.Airfoil.naca4("0009")
     return [SectionCase(airfoil, hinge=hinge, flap_deg=0.0, alpha_deg=0.5 * i, re=1e6)
             for i in range(n)]
+
+
+def cavitating(*ks: float, f: float = 2.0) -> list[CavitatingCase]:
+    return [CavitatingCase(hs.Airfoil.naca4("4412"), 4.0, k, height=14 / 3, re=8e5, chord=0.0762,
+                           speed=9.144, f=f) for k in ks]
 
 
 def debris(folder: Path) -> None:
@@ -130,6 +144,36 @@ def test_a_folder_of_a_larger_computer_still_opens(tmp_path, monkeypatch):
     submit(cases(1), on=Local(cores=2), work=tmp_path / "w")
     monkeypatch.setattr(task, "MAX_CASES", 1)
     assert attach(tmp_path / "w").on == Local(cores=1)
+
+
+def test_a_task_holds_the_two_kinds_of_case_and_reads_them_again(tmp_path):
+    both = [*cases(1), *cavitating(0.661, 0.505)]
+    fake = Fake()
+    submit(both, on=Local(cores=2), work=tmp_path / "w", runner=fake, scope=FakeScope).wait()
+    again = attach(tmp_path / "w", runner=fake, scope=FakeScope)
+    assert list(again.cases) == both
+    assert [type(r) for r in again.results()] == [CaseResult, CavitatingResult, CavitatingResult]
+    assert again.results()[1].case["k"] == 0.661
+    assert again.unfinished() == []
+    again.wait()
+    assert len(fake.calls) == 3
+
+
+def test_a_result_of_the_other_kind_does_not_count(tmp_path):
+    work = submit(cavitating(0.661), on=Local(), work=tmp_path / "w")
+    work.folders[0].mkdir()
+    (work.folders[0] / "result.json").write_text(synthetic(cases(1)[0]).to_json())
+    assert work.unfinished() == [0]
+
+
+def test_each_kind_of_case_has_its_runner(tmp_path, monkeypatch):
+    ran = []
+    for kind in (SectionCase, CavitatingCase):
+        monkeypatch.setitem(task.RUNNERS, kind,
+                            lambda case, folder, scope, kind=kind: ran.append((kind, case)))
+    both = [*cases(1), *cavitating(0.661)]
+    submit(both, on=Local(cores=1), work=tmp_path / "w", scope=FakeScope).wait()
+    assert ran == [(SectionCase, both[0]), (CavitatingCase, both[1])]
 
 
 def test_at_most_cores_cases_run_at_once(tmp_path):
@@ -341,6 +385,8 @@ def test_hinge_slopes():
         hinge_slopes([no_value, *results[1:]])
     with pytest.raises(ValueError, match="incidence"):
         hinge_slopes(results[:4])  # results[4] is the case alpha -2
+    with pytest.raises(TypeError, match="cavitating"):
+        hinge_slopes([synthetic(cavitating(0.661)[0]), *results[1:]])
 
 
 def test_the_command_finds_the_part(tmp_path, capsys):
