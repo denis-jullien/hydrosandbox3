@@ -96,8 +96,8 @@ pixi run -e ros ros2 run hs_plant plant --ros-args -p run:=vessels/minipoc/plant
 ```
 
 The parameters are `run` (the path of a run file; necessary), `mode` (`realtime` or `lockstep`),
-`realtime_factor` (1.0), `command_timeout_s` (0.2) and `sea_fade_s` (5.0). A run file that is not
-valid stops the node at start with the reason. The docstring of `hs_plant/plant_node.py` gives the
+`realtime_factor` (1.0), `command_timeout_s` (0.2), `sea_fade_s` (5.0) and `ventilation` (`""`,
+`on` or `off`; "The ventilation" below). A run file that is not valid stops the node at start with the reason. The docstring of `hs_plant/plant_node.py` gives the
 topics, the services and the pacing rules. The run file of the MiniPOC needs `HS_STORE`
 (`vessels/minipoc/plant.py`). The controller period of a run file is 20 ms when the file gives
 none (`Run.controller_period_s`, the MPC period of the firmware). The MiniPOC run file gives
@@ -141,6 +141,7 @@ The topics and their QoS, for a node that subscribes (`hs_plant/plant_node.py`):
 | `/fcs/plant/run` | out | reliable, depth 1, transient local (3) |
 | `/fcs/plant/sea` | out | reliable, depth 1, transient local (4) |
 | `/fcs/view/loads` | out | reliable, depth 1, only with a reader (5) |
+| `/fcs/plant/ventilation` | out | reliable, depth 1, transient local ("The ventilation") |
 | `/diagnostics`, `/tf`, `/joint_states` | out | reliable, depth 10 |
 | `/fcs/actuators/command` | in | reliable, depth 1 (only the newest command counts) |
 | `/fcs/sea` | in | reliable, depth 1, transient local (2) |
@@ -198,6 +199,32 @@ sensor needs a deep queue: the loop test uses best effort with depth 10000
   (at most 10 messages per second go out), and `command_active` is false on the `PlantTruth` of
   each controller instant.
 
+## The ventilation
+
+Air on the struts and the foils (near-surface and tip ventilation design 5.2).
+
+- **On or off at the start.** The parameter and the launch argument `ventilation`: `on` or `off`.
+  With no value the run file decides. Another value stops the node at start with the reason. `on`
+  needs a simulator that can have the rule (section tables and a free surface); a run file that
+  cannot stops the node with the reason. When the value changes the setting of the run file, the
+  node builds the simulator and solves the trim again. The mesh is the same.
+- **`/fcs/plant/ventilation`** (`hs_interfaces/PlantVentilation`; the comments of the message give
+  each field and its unit): for each strut and foil part the air, the number for the tip vortex,
+  the two ratios, the path, if the user started it and the time with air; and the unit of each
+  strip. It goes out at the end of the start, after each reset and when the set of units with air
+  changes. With a reader it goes out also each 50 ms of sim time, and each 1 s of wall time while
+  the plant is paused or waits. With ventilation off, `on` is false and the arrays are empty.
+- **`/fcs/plant/start_air`** (`hs_interfaces/StartAir`): `unit` is a name of `units`; `side` is
+  `upper`, `lower` or empty (the low-pressure side). The air starts at the next step, also in a
+  pause (`/fcs/plant/step`). It is not a prediction of a start: a unit that cannot keep the air
+  loses it in the same step. A refusal has the reason in `message`. A start that becomes
+  impossible before its step gives the note "start of air refused: <reason>" on `/diagnostics`,
+  one time.
+
+```sh
+pixi run -e ros ros2 launch hs_plant loop.launch.py run:=vessels/minipoc/plant.py ventilation:=on
+```
+
 ## The closed loop
 
 ```sh
@@ -210,8 +237,8 @@ file of the SiFly (`vessels/sifly/plant.py`, SiFly design 5.11) gives the contro
 (10 steps of 5 ms).
 
 The launch file starts the plant node only, in its own process. The arguments are `run`, `mode`
-(`realtime` or `lockstep`) and `realtime_factor`. The launch file starts no zenoh router: start one
-before it (above).
+(`realtime` or `lockstep`), `realtime_factor` and `ventilation` ("The ventilation" above). The
+launch file starts no zenoh router: start one before it (above).
 
 The controller is a node of its own process. It reads `/fcs/plant/truth` and `/fcs/actuators/state`
 (the two messages of a step have the same `epoch` and `stamp`) and writes one `hs_interfaces/ActuatorCommand` to `/fcs/actuators/command` for each controller instant:

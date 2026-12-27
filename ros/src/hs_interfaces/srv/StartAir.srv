@@ -1,0 +1,7 @@
+# Start air on one unit at the next step of the plant (near-surface and tip ventilation design
+# 5.2): /fcs/plant/start_air. It is not a prediction of a start.
+string unit                     # a name of PlantVentilation `units` (no unit)
+string side                     # "upper", "lower", or "": the low-pressure side (no unit)
+---
+bool success                    # the plant accepts the start (no unit)
+string message                  # what the plant does, or the reason of the refusal (no unit)

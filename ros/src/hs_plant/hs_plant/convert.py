@@ -13,7 +13,7 @@ empty array for a raw IMU vector of the VN-300.
 
 import math
 from array import array
-from collections.abc import Iterable
+from collections.abc import Iterable, Sequence
 from dataclasses import dataclass
 from pathlib import Path
 
@@ -28,12 +28,14 @@ from hs_interfaces.msg import (
     PlantRun,
     PlantSea,
     PlantTruth,
+    PlantVentilation,
     RadarSample,
     SeaTable,
     SurfaceSample,
     ViewLoads,
     Vn300Sample,
 )
+from numpy.typing import NDArray
 from sensor_msgs.msg import JointState
 
 from hydrosandbox.health import HealthLine
@@ -57,6 +59,7 @@ __all__ = [
     "drive_state_msg",
     "joint_state_msg",
     "plant_run_msg",
+    "plant_ventilation_msg",
     "sample_msg",
     "sea_of",
     "seconds",
@@ -122,6 +125,28 @@ def view_loads_msg(record: StepRecord) -> ViewLoads:
     force = record.strip_force_n
     values = array("f") if force is None else array("f", force.astype(np.float32).tobytes())
     return ViewLoads(stamp=stamp(record.time_s), epoch=record.epoch, strip_force_n=values)
+
+
+def plant_ventilation_msg(record: StepRecord, *, on: bool, units: Sequence[str],
+                          sides: Sequence[tuple[str, str]], strip_unit: NDArray[np.int64]
+                          ) -> PlantVentilation:
+    """The ventilation of the record (near-surface and tip ventilation design 5.2). `on`,
+    `units`, `sides` and `strip_unit` are those of the plant (`Plant.ventilation_on`,
+    `air_units`, `air_sides`, `strip_unit`). Each array of the units has the order of `units`. A
+    record with no ventilation (step 0, a fault) gives zeros, "" and false."""
+    found = [record.ventilation.get(name) for name in units]
+    return PlantVentilation(
+        stamp=stamp(record.time_s), epoch=record.epoch, on=on, units=list(units),
+        upper_side=[upper for upper, _ in sides], lower_side=[lower for _, lower in sides],
+        air=[0.0 if unit is None else float(unit.air) for unit in found],
+        reach=[0.0 if unit is None else float(unit.reach) for unit in found],
+        start_ratio=[0.0 if unit is None else float(unit.start_ratio) for unit in found],
+        stay_ratio=[0.0 if unit is None else float(unit.stay_ratio) for unit in found],
+        path=["" if unit is None or unit.path is None else unit.path for unit in found],
+        by_user=[unit is not None and bool(unit.by_user) for unit in found],
+        air_age_s=[float(record.time_s - record.air_since_s.get(name, record.time_s))
+                   for name in units],
+        strip_unit=strip_unit.tolist())
 
 
 def actuator_state_msg(record: StepRecord) -> ActuatorState:

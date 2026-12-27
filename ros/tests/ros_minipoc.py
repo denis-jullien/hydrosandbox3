@@ -7,6 +7,11 @@ A run file of the tests (`run_file`) gives `run()` of this module. `load_run` ru
 again for each node, but Python imports this module one time, so each node of a test session flies
 the same simulator. In one test only one plant node steps it, and each `Plant` makes its own state
 of the trim. A plant node in another process (the launch test) makes its own simulator and trim.
+
+The MiniPOC of these tests has no section table and no free surface, so it cannot have a
+ventilation rule. The tests of the ventilation use `boat_run` (`boat_run_file`): the reference
+boat with its struts through the surface, `ventilation="off"`, as the fixture `ventilated` of
+`tests/plant/test_core.py` but with its actuators.
 """
 
 import functools
@@ -15,7 +20,7 @@ from pathlib import Path
 
 from built_crafts import typed_project
 from lag_drive import DriveMaker, LagDrive
-from trim_craft import TrimSetup, solve
+from trim_craft import TABLES, TrimSetup, boat_craft, boat_solve, solve
 
 import hydrosandbox as hs
 from hydrosandbox.plant import DriveStep, Run
@@ -88,18 +93,50 @@ def run(controller_period_s: float = TEST_PERIOD_S, drive: bool = False) -> Run:
                drive=DRIVES if drive else None)
 
 
+@functools.cache
+def boat_made() -> tuple[hs.Simulator, hs.Trim]:
+    """The simulator and the trim of the ventilation tests (module docstring)."""
+    setup = boat_craft(hs.reference_boat(), settings=boat_solve(
+        free_surface="image", tables=hs.read_section_tables(TABLES / "boat")))
+    setup = setup._replace(pins={**setup.pins, hs.flight.height: 0.15})
+    return setup.sim, solve(setup).trim
+
+
+def boat_run() -> Run:
+    """A run of `boat_made()`."""
+    return Run(*boat_made(), controller_period_s=TEST_PERIOD_S)
+
+
+def boat_command() -> tuple[tuple[str, ...], tuple[float, ...]]:
+    """The names and the values of the command of the trim of `boat_made()`."""
+    return _command(*boat_made())
+
+
 def trim_command() -> tuple[tuple[str, ...], tuple[float, ...]]:
     """The names and the values of the command of the trim."""
-    sim, trim = made()
+    return _command(*made())
+
+
+def _command(sim: hs.Simulator, trim: hs.Trim) -> tuple[tuple[str, ...], tuple[float, ...]]:
     command = sim.command(trim)
     return (tuple(control.name for control in command.values),
             tuple(float(v) for v in command.values.values()))
 
 
+def boat_run_file(folder: Path) -> Path:
+    """A run file in `folder` that gives `boat_run()` of this module."""
+    return _file(folder / "run_boat.py", "ros_minipoc.boat_run()")
+
+
 def run_file(folder: Path, controller_period_s: float = TEST_PERIOD_S, drive: bool = False
              ) -> Path:
     """A run file in `folder` that gives `run(controller_period_s, drive)` of this module."""
-    path = folder / "run_minipoc.py"
+    return _file(folder / "run_minipoc.py",
+                 f"ros_minipoc.run({controller_period_s!r}, {drive!r})")
+
+
+def _file(path: Path, call: str) -> Path:
+    """Write the run file `path` that gives `call`."""
     path.write_text(
         '"""The run file of the plant node tests (ros/tests/ros_minipoc.py)."""\n'
         "import sys\n"
@@ -110,6 +147,6 @@ def run_file(folder: Path, controller_period_s: float = TEST_PERIOD_S, drive: bo
         "\n"
         "\n"
         "def run():\n"
-        f"    return ros_minipoc.run({controller_period_s!r}, {drive!r})\n")
+        f"    return {call}\n")
     return path
 

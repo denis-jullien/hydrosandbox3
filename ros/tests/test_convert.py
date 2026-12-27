@@ -23,6 +23,7 @@ from hs_plant.convert import (
     drive_state_msg,
     joint_state_msg,
     plant_run_msg,
+    plant_ventilation_msg,
     sample_msg,
     sea_of,
     seconds,
@@ -40,6 +41,7 @@ from hydrosandbox.sensors.a121 import A121Value
 from hydrosandbox.sensors.a212 import A212Value
 from hydrosandbox.sensors.element import Sample, Status
 from hydrosandbox.sensors.vn300 import Vn300Value
+from hydrosandbox.sim.ventilation import UnitAir
 
 S = math.sqrt(0.5)
 
@@ -250,6 +252,42 @@ def test_truth_and_actuator_state_carry_the_record():
     assert state.stamp == truth.stamp  # a controller pairs the two by epoch and stamp
     joints = joint_state_msg(record)
     assert (list(joints.name), list(joints.position)) == (["flap_port"], [0.05])
+
+
+def test_plant_ventilation_has_the_units_in_order_and_zeros_with_no_record_of_them():
+    units = ("strut", "half")
+    sides = (("starboard", "port"), ("up", "down"))
+    strip_unit = np.array([1, 0, 0])
+    air = {"strut": UnitAir(air=-0.5, load=-0.7, start_ratio=0.6, stay_ratio=3.0, path="surface",
+                            reach=0.0, by_user=True),
+           "half": UnitAir(air=0.0, load=0.4, start_ratio=1.25, stay_ratio=2.0, path=None,
+                           reach=math.inf, by_user=False)}
+    record = dataclasses.replace(_record(time_s=2.0), ventilation=air,
+                                 air_since_s={"strut": 1.5})
+    message = plant_ventilation_msg(record, on=True, units=units, sides=sides,
+                                    strip_unit=strip_unit)
+    assert (message.stamp, message.epoch, message.on) == (stamp(2.0), 2, True)
+    assert list(message.units) == ["strut", "half"]
+    assert list(message.upper_side) == ["starboard", "up"]
+    assert list(message.lower_side) == ["port", "down"]
+    assert list(message.air) == [-0.5, 0.0]
+    assert list(message.reach) == [0.0, math.inf]
+    assert list(message.start_ratio) == pytest.approx([0.6, 1.25])
+    assert list(message.stay_ratio) == [3.0, 2.0]
+    assert list(message.path) == ["surface", ""]
+    assert list(message.by_user) == [True, False]
+    assert list(message.air_age_s) == [0.5, 0.0]
+    assert list(message.strip_unit) == [1, 0, 0]
+    # Step 0 and a fault: the record has no ventilation, the message still has each unit.
+    empty = plant_ventilation_msg(_record(), on=True, units=units, sides=sides,
+                                  strip_unit=strip_unit)
+    assert list(empty.units) == ["strut", "half"] and list(empty.strip_unit) == [1, 0, 0]
+    assert [list(v) for v in (empty.air, empty.reach, empty.start_ratio, empty.stay_ratio,
+                              empty.air_age_s)] == [[0.0, 0.0]] * 5
+    assert list(empty.path) == ["", ""] and list(empty.by_user) == [False, False]
+    off = plant_ventilation_msg(_record(), on=False, units=(), sides=(),
+                                strip_unit=np.zeros(0, dtype=np.int64))
+    assert not off.on and list(off.units) == [] == list(off.strip_unit) == list(off.air)
 
 
 def test_diagnostics_have_one_status_per_health_kind_one_for_the_notes_and_the_timing():

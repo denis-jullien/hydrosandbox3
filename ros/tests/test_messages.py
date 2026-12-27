@@ -12,13 +12,14 @@ from hs_interfaces.msg import (
     PlantRun,
     PlantSea,
     PlantTruth,
+    PlantVentilation,
     RadarSample,
     SeaTable,
     SurfaceSample,
     ViewLoads,
     Vn300Sample,
 )
-from hs_interfaces.srv import Step
+from hs_interfaces.srv import StartAir, Step
 
 from hydrosandbox.sensors.a121 import A121Value
 from hydrosandbox.sensors.a212 import A212Value
@@ -75,6 +76,14 @@ EXPECTED = {
         "stamp": TIME, "epoch": "uint32", "before": "hs_interfaces/SeaTable",
         "after": "hs_interfaces/SeaTable", "fade_start_s": "double", "fade_length_s": "double",
     },
+    PlantVentilation: {
+        "stamp": TIME, "epoch": "uint32", "on": "boolean", "units": "sequence<string>",
+        "upper_side": "sequence<string>", "lower_side": "sequence<string>",
+        "air": "sequence<float>", "reach": "sequence<float>", "start_ratio": "sequence<float>",
+        "stay_ratio": "sequence<float>", "path": "sequence<string>",
+        "by_user": "sequence<boolean>", "air_age_s": "sequence<float>",
+        "strip_unit": "sequence<int32>",
+    },
     ViewLoads: {"stamp": TIME, "epoch": "uint32", "strip_force_n": "sequence<float>"},
     SeaTable: {
         "amplitude_m": "sequence<double>", "omega_rads": "sequence<double>",
@@ -92,6 +101,12 @@ def test_the_fields_of_the_step_service():
     assert Step.Request.get_fields_and_field_types() == {"steps": "uint32"}
     assert Step.Response.get_fields_and_field_types() == {"success": "boolean",
                                                           "message": "string"}
+
+
+def test_the_fields_of_the_start_air_service():
+    assert StartAir.Request.get_fields_and_field_types() == {"unit": "string", "side": "string"}
+    assert StartAir.Response.get_fields_and_field_types() == {"success": "boolean",
+                                                              "message": "string"}
 
 
 def test_each_field_of_the_vn300_value_is_a_field_of_the_vn300_sample():

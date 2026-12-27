@@ -5,9 +5,12 @@ core.
     ros2 run hs_plant plant --ros-args -p run:=<run file> [-p mode:=lockstep]
 
 Parameters: `run` (the path of the run file; necessary), `mode` (`"realtime"` or `"lockstep"`),
-`realtime_factor` (1.0), `command_timeout_s` (0.2) and `sea_fade_s` (5.0) of `Plant`. The run
-file is loaded in the constructor: a run file or a parameter that is not valid stops the node at
-start with the reason (`main` writes it and gives the exit code 1). At the end of the start the
+`realtime_factor` (1.0), `command_timeout_s` (0.2) and `sea_fade_s` (5.0) of `Plant`, and
+`ventilation` (`""`, the default: the run file decides; `"on"` or `"off"`:
+`plant.with_ventilation`; a bool is taken as `"on"` or `"off"`, because `-p ventilation:=on` of
+a command line is a bool). The run file is loaded in the constructor: a run file or a parameter
+that is not valid stops the node at start with the reason (`main` writes it and gives the exit
+code 1). At the end of the start the
 node makes the warm step of the core (`Plant.warm`, ruling P19): one throwaway step, so that the
 first real step of the process is in time; its wall time goes to the log.
 
@@ -36,8 +39,9 @@ Pacing:
 - `/diagnostics`: when the health kinds or the notes of the record change, at most 10 messages
   per second (`DiagnosticsPace`, ruling P20): a change inside 0.1 s of the message before is
   held and goes out with the newest record when the 0.1 s are done (a change that lasts less
-  can thus not be seen); a fault (an ERROR status) goes out at once. The note "sea refused" is
-  for one event: the node keeps it for the next message, so it goes out exactly one time. With no
+  can thus not be seen); a fault (an ERROR status) goes out at once. The notes "sea refused" and
+  "start of air refused" are for one event: the core has each in the record of one step only, so
+  the node keeps it for the next message, and it goes out exactly one time. With no
   change, one time per second of wall time. The status "timing" has the counts and the sums of the
   wall times of the steps from the start, and the largest wall time of one step since the message
   before.
@@ -47,14 +51,18 @@ its `t_sample_s`); `/fcs/plant/truth`; `/fcs/actuators/state`; `/fcs/plant/run` 
 local: the identity of the run and the pause state, at the end of the start, after each reset
 and after each change of the pause; not for each step); `/fcs/plant/sea` (transient local: the sea
 in use with its fade, at the end of the start, after each accepted `/fcs/sea` and after each
-reset); `/fcs/view/loads`
+reset); `/fcs/plant/ventilation` (transient local: the air of each unit, at the end of the start,
+after each reset and when the set of units with air changes; while it has a reader, also at most
+each `VIEW_PERIOD_S` of sim time, and about each `POSE_REPEAT_S` of wall time while the plant is
+paused or waits, with the record of now); `/fcs/view/loads`
 (the strip forces, at most each `VIEW_PERIOD_S` of sim time and only while it has a reader);
 `/fcs/plant/drive` (only for a run with a drive: the signals of the drive, same stamp and epoch
 as the truth of the step);
 `/fcs/actuators/command` (in);
 `/fcs/sea` (in, transient local); `/diagnostics`; `/tf` (`map` ENU to `base_link` FLU);
 `/joint_states`. Services: `/fcs/plant/reset`, `/fcs/plant/pause`, `/fcs/plant/step` (only while
-paused).
+paused), `/fcs/plant/start_air` (`Plant.start_air`: the air starts at the next step that is made;
+the response has the reason of a refusal).
 """
 
 import math
@@ -70,10 +78,12 @@ from hs_interfaces.msg import (
     PlantRun,
     PlantSea,
     PlantTruth,
+    PlantVentilation,
     SeaTable,
     ViewLoads,
 )
-from hs_interfaces.srv import Step
+from hs_interfaces.srv import StartAir, Step
+from rcl_interfaces.msg import ParameterDescriptor
 from rclpy.clock import Clock as SteadyClock
 from rclpy.clock_type import ClockType
 from rclpy.node import Node
@@ -95,6 +105,7 @@ from hs_plant.convert import (
     joint_state_msg,
     plant_run_msg,
     plant_sea_msg,
+    plant_ventilation_msg,
     sample_msg,
     sea_of,
     sensor_publication,
@@ -106,7 +117,7 @@ from hs_plant.convert import (
 from hs_plant.diagnostics import DiagnosticsPace
 from hs_plant.entry import run_node
 from hydrosandbox.errors import HsError
-from hydrosandbox.plant import Plant, StepRecord, load_run
+from hydrosandbox.plant import Plant, StepRecord, load_run, with_ventilation
 
 __all__ = [
     "COMMAND_QOS",
@@ -123,7 +134,8 @@ task 8 of the plan: a 400 Hz sensor; no source for the limit). A step of 12.5 ms
 it: with depth 1 about half of them were lost."""
 
 VIEW_PERIOD_S = 0.050
-"""The least sim time between two messages of `/fcs/view/loads` (live desk design 6.3)."""
+"""The least sim time between two messages of `/fcs/view/loads` (live desk design 6.3), and
+between two periodic messages of `/fcs/plant/ventilation`."""
 
 MAX_STEPS_PER_CALL = 2000
 """The largest count of steps of one call of `/fcs/plant/step` (ruling P16): 10 s of sim time at
@@ -139,17 +151,22 @@ COMMAND_QOS = QoSProfile(depth=1, reliability=ReliabilityPolicy.RELIABLE)
 command counts."""
 _LATCHED = QoSProfile(depth=1, reliability=ReliabilityPolicy.RELIABLE,
                       durability=DurabilityPolicy.TRANSIENT_LOCAL)
-"""The QoS of `/fcs/sea` (in), `/fcs/plant/run` and `/fcs/plant/sea` (out): a reader that starts
-later gets the last message."""
+"""The QoS of `/fcs/sea` (in), `/fcs/plant/run`, `/fcs/plant/sea` and `/fcs/plant/ventilation`
+(out): a reader that starts later gets the last message."""
 _VIEW = QoSProfile(depth=1, reliability=ReliabilityPolicy.RELIABLE)
 """The QoS of `/fcs/view/loads`: a slow page gets the newest message only."""
 _MODES = ("realtime", "lockstep")
 _SEA_REFUSED = "sea refused: "
 """The start of the note of a refused sea, of the core (`Plant.set_sea`) and of the node."""
+_AIR_REFUSED = "start of air refused: "
+"""The start of the note of the core for a start of air that became impossible before its step."""
+_EVENT_NOTES = (_SEA_REFUSED, _AIR_REFUSED)
+"""The notes of one event: the node sends each one time (`_note_once`)."""
 POSE_REPEAT_S = 1.0
 """The wall time between two repeats of the pose on `/tf` while the plant is paused (no source;
 the value of R-T8 of `hs_scene`). Also the wall time between two repeats of the record of a
-lockstep plant that waits at a step above 0 (command order design, section 9 ruling 1)."""
+lockstep plant that waits at a step above 0 (command order design, section 9 ruling 1), and of
+`/fcs/plant/ventilation` while the plant is paused or waits."""
 
 
 class StartFailure(Exception):
@@ -181,7 +198,10 @@ class PlantNode(Node):
             raise StartFailure(f"mode={mode!r}; give one of {', '.join(_MODES)}")
         if not (math.isfinite(factor) and factor > 0.0):
             raise StartFailure(f"realtime_factor={factor!r}; give a finite value above 0")
+        ventilation = self._ventilation_setting()
         run = load_run(path)
+        if ventilation:
+            run = with_ventilation(run, ventilation)
         self._run = run
         self._run_file = Path(path).expanduser().resolve()  # the file that load_run loads
         self._mode = mode
@@ -210,6 +230,10 @@ class PlantNode(Node):
                                                       RELIABLE_QOS)
         self._identity = self.create_publisher(PlantRun, "/fcs/plant/run", _LATCHED)
         self._sea = self.create_publisher(PlantSea, "/fcs/plant/sea", _LATCHED)
+        self._ventilation = self.create_publisher(PlantVentilation, "/fcs/plant/ventilation",
+                                                  _LATCHED)
+        # (epoch, time, units with air) of its last message
+        self._aired: tuple[int, float, frozenset[str]] = (0, 0.0, frozenset())
         self._view_loads = self.create_publisher(ViewLoads, "/fcs/view/loads", _VIEW)
         self._viewed: tuple[int, float] | None = None  # (epoch, time) of its last message
         self._diagnostics = self.create_publisher(DiagnosticArray, "/diagnostics", RELIABLE_QOS)
@@ -221,6 +245,7 @@ class PlantNode(Node):
         self.create_service(Trigger, "/fcs/plant/reset", self._on_reset)
         self.create_service(SetBool, "/fcs/plant/pause", self._on_pause)
         self.create_service(Step, "/fcs/plant/step", self._on_step)
+        self.create_service(StartAir, "/fcs/plant/start_air", self._on_start_air)
 
         self._paused = False
         self._waited: tuple[int, int] | None = None  # by `_on_pose_repeat`
@@ -246,6 +271,18 @@ class PlantNode(Node):
         self._publish_diagnostics(self._plant.record)
         self._publish_run()
         self._publish_sea()
+        self._publish_ventilation(self._plant.record)
+
+    def _ventilation_setting(self) -> str:
+        """The parameter `ventilation`: "", "on" or "off" (module docstring)."""
+        given = self.declare_parameter("ventilation", "",
+                                       ParameterDescriptor(dynamic_typing=True)).value
+        if isinstance(given, bool):
+            return "on" if given else "off"
+        if given not in ("", "on", "off"):
+            raise StartFailure(f"ventilation={given!r}; give on or off, or no value (the run "
+                               "file decides)")
+        return str(given)
 
     def destroy_node(self) -> None:
         """Close the drive of the plant, then destroy the node. It closes the drive also after an
@@ -276,10 +313,14 @@ class PlantNode(Node):
     def _on_pose_repeat(self) -> None:
         plant = self._plant
         waited, self._waited = self._waited, _waits_above_step_0(plant)
-        if self._waited is not None and self._waited == waited:
+        repeats = self._waited is not None and self._waited == waited
+        if repeats:
             self._publish(plant.record, samples=False)  # the pose on `/tf` is a part of it
         elif self._paused:
             self._tf.publish(TFMessage(transforms=[tf_of(plant.record)]))
+        if ((self._paused or repeats or _waits_at_step_0(plant))
+                and self._ventilation.get_subscription_count() > 0):
+            self._publish_ventilation(plant.record)
 
     def _step_and_publish(self, deadline_ns: int | None = None) -> bool:
         """One step and its publication when `Plant.ready()`; False when the plant makes no step.
@@ -299,6 +340,9 @@ class PlantNode(Node):
         self._worst_step_ns = max(self._worst_step_ns or 0, stepped_ns - start_ns)
         self._worst_publish_ns = max(self._worst_publish_ns or 0, end_ns - stepped_ns)
         self._late_since_publish = self._late_since_publish or late
+        refused = tuple(note for note in record.notes if note.startswith(_AIR_REFUSED))
+        if refused:
+            self._note_once(*refused)
         self._diagnostics_on_change(record)
         return True
 
@@ -323,6 +367,8 @@ class PlantNode(Node):
             self._drive_state.publish(drive_state_msg(record))
         self._tf.publish(TFMessage(transforms=[tf_of(record)]))
         self._joints.publish(joint_state_msg(record))
+        if self._ventilation_is_due(record):
+            self._publish_ventilation(record)
         if self._view_is_due(record):
             self._view_loads.publish(view_loads_msg(record))
             self._viewed = (record.epoch, record.time_s)
@@ -335,6 +381,25 @@ class PlantNode(Node):
         if self._viewed is None or self._viewed[0] != record.epoch:
             return True
         return record.time_s - self._viewed[1] >= VIEW_PERIOD_S - 0.5 * self._plant.dt_s
+
+    def _ventilation_is_due(self, record: StepRecord) -> bool:
+        """True when the last message of `/fcs/plant/ventilation` is of another epoch or of other
+        units with air, or when the topic has a reader and the message is `VIEW_PERIOD_S` old
+        (less half a step, as `_view_is_due`)."""
+        epoch, time_s, units = self._aired
+        if record.epoch != epoch or record.air_since_s.keys() != units:
+            return True
+        if self._ventilation.get_subscription_count() == 0:
+            return False
+        return record.time_s - time_s >= VIEW_PERIOD_S - 0.5 * self._plant.dt_s
+
+    def _publish_ventilation(self, record: StepRecord) -> None:
+        """The air of each unit in `record` on `/fcs/plant/ventilation`."""
+        plant = self._plant
+        self._ventilation.publish(plant_ventilation_msg(
+            record, on=plant.ventilation_on, units=plant.air_units, sides=plant.air_sides,
+            strip_unit=plant.strip_unit))
+        self._aired = (record.epoch, record.time_s, frozenset(record.air_since_s))
 
     def _publish_run(self) -> None:
         """The identity of the run and the pause state on `/fcs/plant/run` (studio live design
@@ -386,9 +451,12 @@ class PlantNode(Node):
         if reason is None:
             self._publish_sea()
             return
-        # The core keeps its note for one step only, so the node keeps the note for the next
-        # message (at once when the pace allows it).
-        self._node_notes = (*self._node_notes, f"{_SEA_REFUSED}{reason}")
+        self._note_once(f"{_SEA_REFUSED}{reason}")
+
+    def _note_once(self, *notes: str) -> None:
+        """Put the notes of an event in the next `/diagnostics` message, one time (at once when
+        the pace allows it). The core has such a note in the record of one step only."""
+        self._node_notes = (*self._node_notes, *notes)
         if self._pace.change(self._now_ns(), fault=False):
             self._publish_diagnostics(self._plant.record)
 
@@ -413,6 +481,14 @@ class PlantNode(Node):
             self._publish_run()
         if self._lockstep and not self._paused:
             self._run_lockstep()
+        return response
+
+    def _on_start_air(self, request: StartAir.Request, response: StartAir.Response
+                      ) -> StartAir.Response:
+        reason = self._plant.start_air(request.unit, request.side or None)
+        response.success = reason is None
+        response.message = (f"air starts on {request.unit} at the next step" if reason is None
+                            else reason)
         return response
 
     def _on_step(self, request: Step.Request, response: Step.Response) -> Step.Response:
@@ -462,8 +538,9 @@ def _waits_above_step_0(plant: Plant) -> tuple[int, int] | None:
 
 
 def _state_notes(record: StepRecord) -> tuple[str, ...]:
-    """The notes of a record without those of a refused sea, which the node sends itself."""
-    return tuple(note for note in record.notes if not note.startswith(_SEA_REFUSED))
+    """The notes of a record without those of one event (`_EVENT_NOTES`), which the node sends
+    itself."""
+    return tuple(note for note in record.notes if not note.startswith(_EVENT_NOTES))
 
 
 def _diagnostics_key(record: StepRecord) -> object:

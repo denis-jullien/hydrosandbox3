@@ -26,12 +26,13 @@ from hs_interfaces.msg import (
     PlantRun,
     PlantSea,
     PlantTruth,
+    PlantVentilation,
     RadarSample,
     SeaTable,
     ViewLoads,
     Vn300Sample,
 )
-from hs_interfaces.srv import Step
+from hs_interfaces.srv import StartAir, Step
 from hs_plant.convert import sea_of, seconds, stamp
 from hs_plant.diagnostics import DIAGNOSTICS_MIN_INTERVAL_NS, DIAGNOSTICS_PERIOD_NS, DiagnosticsPace
 from hs_plant.plant_node import MAX_STEPS_PER_CALL, POSE_REPEAT_S, PlantNode, StartFailure
@@ -39,7 +40,16 @@ from rclpy.executors import SingleThreadedExecutor
 from rclpy.node import Node
 from rclpy.parameter import Parameter
 from rclpy.qos import DurabilityPolicy, QoSProfile, ReliabilityPolicy
-from ros_minipoc import DRIVES, TEST_PERIOD_S, CountDrive, made, run_file, trim_command
+from ros_minipoc import (
+    DRIVES,
+    TEST_PERIOD_S,
+    CountDrive,
+    boat_command,
+    boat_run_file,
+    made,
+    run_file,
+    trim_command,
+)
 from rosgraph_msgs.msg import Clock
 from std_srvs.srv import SetBool, Trigger
 from tf2_msgs.msg import TFMessage
@@ -117,10 +127,11 @@ class Loop:
             self.executor.spin_once(timeout_sec=0.01)
 
     def command(self, *, epoch: int = 0, answers_step: int = -1,
-                values: tuple[float, ...] | None = None) -> None:
-        """Send the command of the trim (or `values`), stamped with the time of the last true
-        state."""
-        names, trim_values = trim_command()
+                values: tuple[float, ...] | None = None,
+                command: tuple[tuple[str, ...], tuple[float, ...]] | None = None) -> None:
+        """Send the command of the trim (or `values`, or the names and values `command` of
+        another run), stamped with the time of the last true state."""
+        names, trim_values = trim_command() if command is None else command
         values = trim_values if values is None else values
         stamp_s = seconds(self.truths[-1].stamp) if self.truths else 0.0
         self.commands.publish(ActuatorCommand(
@@ -847,3 +858,237 @@ def test_a_plain_drive_error_stops_as_before_and_destroy_node_still_closes_the_d
     lp.plant.destroy_node()
     assert plants and all(d.closed >= 1 for d in plants)
     assert plants[-1].closed == 1
+
+
+# ventilation (near-surface and tip ventilation design 5.2) -------------------------------------
+
+STRUT = "front_strut"
+"""A strut of the reference boat that keeps air with a sway of `SWAY_MS`."""
+SWAY_MS = 1.5
+"""As `_slip` of tests/plant/test_core.py: no strut starts by the rule, air that the user starts
+stays."""
+
+
+@pytest.fixture
+def boat(tmp_path) -> Iterator[Callable[..., Loop]]:
+    """As `loop`, with the run of the ventilation tests (`ros_minipoc.boat_run`)."""
+    made_loops: list[Loop] = []
+
+    def make(**parameters: Any) -> Loop:
+        given = {"run": str(boat_run_file(tmp_path)), "realtime_factor": 2.0, **parameters}
+        plant = PlantNode(parameter_overrides=[Parameter(k, value=v) for k, v in given.items()])
+        made_loops.append(Loop(plant))
+        return made_loops[-1]
+
+    yield make
+    for each in made_loops:
+        each.close()
+
+
+def _listen_air(lp: Loop) -> list[PlantVentilation]:
+    """A reader of `/fcs/plant/ventilation` that starts now."""
+    got: list[PlantVentilation] = []
+    lp.node.create_subscription(PlantVentilation, "/fcs/plant/ventilation", got.append, LATCHED)
+    return got
+
+
+def _fly(lp: Loop, step: int = 5) -> None:
+    """Send the command of the trim of the boat and fly to `step`."""
+    lp.spin_until(lambda: len(lp.truths) >= 1)
+    lp.command(command=boat_command())
+    lp.spin_until(lambda: lp.truths[-1].step >= step)
+
+
+def _slip(lp: Loop, monkeypatch: pytest.MonkeyPatch) -> list[Any]:
+    """Give each step of the plant a sway of `SWAY_MS` from now and, when the plant is not
+    paused, fly 3 such steps: the start of air uses the angle of the step before. The list gets
+    the record of each step from now."""
+    core = lp.plant.plant
+    real = core.step
+    records: list[Any] = []
+
+    def step() -> Any:
+        core._state[hs.flight.sway] = SWAY_MS
+        records.append(real())
+        return records[-1]
+
+    monkeypatch.setattr(core, "step", step)
+    if not lp.plant._paused:
+        lp.spin_until(lambda: len(records) >= 3)
+    return records
+
+
+def _start_air(lp: Loop, unit: str, side: str = "") -> Any:
+    return lp.call(StartAir, "/fcs/plant/start_air", StartAir.Request(unit=unit, side=side))
+
+
+def _step_once(lp: Loop) -> None:
+    assert lp.call(Step, "/fcs/plant/step", Step.Request(steps=1)).success
+
+
+def test_the_ventilation_message_has_the_units_and_the_strips(boat, monkeypatch):
+    lp = boat(ventilation="on")
+    got = _listen_air(lp)
+    lp.spin_until(lambda: len(got) >= 1)
+    core = lp.plant.plant
+    first = got[0]
+    n = len(core.air_units)
+    assert (first.on, first.epoch, seconds(first.stamp)) == (True, 0, 0.0)
+    assert tuple(first.units) == core.air_units and STRUT in first.units
+    assert tuple(zip(first.upper_side, first.lower_side, strict=True)) == core.air_sides
+    assert [list(v) for v in (first.air, first.reach, first.start_ratio, first.stay_ratio,
+                              first.air_age_s)] == [[0.0] * n] * 5
+    assert list(first.path) == [""] * n and list(first.by_user) == [False] * n
+    assert list(first.strip_unit) == core.strip_unit.tolist()
+    forces: list[Any] = []
+    real = core.step
+    monkeypatch.setattr(core, "step", lambda: (forces.append(real()), forces[-1])[1])
+    _fly(lp)
+    assert len(first.strip_unit) == len(forces[-1].strip_force_n)  # one for each strip
+    _slip(lp, monkeypatch)
+    assert _start_air(lp, STRUT).success
+    k = list(first.units).index(STRUT)
+    lp.spin_until(lambda: got[-1].air_age_s[k] > 0.2)
+    last = got[-1]
+    record = next(r for r in forces if stamp(r.time_s) == last.stamp)
+    assert last.air_age_s[k] == pytest.approx(record.time_s - record.air_since_s[STRUT], abs=1e-6)
+    air = record.ventilation[STRUT]
+    assert air.air != 0.0 and last.air[k] == pytest.approx(air.air, rel=1e-6)
+    assert (last.path[k], last.by_user[k]) == (air.path or "", True)
+    assert last.start_ratio[k] == pytest.approx(air.start_ratio, rel=1e-6)
+    assert last.stay_ratio[k] == pytest.approx(air.stay_ratio, rel=1e-6)
+
+
+def test_the_ventilation_goes_out_each_50_ms_with_a_reader_and_only_on_a_change_without(
+        boat, monkeypatch):
+    lp = boat(ventilation="on")
+    sent: list[PlantVentilation] = []
+    real = lp.plant._ventilation.publish
+    monkeypatch.setattr(lp.plant._ventilation, "publish",
+                        lambda m: (sent.append(m), real(m)))
+    _fly(lp, 40)
+    assert sent == []  # no reader, no periodic message
+    k = lp.plant.plant.air_units.index(STRUT)
+    records = _slip(lp, monkeypatch)
+    assert sent == []
+    assert _start_air(lp, STRUT).success
+    lp.spin_until(lambda: lp.truths[-1].step >= 80)
+    # One message for each change of the units with air, and no other.
+    sets = [frozenset(), *(frozenset(r.air_since_s) for r in records)]
+    changed = [r for r, a, b in zip(records, sets, sets[1:], strict=False) if a != b]
+    assert changed and [m.stamp for m in sent] == [stamp(r.time_s) for r in changed]
+    assert sent[0].air[k] != 0.0 and len(sent) < 4 < len(records) // 5  # not each 50 ms
+    _listen_air(lp)
+    lp.spin_until(lambda: lp.plant._ventilation.get_subscription_count() > 0)
+    before = len(sent)
+    lp.spin_until(lambda: len(sent) >= before + 4)
+    times = [seconds(m.stamp) for m in sent[before:]]
+    gaps = np.diff(times)
+    assert np.all((gaps > 0.05 - 0.0025) & (gaps < 0.055 + 0.0025)), gaps
+
+
+def test_a_late_reader_and_a_paused_plant_have_the_ventilation(boat):
+    lp = boat(ventilation="on")
+    _fly(lp)
+    _pause(lp, True)
+    lp.spin_for(0.1)
+    last = lp.truths[-1]
+    got = _listen_air(lp)  # a desk that connects during the pause
+    lp.spin_until(lambda: len(got) >= 1, 0.5 * POSE_REPEAT_S)  # the latched message
+    count = len(got)
+    lp.spin_until(lambda: len(got) >= count + 2, 3.5 * POSE_REPEAT_S)
+    assert got[-1].stamp == last.stamp and tuple(got[-1].units) == lp.plant.plant.air_units
+    count = len(got)
+    lp.spin_for(2.5 * POSE_REPEAT_S)
+    assert 1 <= len(got) - count <= 3  # about one for each period
+
+
+def test_a_plant_that_waits_has_the_ventilation(boat):
+    lp = boat(mode="lockstep")
+    got = _listen_air(lp)
+    lp.spin_until(lambda: len(got) >= 3, 4.0 * POSE_REPEAT_S)  # at step 0
+    lp.command(answers_step=0, command=boat_command())
+    lp.spin_until(lambda: "waits for the answer of step 10" in lp.notes())
+    lp.spin_for(0.1)
+    count = len(got)
+    lp.spin_until(lambda: len(got) >= count + 2, 4.0 * POSE_REPEAT_S)
+    assert lp.truths[-1].step == 10
+
+
+def test_the_service_starts_air_and_gives_the_reason_of_a_refusal(boat, monkeypatch):
+    lp = boat(ventilation="on")
+    got = _listen_air(lp)
+    early = _start_air(lp, STRUT)
+    assert not early.success and "no step" in early.message
+    _fly(lp)
+    _pause(lp, True)
+    unknown, side = _start_air(lp, "x"), _start_air(lp, STRUT, "port")
+    assert not unknown.success and "there is no unit 'x'" in unknown.message
+    assert not side.success and side.message.endswith("(or None: the low-pressure side)")
+    _slip(lp, monkeypatch)
+    _step_once(lp)  # the start of air uses the angle of the step before
+    started = _start_air(lp, STRUT, "lower")
+    assert started.success and STRUT in started.message
+    _step_once(lp)
+    k = lp.plant.plant.air_units.index(STRUT)
+    lp.spin_until(lambda: got[-1].by_user[k])
+    assert got[-1].air[k] < 0.0  # the lower side
+    assert lp.call(Trigger, "/fcs/plant/reset", Trigger.Request()).success
+    lp.spin_until(lambda: got[-1].epoch == 1)
+    assert not any(got[-1].air) and not any(got[-1].by_user)
+
+
+def test_a_refused_start_of_air_just_after_a_message_is_on_diagnostics_exactly_one_time(
+        boat, monkeypatch):
+    # The note of the core is in the record of one step only, as for a refused sea.
+    lp = boat(ventilation="on")
+    _fly(lp)
+    _pause(lp, True)
+    now_ns = lp.plant._now_ns()
+    monkeypatch.setattr(lp.plant, "_now_ns", lambda: now_ns)
+    lp.plant._publish_diagnostics(lp.plant.plant.record)
+    assert _start_air(lp, STRUT).success
+    monkeypatch.setattr(lp.plant.plant._sim, "air_refusal", lambda state, start: "a reason")
+    _step_once(lp)
+    _step_once(lp)  # the record of this step does not have the note
+    assert lp.plant.plant.record.notes == ()
+
+    def refusals() -> int:
+        return sum(note.count("start of air refused: a reason") for note in lp.notes())
+
+    lp.spin_for(0.1)
+    assert refusals() == 0  # held: the last message is 0 ms old
+    now_ns += DIAGNOSTICS_MIN_INTERVAL_NS
+    lp.spin_until(lambda: refusals() > 0, 5.0)
+    for _ in range(2):
+        count = len(lp.notes())
+        now_ns += DIAGNOSTICS_PERIOD_NS
+        lp.spin_until(lambda count=count: len(lp.notes()) > count, 5.0)
+    assert refusals() == 1
+
+
+def test_the_parameter_ventilation_wins_over_the_run_file(boat, tmp_path):
+    def message(**parameters: Any) -> PlantVentilation:
+        lp = boat(**parameters)
+        got = _listen_air(lp)
+        lp.spin_until(lambda: len(got) >= 1)
+        lp.close()  # else a later reader gets the latched message of this node too
+        return got[0]
+
+    for parameters in ({}, {"ventilation": ""}, {"ventilation": "off"}, {"ventilation": False}):
+        off = message(**parameters)
+        assert not off.on and list(off.units) == [] and list(off.strip_unit) == []
+        assert list(off.air) == [] and list(off.upper_side) == []
+    # `-p ventilation:=on` of a command line is a YAML bool.
+    for value in ("on", True):
+        on = message(ventilation=value)
+        assert on.on and STRUT in on.units
+    for value in ("yes", 1):
+        with pytest.raises(StartFailure, match=f"ventilation={value!r}"):
+            PlantNode(parameter_overrides=[
+                Parameter("run", value=str(boat_run_file(tmp_path))),
+                Parameter("ventilation", value=value)])
+    # The run of the other tests has no table, so it cannot have the rule.
+    with pytest.raises(HsError, match="needs section tables"):
+        PlantNode(parameter_overrides=[Parameter("run", value=str(run_file(tmp_path))),
+                                       Parameter("ventilation", value="on")])
