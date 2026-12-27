@@ -1693,3 +1693,54 @@ def test_the_lift_of_a_wing_with_air_is_that_of_air_to_the_strut(group):
     for case in points[group::4]:
         made = foil(case)
         assert abs(made.air - case[4]) < abs(made.whole - case[4])
+
+
+# A faired end of a strut (design 2026-12-27, air from a strut): its air does not go to the foil.
+
+def _faired_rule(ends: tuple[str, ...], struts: tuple[float, ...] = (0.0,),
+                 up: bool = False) -> FlightAir:
+    """`_rule` with `faired_ends` = `ends` on the first strut. `up`: this strut is written from
+    the foil up, so its low end is its first one."""
+    craft = _craft(struts)
+    leg = craft.part("strut_0", hs.Strut)
+    if up:
+        assert leg.ends_on is not None
+        leg = replace(leg, sections=leg.sections[::-1], ends_on={"first": leg.ends_on["last"]})
+    leg = replace(leg, faired_ends=ends)
+    return _rule_of(hs.Craft("air", axes=hs.Axes.BODY, body=craft.body, parts=[
+        leg if part.name == "strut_0" else part for part in craft.parts]))
+
+
+@pytest.mark.parametrize("slip_deg", [25.0, -25.0])
+def test_the_air_of_a_strut_stops_at_a_faired_end(slip_deg):
+    flight = _Flight(_faired_rule(("last",)))
+    fly: dict[str, Any] = {"slip_deg": slip_deg, "strut_0": flight.suction(slip_deg)}
+    lines = _ventilate(flight, 3 * CHANGE_STEPS, alpha_deg=1.12 * TIP_BACK_DEG, **fly)
+    assert _kinds(lines) == [(VENTILATION_STARTED_KIND, "strut_0")]
+    assert abs(flight.of("strut_0").air) == 1.0
+    for half in _near(flight, slip_deg):
+        assert flight.of(half).air == 0.0 and flight.of(half).path is None
+
+
+def test_a_faired_end_does_not_change_the_start_at_the_tip():
+    lines = []
+    for rule in (_rule(), _faired_rule(("last",))):
+        flight = _Flight(rule)
+        height = _height(rule, 10.0, 0.5)
+        lines.append(_kinds(flight.step(height_m=height, roll_deg=10.0,
+                                        alpha_deg=1.1 * TIP_START_DEG)[1]))
+    assert lines[0] == lines[1] == [(VENTILATION_STARTED_KIND, "foil port half")]
+
+
+@pytest.mark.parametrize(("ends", "up", "feeds"), [
+    ((), False, 2), (("last",), False, 0), (("first",), False, 2), (("first", "last"), False, 0),
+    ((), True, 2), (("first",), True, 0), (("last",), True, 2)])
+def test_only_a_fairing_at_the_low_end_stops_the_air(ends, up, feeds):
+    assert len(_faired_rule(ends, up=up)._feeds) == feeds
+
+
+def test_a_fairing_of_one_strut_does_not_stop_the_air_of_the_other():
+    rule = _faired_rule(("last",), (-0.25, 0.25))
+    assert [(rule.names[f.foil], rule.names[f.strut]) for f in rule._feeds] == [
+        ("foil middle", "strut_1"), ("foil starboard half", "strut_1")]
+    assert rule.names == _rule((-0.25, 0.25)).names

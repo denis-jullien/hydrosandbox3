@@ -57,7 +57,10 @@ def aft_unit(side: str, y_m: float) -> tuple[list[hs.Part], hs.Joint, hs.Joint]:
     elevator = file.foil(f"elevator_{side}", on=rake,
                          elements=("AftElevatorPort", "AftElevatorStbd"))
     return ([elevator,
-             file.strut(f"rudder_{side}", "AftStrut", on=rake, ends_on={"last": elevator})],
+             file.strut(f"rudder_{side}", "AftStrut", on=rake, ends_on={"last": elevator},
+                        # The real boat has a fairing at this joint (Denis, 2026-12-27). Its
+                        # shape is not here; this only stops the air of the rudder.
+                        faired_ends=("last",))],
             yaw, rake)
 
 

@@ -569,18 +569,20 @@ class FoilFile:
         on: Joint | Mount | None = None,
         ends_on: Mapping[str, Foil | Strut] | None = None,
         end_gap_m: Mapping[str, float] | None = None,
+        faired_ends: tuple[str, ...] = (),
         joint_gap_m: float = JOINT_M,
         joint_angle_deg: float = 0.0,
     ) -> Strut:
         """A strut made from `elements` (the order of the span). A strut has no incidence. A
         strut of one element always runs from the `t = 0` end of the element to its `t = 1`
         end: only the order of two elements or more can show that an element is reversed.
-        `ends_on`, `end_gap_m`, `joint_gap_m` and `joint_angle_deg`: as for `foil`."""
+        `ends_on`, `end_gap_m`, `joint_gap_m` and `joint_angle_deg`: as for `foil`. `faired_ends`:
+        as for `hs.Strut`."""
         site = caller_site()
         source = self._source(owner_text("strut", str(name)), elements, 0.0, joint_gap_m,
                               joint_angle_deg, site)
         return Strut(name, source=source, on=on, ends_on=ends_on, end_gap_m=end_gap_m,
-                     declared_at=site)
+                     faired_ends=faired_ends, declared_at=site)
 
     def _source(self, owner: str, elements: object, incidence_deg: object,
                 joint_gap_m: object, joint_angle_deg: object, site: str) -> FoilSource:

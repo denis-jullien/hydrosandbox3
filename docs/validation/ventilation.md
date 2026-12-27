@@ -226,8 +226,37 @@ The lift of the 11 points with air (output of `foils`; `test_the_lift_of_a_wing_
   tests than its craft file, which has no fairing: there the lowest strip of the rudder covers only about the last 10 % of
   the chord of the elevator. The size and the shape of the fairing are not known here, so it is not shown that it stops the
   air: in `swales1974` the smallest hole in a fence removes its effect.
-- Air from a strut is a different case: the model gives it to one half of the foil. The photos of `duncan2023` show air on one
-  half and do not show the other one (section 9).
+- Air from a strut is a different case (next part).
+
+### Air of a strut and its foil
+
+A strut with air down to its lower end gives the air to one half of the foil: the half on the side of the strut with the air. A
+strut with a fairing at this end (`Strut.faired_ends`) gives none. The design is that of 2026-12-27, air from a strut.
+
+| Source | Test | Air on the foil |
+|---|---|---|
+| `duncan2023` | T-foil of a Waszp rudder, 4.5 m/s or less | 14 cases, from the strut to the tip. The photos show one half; the other one is not in the picture |
+| `duncan2023`, bulb at the joint | The same | No case. The count of runs with the bulb is not given |
+| `wetzel1965` | Wedge strut with a blunt base that ends in front of the trailing edge of the foil | The two halves |
+
+- Each strut of the MiniPOC, the POC and the SiFly ends behind the trailing edge of its foil, by 0.39 to 1.43 chords of the foil.
+  So none is like the strut of `wetzel1965`.
+- **The rule decides if the turn is lost.** Flights with air started by the user on the port rudder at 11 s, 7.5 m/s, 20
+  deg/s, 0.28 m, no ballast, one flight for each rule (`--unit rudder_port`):
+
+| Air of the rudder goes to | Largest slip, 11 to 13 s, deg | Turn rate, deg/s | Least lift of the port elevator, N | Units with air | |
+|---|---|---|---|---|---|
+| No half: **the MiniPOC file, with its fairing** | 5.1 | 19.4 to 20.9 | 37 | 1 | turn held |
+| One half: the model with no fairing | 7.1 | 19.4 to 21.3 | 15 | 2 | turn held |
+| The two halves: a trial, not in the model | 21.8 | -6.5 to 30.4 | -8 | 10 | turn lost |
+
+- **Only the two rudders of the MiniPOC state a fairing** (Denis, 2026-12-27). It is not known for its front struts, the POC and
+  the SiFly.
+- That a fairing stops all the air at each speed is a choice. The test had 4.5 m/s or less, the shape of the real fairing is not
+  known here, and a small gap can let air pass (`swales1974`).
+- The front part of the chord stays wet in the photos. The model has air on the full chord, so it can take too much lift away.
+- The flights of sections 6 and 7 before 2026-12-27 have no fairing in the craft file. Those with air on a rudder ("Air on
+  the rudder too") are thus for a MiniPOC with no fairing: with the present file its air does not go to the elevator.
 
 ### A tip near the surface
 

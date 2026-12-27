@@ -58,8 +58,12 @@ largest chord in each, so the rule does not look for the other part.
 
 **A foil part at a strut** gets the air of the strut when the strut is ventilated down to its lower
 end (the change is complete and its lowest strip is in the cavity), the part is on the side of the
-strut with the air (an assumption, no source), its angle is above `START_MARGIN tip_return_angle`
-(so there is a loop between the start and the return) and the cavity is not choked.
+strut with the air (the photos of `duncan2023` show one half; the other one is not in the
+picture), its angle is above `START_MARGIN tip_return_angle`
+(so there is a loop between the start and the return) and the cavity is not choked. A strut whose
+lower end has a fairing (`Strut.faired_ends`) gives no air to the foil: `duncan2023` saw air on the
+foil in 14 cases, none with a bulb at the joint (4.5 m/s or less; the count of runs with the bulb is
+not given). That it stops all air at each speed is a choice.
 Choked (`elata1967` eq. 23): `Fn_h <= 5 sqrt(C_CH)`,
 `C_CH = C_D sqrt(rho_air / rho) A / t^2`, with the drag coefficient and the area of the foil and
 the thickness of the strut. The part then gets no air from the strut until the strut starts again.
@@ -110,7 +114,7 @@ from numpy.typing import NDArray
 from hydrosandbox._checks import check_type, refused
 from hydrosandbox._site import caller_site
 from hydrosandbox.definition.craft import Craft
-from hydrosandbox.definition.parts import Strut
+from hydrosandbox.definition.parts import END_NAMES, Foil, Strut
 from hydrosandbox.handles import Signal
 from hydrosandbox.health import HealthLine, Kind
 from hydrosandbox.mesh.mesh import Mesh
@@ -418,7 +422,7 @@ class FlightAir:
         self._make_points(lay)
         self._make_angles(lay)
         self._legs = _Legs(lay, np.flatnonzero(struts).tolist())
-        self._make_feeds(lay, struts, joined)
+        self._make_feeds(lay, parts, joined)
         thick = strip_thickness(lay)
         self._thick = np.array([thick[self._unit == u].max() for u in range(len(self.names))])
         for index, feed in enumerate(self._feeds):
@@ -533,12 +537,15 @@ class FlightAir:
         self._span, self._span_group = np.array(span), np.array(group)
         self._root_gc = np.sqrt(G_MS2 * self._chord)
 
-    def _make_feeds(self, lay: Layout, struts: list[bool], joined: list[tuple[int, int, float]]
-                    ) -> None:
+    def _make_feeds(self, lay: Layout, parts: tuple[Foil | Strut, ...],
+                    joined: list[tuple[int, int, float]]) -> None:
         self._feeds: list[_Feed] = []
         for strut, foil, eta in joined:
             strips = np.flatnonzero(lay.strip_part == strut)
             low = int(strips[np.argmax(lay.strip_point[strips][:, 2])])
+            leg, end = parts[strut], END_NAMES[int(lay.strip_eta[low] > 0.5)]
+            if isinstance(leg, Strut) and end in leg.faired_ends:
+                continue  # the fairing stops the air (module docstring)
             normal = lay.normals[lay.te_ring[low]]
             units, inner = self._part_units[foil], self._cuts[foil]
             if eta in inner:

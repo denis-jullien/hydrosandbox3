@@ -256,6 +256,10 @@ Each place is in the axes of the file, with each joint at zero angle.
   this near another part and has no `ends_on` is a free tip: the mesh gives a warning
   (`hs.JunctionWarning`) that names the two parts. The rule is in the README, "Strip layout"
   under [Validation](../README.md#validation).
+- **A fairing at a joint.** `faired_ends=("last",)` on a strut says that the real boat has a
+  fairing or a bulb at this end. With `ventilation="on"` the air of the strut then does not go
+  to the foil. It adds no shape, no drag and no lift. The evidence and the limits are in
+  [ventilation](validation/ventilation.md), "Air of a strut and its foil".
 - **A stated gap.** A real file can have a strut that stops before the foil (for example, the
   part between them is inside a torpedo). `end_gap_m={"last": 0.06}`, with
   `ends_on={"last": elevator}`, says that the last end continues straight along its span, with

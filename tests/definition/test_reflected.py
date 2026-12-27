@@ -531,3 +531,12 @@ def test_a_joint_shared_by_two_parts_is_reflected_through_the_part_it_is_named_a
 def test_reflected_is_a_name_of_the_package():
     assert "reflected" in hs.__all__
     assert math.isclose(hs.reflected(stbd_elevator(), name="p").sections[0].le_m[1], -0.5)
+
+
+def test_a_reflected_strut_keeps_its_fairing_on_the_same_end_of_the_boat():
+    strut = hs.Strut("strut_stbd", (hs.Section((0.0, 0.3, 0.0), 0.08, AF0012),
+                                    hs.Section((0.0, 0.3, 0.6), 0.08, AF0012)),
+                     faired_ends=("last",))
+    image = hs.reflected(strut, name="strut_port")
+    assert isinstance(image, hs.Strut) and image.faired_ends == ("first",)
+    assert hs.reflected(image, name="strut_stbd").faired_ends == ("last",)

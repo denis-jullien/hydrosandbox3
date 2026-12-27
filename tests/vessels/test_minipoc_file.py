@@ -57,6 +57,15 @@ def test_the_craft_file_loads_from_another_folder(loaded, monkeypatch):
     assert {h.file for h in loaded.craft.hulls} == {ASSETS / "MINIPOC_2m_cut.stl"}
 
 
+def test_only_the_rudders_have_a_fairing_at_the_foil(loaded):
+    # Denis, 2026-12-27: the real boat has a fairing between each rudder and its elevator. The
+    # front struts have no statement: it is not known.
+    assert {part.name: part.faired_ends for part in loaded.craft.lifting_parts()
+            if isinstance(part, hs.Strut)} == {
+        "front_strut_port": (), "front_strut_stbd": (), "rudder_stbd": ("last",),
+        "rudder_port": ("last",)}
+
+
 def test_the_parts_the_mechanism_and_the_actuators(loaded):
     craft = loaded.craft
     assert craft.name == "minipoc" and craft.axes == hs.Axes("+x", "-y", "-z")

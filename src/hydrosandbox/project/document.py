@@ -31,7 +31,8 @@ the name of its class. A tuple becomes a list; it comes back as a tuple.
   `{"last": "front_foil"}`, or `null`. It is read only in the parts of a `Craft`: the names
   find the parts of the craft, and a part is made after the parts that it stands on. The
   `end_gap_m` of a `Foil` or a `Strut` (rule 3 of the POC craft design, 6.3) is a mapping from
-  an end to a length, `{"last": 0.16}`, when it is given; it is read with `ends_on`.
+  an end to a length, `{"last": 0.16}`, when it is given; it is read with `ends_on`. The
+  `faired_ends` of a `Strut` is a list of ends, `["last"]`, when it has one.
 - A `FirstOrder` gives `"name"`, `"drives"` (the names of its things), `"time_constant_s"`,
   `"limits"` and `"declared_at"`. It is read only in the `"actuators"` of a craft: the names
   find the things of the parts of the craft (`hydrosandbox.definition.craft.walk`). Each field
@@ -182,7 +183,7 @@ goes here, so that no saved identity moves."""
 _LEFT_OUT: Mapping[type, frozenset[str]] = MappingProxyType({
     Propeller: frozenset({"open_water"}),
     Foil: frozenset({"sections", "source", "panels", "end_gap_m"}),
-    Strut: frozenset({"sections", "source", "end_gap_m"}),
+    Strut: frozenset({"sections", "source", "end_gap_m", "faired_ends"}),
     Flap: frozenset({"span_m", "elements"}),
     Solve: frozenset((*SAMPLING_FIELDS, *LIFT_FIELDS, *SURFACE_FIELDS, *SEA_FIELDS,
                       *LOW_SPEED_FIELDS, *VENTILATION_FIELDS)),
@@ -193,7 +194,8 @@ _LEFT_OUT: Mapping[type, frozenset[str]] = MappingProxyType({
 """The fields that `to_document` leaves out at their default value (for a field of `_ABSENT`: at
 the value of that table; the document rule): a
 propeller with no open-water record, a typed part (no `source`), a part with a source (no
-`sections`), a foil with no moving panel, a foil or a strut with no `end_gap_m`, a flap with no
+`sections`), a foil with no moving panel, a foil or a strut with no `end_gap_m`,
+a strut with no `faired_ends`, a flap with no
 `span_m` and no `elements`, a solve with the default sampling, lift and free-surface settings,
 a captive or a prescribed case with no pose, a hull with no stern edge and no
 wave drag.
@@ -997,6 +999,7 @@ _PART_LAYERS: Mapping[str, Mapping[str, tuple[str, ...]]] = MappingProxyType({
         "on": (_SHAPE, _MECHANISM),
         "ends_on": (_SHAPE,),
         "end_gap_m": (_SHAPE,),
+        "faired_ends": (_SHAPE,),
     }),
     "Pod": MappingProxyType({
         "name": (_SHAPE, _MECHANISM),

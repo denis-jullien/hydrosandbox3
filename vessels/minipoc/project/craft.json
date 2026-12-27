@@ -357,6 +357,9 @@
    "ends_on": {
     "last": "elevator_stbd"
    },
+   "faired_ends": [
+    "last"
+   ],
    "name": "rudder_stbd",
    "on": {
     "at_m": [
@@ -586,6 +589,9 @@
    "ends_on": {
     "last": "elevator_port"
    },
+   "faired_ends": [
+    "last"
+   ],
    "name": "rudder_port",
    "on": {
     "at_m": [

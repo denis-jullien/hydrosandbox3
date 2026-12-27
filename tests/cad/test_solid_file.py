@@ -724,6 +724,7 @@ def test_a_stated_end_gap_reaches_the_parts_of_a_solid_file(solid_files):
     assert strut.end_gap_m == (("last", 0.05),)
     assert tip.end_gap_m == (("first", 0.02),)
     assert wing.end_gap_m is None
+    assert pair.strut("mast", "strut", faired_ends=("last",)).faired_ends == ("last",)
 
 
 def test_a_solid_placed_with_its_forward_axis_reversed_is_refused(solid_files):

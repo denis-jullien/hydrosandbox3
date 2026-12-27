@@ -761,16 +761,17 @@ class SolidFile:
         on: Joint | Mount | None = None,
         ends_on: Mapping[str, Foil | Strut] | None = None,
         end_gap_m: Mapping[str, float] | None = None,
+        faired_ends: tuple[str, ...] = (),
         inset_m: tuple[float, float] | None = None,
     ) -> Strut:
         """A strut cut from the solid `solid`, along body +z (from its top down to its foot).
         `inset_m`: the distances (m) of the two end cuts inside the ends of the box of the
         solid, in the order of `eta`: the top end (body z low) first, then the foot end.
-        `ends_on` and `end_gap_m`: as for `hs.Strut`."""
+        `ends_on`, `end_gap_m` and `faired_ends`: as for `hs.Strut`."""
         site = caller_site()
         source = self._source(owner_text("strut", str(name)), solid, inset_m, site)
         return Strut(name, source=source, on=on, ends_on=ends_on, end_gap_m=end_gap_m,
-                     declared_at=site)
+                     faired_ends=faired_ends, declared_at=site)
 
     def _source(self, owner: str, solid: object, inset_m: object, site: str) -> SolidSource:
         if not isinstance(solid, str) or not solid:

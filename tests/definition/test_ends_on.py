@@ -6,6 +6,7 @@ shape refuses two stations with one eta). The place rule is in `tests/mesh/test_
 import dataclasses
 import pickle
 from copy import deepcopy
+from typing import Any
 
 import pytest
 from helpers import BODY_PART
@@ -208,3 +209,38 @@ def test_the_tuple_form_with_one_end_two_times_is_refused():
     assert str(caught.value).startswith("strut 's': end_gap_m has the end 'last' 2 times; give "
                                         "each end one time, declared at ")
     assert caught.value.data["field"] == "end_gap_m"
+
+
+# `faired_ends`: a statement that an end of a strut has a fairing (design 2026-12-27, air from a strut).
+
+def test_faired_ends_are_kept_in_the_order_of_the_ends():
+    both = hs.Strut("s", sections=strut().sections, faired_ends=("last", "first"))
+    assert both.faired_ends == ("first", "last")
+    assert strut().faired_ends == ()
+    listed: Any = ["last"]
+    assert hs.Strut("s", sections=strut().sections, faired_ends=listed).faired_ends == ("last",)
+    assert dataclasses.replace(both, name="t").faired_ends == both.faired_ends
+
+
+@pytest.mark.parametrize(("ends", "text"), [
+    ("last", r"faired_ends is str, give a tuple of ends, for example \('last',\)"),
+    ({"last": True}, "faired_ends is dict, give a tuple of ends"),
+    (("foot",), r"faired_ends has the end\(s\) 'foot'; an end is 'first'"),
+    (("last", "last"), "faired_ends has the end 'last' 2 times; give each end one time")])
+def test_wrong_faired_ends_are_refused(ends, text):
+    with pytest.raises(InvalidDefinition, match=text) as caught:
+        hs.Strut("s", sections=strut().sections, faired_ends=ends)
+    assert caught.value.data["field"] == "faired_ends"
+
+
+def test_a_craft_with_a_faired_end_goes_through_the_document():
+    base = foil()
+    plain = hs.Craft("c", [base, strut(ends_on={"last": base})], body=BODY_PART)
+    faired = hs.Craft("c", [base, dataclasses.replace(strut(ends_on={"last": base}),
+                                                      faired_ends=("last",))], body=BODY_PART)
+    assert all("faired_ends" not in part for part in to_document(plain)["parts"])
+    doc = to_document(faired)
+    assert doc["parts"][1]["faired_ends"] == ["last"]
+    back = from_document(doc)
+    assert back.parts == faired.parts and back.id == faired.id
+    assert faired.ids.shape != plain.ids.shape and faired.ids.mass == plain.ids.mass

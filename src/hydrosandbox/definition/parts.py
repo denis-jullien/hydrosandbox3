@@ -1191,6 +1191,42 @@ def _end_gap_m(
     return items or None
 
 
+def _faired_ends(owner: str, faired_ends: object, site: str) -> tuple[str, ...]:
+    """`faired_ends` as a tuple of end names in the order of `END_NAMES`. Refuses a value that is
+    not a tuple or a list, an end name that is not in `END_NAMES`, and an end that comes two
+    times."""
+    if not isinstance(faired_ends, (tuple, list)):
+        raise refused(
+            owner,
+            f"faired_ends is {type(faired_ends).__name__}, give a tuple of ends, for example "
+            "('last',)",
+            site,
+            field="faired_ends",
+        )
+    ends = cast(Sequence[object], faired_ends)
+    unknown = [str(end) for end in ends if end not in END_NAMES]
+    if unknown:
+        raise refused(
+            owner,
+            f"faired_ends has the end(s) {', '.join(repr(end) for end in unknown)}; an end is "
+            "'first' (eta 0, the first section) or 'last' (eta 1, the last section)",
+            site,
+            field="faired_ends",
+            unknown=unknown,
+            known=list(END_NAMES),
+        )
+    twice = next((end for end in ends if ends.count(end) > 1), None)
+    if twice is not None:
+        raise refused(
+            owner,
+            f"faired_ends has the end {twice!r} {ends.count(twice)} times; give each end one time",
+            site,
+            field="faired_ends",
+            end=str(twice),
+        )
+    return tuple(end for end in END_NAMES if end in ends)
+
+
 @dataclass(frozen=True)
 class Foil:
     """A lifting foil: sections from port to starboard, and its flaps or its moving panels.
@@ -1311,8 +1347,8 @@ class Foil:
 class Strut:
     """A strut: a lifting surface with no flap, sections from root to tip.
 
-    `Strut(name, sections=(), *, source=None, on=None, ends_on=None, end_gap_m=None)`: give
-    exactly one of `sections` and `source`, as for a `Foil`.
+    `Strut(name, sections=(), *, source=None, on=None, ends_on=None, end_gap_m=None,
+    faired_ends=())`: give exactly one of `sections` and `source`, as for a `Foil`.
 
     Coordinates: the axes of the craft file at zero joint angles; `on` moves the part (module
     docstring).
@@ -1324,6 +1360,10 @@ class Strut:
     `end_gap_m={"last": 0.16}` for a strut whose last section is continued by up to 0.16 m to
     the front foil. The geometry of a declaration is checked when the mesh is made, not when
     the strut or the craft is made (`Foil`).
+    `faired_ends` states the ends with a fairing or a bulb at the joint with the foil: for example
+    `faired_ends=("last",)`. It has one effect, with `Solve.ventilation="on"`: the air of the strut
+    does not go to the foil at its lower end (`hydrosandbox.sim.ventilation`). It adds no shape, no
+    drag and no lift. An end needs no `ends_on` for it.
     """
 
     name: str
@@ -1333,6 +1373,7 @@ class Strut:
     on: Joint | Mount | None = None
     ends_on: Mapping[str, Foil | Strut] | None = None
     end_gap_m: Mapping[str, float] | tuple[tuple[str, float], ...] | None = None
+    faired_ends: tuple[str, ...] = ()
     declared_at: str = field(default_factory=caller_site, compare=False, repr=False)
 
     def __post_init__(self) -> None:
@@ -1344,6 +1385,7 @@ class Strut:
         ends_on = _ends_on(owner, self.name, self.ends_on, site)
         _set(self, "ends_on", ends_on)
         _set(self, "end_gap_m", _end_gap_m(owner, self.end_gap_m, ends_on, site))
+        _set(self, "faired_ends", _faired_ends(owner, self.faired_ends, site))
 
     @cached_property
     def shape(self) -> Shape:
