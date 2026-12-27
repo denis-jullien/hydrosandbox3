@@ -311,6 +311,8 @@ and `hs.write_params`).
   - `property mesh: Mesh`
   - `property solve: Solve`
   - `property layout: Layout`
+  - `property air_units: tuple[str, ...]`
+  - `property strip_unit: NDArray[np.int64]`
   - `property engine: str`
   - `property platform: str`
   - `property fp32_difference: float | None`
@@ -323,7 +325,8 @@ and `hs.write_params`).
   - `def state(self, trim: Trim, *, held: Sequence[Quantity] = ()) -> State`
   - `def rest_state(self, *, height_m: float, pitch_rad: float = 0.0) -> State`
   - `def measure_inertia(self, state: State) -> None`
-  - `def advance(self, state: State, command: Command, *, outside: Mapping[Quantity, float] | None = None, sea: Sea | None = None) -> Outputs`
+  - `def air_refusal(self, state: State, start: StartAir) -> str | None`
+  - `def advance(self, state: State, command: Command, *, outside: Mapping[Quantity, float] | None = None, sea: Sea | None = None, start_air: StartAir | None = None) -> Outputs`
   - `def thrust_of(self, trim: Trim) -> dict[Quantity, float]`
   - `def prescribed(self, case: Prescribed) -> Result`
 - `class Sine(mean: float, amplitude: float, frequency_hz: float, phase_rad: float = 0.0, declared_at: str = <factory>)`
@@ -345,6 +348,7 @@ and `hs.write_params`).
   - `def part(self, craft: Craft, name: str, *, store: Store | None = None) -> PartMesh`
   - `def with_part(self, name: str, *, chordwise: int | None = None, max_ring_aspect: float | None = None, tip_inset: float | None = None, least_strips: int | None = None) -> Solve`
 - `class SourceFile(path: str, sha256: str, declared_at: str = <factory>)`
+- `class StartAir(unit: str, side: Literal['upper', 'lower'] | None = None)`
 - `class State(*, context: TrimContext, table: StepTable, made_by: Mapping[str, str], held: tuple[Quantity, ...], nu: NDArray[np.float64], attitude: NDArray[np.float64], angles: Mapping[Signal, float], rates: Mapping[Signal, float], speeds: Mapping[Signal, float], flow: Any, momentum: NDArray[np.float64] | None)`
   - `property made_by: Mapping[str, str]`
   - `property time_s: float`
@@ -430,7 +434,7 @@ and `hs.write_params`).
   - `property source_distance_m: float | None`
   - `property source_distance_eta: float | None`
   - `property frames: StationFrames`
-- `class UnitAir(air: float, load: float, start_ratio: float, stay_ratio: float, path: str | None, reach: float)`
+- `class UnitAir(air: float, load: float, start_ratio: float, stay_ratio: float, path: str | None, reach: float, by_user: bool)`
 - `class UnitMismatch(message: str, *, data: dict[str, object] | None = None)`
   - `property kind: str`
   - `def document(self) -> dict[str, object]`

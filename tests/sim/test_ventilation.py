@@ -109,7 +109,7 @@ class _Flight:
              slip_deg: float = 0.0,
              alpha_deg: float = 0.0, sea: Any = None, drag_n: float = 0.0, margin: float = 1.0,
              speed_ms: float = SPEED_MS, nu: Any = None, angles: Any = None,
-             share: float = 1.0, **load: float
+             share: float = 1.0, start: Any = None, **load: float
              ) -> tuple[Any, tuple[Any, ...]]:
         rule = self.rule
         lay = rule._lay
@@ -133,7 +133,7 @@ class _Flight:
         with np.errstate(all="raise"):
             self.state, air, lines = rule.step(
                 replace(self.state, last=flown, wet=last), np.array(nu, dtype=np.float64),
-                angles, pose, sea)
+                angles, pose, sea, start)
         return air, lines
 
     def of(self, name: str) -> Any:
@@ -729,6 +729,119 @@ def test_a_half_with_its_root_far_out_of_the_water_has_only_the_present_limit():
     angle = math.degrees(math.atan(math.tan(math.radians(10.0)) * math.cos(math.atan(0.1))))
     for half in halves:
         assert flight.of(half).start_ratio == pytest.approx(angle / limit)
+
+
+PORT, STARBOARD = "foil port half", "foil starboard half"
+
+
+def _tip_at(rule: FlightAir, deep: float) -> dict[str, Any]:
+    """The port tip `deep` chords under the surface, and a load of 0.3 on the port half."""
+    return {"roll_deg": 10.0, "height_m": _height(rule, 10.0, -deep), "foil_port_half": 0.3}
+
+
+def test_the_user_starts_air_on_one_unit_only():
+    flight = _Flight(_rule(()))
+    where = _tip_at(flight.rule, 0.25)
+    assert not flight.step(alpha_deg=5.0, **where)[1]  # no start of its own
+    air, lines = flight.step(alpha_deg=5.0, start=hs.StartAir(PORT), **where)
+    assert air is not None and _kinds(lines) == [(VENTILATION_STARTED_KIND, PORT)]
+    assert lines[0].text == f"{PORT}: air goes to its upper side: started by the user"
+    # The number is that of a start of the rule: below 1, the rule would not start the air.
+    assert lines[0].number == flight.of(PORT).start_ratio < 1.0
+    assert flight.of(PORT).air > 0.0 and flight.of(PORT).by_user
+    assert not _ventilate(flight, alpha_deg=5.0, **where)
+    assert flight.of(PORT).air == 1.0 and flight.of(PORT).by_user
+    assert flight.of(STARBOARD).air == 0.0 and not flight.of(STARBOARD).by_user
+
+
+def test_air_of_the_rule_is_not_air_of_the_user():
+    flight = _Flight(_rule(()))
+    flight.step(roll_deg=10.0, height_m=_height(flight.rule, 10.0, 0.5), alpha_deg=10.0)
+    assert flight.of(PORT).air > 0.0 and not flight.of(PORT).by_user
+
+
+@pytest.mark.parametrize("deep, alpha, cause", [
+    (3.0, 5.0, "it has no air path"), (0.25, TIP_BACK_DEG - 0.2, "is below the limit"),
+    (-20.0, 5.0, "it is out of the water")], ids=["deep", "small angle", "out of the water"])
+def test_air_of_the_user_that_cannot_stay_ends_in_the_same_step(deep, alpha, cause):
+    flight = _Flight(_rule(()))
+    air, lines = flight.step(alpha_deg=alpha, start=hs.StartAir(PORT), **_tip_at(flight.rule, deep))
+    assert _kinds(lines) == [(VENTILATION_STARTED_KIND, PORT), (VENTILATION_ENDED_KIND, PORT)]
+    assert cause in lines[1].text
+    assert air is None and flight.of(PORT).air == 0.0 and not flight.of(PORT).by_user
+    assert not flight.state.on.any() and not flight.state.origin.any()
+
+
+def test_the_user_selects_the_side():
+    where = _tip_at(_rule(()), 0.25)
+    flight = _Flight(_rule(()))
+    lines = flight.step(alpha_deg=5.0, start=hs.StartAir(PORT, "lower"), **where)[1]
+    assert _kinds(lines) == [(VENTILATION_STARTED_KIND, PORT), (VENTILATION_ENDED_KIND, PORT)]
+    assert "lower side" in lines[0].text
+    flights = []
+    for side in ("upper", None):
+        flight = _Flight(_rule(()))
+        lines = flight.step(alpha_deg=5.0, start=hs.StartAir(PORT, side), **where)[1]
+        flights.append((flight.of(PORT), [line.text for line in lines]))
+    assert flights[0] == flights[1] and flights[0][0].air > 0.0
+    # None is the low-pressure side: the lower one at an angle below 0.
+    flight = _Flight(_rule(()))
+    lines = flight.step(alpha_deg=-5.0, start=hs.StartAir(PORT), **where)[1]
+    assert len(lines) == 1 and "lower side" in lines[0].text and flight.of(PORT).air < 0.0
+
+
+def test_the_user_starts_air_on_a_strut():
+    """The strut has 10 deg (its start: 21) and a load that keeps the air; the foil has 5 deg."""
+    flight = _Flight(_rule())
+    side = flight.suction(10.0)
+    fly: dict[str, Any] = {"slip_deg": 10.0, "alpha_deg": 5.0, "strut_0": side * 4.0 * BACK_LOAD}
+    lines = flight.step(start=hs.StartAir("strut_0"), **fly)[1]
+    assert _kinds(lines) == [(VENTILATION_STARTED_KIND, "strut_0")]
+    assert flight.of("strut_0").air * side > 0.0 and flight.of("strut_0").by_user
+    for half in (PORT, STARBOARD):
+        assert flight.of(half).air == 0.0 and flight.of(half).path is None
+
+
+def test_the_user_starts_air_on_a_choked_foil_part():
+    """The mark of the choked cavity stays: the part gets no air from the strut. A start of the strut
+    by the user takes the mark away, as each start of a strut does."""
+    flight = _Flight(_rule())
+    side = flight.suction(25.0)
+    near, _ = _near(flight, 25.0)
+    u = flight.rule.names.index(near)
+    fly: dict[str, Any] = {"slip_deg": 25.0, "alpha_deg": 5.0, "strut_0": side}
+    _ventilate(flight, drag_n=1e4, **fly)
+    assert flight.state.blocked[u] and flight.of(near).air == 0.0
+    up = {**fly, "height_m": DEPTH_M - CHORD_M}  # the foil is 1 chord deep
+    lines = flight.step(drag_n=1e4, start=hs.StartAir(near), **up)[1]
+    assert _kinds(lines) == [(VENTILATION_STARTED_KIND, near)]
+    assert flight.of(near).air != 0.0 and flight.state.blocked[u] and flight.state.origin[u] == 1
+    blocked = _Flight(_rule())
+    blocked.state = replace(blocked.state, blocked=flight.state.blocked)
+    blocked.step(slip_deg=10.0, strut_0=side * 4.0 * BACK_LOAD, start=hs.StartAir("strut_0"))
+    assert not blocked.state.blocked.any()
+
+
+def test_by_user_stays_until_the_air_is_gone():
+    flight = _Flight(_rule(()))
+    where = _tip_at(flight.rule, 0.25)
+    flight.step(alpha_deg=5.0, start=hs.StartAir(PORT), **where)
+    _ventilate(flight, 5, alpha_deg=5.0, **where)
+    assert _kinds(flight.step(**where)[1]) == [(VENTILATION_ENDED_KIND, PORT)]
+    while flight.of(PORT).air > 0.0:
+        assert flight.of(PORT).by_user
+        flight.step(**where)
+    assert not flight.of(PORT).by_user and not flight.state.user.any()
+
+
+def test_a_start_with_a_wrong_unit_or_side_is_refused():
+    side: Any
+    for side in ("port", "Upper", 1, True):
+        with pytest.raises(hs.InvalidDefinition, match='"upper".*"lower"'):
+            hs.StartAir(PORT, side)
+    wrong: Any = 3
+    with pytest.raises(hs.InvalidDefinition, match="unit is int, give str"):
+        hs.StartAir(wrong)
 
 
 def _near(flight: _Flight, slip_deg: float) -> tuple[str, str]:
@@ -1346,6 +1459,96 @@ def test_the_two_engines_fly_the_same_ventilation():
                 (other.start_ratio, other.stay_ratio), rel=1e-3)
     assert [name for name, unit in flights[1][-1].ventilation.items() if unit.air] == [
         "front_foil port half", "front_strut", "rudder"]
+
+
+def _fly(setup: Any, state: Any, **more: Any) -> Any:
+    command = Command(dict.fromkeys(setup.craft.controls(), 0.0), setup.sim._state_ids)
+    return setup.sim.advance(state, command, **more)
+
+
+@pytest.mark.gpu
+def test_each_refusal_names_its_cause_and_writes_nothing():
+    strut = hs.StartAir("front_strut")
+    off, off_state, _ = _flown("off", 0.0, 1)
+    assert off.sim.air_units == () and off.sim.strip_unit.shape == (0,)
+    slow, slow_state, _ = _flown("on", 0.0, 1, base=boat_solve().with_(straight_wake_below_ms=5.0))
+    slow_state[hs.flight.surge] = 3.5  # below 0.8 x 5 m/s: the next step has the straight wake
+    setup, state, _ = _flown("on", 3.0, 3)  # the struts have air
+    _, new, _ = _flown("on", 3.0, 0)
+    units = setup.sim.air_units
+    assert units == tuple(_fly(setup, state.copy()).ventilation) and "front_strut" in units
+    lay = setup.sim.layout
+    parts = [lay.part_names[p] for p in lay.strip_part]
+    assert setup.sim.strip_unit.dtype == np.int64 and not setup.sim.strip_unit.flags.writeable
+    assert all(units[u].startswith(part)
+               for u, part in zip(setup.sim.strip_unit, parts, strict=True))
+    straight = "the straight wake of a low speed has no air"
+    for made, one, start, reason in (
+            (off, off_state, strut, 'ventilation is off: build with hs.Solve(ventilation="on")'),
+            (setup, state, hs.StartAir("x"),
+             f"there is no unit 'x'; the units are {', '.join(units)}"),
+            (slow, slow_state, strut, straight),
+            (setup, new, strut,
+             "the flight has made no step: start the air after the first step"),
+            (setup, state, strut, "front_strut has air")):
+        assert made.sim.air_refusal(one, start) == reason
+        before = (one.position_m.tolist(), one.attitude.tolist(), one.steps, one._nu.tolist())
+        air, flow, wake = one._air, one._flow, one._straight
+        with pytest.raises(hs.InvalidDefinition) as error:
+            _fly(made, one, start_air=start)
+        assert reason in str(error.value) and __file__ in str(error.value)
+        assert before == (one.position_m.tolist(), one.attitude.tolist(), one.steps,
+                          one._nu.tolist())
+        assert one._air is air and one._flow is flow and one._straight is wake
+        assert not one.faulted
+    # The step back to the wake of a march has no loads of a step before it.
+    assert _fly(slow, slow_state).stepped
+    slow_state[hs.flight.surge] = 6.0
+    assert slow.sim.air_refusal(slow_state, strut) == straight
+    assert _fly(slow, slow_state).stepped and slow.sim.air_refusal(slow_state, strut) is None
+    wrong: Any = "front_strut"
+    with pytest.raises(hs.InvalidDefinition, match="start_air is str, give StartAir"):
+        _fly(setup, state, start_air=wrong)
+    with pytest.raises(hs.InvalidDefinition, match="start is str, give StartAir"):
+        setup.sim.air_refusal(state, wrong)
+
+
+@pytest.mark.gpu
+def test_a_state_with_a_fault_keeps_its_record_and_gives_a_reason():
+    setup, state, _ = _flown("on", 0.0, 1)
+    engine = state._context.engine
+    _with_engine(state, Fault(engine, 1))
+    assert not _fly(setup, state).stepped and state.faulted
+    _with_engine(state, engine)
+    start = hs.StartAir("front_strut")
+    assert setup.sim.air_refusal(state, start) == "the state has a fault: make a new state"
+    plain, with_start = _fly(setup, state), _fly(setup, state, start_air=start)
+    assert not with_start.stepped and with_start.health_lines == plain.health_lines
+
+
+@pytest.mark.gpu
+@pytest.mark.parametrize("with_sea", [False, True], ids=["calm", "sea"])
+def test_advance_starts_the_air_at_the_given_step(with_sea):
+    """A slip of 14 deg: the rule starts no strut (21 deg), and the air of the user stays."""
+    sea = hs.Sea.jonswap(significant_height_m=0.01, peak_period_s=3.0, from_deg=60.0, seed=1)
+    runs = []
+    for at in (None, 10):
+        setup, state, _ = _flown("on", 1.5, 0)
+        runs.append([_fly(setup, state, sea=sea if with_sea else None,
+                          start_air=hs.StartAir("front_strut") if k == at else None)
+                     for k in range(20)])
+    plain, started = runs
+    assert not [line for out in plain for line in out.health_lines
+                if line.kind == VENTILATION_STARTED_KIND]
+    lines = [line for out in started for line in out.health_lines
+             if line.kind in (VENTILATION_STARTED_KIND, VENTILATION_ENDED_KIND)]
+    assert [(line.kind, line.subject, line.step) for line in lines] == [
+        (VENTILATION_STARTED_KIND, ("front_strut",), 10)]
+    assert "started by the user" in lines[0].text
+    assert _forces(plain[:10]) == _forces(started[:10])
+    assert _forces(plain[10:11]) != _forces(started[10:11])
+    assert {name for name, unit in started[-1].ventilation.items() if unit.air} == {"front_strut"}
+    assert started[-1].ventilation["front_strut"].by_user
 
 
 def _slips(setting: str, froude: float) -> tuple[Any, float, list[float], list[Any]]:

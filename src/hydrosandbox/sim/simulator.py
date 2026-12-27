@@ -140,7 +140,7 @@ from hydrosandbox.sim.hulls import HULL_NOT_IN_FLIGHT_KIND, flight_hulls
 from hydrosandbox.sim.propulsion import PropellerItem, carried_notes, propeller_items
 from hydrosandbox.sim.sea_report import foil_fit_points, points_above_sea, sea_record
 from hydrosandbox.sim.validity import ChordCheck, DragCheck, HingeCheck, captive_line
-from hydrosandbox.sim.ventilation import flight_air
+from hydrosandbox.sim.ventilation import StartAir, flight_air
 from hydrosandbox.solver.drag_tables import StripDrag, StripTables, strip_tables
 from hydrosandbox.solver.hinge import FlapTables, flap_section_moments, flap_tables, hinge_notes
 from hydrosandbox.solver.layout import Geometry, Layout, layout
@@ -1139,6 +1139,19 @@ class Simulator:
         return self._layout
 
     @property
+    def air_units(self) -> tuple[str, ...]:
+        """The names of the units of the ventilation, each strut and each part of a foil
+        (`sim.ventilation`), in the order of `Outputs.ventilation`. Empty with
+        `ventilation="off"`."""
+        return () if self._air is None else self._air.names
+
+    @property
+    def strip_unit(self) -> NDArray[np.int64]:
+        """The place in `air_units` of the unit of each strip of `layout` (S,), read-only. Empty
+        with `ventilation="off"`."""
+        return np.zeros(0, dtype=np.int64) if self._air is None else self._air.strip_unit
+
+    @property
     def engine(self) -> str:
         """The engine of the cases: `"warp"` (the GPU) or `"reference"` (`ENGINES`)."""
         return self._engine_name
@@ -1401,9 +1414,23 @@ class Simulator:
         self._check_own("measure_inertia", "state", state.made_by)
         measure_inertia(state)
 
+    def air_refusal(self, state: State, start: StartAir) -> str | None:
+        """Why `advance(state, ..., start_air=start)` cannot start the air, or None when it can. The
+        first of these causes: the ventilation is off; no unit has the name; the state has a fault;
+        the last or the next step has the straight wake; the flight has made no step; the unit has
+        air. The state does not change. A `state` or a `start` of another type, or a state whose
+        ids (`STATE_IDS`) are not those of this simulator, is refused (`InvalidDefinition`)."""
+        from hydrosandbox.sim.advance import State, air_refusal
+
+        site = caller_site()
+        check_type("air_refusal", "state", state, State, site)
+        check_type("air_refusal", "start", start, StartAir, site)
+        self._check_own("air_refusal", "state", state.made_by)
+        return air_refusal(state, start)
+
     def advance(
         self, state: State, command: Command, *, outside: Mapping[Quantity, float] | None = None,
-        sea: Sea | None = None,
+        sea: Sea | None = None, start_air: StartAir | None = None,
     ) -> Outputs:
         """One step of the flight of `state` with `command` held over the step and the wrench
         `outside` (a mapping by the rows of `hs.rows`, N and N m about the body origin in body
@@ -1456,6 +1483,13 @@ class Simulator:
         `sea` that is not an `hs.Sea`, and a sea with more components than the
         `SEA_ROW_LIMIT` of the engine (as `prescribed`) (`InvalidDefinition`, field `sea`).
 
+        With `start_air` (an `hs.StartAir`) the user starts air on one strut or one part of a foil
+        in this step. The air then stays or goes away by the rules of `sim.ventilation`, also in
+        this step. The health line says that the user started it, and `UnitAir.by_user` is True
+        until the air is 0. A start with a cause of `air_refusal` is refused with that cause before
+        anything is written (`InvalidDefinition`, field `start_air`); a state with a fault gives its
+        record, as with no start. A call that makes no step starts no air.
+
         Sensors (sensors design 6.8): when `state` holds a sensor state (a state of a simulator
         with a sensor suite), each step runs its sensors on the trajectory of the step (the
         state before and after it) and the sea of the call, and `Outputs.samples` holds the
@@ -1465,7 +1499,13 @@ class Simulator:
         error of a sensor comes after the step is made: the samples of that step are lost, the
         state is marked as faulted with a line (`advance.SENSOR_STEP_ERROR_KIND`, at the step of
         the error), and the error is raised again; make a new state."""
-        from hydrosandbox.sim.advance import State, advance, sensor_start, with_samples
+        from hydrosandbox.sim.advance import (
+            State,
+            advance,
+            air_refusal,
+            sensor_start,
+            with_samples,
+        )
 
         site = caller_site()
         check_type("advance", "state", state, State, site)
@@ -1475,12 +1515,17 @@ class Simulator:
         if sea is not None:
             check_type("advance", "sea", sea, Sea, site)
             self._check_sea_rows("advance", sea, site)
+        if start_air is not None:
+            check_type("advance", "start_air", start_air, StartAir, site)
+            reason = None if state.faulted else air_refusal(state, start_air)
+            if reason is not None:
+                raise refused("advance", reason, site, field="start_air", unit=start_air.unit)
         # The build notes that each `Outputs` gets: those of the build, the march note and the
         # fp32 note of the engine (ruling H13), as they are (records, no text).
         notes = (*self._build_notes, *self._march_notes, *self._hull_notes,
                  *self._engine.health_lines)
         before = sensor_start(state)
-        out = advance(state, command, outside, notes, sea, self._sea_fit)
+        out = advance(state, command, outside, notes, sea, self._sea_fit, start_air)
         return out if before is None else with_samples(state, before, out, sea)
 
     def thrust_of(self, trim: Trim) -> dict[Quantity, float]:

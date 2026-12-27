@@ -109,7 +109,7 @@ from hydrosandbox.sim.linear import LinearModel
 from hydrosandbox.sim.linearize import Jacobian
 from hydrosandbox.sim.simulator import Simulator, build
 from hydrosandbox.sim.trim import STRAIGHT, Motion, Trim, TrimCase, TrimProblem, rows
-from hydrosandbox.sim.ventilation import UnitAir
+from hydrosandbox.sim.ventilation import StartAir, UnitAir
 from hydrosandbox.solver.table_jobs import TableJob, tables_needed
 from hydrosandbox.store import SourceFile, Store
 from hydrosandbox.wrench import Wrench
@@ -210,6 +210,7 @@ __all__ = [
     "SolidFile",
     "Solve",
     "SourceFile",
+    "StartAir",
     "State",
     "Station",
     "StationFrames",

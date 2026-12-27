@@ -68,6 +68,13 @@ water, or when its air has no source:
 - air from the surface: no path, and each point `CLEAR_DEPTH` or more deep, in the largest
   strip chord of the whole foil.
 
+**Air started by the user** (`StartAir`; design 2026-12-27, section 5.1). The air goes to one unit
+at the given step with no look at the start limits, and it is air from the surface. The rules above
+for the return then apply from that same step: a unit that cannot keep the air gets a line of the
+start and a line of the end. There is no path from a foil to its strut (no source): the user starts
+the air of a strut as a unit of its own. The line says that the user started it, because it is no
+prediction of a start.
+
 **The change** takes `CHANGE_TRAVEL` chords of travel, for the start and the return. The state has
 the linear part of it (`AirState.amount`); the load law and `UnitAir.air` get its `change_shape`.
 Near the end of the change the load of a strut goes 10 to 13 % of the wet load below its final
@@ -91,12 +98,13 @@ import math
 from collections.abc import Mapping
 from dataclasses import dataclass, replace
 from types import MappingProxyType
-from typing import TYPE_CHECKING, Any, Final
+from typing import TYPE_CHECKING, Any, Final, Literal
 
 import numpy as np
 from numpy.typing import NDArray
 
-from hydrosandbox._checks import refused
+from hydrosandbox._checks import check_type, refused
+from hydrosandbox._site import caller_site
 from hydrosandbox.definition.craft import Craft
 from hydrosandbox.definition.parts import Strut
 from hydrosandbox.handles import Signal
@@ -132,14 +140,14 @@ if TYPE_CHECKING:
     from hydrosandbox.sim.engines import EngineStep  # it imports the simulator, which imports this
 
 __all__ = ["VENTILATION_ENDED_KIND", "VENTILATION_NEAR_KIND", "VENTILATION_STARTED_KIND",
-           "VENTILATION_WET_FAULT_KIND", "AirState", "FlightAir", "UnitAir", "change_shape",
-           "flight_air", "surface_lines", "wet_fault_line"]
+           "VENTILATION_WET_FAULT_KIND", "AirState", "FlightAir", "StartAir", "UnitAir",
+           "change_shape", "flight_air", "surface_lines", "wet_fault_line"]
 
 Array = NDArray[np.float64]
 
 VENTILATION_STARTED_KIND = Kind("ventilation_started")
 """The kind of the line of the step at which air goes to a unit. Its subject: the unit. Its number:
-the angle over the limit of the start."""
+the angle over the limit of the start (below 1 only when the user started the air)."""
 VENTILATION_ENDED_KIND = Kind("ventilation_ended")
 """The kind of the line of the step at which a unit starts to go back to the wet load. Its subject:
 the unit. No number."""
@@ -188,6 +196,29 @@ def choked(froude: float, drag_coefficient: float, area_m2: float, thickness_m: 
 
 
 @dataclass(frozen=True)
+class StartAir:
+    """Air that the user starts on one unit at a step (`Simulator.advance`, `start_air`).
+
+    - `unit`: a name of `Simulator.air_units`: a strut or a part of a foil.
+    - `side`: `"upper"` or `"lower"`. None: the low-pressure side at the step, from the sign of the
+      angle.
+
+    It is not a prediction of a start. The air stays or goes away by the rules of
+    `sim.ventilation`: a unit that cannot keep it gives a line of the start and a line of the end in
+    the same step."""
+
+    unit: str
+    side: Literal["upper", "lower"] | None = None
+
+    def __post_init__(self) -> None:
+        site = caller_site()
+        check_type("StartAir", "unit", self.unit, str, site)
+        if self.side not in ("upper", "lower", None):
+            raise refused("StartAir", f'side={self.side!r}, give "upper" or "lower" (or None: the '
+                          "low-pressure side)", site, field="side", value=self.side)
+
+
+@dataclass(frozen=True)
 class UnitAir:
     """The ventilation of one unit at a step (`Outputs.ventilation`).
 
@@ -205,6 +236,7 @@ class UnitAir:
     - `reach`: above 1, air can reach the tip vortex of a foil part (`vortex_reach`; `inf` with lift
       and the tip at the surface or out of the water). 0 for a strut, for a middle part and with no
       load toward the low-pressure side. It has no effect on the forces without the angle.
+    - `by_user`: the user started the air (`StartAir`); True until the air is 0.
     """
 
     air: float
@@ -213,6 +245,7 @@ class UnitAir:
     stay_ratio: float
     path: str | None
     reach: float
+    by_user: bool
 
 
 @dataclass(frozen=True, eq=False)
@@ -224,7 +257,8 @@ class AirState:
     of the travel of the change that is done, linear. `blocked`: a choked foil part. `origin`:
     where the air of the unit came from (0 none, 1 the surface, 2 a strut). `load`, `start`,
     `stay` (the two ratios of `UnitAir`), `path` (the numbers of `origin`) and `reach`: the values
-    of the last step. `near`: `reach` is above 1, also for a unit with air."""
+    of the last step. `near`: `reach` is above 1, also for a unit with air. `user`: the user started
+    the air of the unit, and it is not 0 yet."""
 
     on: NDArray[np.bool_]
     side: Array
@@ -237,6 +271,7 @@ class AirState:
     path: NDArray[np.int64]
     reach: Array
     near: NDArray[np.bool_]
+    user: NDArray[np.bool_]
     last: EngineStep | None = None
     """The loads of the last flow step."""
     wet: EngineStep | None = None
@@ -383,6 +418,8 @@ class FlightAir:
         for index, feed in enumerate(self._feeds):
             self._feeds[index] = replace(
                 feed, thickness_m=float(thick[feed.low] * lay.strip_chord_m[feed.low]))
+        self.strip_unit = self._unit.view()  # (S,): the unit of each strip, read-only
+        self.strip_unit.flags.writeable = False
         self._last_angles: tuple[tuple[float, ...], tuple[Array, Array]] | None = None
 
     def _make_units(self, lay: Layout, struts: list[bool], cuts: dict[int, list[float]]) -> None:
@@ -515,7 +552,7 @@ class FlightAir:
         off = np.zeros(units, dtype=np.bool_)
         nowhere = np.zeros(units, dtype=np.int64)
         return AirState(off, np.ones(units), none, off, nowhere, none, none, none, nowhere, none,
-                        off)
+                        off, off)
 
     def stop(self, state: AirState) -> tuple[AirState, tuple[HealthLine, ...]]:
         """The state of a step with the straight wake, which has no air, and a line for each unit
@@ -524,13 +561,26 @@ class FlightAir:
             self._ended(u, "the straight wake of a low speed has no air")
             for u in np.flatnonzero(state.on).tolist())
 
+    def refusal(self, state: AirState, start: StartAir, straight: bool) -> str | None:
+        """Why the next step from `state` cannot start the air of `start`, or None. `straight`: the
+        last or the next step has the straight wake."""
+        if start.unit not in self.names:
+            return f"there is no unit {start.unit!r}; the units are {', '.join(self.names)}"
+        if straight:
+            return "the straight wake of a low speed has no air"
+        if not _has_loads(state.last):
+            return "the flight has made no step: start the air after the first step"
+        u = self.names.index(start.unit)
+        return f"{start.unit} has air" if state.on[u] or state.amount[u] > 0.0 else None
+
     def units(self, state: AirState) -> Mapping[str, UnitAir]:
         """`state` by unit, for a reader."""
         air = state.side * change_shape(state.amount)
         return MappingProxyType({
             name: UnitAir(float(air[u]), float(state.load[u]),
                           float(state.start[u]), float(state.stay[u]),
-                          (None, "surface", "strut")[int(state.path[u])], float(state.reach[u]))
+                          (None, "surface", "strut")[int(state.path[u])], float(state.reach[u]),
+                          bool(state.user[u]))
             for u, name in enumerate(self.names)})
 
     def _frames(self, angles: Mapping[Signal, float]) -> tuple[Array, Array]:
@@ -596,13 +646,15 @@ class FlightAir:
         return np.bincount(self._unit, wet * angle, len(self.names)) / area
 
     def step(self, state: AirState, nu: Array, angles: Mapping[Signal, float], pose: Pose,
-             sea: SeaStep | None) -> tuple[AirState, AirInput | None, tuple[HealthLine, ...]]:
+             sea: SeaStep | None, start: StartAir | None = None
+             ) -> tuple[AirState, AirInput | None, tuple[HealthLine, ...]]:
         """The state of the next flow step at `nu`, `angles`, the plane `pose` and the sea `sea`
         (None: calm water), its `AirInput` (None: no strip has air) and the lines of the units that
         start, return or become near. `state.last` has the loads of the last step; with none the
-        units stay as they are."""
+        units stay as they are. `start`: the air that the user starts, for which `refusal` gave
+        None."""
         last = state.last
-        if last is None or last.drag is None or last.strip_wet is None:
+        if last is None or last.drag is None or last.strip_wet is None:  # `_has_loads`
             return state, None, ()
         units = len(self.names)
         cl = last.drag.strip_cl
@@ -639,18 +691,20 @@ class FlightAir:
         above = high < -TIP_OUT * self._largest_chord
         close = near & gentle & ~above
         limit = np.where(close, COVER_RAD, limit)
+        if start is not None:
+            state = self._begun_by_user(state, start, angle)
         # `C` toward the air of a unit with air, else toward its low-pressure side.
         toward = np.where(state.on, state.side, np.sign(angle)) * load
         back = np.asarray(strut_return_froude(toward, deep / self._chord))
         back_angle = np.asarray(tip_return_angle(froude_c))
-        start = size / limit * safe
+        ratio = size / limit * safe
         held = np.where(state.on, np.maximum(state.side * angle, 0.0), size)
         stay = np.where(self._strut, froude / back, held / back_angle) * safe
         surface = in_water & np.where(
-            self._strut, high < 0.0, (self._tip & gentle & above) | (close & (start > 1.0)))
+            self._strut, high < 0.0, (self._tip & gentle & above) | (close & (ratio > 1.0)))
         path = surface.astype(np.int64)
-        starts = surface & (start > 1.0) & (~self._strut | (froude > START_MARGIN * back))
-        made = replace(state, load=load, start=start, stay=stay, path=path,
+        starts = surface & (ratio > 1.0) & (~self._strut | (froude > START_MARGIN * back))
+        made = replace(state, load=load, start=ratio, stay=stay, path=path,
                        reach=reach, near=near, given=False)
         came = near & ~state.near
         if not (state.on.any() or state.amount.any() or starts.any()):
@@ -660,6 +714,10 @@ class FlightAir:
         on, side = state.on.copy(), state.side.copy()
         blocked, origin = state.blocked.copy(), state.origin.copy()
         lines: list[HealthLine] = []
+        if start is not None:
+            u = self.names.index(start.unit)
+            lines.append(self._started_by_user(u, float(side[u]), float(ratio[u])))
+            self._unblock(u, blocked)
 
         def begin(u: int, source: int, cause: str, least: float) -> None:
             on[u], side[u], origin[u] = True, 1.0 if angle[u] >= 0.0 else -1.0, source
@@ -682,9 +740,7 @@ class FlightAir:
                            f"at the wet load {load[u]:.3f} and {math.degrees(angle[u]):.1f} deg")
             elif starts[u] and free[u]:
                 begin(u, 1, "the surface", float(limit[u]))
-                for feed in self._feeds:
-                    if feed.strut == u:
-                        blocked[feed.foil] = False
+                self._unblock(u, blocked)
         fed: dict[int, str] = {}
         for feed in self._feeds:
             s, u = feed.strut, feed.foil
@@ -725,11 +781,28 @@ class FlightAir:
         amount = np.where(in_water, np.clip(state.amount + np.where(on, travel, -travel), 0.0, 1.0),
                           0.0)
         lines += self._near_lines(came & ~on & (amount == 0.0), reach, tip_depth)
-        made = replace(made, on=on, side=side, amount=amount, blocked=blocked, origin=origin)
+        made = replace(made, on=on, side=side, amount=amount, blocked=blocked, origin=origin,
+                       user=state.user & (on | (amount > 0.0)))
         if not amount.any():
             return made, self._dry_input(state), tuple(lines)
         air = AirInput((side * change_shape(amount))[self._unit], self._faces)
         return replace(made, given=True), air, tuple(lines)
+
+    def _begun_by_user(self, state: AirState, start: StartAir, angle: Array) -> AirState:
+        """`state` with the air of `start`, from the surface, at the angles `angle` of the step. The
+        rules of the return then read it as the air of each other unit."""
+        u = self.names.index(start.unit)
+        on, side = state.on.copy(), state.side.copy()
+        origin, user = state.origin.copy(), state.user.copy()
+        upper = angle[u] >= 0.0 if start.side is None else start.side == "upper"
+        on[u], side[u], origin[u], user[u] = True, 1.0 if upper else -1.0, 1, True
+        return replace(state, on=on, side=side, origin=origin, user=user)
+
+    def _unblock(self, strut: int, blocked: NDArray[np.bool_]) -> None:
+        """A start of the unit `strut` takes the mark `blocked` from the foil parts at it."""
+        for feed in self._feeds:
+            if feed.strut == strut:
+                blocked[feed.foil] = False
 
     def _dry_input(self, state: AirState) -> AirInput | None:
         """One step with no air on each strip after the last ventilated step: it puts the
@@ -779,6 +852,17 @@ class FlightAir:
             f"the angle {math.degrees(angle):.1f} deg, the limit {math.degrees(least):.1f} deg"
             f"{thick}",
             subject=(name,), number=abs(angle) / least)
+
+    def _started_by_user(self, u: int, side: float, ratio: float) -> HealthLine:
+        name, place = self.names[u], "upper" if side > 0.0 else "lower"
+        return VENTILATION_STARTED_KIND.line(
+            f"{name}: air goes to its {place} side: started by the user",
+            subject=(name,), number=ratio)
+
+
+def _has_loads(last: EngineStep | None) -> bool:
+    """True when the rule can read the loads of the step `last`."""
+    return last is not None and last.drag is not None and last.strip_wet is not None
 
 
 def _sea_strips(lay: Layout) -> tuple[NDArray[np.int64], Array]:

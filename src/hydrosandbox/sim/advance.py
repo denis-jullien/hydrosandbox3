@@ -182,6 +182,7 @@ from hydrosandbox.sim.trim import (
 from hydrosandbox.sim.ventilation import (
     AirState,
     FlightAir,
+    StartAir,
     UnitAir,
     surface_lines,
     wet_fault_line,
@@ -911,8 +912,8 @@ class Outputs:
     def ventilation(self) -> Mapping[str, UnitAir]:
         """The ventilation of each strut and of each part of a foil in the step, by name
         (`sim.ventilation.UnitAir`): the air, the load, the start ratio, the stay ratio (above 1
-        air can stay), the air path and the reach (above 1 air can reach the tip vortex). Empty
-        with no ventilation rule and for a call that makes no step."""
+        air can stay), the air path, the reach (above 1 air can reach the tip vortex) and if the
+        user started the air. Empty with no ventilation rule and for a call that makes no step."""
         return _NO_AIR if self._air is None else self._air[0].units(self._air[1])
 
     @property
@@ -1193,13 +1194,31 @@ def rest_state(context: TrimContext, made_by: Mapping[str, str], height_m: float
     return state
 
 
+def _next_is_straight(state: State) -> bool:
+    """True when the forward speed of `state` asks for the straight wake in the next step."""
+    return straight_wake(float(state._nu[0]), state._context.straight_wake_below_ms,
+                         state._straight)
+
+
+def air_refusal(state: State, start: StartAir) -> str | None:
+    """Why `advance` cannot start the air of `start` in the next step of `state`, or None. It writes
+    nothing. The order of the causes: the setting, the unit, a fault, the straight wake, no step
+    made, air. The step in which the wake of a march starts again is refused as one with the
+    straight wake: the rule has no loads of the step before it."""
+    rule, air = state._context.air, state._air
+    if rule is None or air is None:
+        return 'ventilation is off: build with hs.Solve(ventilation="on")'
+    if state._faulted is not None and start.unit in rule.names:
+        return "the state has a fault: make a new state"
+    return rule.refusal(air, start, state._straight or _next_is_straight(state))
+
+
 def _wake_model(state: State) -> bool:
     """True when the next step has the straight wake (`sim.low_speed`). At the change to the wake
     of a march the state gets its flow state (`march_start`) and `K` and `Ma` are measured there.
     With no finite start the state keeps the straight wake, and its step gives the fault."""
     context = state._context
-    straight = straight_wake(float(state._nu[0]), context.straight_wake_below_ms,
-                             state._straight)
+    straight = _next_is_straight(state)
     if state._straight and not straight:
         angles = {s: v for s, v in state._angles.items() if s in state._wired}
         flow = march_start(context.engine, state._nu, angles, state._pose())
@@ -1452,13 +1471,15 @@ def advance(
     notes: tuple[HealthLine, ...],
     sea: Sea | None = None,
     fit: SeaFit | None = None,
+    start_air: StartAir | None = None,
 ) -> Outputs:
     """One step of `state` with `command` held and the wrench `outside` (module docstring, "One
     step"). `notes`: the build notes of the simulator that each `Outputs` gets as they are. The
     caller checked that the state and the command are of its simulator. `sea`: the sea of the
     step, or None (calm water); with a sea, `fit` is the fit of the plane of the simulator
     (`Simulator._sea_fit`; module docstring, "A step in a sea"). The caller checked the sea (its
-    type and its count of components).
+    type and its count of components). `start_air`: the air that the user starts in the step, or
+    None; the caller checked it (`air_refusal`). A call that makes no step starts no air.
 
     Errors of the user raise before anything is written: a command with a missing control
     (`MissingKeys`) or a control that is not of the craft, a key of `outside` that is not a row
@@ -1527,7 +1548,7 @@ def advance(
         if not straight:
             if air_state is not None and state._context.air is not None and pose is not None:
                 air_state, air, air_lines = state._context.air.step(
-                    air_state, state._nu, wired, pose, None)
+                    air_state, state._nu, wired, pose, None, start_air)
                 if air is not None and wet_flow is None:
                     wet_flow = engine.copy_state(state._flow)
             pending = engine.start(state._flow, state._nu, wired, Calm(pose), air=air)
@@ -1549,7 +1570,7 @@ def advance(
         if not straight:
             if air_state is not None and state._context.air is not None and pose is not None:
                 air_state, air, air_lines = state._context.air.step(
-                    air_state, state._nu, wired, pose, sea_step)
+                    air_state, state._nu, wired, pose, sea_step, start_air)
                 if air is not None and wet_flow is None:
                     wet_flow = engine.copy_state(state._flow)
             pending = engine.start(state._flow, state._nu, wired, sea_step, air=air)
