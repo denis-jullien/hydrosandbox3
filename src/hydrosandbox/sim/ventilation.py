@@ -35,6 +35,10 @@ is the sign of the angle.
 - It returns when `Fn_h < strut_return_froude(C, h/c)` with `C` toward its air (always when that
   is 0 or below), or with no path.
 
+The air of a tip stops at the strut: `hauville2024` and `bot2025` saw it go along the wing to the
+mast, and 11 of their 11 measured lifts are nearer to air on one half than on the whole wing. The
+two have a fuselage at the joint; there is no test of a joint without one.
+
 **A foil part at its tip** has a path when its highest point is more than `TIP_OUT` of the
 largest strip chord of the whole foil above the plane and the line between its ends is less than
 `STEEP_RAD` from the plane. It starts with an angle above `tip_start_angle`. The whole foil is the

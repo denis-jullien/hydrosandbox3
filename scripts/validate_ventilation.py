@@ -15,7 +15,8 @@ theory (`lift="lattice"`): the steady solve (`captive_solve`), and a march in `s
 - `thick`: the 17.5 % strut of `wetzel1957`, for three chords, because its chord is not known.
 - `fast`: a 12 % strut of `rothblum1969` at 45 kt, not used to choose the load law.
 - `foils`: the 44 points of a foil with heel. The rule of a flight (`FlightAir.step`) gives the
-  start; a solve with air on the upper half gives the lift. The wings: `hauville2024` (elliptic,
+  start; a solve with air on the upper half gives the lift, and one with air on the whole wing
+  shows that the air of the tests stops at the strut. The wings: `hauville2024` (elliptic,
   949 mm), `bot2025` (IQFoil, 900 mm; here a straight wing with a linear taper, because its
   geometry is not published), both with the section NACA 2413 in place of H105, whose coordinates
   are not in the corpus, and `binns2008` (NACA 0012, linear taper 140 to 100 mm).
@@ -224,14 +225,17 @@ def wing(name: str) -> Wing:
 
 class Tip(NamedTuple):
     """`wet`, `air`, `free`: the lift coefficient wet, with air on the upper half, and with air and
-    no limit at 0. `ratio`: the start ratio of the upper half. `starts`: air goes to it. `out`: the
-    height of the tip above calm water, chords of the wing. `fitted`: the start with `TIP_OUT` in
-    chords of the wing, as in the fit. `corner`: the height that `FlightAir` reads, that of the
-    highest strip corner in the largest strip chord of the whole foil."""
+    no limit at 0. `whole`, `whole_free`: the same two with air on the whole wing. `ratio`: the
+    start ratio of the upper half. `starts`: air goes to it. `out`: the height of the tip above calm
+    water, chords of the wing. `fitted`: the start with `TIP_OUT` in chords of the wing, as in the
+    fit. `corner`: the height that `FlightAir` reads, that of the highest strip corner in the
+    largest strip chord of the whole foil."""
 
     wet: float
     air: float
     free: float
+    whole: float
+    whole_free: float
     ratio: float
     starts: bool
     out: float
@@ -269,16 +273,17 @@ def foil(case: tuple[Any, ...]) -> Tip:
     half = "foil port half"
     faces = strip_faces(craft, lay)
     up = np.where(lay.strip_point[:, 1] < 0.0, 1.0, 0.0)
-    air, free = (captive_solve(lay, solve, nu, {}, air=AirInput(up, f), **more)
-                 for f in (faces, no_limit(faces)))
+    air, free, whole, whole_free = (
+        lift(captive_solve(lay, solve, nu, {}, air=AirInput(on, f), **more))
+        for on in (up, np.ones_like(up)) for f in (faces, no_limit(faces)))
     unit = rule.units(state)[half]
     out = 0.5 * span * math.sin(heel) / chord - depth
     # Two points of bot2025 have their tip at 0.30: 1e-9 keeps them from the rounding.
     fitted = out > TIP_OUT + 1e-9 and heel < STEEP_RAD and unit.start_ratio > 1.0
     unit_at = rule.names.index(half)
     high = np.minimum.reduceat(rule._depths({}, pose)[0], rule._starts)[unit_at]
-    return Tip(lift(wet), lift(air), lift(free), unit.start_ratio, unit.air > 0.0, out, fitted,
-               float(-high / rule._largest_chord[unit_at]))
+    return Tip(lift(wet), air, free, whole, whole_free, unit.start_ratio, unit.air > 0.0,
+               out, fitted, float(-high / rule._largest_chord[unit_at]))
 
 
 def struts(pool: ProcessPoolExecutor) -> None:
@@ -330,26 +335,30 @@ def foils(pool: ProcessPoolExecutor) -> None:
     print("\n| Wing | Heel, deg | Angle, deg | h/c | Tip above water, chords "
           "| Highest corner, chords of the rule | Wet C_L "
           "| Angle / limit | Rule of a flight | Chord of the wing | Test | C_L with air "
-          "| The same, no limit at 0 | C_L of the test |\n|" + "---|" * 14)
+          "| The same, no limit at 0 | Air on the whole wing | C_L of the test |\n|" + "---|" * 15)
     right = fitted = 0
-    errors: list[tuple[float, float]] = []
+    errors: list[tuple[float, float, float, float]] = []
     for case, made in zip(FOILS, pool.map(foil, FOILS), strict=True):
         name, heel, angle, depth, measured, air = case
         right += made.starts == bool(air)
         fitted += made.fitted == bool(air)
         if air and not math.isnan(measured):
-            errors.append((made.air - measured, made.free - measured))
+            errors.append((made.air - measured, made.free - measured, made.whole - measured,
+                           made.whole_free - measured))
         rule, wide = (f"{'air' if on else 'wet'}{'' if on == bool(air) else ' **(wrong)**'}"
                       for on in (made.starts, made.fitted))
         test = "-" if math.isnan(measured) else f"{measured:.3f}"
         print(f"| {name} | {heel} | {angle} | {depth:.4g} | {made.out:+.2f} | {made.corner:+.3f} "
               f"| {made.wet:.3f} | {made.ratio:.2f} | {rule} | {wide} "
-              f"| {'air' if air else 'wet'} | {made.air:.3f} | {made.free:.3f} | {test} |")
+              f"| {'air' if air else 'wet'} | {made.air:.3f} | {made.free:.3f} "
+              f"| {made.whole:.3f} | {test} |")
     print(f"\nRight: {right} of {len(FOILS)}; with the chord of the wing: {fitted}. "
           f"Never: {sum(not c[5] for c in FOILS)}.")
-    for text, error in zip(("model", "no limit at 0"), np.array(errors).T, strict=True):
+    texts = ("model", "no limit at 0", "whole wing", "whole wing, no limit at 0")
+    for text, error in zip(texts, np.array(errors).T, strict=True):
         print(f"Lift with air, {text}: {len(error)} points, {int((abs(error) <= 0.06).sum())} "
-              f"within 0.06, errors {np.round(np.sort(error), 3).tolist()}")
+              f"within 0.06, mean {error.mean():.3f}, rms {np.sqrt((error**2).mean()):.3f}, "
+              f"errors {np.round(np.sort(error), 3).tolist()}")
 
 
 def rows_of(event: str) -> list[tuple[dict[str, Any], NDArray[np.float64]]]:

@@ -199,6 +199,36 @@ also where the test is wet.
   drooped tips. The 2413 is 13 % thick, so it has the limit at 0 of section 1. With no limit 8 of
   the 11 are within 0.06, low by 0.035 to 0.221.
 
+### The air of a tip stops at the strut
+
+Air on one half of a foil does not go past the strut to the other half. The sources (design 2026-12-27, air along
+the foil):
+
+| Source | Test | Where the air goes |
+|---|---|---|
+| `hauville2024` | Wing on a mast with a fuselage, heel 28 degrees, 7 m/s | From the tip along the wing to the mast, on the upper half, only with a heel below about 40 degrees |
+| `bot2025` | Wing on a mast with a fuselage, heel 20 and 30 degrees, 7 m/s | On the upper half; the photo shows air to the mast and a wet lower half |
+| `duncan2023` | T-foil, upright, air from the **strut**, up to 4.5 m/s | Outward from the strut, across the whole foil |
+
+The lift of the 11 points with air (output of `foils`; `test_the_lift_of_a_wing_with_air_is_that_of_air_to_the_strut`):
+
+| Air on | Mean error of C_L | RMS error | Nearer to the test |
+|---|---|---|---|
+| The upper half (the model) | -0.061 | 0.079 | **11 of 11** |
+| The whole wing | -0.326 | 0.331 | 0 of 11 |
+| The upper half, no limit at 0 | -0.073 | 0.089 | **11 of 11** |
+| The whole wing, no limit at 0 | -0.356 | 0.360 | 0 of 11 |
+
+- No source shows air from a tip that goes past a strut, and no source gives the speed of the air along the span.
+- These are two wings of one laboratory at one speed. **The two have a fuselage at the joint, which can
+  act as a fence. No test has a joint with no fuselage.**
+- **The elevator of the MiniPOC is such a joint.** The craft file has no fuselage there. The lowest strip of the rudder is behind
+  the elevator: it covers about the last 10 % of the chord of the elevator (x 0.009 to 0.064 m against 0.057 to 0.126 m).
+  So nothing on the upper side stops the air near the leading edge. For this boat the stop at the strut is
+  not tested: air on the two halves is possible.
+- Air from a strut is a different case: the model gives it to one half of the foil, `duncan2023` saw it on the whole foil
+  (section 9).
+
 ### A tip near the surface
 
 A tip under the surface, or less than 0.3 chord out of the water, starts when the two conditions are met (the
@@ -844,7 +874,8 @@ rough surface or a wave. `start_ratio` below 1 does not say that the boat is saf
 - The load with air of a section thicker than 12 % below 9 degrees, and of the sections of our boats.
 - A start on a real boat, and on a rough chord above 0.13 m. The event of section 7 has no log.
 - A strut with its foil. `faltinsen2005` fig. 6.60 shows a loss of about 50 % of the side force, but the book
-  gives no dimensions. That air goes to the half on the side of the air is an assumption.
+  gives no dimensions. That air goes only to the half on the side of the air is an assumption. `duncan2023` saw air from
+  the strut across the whole foil, and `faltinsen2005` section 6.3.3 says the same of a long foil on two struts.
 - The return of a foil tip: 10 / `Fr_c` degrees is a fit to `fridsma1963` with no other source.
 - The start of a foil from its strut: the factor 1.1 has no source.
 - No tip starts above 45 degrees of heel (choice). There is no test between 30 and 50 degrees.

@@ -1680,3 +1680,16 @@ def test_slip_up_and_down_gives_one_start_and_one_return(froude):
     print(f"Fn_h {froude}: start at {slips[first]:.2f} deg, return at {slips[last]:.2f} deg, "
           f"expected {slips[expected]:.2f} deg")
     assert abs(last - expected) <= 1
+
+
+@pytest.mark.parametrize("group", range(4))
+def test_the_lift_of_a_wing_with_air_is_that_of_air_to_the_strut(group):
+    """The 11 points of `hauville2024` and `bot2025` with air and a lift: air on the half above the
+    strut is nearer to the test than air on the whole wing."""
+    from scripts.validate_ventilation import FOILS, foil
+
+    points = [case for case in FOILS if case[5] and not math.isnan(case[4])]
+    assert len(points) == 11
+    for case in points[group::4]:
+        made = foil(case)
+        assert abs(made.air - case[4]) < abs(made.whole - case[4])
