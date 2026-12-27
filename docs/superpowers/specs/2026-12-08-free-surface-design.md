@@ -261,7 +261,8 @@ Inside approach 1, the table form (Denis chose the universal table, 2026-12-08):
 - SOURCE `walree1999` eq. 2.112: strut wave drag C_Dw = 2.0 - Fn_c for 0.5 < Fn_c < 2.0 (area
   t^2). Outside that range the source gives no value: 0 above 2.0 (the formula goes to 0 there), and
   a health line below 0.5.
-- The ventilation drag of eq. 2.108-2.109 belongs to stage 8.
+- Eq. 2.108-2.109 is not used: the source gives it for inclined shafts, not for struts
+  (correction of 2026-12-25; the ventilation is in `2026-12-25-ventilation-design.md`).
 
 ### 5.7 Wake nodes at the plane (gap)
 

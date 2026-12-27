@@ -181,6 +181,13 @@ LOW_SPEED_FIELDS = ("straight_wake_below_ms",)
 """The low-speed setting of a `Solve` (SiFly take-off design, section 3). The document and the
 flow id hold it only when it is not None (the pattern of `SEA_FIELDS`)."""
 
+VENTILATIONS = ("off", "on")
+"""The values of `Solve.ventilation` (ventilation design, 2026-12-26)."""
+
+VENTILATION_FIELDS = ("ventilation",)
+"""The ventilation setting of a `Solve`. The document and the flow id hold it only when it is not
+`"off"` (the pattern of `SEA_FIELDS`)."""
+
 _MESH_FIELDS = (
     "dt_s", "reference_speed_ms", "speed_range_ms", "parts", "step_ratio_limits", *SAMPLING_FIELDS
 )
@@ -197,6 +204,7 @@ _FLOW_FIELDS = (
     *SURFACE_FIELDS,
     *SEA_FIELDS,
     *LOW_SPEED_FIELDS,
+    *VENTILATION_FIELDS,
 )
 LIFT_FIELDS = ("lift", "lift_passes")
 """The lift settings of a `Solve` (lift-corrections design 6.5). The document leaves out each one
@@ -473,6 +481,16 @@ class Solve:
       start at rest, `Simulator.rest_state`). None (the default): the wake of a march at each
       speed. The value has no source. A captive or a prescribed case and a trim do not read it.
       It is a flow setting. At the default it is not in the document.
+    - `ventilation`: the air on the struts and the foils of a flight
+      (`hydrosandbox.sim.ventilation`). `"off"` (the default): no air. `"on"`: air starts and
+      returns at limits that are fitted to measured starts and returns. It needs section tables,
+      `lift` not `"lattice"` and `free_surface` not `"none"`; else the build is refused. The start
+      of a strut is a best estimate for a clean, smooth surface, not a safe limit: a rough one
+      starts at half the angle or less, a start in waves was measured 2 to 7 degrees earlier, and
+      smooth struts have a scatter of a factor 1.24. So read `stay_ratio` of
+      `Outputs.ventilation` too: above 1, air can stay if something starts it. The other limits:
+      `docs/validation/ventilation.md`. A captive or a prescribed case and a trim have no air. It
+      is a flow setting. At the default it is not in the document.
     - `solid_cuts`: the rule that chooses the cuts of a solid shape
       (`hydrosandbox.cad.solid_file`). `"lattice"`: the mesh reads the exact shape, which cuts
       the solid at each place that a reader asks: the lattice lines, and also the places of the
@@ -547,6 +565,7 @@ class Solve:
     solid_tolerance: float = SOLID_TOLERANCE
     sea_surface: Literal["plane", "calm"] = "plane"
     straight_wake_below_ms: float | None = None
+    ventilation: Literal["off", "on"] = "off"
     declared_at: str = field(default_factory=caller_site, compare=False, repr=False)
     _changes: Mapping[str, PartChange] | None = field(default=None, repr=False)
     """The counts of `with_part` for the parts that `parts` gives no `PartMesh` for, by part
@@ -666,6 +685,15 @@ class Solve:
                 site,
                 field="sea_surface",
                 value=self.sea_surface,
+            )
+        if not isinstance(self.ventilation, str) or self.ventilation not in VENTILATIONS:
+            raise refused(
+                owner,
+                f"ventilation={self.ventilation!r} is not a setting; give "
+                "\"off\" (no ventilation, the default) or \"on\"",
+                site,
+                field="ventilation",
+                value=self.ventilation,
             )
         if self.straight_wake_below_ms is not None:
             speed = check_positive(owner, "straight_wake_below_ms", self.straight_wake_below_ms,
@@ -805,7 +833,8 @@ class Solve:
         # before this setting) would have the id of the default `"factors"`. So the id holds the
         # pair under the key `lift_setting`, which is not a field.
         wanted = [n for n in names if n not in LIFT_FIELDS]
-        optional = (*SAMPLING_FIELDS, *SURFACE_FIELDS, *SEA_FIELDS, *LOW_SPEED_FIELDS)
+        optional = (*SAMPLING_FIELDS, *SURFACE_FIELDS, *SEA_FIELDS, *LOW_SPEED_FIELDS,
+                    *VENTILATION_FIELDS)
         given = {name: doc[name] for name in wanted if name in doc or name not in optional}
         if layer == "flow" and self.free_surface == "wave":
             given["wave_table"] = self.wave_table_key

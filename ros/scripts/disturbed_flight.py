@@ -17,8 +17,9 @@ hull load: its files have `_dry` in their names. One case takes about 1 minute. 
 tables again from the files of the folder, which must be outside the repository.
 
 A boat that is lost (`lost_at`) is a result: the next case flies, and the tables have its row, also
-when the gate gave no result file. HS does not model ventilation: from the first step with a foil
-out of the water (`FOIL_OUT`) the loads are outside the model.
+when the gate gave no result file. These flights have no ventilation (`hs.Solve.ventilation` is
+`"off"` by default): from the first step with a foil out of the water (`FOIL_OUT`) the loads are
+outside the model.
 
 This file is also the run file of the gate: the run of the vessel with the case that the
 environment variable `DISTURBED_CASE` names. The verdict of the gate is on a band of 0.05 m about

@@ -108,8 +108,9 @@ its depth is below 0. The cut reads each part on the uncut geometry of the step.
    start of the wake, not a lifting surface).
 3. A part that is not a strut (a foil) with a ring corner above the plane: the zero form of
    `young2003` §4.1: each ring with a corner at depth < 0 is dry and no corner moves. The health
-   line `FOIL_CUTS_SURFACE`: ventilation is not modelled (stage 8). The force jumps when a ring
-   edge crosses the plane: a stated limit of this case, which is outside the model.
+   line `FOIL_CUTS_SURFACE`: ventilation is not modelled (stage 8); a flight with a ventilation
+   rule gives the line with its own text (`sim.ventilation.surface_lines`). The force jumps when
+   a ring edge crosses the plane: a stated limit of this case, which is outside the model.
 4. A dry ring gets an identity row, a zero column and a zero right side in the matrix
    (`dry_rows`), so it has the circulation 0 and the matrix keeps its size. The trailing-edge
    ring of a dry strip sheds wake rings of circulation 0. There is no area or thickness cut-off

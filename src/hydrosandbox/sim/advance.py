@@ -158,10 +158,12 @@ from hydrosandbox.sensors.suite import SuiteState, sample_lines
 from hydrosandbox.sensors.trajectory import StepEnd, trajectory_of
 from hydrosandbox.sim import body, statics
 from hydrosandbox.sim.actuators import Command, actuator_step
+from hydrosandbox.sim.engines import EngineStep
 from hydrosandbox.sim.hulls import FlightHulls, HullContact, HullStep
 from hydrosandbox.sim.linearize import VELOCITIES, velocity_steps
 from hydrosandbox.sim.low_speed import march_start, straight_step, straight_wake
 from hydrosandbox.sim.sea_report import (
+    POINT_ABOVE_SEA_AIR_STEP,
     POINT_ABOVE_SEA_STEP,
     POINTS_ABOVE_SEA_KIND,
     above_counts,
@@ -177,9 +179,17 @@ from hydrosandbox.sim.trim import (
     problem_of,
     terms_of,
 )
+from hydrosandbox.sim.ventilation import (
+    AirState,
+    FlightAir,
+    UnitAir,
+    surface_lines,
+    wet_fault_line,
+)
 from hydrosandbox.sim.water import Calm
 from hydrosandbox.solver.sea_step import SeaFit, SeaStep, sea_steps
 from hydrosandbox.solver.surface import Pose, pose_from
+from hydrosandbox.solver.ventilation import AirInput
 from hydrosandbox.wrench import ORIGIN, Wrench
 
 
@@ -284,6 +294,7 @@ class FlapLoad:
 
 
 _NO_HULLS: Mapping[str, HullContact] = MappingProxyType({})
+_NO_AIR: Mapping[str, UnitAir] = MappingProxyType({})
 
 SPEED_RANGE_TEXT = "outside the speed range of the solve"
 """The words of the line of `speed_line`."""
@@ -614,6 +625,9 @@ class State:
         self._sensors: SuiteState | None = None
         self._hulls: FlightHulls | None = None
         self._hull_step: HullStep | None = None
+        # The ventilation (`sim.ventilation`); None with no rule.
+        self._air: AirState | None = None if context.air is None else context.air.start()
+        self._wet_flow: Any = None  # the wet flow beside a ventilated one
         self._straight = False  # the last step had the straight wake (`sim.low_speed`)
 
     @property
@@ -731,7 +745,9 @@ class State:
         out._k, out._ma = self._k, self._ma
         out._sensors = None if self._sensors is None else self._sensors.copy()
         out._hulls, out._hull_step = self._hulls, self._hull_step
-        out._straight = self._straight
+        out._straight, out._air = self._straight, self._air
+        if self._wet_flow is not None:
+            out._wet_flow = self._context.engine.copy_state(self._wet_flow)
         return out
 
 
@@ -884,11 +900,20 @@ class Outputs:
     _step: _StepLoads | None = field(repr=False)
     samples: tuple[Sample, ...] = ()
     hulls: Mapping[str, HullContact] = _NO_HULLS
+    _air: tuple[FlightAir, AirState] | None = field(default=None, repr=False)
 
     def __post_init__(self) -> None:
         object.__setattr__(self, "health_lines",
                            health_records(self.health_lines, "an Outputs"))
         object.__setattr__(self, "samples", tuple(self.samples))
+
+    @property
+    def ventilation(self) -> Mapping[str, UnitAir]:
+        """The ventilation of each strut and of each part of a foil in the step, by name
+        (`sim.ventilation.UnitAir`): the air, the load, the start ratio, the stay ratio (above 1
+        air can stay) and the air path. Empty with no ventilation rule and for a call that makes
+        no step."""
+        return _NO_AIR if self._air is None else self._air[0].units(self._air[1])
 
     @property
     def health(self) -> tuple[str, ...]:
@@ -1412,6 +1437,14 @@ def _no_step(state: State, health_lines: tuple[HealthLine, ...], flow_step_s: fl
     )
 
 
+def _stopped_by_error(at: int) -> HealthLine:
+    """The fault of a state whose flow made the step `at` and whose body did not."""
+    (line,) = at_step([STEP_STOPPED_BY_ERROR_KIND.line(
+        "an error stopped the step after the flow step started; the flow state is one step ahead "
+        "of the body; make a new state")], at)
+    return line
+
+
 def advance(
     state: State,
     command: Command,
@@ -1449,8 +1482,9 @@ def advance(
 
     An error in the host work between `start` and `finish` of the engine (module docstring,
     item 4; not an error of the user; also a `KeyboardInterrupt` in that time) ends the pending
-    step with `finish` and is raised again. When the flow step is done, the flow state is one
-    step ahead of the body: the state is marked as faulted with a line
+    step with `finish` and is raised again. An error in the step of the wet flow of a ventilated
+    step (`sim.ventilation`), after `finish`, is raised again too. When the flow step is done, the
+    flow state is one step ahead of the body: the state is marked as faulted with a line
     (`STEP_STOPPED_BY_ERROR_KIND`). When the flow step had a fault, it did not write the flow
     state: the state stays as before, with no fault.
 
@@ -1479,12 +1513,24 @@ def advance(
     wired = {signal: value for signal, value in angles.items() if signal in table.wired}
     straight = _wake_model(state)
     pending = None  # stays None with the straight wake: its solve is after the host work
+    # The ventilation of the step, from the loads of the last step (`sim.ventilation`).
+    air: AirInput | None = None
+    air_lines: tuple[HealthLine, ...] = ()
+    air_state, wet_flow = state._air, state._wet_flow
+    can_ventilate = state._context.air is not None and not straight
+    if straight and air_state is not None and state._context.air is not None:
+        air_state, air_lines = state._context.air.stop(air_state)
     sea_step: SeaStep | None = None
     if sea is None:
         began = time.perf_counter()
         pose = state._pose()  # the pose before the update (free-surface design 5.1)
         if not straight:
-            pending = engine.start(state._flow, state._nu, wired, Calm(pose))
+            if air_state is not None and state._context.air is not None and pose is not None:
+                air_state, air, air_lines = state._context.air.step(
+                    air_state, state._nu, wired, pose, None)
+                if air is not None and wet_flow is None:
+                    wet_flow = engine.copy_state(state._flow)
+            pending = engine.start(state._flow, state._nu, wired, Calm(pose), air=air)
     else:
         # One sea step (module docstring, "A step in a sea"): the frame at the start of the
         # step and the time `n dt`, as `march_frames` of a march. The fit is host work before
@@ -1501,7 +1547,12 @@ def advance(
         pose = sea_step.plane if table.surface else None
         began = time.perf_counter()
         if not straight:
-            pending = engine.start(state._flow, state._nu, wired, sea_step)
+            if air_state is not None and state._context.air is not None and pose is not None:
+                air_state, air, air_lines = state._context.air.step(
+                    air_state, state._nu, wired, pose, sea_step)
+                if air is not None and wet_flow is None:
+                    wet_flow = engine.copy_state(state._flow)
+            pending = engine.start(state._flow, state._nu, wired, sea_step, air=air)
     flow_s = time.perf_counter() - began
     sea_out: SeaStepRecord | None = None
     sea_line: HealthLine | None = None
@@ -1543,20 +1594,37 @@ def advance(
                 found = cast(SeaFit, fit)  # not None: the sea branch above raises before
                 count = above_counts((sea_step,), found.points, found.foil)[0]
                 if count:
+                    text = POINT_ABOVE_SEA_AIR_STEP if can_ventilate else POINT_ABOVE_SEA_STEP
                     sea_line = POINTS_ABOVE_SEA_KIND.line(
-                        POINT_ABOVE_SEA_STEP.format(count=count), number=float(count))
+                        text.format(count=count), number=float(count))
     except BaseException:
         # The engine must not stay with a pending step (also after a KeyboardInterrupt). A flow
         # step that is done is one step ahead of the body: the state gets a fault. A flow step
         # with a fault did not write the flow state: flow and body agree, and the state stays.
         if pending is not None and engine.finish(pending).part_wrench is not None:
-            (state._faulted,) = at_step([STEP_STOPPED_BY_ERROR_KIND.line(
-                "an error stopped the step after the flow step started; the flow state is one "
-                "step ahead of the body; make a new state")], at)
+            state._faulted = _stopped_by_error(at)
         raise
     began = time.perf_counter()
     flow = (engine.finish(pending) if pending is not None else
             straight_step(engine, state._context.layout, state._nu, wired, pose))
+    if can_ventilate:
+        flow = flow._replace(health_lines=surface_lines(flow.health_lines))
+    wet_step: EngineStep | None = None
+    if air is None:
+        wet_flow = None
+    elif flow.part_wrench is not None:
+        # The wet flow makes the same step with no air. After a fault it starts again from the
+        # ventilated flow of the next step.
+        try:
+            wet_step = engine.step(wet_flow, state._nu, wired,
+                                   Calm(pose) if sea_step is None else sea_step)
+        except BaseException:
+            # The flow has made the step and the body has not (also after a KeyboardInterrupt).
+            state._faulted = _stopped_by_error(at)
+            raise
+        if wet_step.part_wrench is None:
+            air_lines = (*air_lines, wet_fault_line(wet_step.health_lines))
+            wet_flow = wet_step = None
     flow_s += time.perf_counter() - began
     if flow.part_wrench is None:
         # The engine lines of the step are lines of their own beside the fault line (design
@@ -1566,8 +1634,8 @@ def advance(
             "make a new state")], at)
         state._faulted = fault
         return _no_step(
-            state, (*at_step((*act.health_lines, *flow.health_lines, *out_of_range), at), fault,
-                    *notes),
+            state, (*at_step((*act.health_lines, *flow.health_lines, *air_lines, *out_of_range),
+                             at), fault, *notes),
             flow_s, sea_out)
     part_wrench = np.asarray(flow.part_wrench, dtype=np.float64)
     flow_wrench = part_wrench.sum(axis=0)
@@ -1600,7 +1668,7 @@ def advance(
     # hinge, the struts, the propellers, the sea and the speed, at the step `at`.
     if state._hulls is not None and hull_step is not None and hull_step.wet:
         table_lines = (*table_lines, *state._hulls.lines(hull_step))
-    found = (*act.health_lines, *flow.health_lines, *table_lines, *out_of_range)
+    found = (*act.health_lines, *flow.health_lines, *air_lines, *table_lines, *out_of_range)
     step_lines = at_step(found, at) if found else ()
     wrench = flow_wrench + still
     inertia = state._k.matrix
@@ -1649,6 +1717,9 @@ def advance(
     state._time_s = number * dt
     state._steps = number
     state._hull_step = hull_step
+    if air_state is not None and not straight:
+        air_state = replace(air_state, last=flow, wet=wet_step)
+    state._air, state._wet_flow = air_state, wet_flow
     return Outputs(
         time_s=state._time_s,
         step=at,
@@ -1663,6 +1734,8 @@ def advance(
         sea=sea_out,
         hulls=(_NO_HULLS if state._hulls is None or hull_step is None
                else state._hulls.contacts(hull_step, step.accel)),
+        _air=(None if air_state is None or state._context.air is None
+              else (state._context.air, air_state)),
         _values=MappingProxyType(state._values()),
         _accel=_read_only(step.accel),
         _step=_StepLoads(

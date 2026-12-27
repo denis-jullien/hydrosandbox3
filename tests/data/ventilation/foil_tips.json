@@ -1,0 +1,32 @@
+{
+ "about": "Measured starts of ventilation at the tip of a heeled T-foil, collected from the papers on 2026-12-26 (`source`), 44 points. Columns of `rows`: `columns`. `tip_out_chords`: the height of the tip above the water, below 0 under the water. `froude_c`: U / sqrt(g c). `ventilated`: 1 with air, 0 wet. `zero_lift_angle_deg` is not printed in the papers: -2.3 is from a line through the measured loads of bot2025 and hauville2024; -0.5 (binns2008) has no source in the evidence. The 3 points of brentjes1964 with air through the tip vortex of a submerged tip are left out: the rule does not have this path.",
+ "columns": ["angle_deg", "tip_out_chords", "froude_c", "ventilated"],
+ "series": [
+  {"source": "hauville2024 fig. 9", "heel_deg": 28.0, "zero_lift_angle_deg": -2.3, "rows": [
+   [6.0, -0.22, 6.3, 0], [6.0, 0.03, 6.3, 0], [6.0, 0.28, 6.3, 0], [6.0, 0.34, 6.3, 1], [6.0, 0.41, 6.3, 1],
+   [6.0, 0.47, 6.3, 1], [6.0, 0.53, 6.3, 1], [6.0, 0.78, 6.3, 1], [6.0, 1.03, 6.3, 1], [6.0, 1.28, 6.3, 1],
+   [2.0, -0.22, 6.3, 0], [2.0, 0.28, 6.3, 0], [2.0, 0.78, 6.3, 0], [2.0, 1.28, 6.3, 0]
+  ]},
+  {"source": "bot2025 fig. 6", "heel_deg": 0.0, "zero_lift_angle_deg": -2.3, "rows": [
+   [4.0, -0.5, 6.3, 0], [4.0, -0.25, 6.3, 0]
+  ]},
+  {"source": "bot2025 fig. 6", "heel_deg": 20.0, "zero_lift_angle_deg": -2.3, "rows": [
+   [4.0, -0.02, 6.3, 0], [4.0, 0.23, 6.3, 0], [4.0, 0.36, 6.3, 0], [4.0, 0.48, 6.3, 1]
+  ]},
+  {"source": "bot2025 fig. 6", "heel_deg": 30.0, "zero_lift_angle_deg": -2.3, "rows": [
+   [6.0, -0.2, 6.3, 0], [6.0, 0.3, 6.3, 0], [6.0, 0.55, 6.3, 1], [6.0, 0.8, 6.3, 1], [4.0, -0.2, 6.3, 0],
+   [4.0, 0.3, 6.3, 0], [4.0, 0.55, 6.3, 1], [2.0, 0.3, 6.3, 0], [2.0, 0.8, 6.3, 0], [2.0, 1.3, 6.3, 0],
+   [6.0, 0.55, 6.3, 0]
+  ]},
+  {"source": "bot2025 fig. 6", "heel_deg": 60.0, "zero_lift_angle_deg": -2.3, "rows": [
+   [6.0, 1.12, 6.3, 0], [6.0, 2.12, 6.3, 0], [6.0, 2.62, 6.3, 0], [2.0, 2.12, 6.3, 0]
+  ]},
+  {"source": "hauville2024 fig. 8", "heel_deg": 50.0, "zero_lift_angle_deg": -2.3, "rows": [
+   [6.0, 0.9, 6.3, 0], [6.0, 1.4, 6.3, 0], [6.0, 1.9, 6.3, 0], [6.0, 2.4, 6.3, 0], [2.0, 0.9, 6.3, 0],
+   [2.0, 1.4, 6.3, 0], [2.0, 1.9, 6.3, 0], [2.0, 2.4, 6.3, 0]
+  ]},
+  {"source": "binns2008 section 5.3", "heel_deg": 30.0, "zero_lift_angle_deg": -0.5, "rows": [
+   [14.0, 0.035, 3.4, 1]
+  ]}
+ ]
+}

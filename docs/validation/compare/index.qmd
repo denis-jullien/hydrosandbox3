@@ -55,5 +55,5 @@ The mean errors with the default settings of each code, and with natural transit
 | Two-dimensional sections | the two codes take their section data from NeuralFoil: this is a test of NeuralFoil |
 | Beaver 2009, the other three foils | Vendor1: the sections are not named; Hungry Beaver rudder: a second plain foil, the Vendor2 rudder is the cleaner case |
 | Theodorsen, Halfman | theory or two-dimensional; the Wilson waves test the unsteady lift |
-| Ventilation cases | HS has no ventilation model |
+| Ventilation cases | the ventilation model of HS works in a flight only and is off by default; its checks are in `docs/validation/ventilation.md` |
 | POC RANS (66 cases) | StarCCM runs on a geometry that is not known exactly |

@@ -414,7 +414,7 @@ there.
 | L8 | Trim in straight flight only | none |
 | L9 | Servo: first order, tau 0.02 s, no rate limit; a step above about 9.2 deg gives a first rate above 462 deg/s | R-5 |
 | L10 | Closed: `Run.stale_periods` = 2 is built (controller plan, task 2); the limit is 100 ms at 50 ms | R-5 states the 50 ms limit of commit 2ab7d3f4 |
-| L11 | No cavitation, no ventilation | none |
+| L11 | No cavitation. No ventilation in this record: `Solve.ventilation` is `"off"` by default, and its load law has no test for a 16 % section | none |
 | L12 | The drawn elevator details (centre quarter chord 7 mm aft, tip caps, servo bulge, the gap) are not modelled (design 7.1) | B14 (the sliver) |
 | L13 | B-series at its own Reynolds number; no correction for the blade Re of about 6e5 | none |
 | L14 | Panel hinge moment from the potential lattice only | R-3 (the panel moments) |

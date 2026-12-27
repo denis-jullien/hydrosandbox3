@@ -151,8 +151,8 @@ def strut_waterline_drag(
       that the source gives no value there (the range rule of the stage 5 plan; the drag steps
       from 0 to 1.5 q t^2 at 0.5, a limit of the source).
 
-    `D = 1/2 rho V^2 t^2 (C_Ds + C_Dw)`. A speed of 0 gives 0 and no line (no flow). The
-    ventilation drag of eq. 2.108-2.109 is not here (stage 8)."""
+    `D = 1/2 rho V^2 t^2 (C_Ds + C_Dw)`. A speed of 0 gives 0 and no line (no flow). Eq.
+    2.108-2.109 is not here: the source gives it for inclined shafts, not for struts."""
     if speed_ms <= 0.0:
         return 0.0, None
     froude = speed_ms / float(np.sqrt(G_MS2 * chord_m))

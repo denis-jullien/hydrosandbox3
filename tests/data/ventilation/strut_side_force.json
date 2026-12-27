@@ -1,0 +1,205 @@
+{
+ "about": "Side force of ventilated struts, read from the figures of the papers on 2026-12-25. `axes`: three points of the axes, [x, y, angle in deg, coefficient]; the affine map through them turns a pixel position [x, y] into (angle, coefficient). `aspect`: depth over chord. `froude_chord`: U / sqrt(g c). The coefficient is on the wet area, positive to the suction side of the wet flow. Error of the reading: about 0.005 in the coefficient and 0.1 deg; 0.003 for waid1968.",
+ "figures": [
+  {
+   "name": "breslin1959 fig. 12c",
+   "section": "4412",
+   "aspect": 2.0,
+   "image": "page 45 of the PDF at 220 dpi, positions in a view 1682 pixels wide",
+   "axes": [
+    [447, 1530, 0, 0],
+    [1355, 1535, 30, 0],
+    [455, 335, 0, 1.0]
+   ],
+   "series": [
+    {
+     "froude_chord": 4.0,
+     "points": [
+      [630, 1347],
+      [781, 1278],
+      [936, 1198],
+      [1085, 1115],
+      [1146, 1059],
+      [1204, 1033],
+      [1204, 1061],
+      [1284, 988],
+      [1284, 1007]
+     ]
+    },
+    {
+     "froude_chord": 6.0,
+     "points": [
+      [477, 1547],
+      [630, 1447],
+      [781, 1353],
+      [935, 1251],
+      [1085, 1166],
+      [1147, 1078],
+      [1205, 1081],
+      [1269, 1046]
+     ]
+    },
+    {
+     "froude_chord": 8.0,
+     "points": [
+      [629, 1477],
+      [780, 1380],
+      [935, 1284],
+      [1086, 1183],
+      [1284, 1048]
+     ]
+    },
+    {
+     "froude_chord": 2.0,
+     "points": [
+      [1088, 781],
+      [1150, 724],
+      [1180, 707],
+      [1212, 675],
+      [1212, 700],
+      [1242, 720],
+      [1287, 699],
+      [1291, 717],
+      [1292, 737]
+     ]
+    }
+   ]
+  },
+  {
+   "name": "breslin1959 fig. 12f",
+   "section": "arc 12",
+   "aspect": 2.0,
+   "image": "page 47 of the PDF at 220 dpi, positions in a view 1682 pixels wide",
+   "axes": [
+    [377, 1448, 0, 0],
+    [1391, 1447, 30, 0],
+    [380, 504, 0, 0.7]
+   ],
+   "series": [
+    {
+     "froude_chord": 4.0,
+     "points": [
+      [676, 1367],
+      [1092, 1217],
+      [1194, 1145],
+      [1316, 1086]
+     ]
+    },
+    {
+     "froude_chord": 6.0,
+     "points": [
+      [586, 1475],
+      [1093, 1268],
+      [1262, 1166]
+     ]
+    },
+    {
+     "froude_chord": 8.0,
+     "points": [
+      [560, 1481],
+      [718, 1422],
+      [886, 1368],
+      [1058, 1297],
+      [1228, 1198]
+     ]
+    },
+    {
+     "froude_chord": 2.0,
+     "points": [
+      [1060, 744],
+      [1230, 758],
+      [1230, 824],
+      [1311, 751]
+     ]
+    }
+   ]
+  },
+  {
+   "name": "waid1968 fig. 31, model 2",
+   "section": "0012",
+   "aspect": 1.0,
+   "image": "page 68 of the PDF at 200 dpi, positions in a view 1702 pixels wide; yaw and force have the opposite sign here",
+   "axes": [
+    [447, 808, 0, 0],
+    [1351, 808, 10, 0],
+    [447, 425, 0, -0.1]
+   ],
+   "series": [
+    {
+     "froude_chord": 5.3,
+     "points": [
+      [985, 394],
+      [1169, 453],
+      [1354, 483]
+     ]
+    }
+   ]
+  },
+  {
+   "name": "waid1968 fig. 31, model 0",
+   "section": "arc 12",
+   "aspect": 1.0,
+   "image": "as model 2",
+   "axes": [
+    [447, 808, 0, 0],
+    [1351, 808, 10, 0],
+    [447, 425, 0, -0.1]
+   ],
+   "series": [
+    {
+     "froude_chord": 5.3,
+     "points": [
+      [1175, 660]
+     ]
+    }
+   ]
+  },
+  {
+   "name": "waid1968 fig. 31, SIT line",
+   "section": "arc 12",
+   "aspect": 1.0,
+   "image": "as model 2; three points of the drawn line",
+   "axes": [
+    [447, 808, 0, 0],
+    [1351, 808, 10, 0],
+    [447, 425, 0, -0.1]
+   ],
+   "series": [
+    {
+     "froude_chord": 6.0,
+     "points": [
+      [985, 566],
+      [1168, 627],
+      [1351, 693]
+     ]
+    }
+   ]
+  },
+  {
+   "name": "harwood2016 fig. 12",
+   "section": "flat face",
+   "aspect": 1.0,
+   "image": "page 23 of the PDF at 200 dpi, cut at (200, 250)",
+   "axes": [
+    [394.5, 380, 0, 0],
+    [1007.5, 380, 30, 0],
+    [394.5, 133, 0, 0.6]
+   ],
+   "series": [
+    {
+     "froude_chord": 2.5,
+     "points": [
+      [497, 336],
+      [547, 318],
+      [598, 303],
+      [650, 283],
+      [702, 271],
+      [803, 240],
+      [905, 206],
+      [1007, 177]
+     ]
+    }
+   ]
+  }
+ ]
+}

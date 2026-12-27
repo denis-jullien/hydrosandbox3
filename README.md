@@ -3076,6 +3076,44 @@ is new at each step, and the wake of a march above it; it goes back at 0.8 times
 backward the foils have no load from the flow, only their added mass. Each such step has the
 health line `straight_wake`. The limits and the measured values are in `hydrosandbox.sim.low_speed`.
 
+In a flight with section tables and a free surface, a strut or a foil half can ventilate: air goes to
+its low-pressure side and its load falls. The model is off by default; `hs.Solve(ventilation="on")`
+turns it on. A strut starts when its angle to the water is above 21 degrees (above about 16 m/s the
+limit is lower), and the air stays down to a much smaller angle. A foil half starts at its tip when the
+tip is more than 0.3 chord out of the water, the heel is below 45 degrees and its angle to the
+zero-lift line is above `1.3 (2 + 78 / Fr_c^2)` degrees (`Fr_c = U / sqrt(g c)`; about 5 degrees at 7 m/s
+with a chord of 0.125 m). It also gets the air of a strut that is ventilated down to the foil, on the
+side of that air. **The start is a best estimate for a clean, smooth
+surface, not a safe limit.** So `outputs.ventilation` gives two ratios for each strut and foil half,
+beside the air, the wet load and the air path:
+
+- `start_ratio`: the angle over its start limit, for a clean, smooth surface. Above 1 the air starts,
+  if there is a path and the air can stay. Below 1 a rough or damaged surface can start too.
+- `stay_ratio`: above 1, air can stay if something starts it (a rough or damaged surface, a wave,
+  spray). Most turns are in this range.
+
+Each value is an `hs.UnitAir`. A start gives the health line `ventilation_started` and a return
+`ventilation_ended`, with the cause. `ventilation_wet_fault` says that the second flow, which gives the wet load of
+a part with air, has a fault: that part can then return too early. While a part has air, a step takes
+about two times longer, because of this second flow.
+
+The limits of the model:
+
+- Rough surface: coarse sand halves the start angle or more. It is not in the model.
+- Scatter: a factor of 1.24 on the start angle of smooth struts, and of 1.5 on the speed of the return.
+- Waves: a start in waves was measured 2 to 7 degrees earlier. The rule reads the angle and the depth
+  in the wave, not its disturbance.
+- A tip vortex of a submerged tip brings no air in the model, and an aft foil starts early (its angle
+  has no downwash).
+- The wet load has an error of -79 to +65 % against the tests, and to +265 % with cavitation. It does not change
+  with `Fn_h`; the measured one does.
+- With air only the lift changes, not the centre of pressure.
+- For a section thicker than 12 % the load with air has one test (a 17.5 % strut). The struts of the boats
+  here have 16 to 18 %.
+- Cavitation is only in the start limit of a strut.
+
+The checks are in `docs/validation/ventilation.md`.
+
 `hs.reference.distances(craft, mesh, tolerance_m=...)` measures each foil, strut and pod of the
 mesh against the references of the craft. With a craft, a foil or a strut that `match` does not
 name is measured against each group whose name is the name of an element of the part, when the

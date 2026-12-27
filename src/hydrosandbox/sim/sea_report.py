@@ -20,12 +20,15 @@ from hydrosandbox.solver.layout import Layout
 from hydrosandbox.solver.sea_step import SeaStep, fit_strips
 from hydrosandbox.solver.surface import depth
 
-_ABOVE_TAIL = (
-    "fit points are above the local sea height and below the plane of the free surface: the "
-    "plane keeps them in the water (ventilation is not modelled, stage 8)"
+POINT_ABOVE_SEA_AIR_STEP = (
+    "{count} fit points are above the local sea height and below the plane of the free surface: "
+    "the plane keeps them in the water"
 )
+"""The text of `POINT_ABOVE_SEA_STEP` for a step of a flight with a ventilation rule
+(`sim.ventilation`). The rule reads the plane, not the local sea, so the loads are outside the
+model here too."""
 
-POINT_ABOVE_SEA_STEP = "{count} " + _ABOVE_TAIL
+POINT_ABOVE_SEA_STEP = POINT_ABOVE_SEA_AIR_STEP + " (ventilation is not modelled, stage 8)"
 """The health line of one step of a march or of a free flight in a sea with one or more fit
 points above the local sea height and below the plane of the step (plan C of stage 6, ruling C6):
 the count of `above_counts` for the step. A march gives it at each such step
@@ -49,7 +52,7 @@ The march line of before (`steps {first} to {last} ({runs} runs of steps): up to
 is deleted (design 19.46, change 3: one line for each step now, and the group of the kind keeps
 the steps and the largest count)."""
 POINTS_ABOVE_SEA_KIND = Kind("points_above_sea")
-"""The kind of `POINT_ABOVE_SEA_STEP`. No subject. Its number: the count of the fit points."""
+"""The kind of these two lines. No subject. Its number: the count of the fit points."""
 
 
 def _fit_of(step: SeaStep) -> Plane:

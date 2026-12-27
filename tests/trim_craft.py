@@ -204,13 +204,13 @@ class Fault:
     def state_from_host(self, arrays: Any, record: Any) -> Any:
         return self._engine.state_from_host(arrays, record)
 
-    def start(self, state: Any, nu: Any, angles: Mapping[Any, float], water: Water
-              ) -> PendingStep:
+    def start(self, state: Any, nu: Any, angles: Mapping[Any, float], water: Water, *,
+              air: Any = None) -> PendingStep:
         self._count += 1
         if self._count == self._at:
             self._fault = PendingStep(EngineStep(None, None, self._lines, None))
             return self._fault
-        return self._engine.start(state, nu, angles, water)  # type: ignore[no-any-return]
+        return self._engine.start(state, nu, angles, water, air=air)  # type: ignore[no-any-return]
 
     def finish(self, pending: PendingStep) -> EngineStep:
         if pending is self._fault:

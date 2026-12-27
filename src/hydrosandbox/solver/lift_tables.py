@@ -265,7 +265,7 @@ def _trilinear(
     return out
 
 
-def _strip_frames(lay: Layout) -> tuple[NDArray, NDArray, NDArray, NDArray, NDArray]:
+def strip_frames(lay: Layout) -> tuple[NDArray, NDArray, NDArray, NDArray, NDArray]:
     """The chord plane of each strip and the places of its rings in it.
 
     Gives `(first, count, x_vortex, x_colloc, axes)`: for each strip the first ring and the
@@ -342,7 +342,7 @@ def strip_potential(lay: Layout) -> tuple[NDArray[np.float64], NDArray[np.float6
     A (`alpha_0p - alpha_0v`) is wrong by the same part of `alpha_0p`, about 2e-4 rad at
     0.08 rad.
     """
-    first, count, x_vortex, x_colloc, axes = _strip_frames(lay)
+    first, count, x_vortex, x_colloc, axes = strip_frames(lay)
     rows = (first, count, x_vortex, x_colloc, axes)
     alpha_0p = _zero_lift_angles(*rows, lay.normals, lay.ring_strip)
     tau_p = np.full(count.size, np.nan)
@@ -679,6 +679,25 @@ def coupling_pass(
     alpha_e, log_re = effective_incidence(
         lift, cl_l, speed_ms, chord_m, flap, factors, incidence_rad
     )
+    cl_t = _table_target(lift, alpha_e, log_re, flap, factors)
+    difference = cl_t - cl_l
+    return COUPLING_RELAXATION * difference / (2.0 * math.pi * factors.f_s), difference
+
+
+def table_target(
+    lift: StripLift, alpha_e: NDArray[np.float64], speed_ms: NDArray[np.float64],
+    chord_m: NDArray[np.float64], flap_rad: NDArray[np.float64], factors: StripFactors,
+) -> NDArray[np.float64]:
+    """`cl_t` of step 2 of `coupling_pass` (S,) at the effective incidence `alpha_e`."""
+    log_re = np.log10(np.maximum(np.abs(speed_ms) * chord_m / lift.viscosity_m2s, 1e-300))
+    return _table_target(lift, alpha_e, log_re, flap_rad, factors)
+
+
+def _table_target(
+    lift: StripLift, alpha_e: NDArray[np.float64], log_re: NDArray[np.float64],
+    flap: NDArray[np.float64], factors: StripFactors,
+) -> NDArray[np.float64]:
+    """The read of the tables, plus the linear flap term past their flap axis."""
     cl_t = table_cl(lift, alpha_e, log_re, flap)
     past = flap_past_axis(lift, flap)
     outside = (past[0] != 0.0) | (past[1] != 0.0)
@@ -692,8 +711,7 @@ def coupling_pass(
         mix = lift.strip_mix
         cl_t = np.where(outside, cl_t + flap_slope * ((1.0 - mix) * past[0] + mix * past[1]),
                         cl_t)
-    difference = cl_t - cl_l
-    return COUPLING_RELAXATION * difference / (2.0 * math.pi * factors.f_s), difference
+    return cl_t
 
 
 def flap_past_axis(lift: StripLift, flap_rad: NDArray[np.float64]) -> NDArray[np.float64]:

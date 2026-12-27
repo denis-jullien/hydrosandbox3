@@ -216,7 +216,14 @@ from hydrosandbox.solver.reference.waves import (
     wave_velocity,
 )
 from hydrosandbox.solver.sea_step import SeaStep, water_velocity
-from hydrosandbox.solver.surface import FREE_SURFACES, WAKE_ON_PLANE, WAKE_ON_PLANE_KIND, Pose
+from hydrosandbox.solver.surface import (
+    FREE_SURFACES,
+    WAKE_ON_PLANE,
+    WAKE_ON_PLANE_KIND,
+    Pose,
+    depth,
+)
+from hydrosandbox.solver.ventilation import AIR_PASSES, AirInput, air_pass, wet_line
 
 NO_FORWARD_MOTION = "no forward motion, no wake shed"
 """The health text of a step with `nu[0] <= 0`."""
@@ -400,6 +407,8 @@ class StepInput:
       raises `ValueError` (the image at one plane and the decay depth of the sea from another
       is a wrong step with no line). This check is for each `free_surface` value, also
       `"none"`.
+    - `air`: the ventilated strips (`ventilation.AirInput`), or None (each strip is wet). It
+      needs a lift record and a pose.
     """
 
     nu: NDArray[np.float64]
@@ -407,6 +416,7 @@ class StepInput:
     gust: Callable[[NDArray[np.float64], float], NDArray[np.float64]] | None = None
     pose: Pose | None = None
     sea: SeaStep | None = None
+    air: AirInput | None = None
 
 
 type InverseKey = (
@@ -457,8 +467,9 @@ class FlowState:
     - `no_wake_said`: True when the health text "no wake" was given for this state.
     - `lift_incidence` (S,): the sum of the corrections `d_alpha` (rad) of part B of the lift
       corrections of each strip after the last step done (lift-corrections design 6.3, "the
-      correction is a state of the march"); zeros at the start. Only a step with part B
-      (`StripLift.mode` `"coupled"`) reads and changes it.
+      correction is a state of the march"); zeros at the start. A step with part B
+      (`StripLift.mode` `"coupled"`) and a step with air (`StepInput.air`, each lift mode) read
+      and change it. A step with neither puts it back to zeros.
 
     `step` writes the state only when a step is done, and puts new arrays in it: it does not
     write an array of the state in place. The arrays are read-only.
@@ -610,6 +621,8 @@ class StepOutput:
       step used (the new `FlowState.lift_incidence`); with no part B, that of the state.
     - `strip_wet` (S,) or None: the area fraction of each strip of the cut at the calm-water
       plane (`cut.Cut.strip_wet`, 0 for a dry strip); None with no cut (`free_surface` "none").
+    - `air_margin` (S,): with `StepInput.air` only, the margin of `ventilation.ventilated_cl`
+      (above 0: the strip is in the cavity); else None.
 
     The arrays are read-only. `gamma` and `wake_gamma` can be arrays of the state;
     `patch_gamma` is a copy.
@@ -627,6 +640,7 @@ class StepOutput:
     lift_residual: float = 0.0
     lift_incidence: NDArray[np.float64] | None = None
     strip_wet: NDArray[np.float64] | None = None
+    air_margin: NDArray[np.float64] | None = None
 
 
 @dataclass(frozen=True)
@@ -1101,6 +1115,10 @@ def step(
         flap_rate = (flap - state.flap) / dt_s
     strip_onset, lift, factors, speed = None, None, None, None
     coupled = settings.lift is not None and settings.lift.mode == "coupled"
+    air = inputs.air
+    if air is not None and (settings.lift is None or settings.tables is None or pose is None):
+        raise ValueError("step: ventilated strips need section tables, a lift record and a pose "
+                         "(a fault of the code, not of the input)")
     if settings.tables is not None:
         # The onset of the strips (module docstring): body onset, gust, minus the joint motion.
         strip_velocity = (
@@ -1116,7 +1134,7 @@ def step(
             start = (
                 dataclasses.replace(
                     factors, incidence_rad=factors.incidence_rad + state.lift_incidence)
-                if coupled else factors
+                if coupled or air is not None else factors
             )
             lift = ring_lift(layout, wet, start, speed, flap)
     onset = collocation_onset(
@@ -1183,8 +1201,42 @@ def step(
     gamma = solve(inverse, right)
     if _not_finite(gamma):
         return StepFault(time_s, (*health, not_a_number_line("gamma")))
-    incidence, residual = state.lift_incidence, 0.0
-    if (coupled and settings.lift is not None and lift is not None and factors is not None
+    # A step with no air and no part B has no correction: the state goes back to 0.
+    incidence = (state.lift_incidence if coupled or air is not None
+                 else np.zeros_like(state.lift_incidence))
+    residual, air_margin = 0.0, None
+    if (air is not None and settings.lift is not None and lift is not None
+            and factors is not None and speed is not None and pose is not None):
+        # The ventilated strips (ventilation design 3 and 7): the passes of
+        # `ventilation.air_pass`.
+        chord = layout.strip_chord_m
+        strip_flap = np.append(flap, 0.0)[layout.strip_flap]
+        line = wet_line(layout, settings.lift)
+        deep = depth(pose, wet.strip_point)
+        for count in range(AIR_PASSES + 1):
+            made_pass = air_pass(line, factors, lattice_cl(gamma[te_ring], speed, chord), speed,
+                                 chord, strip_flap, incidence, deep, air,
+                                 settings.lift if coupled else None)
+            d_alpha, air_margin = made_pass.d_alpha, made_pass.margin
+            if strip_dry is not None:
+                # A dry strip has no load: its summed correction goes back to 0.
+                d_alpha[strip_dry] = -incidence[strip_dry]
+                air_margin[strip_dry] = 0.0
+            if count == AIR_PASSES:
+                # The residual of part B is that of the wet strips.
+                known = air.air == 0.0
+                if strip_dry is not None:
+                    known = known & ~strip_dry
+                residual = float(np.max(np.abs(made_pass.difference[known]), initial=0.0))
+                break
+            incidence = incidence + d_alpha
+            right = right - lift.scale * lift.speed_ms * d_alpha[layout.ring_strip]
+            if dry is not None:
+                right[dry] = 0.0
+            gamma = solve(inverse, right)
+            if _not_finite(gamma):
+                return StepFault(time_s, (*health, not_a_number_line("gamma")))
+    elif (coupled and settings.lift is not None and lift is not None and factors is not None
             and speed is not None):
         # Part B (module docstring, phase `solve`): a fixed count of passes.
         chord = layout.strip_chord_m
@@ -1206,8 +1258,8 @@ def step(
         if strip_dry is not None:
             difference[strip_dry] = 0.0
         residual = float(np.max(np.abs(difference), initial=0.0))
-        if residual > COUPLING_BAND:
-            health.append(coupling_line(residual))
+    if residual > COUPLING_BAND:
+        health.append(coupling_line(residual))
 
     # 6. loads; the wave part with the circulation of this step (no lag, design 5.5)
     gamma_rate = np.zeros_like(gamma) if state.steps_done == 0 else (gamma - state.gamma) / dt_s
@@ -1277,4 +1329,5 @@ def step(
         lift_residual=residual,
         lift_incidence=state.lift_incidence,
         strip_wet=None if made is None else made.strip_wet,
+        air_margin=air_margin,
     )

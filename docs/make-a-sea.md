@@ -347,11 +347,15 @@ The health of a march with a sea has these lines:
   and below the plane of the free surface: the plane keeps them in the water (ventilation is not
   modelled, stage 8)`. The plane keeps these points in the water. In head seas, ventilation
   "occurs when the wave amplitude equals or exceeds the foil submergence" (`walree1999` section
-  4.3; design 5.5). The model has no ventilation (stage 8), so after this line the loads are
-  outside the model. The line counts the fit points only (designer: the cost of the check on
-  the host), and only the fit points of the lifting parts that are not struts (designer: a
-  strut that cuts the surface always has a strip near the waterline between the sea and the
-  plane; the source speaks of the foil submergence). This is the one line that reads the local
+  4.3; design 5.5). A march has no ventilation, so after this line the loads are outside the
+  model. A flight has ventilation only with `Solve.ventilation="on"` (the default is `"off"`).
+  Its angles have the water velocity of the sea, but its air paths read the plane and not the local
+  sea, so the loads are outside the model there too, and the line has no words in parentheses. A
+  wave also disturbs the start: it was measured 2 to 7 degrees earlier, and this is not in the
+  model (read `stay_ratio` of `outputs.ventilation`). The line counts the fit points only (designer: the cost of
+  the check on the host), and only the fit points of the lifting parts that are not struts
+  (designer: a strut that cuts the surface always has a strip near the waterline between the sea
+  and the plane; the source speaks of the foil submergence). This is the one line that reads the local
   sea height. It reads it at the fit points only, and only for a point below the plane. With
   `free_surface="none"` the line is not made (design 6.3: no health line of the surface), so
   with `"none"` no line says that a foil is above the sea.
