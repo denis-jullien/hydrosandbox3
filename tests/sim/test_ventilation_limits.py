@@ -15,6 +15,7 @@ import numpy as np
 import pytest
 
 from hydrosandbox.sim.ventilation_limits import (
+    COVER_RAD,
     START_MARGIN,
     STEEP_RAD,
     TIP_OUT,
@@ -22,6 +23,7 @@ from hydrosandbox.sim.ventilation_limits import (
     strut_start_angle,
     tip_return_angle,
     tip_start_angle,
+    vortex_reach,
 )
 
 DATA = Path(__file__).parents[1] / "data" / "ventilation"
@@ -32,6 +34,12 @@ def _rows(event: str) -> np.ndarray:
     """The columns of all rows of an event: depth ratio, `Fn_h`, `sigma_v`, angle (deg), loads."""
     series = json.loads((DATA / "starts_returns.json").read_text())["series"]
     return np.array([row for one in series if one["event"] == event for row in one["rows"]]).T
+
+
+def _near_rows() -> np.ndarray:
+    """All rows of `near_tips.json`: `Fr_c`, depth ratio, load, angle (deg), ventilated."""
+    series = json.loads((DATA / "near_tips.json").read_text())["series"]
+    return np.array([row for one in series for row in one["rows"]])
 
 
 def _starts(angle_deg, froude, sigma_v, load, depth_ratio):
@@ -75,6 +83,26 @@ def test_the_foil_tips():
         right += int((starts == (ventilated == 1)).sum())
         total += starts.size
     assert (right, total) == (41, 44)
+
+
+def test_the_near_tip_law_has_53_of_59_points():
+    """Design 2026-12-27, section 3."""
+    rows = _near_rows()
+    starts = (vortex_reach(rows[:, 0], rows[:, 2], rows[:, 1]) > 1.0) & (
+        np.radians(rows[:, 3]) > COVER_RAD)
+    assert len(rows) == 59 and int((starts == (rows[:, 4] > 0)).sum()) == 53
+    assert not starts[rows[:, 4] == 0].any()     # no early start on the 45 wet T-foil points
+
+
+def test_the_number_of_step_1_by_hand():
+    """`0.1 x 10 x 0.2 / 0.1 = 2`."""
+    with warnings.catch_warnings():
+        warnings.simplefilter("error")
+        assert vortex_reach(10.0, 0.2, 0.1) == pytest.approx(2.0)
+        assert vortex_reach(10.0, 0.2, 0.0) == math.inf and vortex_reach(10.0, 0.2, -0.2) == math.inf
+        assert vortex_reach(10.0, 0.0, -0.2) == 0.0 and vortex_reach(10.0, -0.2, 0.1) == 0.0
+        both = vortex_reach(10.0, np.array([-0.2, 0.2, 0.2]), np.array([0.0, 0.0, 0.1]))
+    assert np.asarray(both).tolist() == pytest.approx([0.0, math.inf, 2.0])
 
 
 def test_eq_4_5_by_hand():
