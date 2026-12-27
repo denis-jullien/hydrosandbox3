@@ -1040,6 +1040,19 @@ def test_a_fault_of_the_wet_flow_gives_a_line():
 
 
 @pytest.mark.gpu
+def test_a_fault_of_the_flow_keeps_the_line_of_a_start():
+    """The struts start in the second step (27 deg), and the flow of that step has a fault."""
+    setup, state, _ = _flown("on", 3.0, 1)
+    command = Command(dict.fromkeys(setup.craft.controls(), 0.0), setup.sim._state_ids)
+    _with_engine(state, Fault(state._context.engine, 1))
+    out = setup.sim.advance(state, command)
+    assert not out.stepped and state.faulted
+    started = [line for line in out.health_lines if line.kind == VENTILATION_STARTED_KIND]
+    assert {"front_strut", "rudder"} <= {line.subject[0] for line in started}
+    assert {line.step for line in started} == {1}
+
+
+@pytest.mark.gpu
 @pytest.mark.parametrize("setting", ["on", "off"])
 def test_the_build_makes_the_graphs_of_a_step_with_air(setting):
     """The kernels of the air are compiled and the two graphs (calm, sea) are captured at the build,

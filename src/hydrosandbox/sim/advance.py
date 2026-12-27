@@ -1634,8 +1634,8 @@ def advance(
             "make a new state")], at)
         state._faulted = fault
         return _no_step(
-            state, (*at_step((*act.health_lines, *flow.health_lines, *out_of_range), at), fault,
-                    *notes),
+            state, (*at_step((*act.health_lines, *flow.health_lines, *air_lines, *out_of_range),
+                             at), fault, *notes),
             flow_s, sea_out)
     part_wrench = np.asarray(flow.part_wrench, dtype=np.float64)
     flow_wrench = part_wrench.sum(axis=0)
