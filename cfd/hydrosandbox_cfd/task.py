@@ -24,6 +24,7 @@ import json
 import os
 import re
 import shutil
+import sys
 import threading
 import traceback
 from collections.abc import Callable, Sequence
@@ -215,6 +216,8 @@ class Task:
             if cloud.has_work(self):
                 cloud.wait(self, self.on, self.tools or cloud.real_tools(self.on.supplier))
             return
+        for line in cloud.open_rents(self.work):
+            print(line, file=sys.stderr)
         keys = [case.key for case in self.cases]
         todo = [i for i, key in enumerate(keys)
                 if not isinstance(self._read(i, key), CaseResult)]
@@ -329,7 +332,10 @@ def attach(work: Path, *, runner: Runner = run_case, on: Resource | None = None,
     work = Path(work).resolve()
     data = _read_manifest(work)
     kind = KINDS[data["on"]["kind"]]
-    resource = kind(**{k: v for k, v in data["on"].items() if k != "kind"})
+    values = {k: v for k, v in data["on"].items() if k != "kind"}
+    if kind is Local:  # a folder of a computer with more cores opens here also
+        values["cores"] = min(values["cores"], MAX_CASES)
+    resource = kind(**values)
     cases = [_case_of(doc) for doc in data["cases"]]
     return Task(work, cases, [work / doc["folder"] for doc in data["cases"]],
                 on or resource, runner, scope, tools)

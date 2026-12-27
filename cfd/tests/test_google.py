@@ -2,11 +2,12 @@
 the request are the real ones of the Google client. No test here uses the network."""
 
 from types import SimpleNamespace as N
+from typing import Any
 
 import pytest
-from hydrosandbox_cfd.cloud import CloudError, NoOffer, Offer
-from hydrosandbox_cfd.google import GoogleMachine, read_prices
-from hydrosandbox_cfd.ssh import SshHost, _code
+from hydrosandbox_cfd.cloud import CloudError, HostLost, NoOffer, Offer
+from hydrosandbox_cfd.google import EXTRA, GoogleMachine, read_prices
+from hydrosandbox_cfd.ssh import SshHost, _code, plain
 
 compute = pytest.importorskip("google.cloud.compute_v1")
 
@@ -38,6 +39,8 @@ class Client:
         self.items, self.error, self.calls = list(items), error, []
 
     def get(self, **k):
+        if self.error:
+            raise self.error
         return self.items[0]
 
     def list(self, **k):
@@ -83,9 +86,11 @@ def test_the_offers_are_inside_the_quota_and_have_the_price_of_cores_and_memory(
     offers = google().offers(spot=True)
     # n2d has no memory price in the list: no offer, not a price that is too low
     assert [o.type for o in offers] == ["t2d-standard-1", "t2d-standard-4", "t2d-standard-8"]
-    assert offers[1].cores == 4 and offers[1].price_per_hour == pytest.approx(4 * .010 + 16 * .001)
+    assert offers[1].cores == 4
+    assert offers[1].price_per_hour == pytest.approx(4 * .010 + 16 * .001 + EXTRA)
     full = google().offers(spot=False)
-    assert full[1].price_per_hour == pytest.approx(4 * .030 + 16 * .004) and not full[1].spot
+    assert full[1].price_per_hour == pytest.approx(4 * .030 + 16 * .004 + EXTRA)
+    assert not full[1].spot
     assert [o.cores for o in google(whole=4.0).offers(True)] == [1, 4]
     # a preemptible quota replaces the quota of the family
     region = (quota("T2D_CPUS", 8.0), quota("PREEMPTIBLE_CPUS", 16.0, 14.0))
@@ -115,6 +120,24 @@ def test_the_request_deletes_the_machine_at_the_end_time_and_gives_it_no_account
     values = {i.key: i.value for i in r.metadata.items}
     assert values["ssh-keys"] == "hs:ssh-ed25519 AAA hs-cfd"
     assert values["block-project-ssh-keys"] == "TRUE"
+
+
+def test_errors_of_google_are_cloud_errors():
+    for name, use in (("types", lambda g: g.offers(True)), ("instances", lambda g: g.listed()),
+                      ("instances", lambda g: g.delete("hs-cfd-1", "z"))):
+        client = Client(error=RuntimeError("API is off"))
+        client.aggregated_list = lambda request: (_ for _ in ()).throw(RuntimeError("API is off"))
+        with pytest.raises(CloudError, match="API is off"):
+            clients: dict[str, Any] = {name: client}
+            use(google(**clients))
+
+
+def test_a_machine_that_is_taken_before_its_address_is_lost():
+    client = Client()
+    client.get = lambda **k: (_ for _ in ()).throw(Gone())
+    offer = Offer("t2d-standard-4", "us-central1-a", 4, 16.0, 0.056, True)
+    with pytest.raises(HostLost):
+        google(instances=client).rent("hs-cfd-1", offer, "k", 1.0)
 
 
 def test_a_full_zone_is_no_offer_and_another_error_stays_an_error():
@@ -149,12 +172,16 @@ def test_the_machine_gets_only_the_code_and_the_task():
     import io
     import tarfile
 
-    with tarfile.open(fileobj=io.BytesIO(_code({"format": 1})), mode="r:gz") as tar:
+    with tarfile.open(fileobj=io.BytesIO(_code()), mode="r:gz") as tar:
         members = tar.getmembers()
     tops = {"src/hydrosandbox", "cfd/hydrosandbox_cfd", "cfd/pyproject.toml", "pyproject.toml",
-            "pixi.toml", "pixi.lock", "pixi", "work/task.json"}
+            "pixi.toml", "pixi.lock", "pixi"}
     assert all(any(m.name == t or m.name.startswith(t + "/") for t in tops) for m in members)
     assert {m.uname for m in members} == {""} and not any("__pycache__" in m.name for m in members)
+
+
+def test_text_of_the_machine_has_no_control_characters():
+    assert plain(b"a\x1b[2Jb\nc\td\xff") == "a?[2Jb\nc\td\ufffd"
 
 
 def test_ssh_reads_no_settings_of_this_user_and_gives_no_agent(tmp_path):

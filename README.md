@@ -2188,6 +2188,35 @@ starts again from the same folder and skips the finished cases. One core runs on
 cases run at the same time. A case that does not converge goes on with URANS (measured: the
 coarse NACA 0009 case, steady and URANS, took 12 min on one core).
 
+**On a rented machine.** Only the resource changes (design
+`docs/superpowers/specs/2026-12-27-cfd-cloud-design.md`):
+
+```
+import hydrosandbox_cfd as cfd
+
+task = cfd.submit(cases, on=cfd.Local(cores=12), work=folder)
+task = cfd.submit(cases, on=cfd.Cloud(max_cost=5.0), work=folder)   # US dollars, no default
+task.wait(); task.results()
+```
+
+The task takes a spot machine of Google Compute Engine (`spot=False`: the full price, and the
+supplier does not take it back), copies each finished case back (result, views, logs) and deletes
+the machine at the end, after an error and on Ctrl-C. `max_cost` is the limit for the task: the machine gets a maximum run
+time from it, and Google then deletes it also when this computer is off. A later `attach(folder)`
+and `wait()` goes on with the same machine, or with a new one for the cases that have no result.
+`cfd-hinge` has the option `--max-cost 5`.
+
+One time, in the Google Cloud console: make a project and switch on the APIs "Compute Engine" and
+"Cloud Billing" (the second one gives the price list). Then:
+
+```
+pixi run -e cfd cloud-project <project>
+pixi run -e cfd cloud-login
+pixi run -e cfd python -m hydrosandbox_cfd cloud offers   # prices inside your quota; rents nothing
+pixi run -e cfd python -m hydrosandbox_cfd cloud list     # our machines and disks that exist
+pixi run -e cfd python -m hydrosandbox_cfd cloud delete <name>
+```
+
 The validation record `docs/validation/rans_section.md` (44 cases: NACA 0009 against Toll, grid
 and domain checks, the old POC front foil (section B, `poc_front_b`) and the MiniPOC front foil
 beside two XFOIL columns):

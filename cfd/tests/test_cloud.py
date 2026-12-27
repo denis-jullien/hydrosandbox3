@@ -47,12 +47,19 @@ class World:
     half: bool = False         # the first copy of each result is cut
     never_ends: bool = False
     ends_early: bool = False
+    bad_copies: int = 0        # this many copies do not read
+    bad_trims: bool = False
+    faults: list[int] = field(default_factory=list)  # the polls with no network
+    late: Rented | None = None  # a machine that comes in the list 15 s after a failed rent
+    late_at: float = 0.0
+    other_key: bool = False
     full: set[str] = field(default_factory=set)  # the zones with no free machine
     said: list[str] = field(default_factory=list)
     hosts: list[FalseHost] = field(default_factory=list)
 
     # the supplier
     supplier = "false"
+    account = "account-1"
     user = "hs"
 
     def offers(self, spot: bool) -> list[Offer]:
@@ -63,12 +70,17 @@ class World:
         if offer.zone in self.full:
             raise cloud.NoOffer(f"{offer.zone} is full")
         machine = Rented(name, offer.zone, "192.0.2.1")
+        if self.late_at:
+            self.late, self.late_at = machine, self.now + 15.0
+            raise RuntimeError("the answer is lost")
         self.machines[name] = machine
         if self.rent_stops:
             raise self.rent_stops
         return machine
 
     def listed(self) -> list[Rented]:
+        if self.late and self.now >= self.late_at:
+            self.machines[self.late.name], self.late = self.late, None
         return list(self.machines.values())
 
     def delete(self, name, zone) -> None:
@@ -105,7 +117,8 @@ class FalseHost:
         self.prepared = 0
         self.disk = world.folder / machine.name
 
-    def prepare(self, manifest) -> None:
+    def prepare(self, manifest, seconds: float) -> None:
+        assert seconds > 0.0
         self.prepared += 1
         self.disk.mkdir(parents=True)
         (self.disk / "task.json").write_text(json.dumps(manifest))
@@ -117,6 +130,8 @@ class FalseHost:
 
     def poll(self) -> tuple[bool, list[str]]:
         self.polls += 1
+        if self.polls in self.world.faults:
+            raise HostLost("no route")
         if self.world.run_stops and self.polls == 2:
             raise self.world.run_stops
         gone = self.machine.name not in self.world.machines
@@ -132,7 +147,10 @@ class FalseHost:
             if case.alpha_deg == self.world.fail:
                 (folder / "error.txt").write_text("OpenFoamFailed: simpleFoam failed")
             else:
-                (folder / "result.json").write_text(synthetic(case).to_json())
+                result = synthetic(case)
+                if self.world.other_key:
+                    result = dataclasses.replace(result, key="0" * 64)
+                (folder / "result.json").write_text(result.to_json())
             done = self._done()
         return len(done) < len(self.task.cases), done
 
@@ -140,12 +158,17 @@ class FalseHost:
         return [f.name for f in self.task.folders if f.exists()]
 
     def trim(self, folder: str) -> None:
+        if self.world.bad_trims:
+            raise cloud.CloudError("rm failed")
         self.trimmed.append(folder)
 
     def log(self) -> str:
         return "the last line of the run"
 
     def fetch(self, folder: str, into: Path) -> None:
+        if self.world.bad_copies:
+            self.world.bad_copies -= 1
+            raise cloud.CloudError("the copy does not read")
         into.mkdir(parents=True)
         for file in (self.disk / folder).iterdir():
             text = file.read_text()
@@ -175,7 +198,7 @@ def test_a_cloud_task_gives_the_results_of_a_local_one_and_deletes_its_machine(w
     assert len(world.rents) == 1 and world.machines == {}
     name, offer, hours = world.rents[0]
     assert name.startswith("hs-cfd-") and offer is CHEAP
-    assert hours == pytest.approx(5.0 / (0.10 * cloud.MARGIN))
+    assert hours == cloud.LEAST_HOURS  # less than 5 $ permit (41.7 h)
     assert not list((tmp_path / "w").glob("*key*"))
     task.wait()  # all is finished: no second machine
     assert len(world.rents) == 1
@@ -251,8 +274,6 @@ def test_a_lost_machine_is_rented_again_and_only_the_other_cases_run(world, tmp_
     task.wait()
     assert len(world.rents) == 2 and world.machines == {}
     assert [c.alpha_deg for c in world.hosts[-1].task.cases] == [0.5, 1.0]
-    # the money of the lost machine counts: the second one gets less time
-    assert world.rents[1][2] < world.rents[0][2]
     assert len(task.results()) == 3
 
 
@@ -336,6 +357,168 @@ def test_other_machines_with_our_prefix_are_shown_and_not_deleted(world, tmp_pat
     task.wait()
     assert "hs-cfd-old" in "\n".join(world.said)
     assert "hs-cfd-old" in world.machines and "hs-cfd-old" not in world.deleted
+
+
+def test_the_money_of_a_lost_machine_counts(world, tmp_path):
+    world.lost_after = [1]
+    task, _ = start(world, tmp_path, max_cost=1.0)
+    task.wait()
+    assert world.rents[0][2] == pytest.approx(1.0 / (0.10 * cloud.MARGIN))
+    assert world.rents[1][2] < world.rents[0][2]
+
+
+def test_a_large_task_gets_the_time_that_its_money_permits(world, tmp_path):
+    task, _ = start(world, tmp_path, n=30, max_cost=5.0)
+    task.wait()
+    assert world.rents[0][2] == pytest.approx(5.0 / (0.10 * cloud.MARGIN))
+
+
+def test_a_bad_copy_or_a_failed_trim_does_not_end_the_task(world, tmp_path):
+    world.bad_copies, world.bad_trims = 3, True
+    task, _ = start(world, tmp_path)
+    task.wait()
+    assert len(task.results()) == 3 and len(world.rents) == 1
+
+
+def test_a_copy_that_never_reads_is_told_with_its_folder(world, tmp_path):
+    world.bad_copies = 10**6
+    task, _ = start(world, tmp_path, n=1)
+    with pytest.raises(cloud.CloudError, match="00_NACA.*the copy does not read"):
+        task.wait()
+    assert world.machines == {}
+
+
+def test_a_network_fault_here_keeps_the_machine(world, tmp_path):
+    world.faults = list(range(2, 12))  # 10 min with no network
+    task, _ = start(world, tmp_path)
+    task.wait()
+    assert len(world.rents) == 1 and len(task.results()) == 3
+
+
+def test_a_machine_that_is_in_the_list_but_never_answers_is_lost_after_a_time(world, tmp_path):
+    world.faults = list(range(1, 10**4))
+    task, _ = start(world, tmp_path)
+    with pytest.raises(HostLost, match="4 machines"):
+        task.wait()
+    assert world.machines == {}
+
+
+def test_a_second_wait_at_the_same_time_is_refused(world, tmp_path):
+    task, _ = start(world, tmp_path)
+    found = []
+
+    def second(seconds):
+        world.now += seconds
+        if not found:
+            with pytest.raises(cloud.CloudError, match="works on this folder") as caught:
+                attach(tmp_path / "w", tools=world.tools()).wait()
+            found.append(caught)
+
+    task.tools = dataclasses.replace(world.tools(), sleep=second)
+    task.wait()
+    assert found and len(world.rents) == 1 and len(task.results()) == 3
+
+
+def test_nohup_is_respected(world, tmp_path):
+    task, _ = start(world, tmp_path)
+    old = signal.signal(signal.SIGHUP, signal.SIG_IGN)
+    try:
+        def hang_up(seconds):
+            world.now += seconds
+            signal.raise_signal(signal.SIGHUP)
+
+        task.tools = dataclasses.replace(world.tools(), sleep=hang_up)
+        task.wait()
+    finally:
+        signal.signal(signal.SIGHUP, old)
+    assert len(task.results()) == 3
+
+
+def test_a_result_with_another_key_stops_at_once(world, tmp_path):
+    world.other_key, world.never_ends = True, False
+    task, _ = start(world, tmp_path)
+    with pytest.raises(cloud.CloudError, match="another key"):
+        task.wait()
+    assert world.hosts[0].polls == 1 and world.machines == {}
+
+
+def open_rent(tmp_path, **values) -> None:
+    rent = {"supplier": "google", "account": "account-1", "name": "hs-cfd-old", "zone": "z",
+            "type": "t", "price_per_hour": 0.1, "started": 900.0, "hours": 1.0, "ended": None,
+            "started_run": True, "cases": []}
+    (tmp_path / "w/cloud.json").write_text(json.dumps({"rents": [{**rent, **values}]}))
+
+
+def test_an_open_rent_of_another_account_is_refused(world, tmp_path):
+    task, _ = start(world, tmp_path)
+    open_rent(tmp_path, account="account-2")
+    with pytest.raises(cloud.CloudError, match="hs-cfd-old .*account-2"):
+        task.wait()
+    assert world.rents == []
+
+
+def test_an_open_rent_that_is_not_in_the_list_is_told(world, tmp_path):
+    task, _ = start(world, tmp_path)
+    open_rent(tmp_path)
+    task.wait()
+    assert "hs-cfd-old" in "\n".join(world.said) and len(task.results()) == 3
+
+
+def test_a_local_task_tells_an_open_rent_of_its_folder(tmp_path, capsys):
+    task = submit(cases(1), on=Local(cores=1), work=tmp_path / "w")
+    open_rent(tmp_path)
+    task.folders[0].mkdir()
+    (task.folders[0] / "result.json").write_text(synthetic(task.cases[0]).to_json())
+    task.wait()
+    assert "hs-cfd-old" in capsys.readouterr().err
+
+
+def test_a_machine_that_comes_after_a_lost_answer_is_deleted(world, tmp_path):
+    world.late_at = 1.0
+    task, _ = start(world, tmp_path)
+    with pytest.raises(RuntimeError, match="answer is lost"):
+        task.wait()
+    assert world.late is None and world.machines == {}
+
+
+def test_a_failed_case_does_not_run_again_after_a_lost_machine(world, tmp_path):
+    world.fail, world.lost_after = 0.0, [1]
+    task, _ = start(world, tmp_path)
+    task.wait()
+    assert [c.alpha_deg for c in world.hosts[-1].task.cases] == [0.5, 1.0]
+    assert len(world.rents) == 2
+
+
+def test_ctrl_c_copies_what_is_finished_before_the_delete(world, tmp_path):
+    task, _ = start(world, tmp_path)
+
+    def stop(seconds):
+        raise KeyboardInterrupt
+
+    task.tools = dataclasses.replace(world.tools(), sleep=stop)
+    with pytest.raises(KeyboardInterrupt):
+        task.wait()
+    # one result at the poll before the stop, one more at the last poll
+    assert sum(isinstance(o, CaseResult) for o in task.outcomes()) == 2
+    assert world.machines == {}
+
+
+def test_a_resume_keeps_the_logs_of_a_failed_case(world, tmp_path, monkeypatch):
+    test_a_wait_after_a_crash_goes_on_with_the_same_machine(world, tmp_path)
+    task = attach(tmp_path / "w", tools=world.tools())
+    folder = task.folders[0]
+    (folder / "result.json").unlink()
+    (folder / "error.txt").write_text("E")
+    (folder / "log.simpleFoam").write_text("the log")
+
+    def fetch(name, into):
+        into.mkdir()
+        (into / "error.txt").write_text("E")
+
+    host = world.hosts[0]
+    monkeypatch.setattr(host, "fetch", fetch)
+    assert cloud._copy(task, host, 0) == "error"
+    assert (folder / "log.simpleFoam").read_text() == "the log"
 
 
 def test_a_run_that_ends_early_gives_its_last_lines(world, tmp_path):

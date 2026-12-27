@@ -1,7 +1,8 @@
 """Google Compute Engine behind `Machine` (`hydrosandbox_cfd.cloud`). No other file imports Google.
 
-Login: `gcloud auth application-default login` (the file stays in `~/.config/gcloud`). The project
-needs the APIs "Compute Engine" and "Cloud Billing" (the second one only for the price list).
+Login: `pixi run -e cfd cloud-login` (the task runs `gcloud auth application-default login`; the
+file stays in `~/.config/gcloud`). The project needs the APIs "Compute Engine" and "Cloud Billing"
+(the second one only for the price list).
 
 Read on 2026-12-27 in the documentation of Google and used here: a maximum run time of 30 s to
 120 days with the end action DELETE; a spot machine uses the standard quota when the project has
@@ -12,16 +13,21 @@ text in the price list there is no offer, and nothing is rented.
 
 import re
 from collections.abc import Iterable, Iterator
+from contextlib import contextmanager
 from types import SimpleNamespace
 from typing import Any
 
-from hydrosandbox_cfd.cloud import PREFIX, CloudError, NoOffer, Offer, Rented
+from hydrosandbox_cfd.cloud import PREFIX, CloudError, HostLost, NoOffer, Offer, Rented
 
 FAMILIES = {"t2d": 1, "n2d": 2, "c2d": 2}
 """The machine types that we use and their threads for each physical core."""
 IMAGE = "projects/ubuntu-os-cloud/global/images/family/ubuntu-2404-lts-amd64"
 DISK_GB = 50
 """The environment has 5.4 GB. A case has up to 0.1 GB, and it is trimmed after its copy."""
+EXTRA = 0.015
+"""Dollars for one hour of the disk and the address, for each machine. Not read from the price list:
+50 GB of pd-balanced at about 0.10 $ for 1 GB and one month is 0.007 $, the address 0.0025 to
+0.005 $; rounded up. A choice."""
 WAIT_S = 300.0
 SCOPE = "https://www.googleapis.com/auth/cloud-platform"
 SKUS = "https://cloudbilling.googleapis.com/v1/services/6F81-5844-456A/skus"
@@ -29,7 +35,7 @@ SKUS = "https://cloudbilling.googleapis.com/v1/services/6F81-5844-456A/skus"
 _PRICE = re.compile(r"(?:Spot Preemptible )?(T2D|N2D|C2D) AMD Instance (Core|Ram) running in ",
                     re.IGNORECASE)
 _FULL = ("RESOURCE_POOL_EXHAUSTED", "RESOURCE_NOT_ENOUGH", "QUOTA",
-         "does not have enough resources")
+         "does not have enough resources", "network tier")
 
 Price = dict[tuple[str, str, bool], dict[str, float]]
 """(family, region, spot) -> the dollars for one hour of 1 vCPU ("core") and 1 GiB ("ram")."""
@@ -45,10 +51,15 @@ class GoogleMachine:
     def __init__(self, clients: Any = None):
         self.at = clients or _login()
         self.project: str = self.at.project
+        self.account = f"project {self.project}"
 
     # ------------------------------------------------------------ what can be rented
 
     def offers(self, spot: bool) -> list[Offer]:
+        with _errors():
+            return self._offers(spot)
+
+    def _offers(self, spot: bool) -> list[Offer]:
         prices = read_prices(self.at.skus())
         whole = _free(self.at.projects.get(project=self.project).quotas)
         limit = whole.get("CPUS_ALL_REGIONS", float("inf"))
@@ -67,7 +78,8 @@ class GoogleMachine:
                     continue
                 gb = kind.memory_mb / 1024.0
                 found.append(Offer(kind.name, kind.zone, kind.guest_cpus // FAMILIES[family], gb,
-                                   kind.guest_cpus * price["core"] + gb * price["ram"], spot))
+                                   kind.guest_cpus * price["core"] + gb * price["ram"] + EXTRA,
+                                   spot))
         return [o for o in found if o.cores > 0]
 
     # ------------------------------------------------------------ rent, list, delete
@@ -82,7 +94,12 @@ class GoogleMachine:
             if any(word.lower() in str(exc).lower() for word in _FULL):
                 raise NoOffer(f"{offer.type} in {offer.zone}: {exc}") from exc
             raise CloudError(f"the machine {name} is not made: {exc}") from exc
-        made = self.at.instances.get(project=self.project, zone=offer.zone, instance=name)
+        try:
+            made = self.at.instances.get(project=self.project, zone=offer.zone, instance=name)
+        except Exception as exc:
+            if getattr(exc, "code", None) == 404:
+                raise HostLost(f"{name} was taken back at its start") from exc
+            raise CloudError(f"the machine {name} has no address: {exc}") from exc
         return Rented(name, offer.zone, _address(made))
 
     def request(self, name: str, offer: Offer, public_key: str, hours: float) -> Any:
@@ -115,6 +132,10 @@ class GoogleMachine:
 
     def listed(self) -> list[Rented]:
         """Our machines, and our disks that have no machine (they have no address)."""
+        with _errors():
+            return self._listed()
+
+    def _listed(self) -> list[Rented]:
         request = {"project": self.project, "filter": f'name eq "{PREFIX}.*"'}
         found = {}
         for _, page in self.at.disks.aggregated_list(request=request):
@@ -127,12 +148,24 @@ class GoogleMachine:
 
     def delete(self, name: str, zone: str) -> None:
         for client, kind in ((self.at.instances, "instance"), (self.at.disks, "disk")):
-            try:
-                client.delete(project=self.project, zone=zone, **{kind: name}).result(
-                    timeout=WAIT_S)
-            except Exception as exc:
-                if getattr(exc, "code", None) != 404:
-                    raise
+            with _errors():
+                try:
+                    client.delete(project=self.project, zone=zone, **{kind: name}).result(
+                        timeout=WAIT_S)
+                except Exception as exc:
+                    if getattr(exc, "code", None) != 404:
+                        raise
+
+
+@contextmanager
+def _errors() -> Iterator[None]:
+    """An error of Google, of the login or of the network as a `CloudError` with its text."""
+    try:
+        yield
+    except CloudError:
+        raise
+    except Exception as exc:
+        raise CloudError(f"Google gives an error ({type(exc).__name__}): {exc}") from exc
 
 
 def _address(instance: Any) -> str:
@@ -185,12 +218,10 @@ def _login() -> Any:
     try:
         login, project = google.auth.default(scopes=[SCOPE])
     except DefaultCredentialsError as exc:
-        raise CloudError("no login at Google: run `pixi run -e cfd gcloud auth "
-                         "application-default login`") from exc
+        raise CloudError("no login at Google: run `pixi run -e cfd cloud-login`") from exc
     project = project or getattr(login, "quota_project_id", None)
     if not project:
-        raise CloudError("no project at Google: run `pixi run -e cfd gcloud config set project "
-                         "<name>`, then `gcloud auth application-default set-quota-project <name>`")
+        raise CloudError("no project at Google: run `pixi run -e cfd cloud-project <project>`")
 
     def skus() -> Iterator[dict[str, Any]]:
         session, page = AuthorizedSession(login), ""

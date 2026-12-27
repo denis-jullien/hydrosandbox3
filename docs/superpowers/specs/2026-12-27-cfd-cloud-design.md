@@ -132,10 +132,28 @@ conda-forge. ssh and rsync are on this computer.
 2. **It is not sure that the credit pays for spot machines.** The spot page excludes the "Free Tier credits", which are not the 300 $. The
    billing page shows it after the first run. If the credit does not pay for them, `spot=False` is the setting on the trial account.
 
-Denis: make a project, switch on the Compute Engine API, read the quota "CPUs (all regions)", and log in with the command of section 5
+Denis: make a project, switch on the APIs Compute Engine and Cloud Billing, read the quota "CPUs (all regions)", and log in with the command of section 5
 when the code is ready for its first run.
 
-## 10. Sources
+## 10. What the build changed
+
+- **tar through ssh** in place of rsync, and the program pixi of this computer is sent (rulings in the plan).
+- **A case is trimmed on the machine after its copy** (up to 95 MB for one case, 1752 cases do not go on the disk). The copy here has the
+  result, the views and the logs, not the fields of the solver.
+- **The longest time of a machine** is 5 times the estimate, 12 h or more, and never more than `max_cost` permits. Before, one case with
+  `max_cost=5` could leave a machine for 11 days.
+- **The disk and the address** are in the price as 0.015 $ for one hour. This is a choice, not read from Google.
+- **No answer of the machine is not a lost machine.** The code asks Google first. A machine that is in the list has 30 min to answer.
+- **One `wait` for one folder.** A second one is refused.
+- **A machine of another project** (`cloud.json` keeps the project) stops the task with a text, in place of a second rent.
+- **A second API** is necessary for the price list: "Cloud Billing".
+- **Tasks for the login:** `pixi run -e cfd cloud-project <project>`, then `pixi run -e cfd cloud-login`.
+- `cloud offers` is new: it reads prices and quotas and rents nothing.
+
+Not proved without an account: the texts of the price list, and if the quota "CPUs (all regions)" counts for spot machines (the code says
+yes). With a wrong text there is no offer and nothing is rented.
+
+## 11. Sources
 
 Read on 2026-12-27, documentation of Google Cloud: free trial; limit of the run time of a VM; spot VMs; machine types; budgets; network
 prices; login for local work. PyPI page of `google-cloud-compute`. The official page of the spot prices was too large to read: a third-party

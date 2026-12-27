@@ -147,6 +147,9 @@ test-cfd = "pytest -q cfd/tests -m 'not openfoam'"   # no OpenFOAM, each test we
 test-cfd-run = "pytest -q cfd/tests -m openfoam"      # the coarse NACA 0009 case, about 6 min
 typecheck-cfd = "basedpyright -p cfd"
 cfd-hinge = "python -m hydrosandbox_cfd hinge"
+# The login of `cfd.Cloud` at Google, one time: the project, then the login in the browser.
+cloud-project = "gcloud config set project"
+cloud-login = "gcloud auth application-default login"
 
 # The studio: the page (studio/web), with Node.js for its build and its tests, and the server
 # (studio/server, the package hydrosandbox-studio). The npm packages of the page are pinned in

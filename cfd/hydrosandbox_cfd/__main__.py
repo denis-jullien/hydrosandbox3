@@ -185,8 +185,9 @@ def main(argv: Sequence[str] | None = None, *, runner: Runner = run_case,
                        help="a Reynolds number (give it one time or more)")
     hinge.add_argument("--work", type=Path, required=True,
                        help="the folder of the case folders (outside the repository)")
-    hinge.add_argument("--cores", type=int, default=MAX_CASES,
-                       help=f"cases at the same time, 1 to {MAX_CASES}")
+    hinge.add_argument("--cores", type=int,
+                       help=f"cases at the same time, 1 to {MAX_CASES} here (default "
+                            f"{MAX_CASES}); on a rented machine the default is one for each core")
     hinge.add_argument("--max-cost", type=float,
                        help="run on a rented machine, with this limit of the cost in US dollars")
     run = commands.add_parser("run", help="run the cases of a task folder that have no result")
@@ -215,7 +216,8 @@ def main(argv: Sequence[str] | None = None, *, runner: Runner = run_case,
             return 2
 
     try:
-        on = Local(cores=args.cores) if args.max_cost is None else Cloud(max_cost=args.max_cost)
+        on = (Local(cores=MAX_CASES if args.cores is None else args.cores)
+              if args.max_cost is None else Cloud(max_cost=args.max_cost, cores=args.cores))
         jobs = part_jobs(args.craft, args.part)
         cases = [case for job in jobs for re in args.re
                  for case in hinge_points(job.airfoil, cast(float, job.hinge_x_over_c), re)]
