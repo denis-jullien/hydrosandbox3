@@ -911,8 +911,8 @@ class Outputs:
     def ventilation(self) -> Mapping[str, UnitAir]:
         """The ventilation of each strut and of each part of a foil in the step, by name
         (`sim.ventilation.UnitAir`): the air, the load, the start ratio, the stay ratio (above 1
-        air can stay) and the air path. Empty with no ventilation rule and for a call that makes
-        no step."""
+        air can stay), the air path and the reach (above 1 air can reach the tip vortex). Empty
+        with no ventilation rule and for a call that makes no step."""
         return _NO_AIR if self._air is None else self._air[0].units(self._air[1])
 
     @property

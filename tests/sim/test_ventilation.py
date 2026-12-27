@@ -24,6 +24,7 @@ from hydrosandbox.sim.low_speed import STRAIGHT_WAKE_KIND
 from hydrosandbox.sim.sea_report import POINTS_ABOVE_SEA_KIND
 from hydrosandbox.sim.ventilation import (
     VENTILATION_ENDED_KIND,
+    VENTILATION_NEAR_KIND,
     VENTILATION_STARTED_KIND,
     VENTILATION_WET_FAULT_KIND,
     AirState,
@@ -522,6 +523,151 @@ def test_air_on_the_other_side_waits_until_the_old_cavity_is_gone():
         assert flight.of(part).air < before
     assert _kinds(flight.step(alpha_deg=-10.0, **where)[1]) == [(VENTILATION_STARTED_KIND, part)]
     assert flight.of(part).air < 0.0
+
+
+def test_a_tip_under_the_water_starts_above_9_deg_when_air_can_reach_its_vortex():
+    """Air reaches the vortex at a depth below `0.1 Fr_c C`: 0.303 chord at a load of 0.5."""
+    port = "foil port half"
+    for deep, alpha, load, starts, near in (
+            (0.25, 10.0, 0.5, True, True), (0.25, 8.5, 0.5, False, True),
+            (0.36, 10.0, 0.5, False, False), (0.25, 10.0, 0.0, False, False),
+            (-0.2, 10.0, 0.5, True, True), (-0.2, 8.5, 0.5, False, True)):
+        flight = _Flight(_rule(()))
+        lines = flight.step(roll_deg=10.0, height_m=_height(flight.rule, 10.0, -deep),
+                            alpha_deg=alpha, foil_port_half=load, foil_starboard_half=load)[1]
+        # A start has no near line, but the state of the unit is near.
+        kind = VENTILATION_STARTED_KIND if starts else VENTILATION_NEAR_KIND
+        assert _kinds(lines) == [(kind, port)] * near, (deep, alpha, load)
+        unit = flight.of(port)
+        assert (unit.reach > 1.0) == near
+        assert flight.state.near.tolist() == [near, False]
+        assert flight.of("foil starboard half").reach < 1.0
+        if deep > 0.0:
+            assert unit.reach == pytest.approx(0.1 * FROUDE_C * load / deep)
+        if near:
+            assert unit.start_ratio == pytest.approx(alpha / 9.0)
+        assert unit.path == ("surface" if starts else None)
+        assert (unit.air > 0.0) == starts
+
+
+def test_the_low_pressure_side_is_that_of_the_angle_at_a_near_tip():
+    """A load away from the side of the angle gives no vortex, also with the tip out of the water."""
+    for deep in (0.25, -0.2):
+        for alpha, load, near in ((-10.0, -0.5, True), (-10.0, 0.5, False), (10.0, -0.5, False)):
+            flight = _Flight(_rule(()))
+            lines = flight.step(roll_deg=10.0, height_m=_height(flight.rule, 10.0, -deep),
+                                alpha_deg=alpha, foil_port_half=load)[1]
+            unit = flight.of("foil port half")
+            assert (unit.reach > 1.0) == near == bool(lines) == (unit.air < 0.0)
+            assert near or unit.reach == 0.0
+
+
+def test_a_tip_far_out_of_the_water_has_only_the_present_limit():
+    """At 2 m/s (`Fr_c` 2.02) the present limit is 27 deg. A tip 0.2 chord out of the water starts at
+    10 deg; one 0.35 chord out does not, but it is near."""
+    speed = 2.0
+    limit = math.degrees(tip_start_angle(speed / math.sqrt(9.80665 * CHORD_M)))
+    assert limit > 20.0
+    for out, kind, least in ((0.2, VENTILATION_STARTED_KIND, 9.0),
+                             (0.35, VENTILATION_NEAR_KIND, limit)):
+        flight = _Flight(_rule(()))
+        lines = flight.step(roll_deg=10.0, height_m=_height(flight.rule, 10.0, out), alpha_deg=10.0,
+                            speed_ms=speed, foil_port_half=0.5)[1]
+        assert _kinds(lines) == [(kind, "foil port half")]
+        assert flight.of("foil port half").start_ratio == pytest.approx(10.0 / least)
+
+
+@pytest.mark.parametrize("tips_up", [False, True])
+def test_the_number_of_step_1_has_the_depth_of_the_free_tip(tips_up):
+    """A foil with its root 0.1 m above its two tips, and the same foil turned over. The highest point
+    is 0.1 chord under the water: only the free tips count."""
+    wing = hs.Airfoil.naca4("0012")
+    root_m, tip_m = (DEPTH_M, DEPTH_M - 0.1) if tips_up else (DEPTH_M - 0.1, DEPTH_M)
+    foil = hs.Foil("foil", tuple(hs.Section((0.0, y, z), CHORD_M, wing) for y, z in (
+        (-0.5, tip_m), (0.0, root_m), (0.5, tip_m))))
+    flight = _Flight(_rule_of(hs.Craft("air", axes=hs.Axes.BODY, parts=[foil], body=hs.Body(
+        10.0, cg_m=(0.0, 0.0, 0.0), gyradius_m=(0.5, 0.5, 0.5)))))
+    halves = ("foil port half", "foil starboard half")
+    lines = flight.step(height_m=_height(flight.rule, 0.0, -0.1), alpha_deg=10.0,
+                        foil_port_half=0.5, foil_starboard_half=0.5)[1]
+    assert _kinds(lines) == [(VENTILATION_STARTED_KIND, half) for half in halves] * tips_up
+    for half in halves:
+        assert (flight.of(half).reach > 1.0) == tips_up
+
+
+def test_a_foil_of_one_unit_reads_its_free_ends_only():
+    """An L-foil has one free end, and a foil with one strip has two: then the higher one counts."""
+    rule, _ = _mast_rule((0.0, 0.5), 0.0, joined=False)
+    for roll, near in ((-10.0, True), (10.0, False)):  # the free end up, then the end at the mast
+        flight = _Flight(rule)
+        lines = flight.step(roll_deg=roll, height_m=_height(rule, roll, -0.1), alpha_deg=8.5,
+                            foil=0.5)[1]
+        assert _kinds(lines) == [(VENTILATION_NEAR_KIND, "foil")] * near
+    wing = hs.Airfoil.naca4("0012")
+    craft = hs.Craft("air", axes=hs.Axes.BODY, parts=[hs.Foil("foil", tuple(
+        hs.Section((0.0, y, DEPTH_M), CHORD_M, wing) for y in (0.0, 0.1)))],
+        body=hs.Body(10.0, cg_m=(0.0, 0.0, 0.0), gyradius_m=(0.5, 0.5, 0.5)))
+    rule = _rule_of(craft, _solve(ventilation="on", parts={
+        "foil": hs.PartMesh(2, least_strips=1, max_ring_aspect=20.0)}))
+    assert rule.names == ("foil",)
+    for roll in (-30.0, 30.0):
+        flight = _Flight(rule)
+        flight.step(roll_deg=roll, height_m=_height(rule, roll, -0.1), alpha_deg=8.5, foil=0.5)
+        assert flight.of("foil").reach == pytest.approx(0.1 * FROUDE_C * 0.5 / 0.1)
+
+
+def test_a_strut_and_a_middle_part_have_no_near_tip():
+    flight = _Flight(_rule((-0.25, 0.25)))
+    names = [name.replace(" ", "_") for name in flight.rule.names]
+    lines = flight.step(height_m=_height(flight.rule, 0.0, -0.1), alpha_deg=8.5,
+                        **dict.fromkeys(names, 0.5))[1]
+    halves = ["foil port half", "foil starboard half"]
+    assert _kinds(lines) == [(VENTILATION_NEAR_KIND, half) for half in halves]
+    assert all((flight.of(name).reach > 0.0) == (name in halves) for name in flight.rule.names)
+
+
+def test_the_warning_comes_one_time_for_each_approach():
+    flight = _Flight(_rule(()))
+    counts = []
+    for deep in (0.36, 0.25, 0.25, 0.36, 0.25):
+        air, lines = flight.step(roll_deg=10.0, height_m=_height(flight.rule, 10.0, -deep),
+                                 alpha_deg=8.5, foil_port_half=0.5)
+        assert air is None and {line.kind for line in lines} <= {VENTILATION_NEAR_KIND}
+        assert all(line.number == flight.of("foil port half").reach for line in lines)
+        counts.append(len(lines))
+    assert counts == [0, 1, 0, 0, 1]
+
+
+def test_a_steep_near_tip_does_not_start():
+    flight = _Flight(_rule(()))
+    air, lines = flight.step(roll_deg=50.0, height_m=_height(flight.rule, 50.0, -0.1),
+                             alpha_deg=20.0, foil_port_half=0.5)
+    assert air is None and _kinds(lines) == [(VENTILATION_NEAR_KIND, "foil port half")]
+
+
+def test_a_near_start_returns_by_the_present_rule():
+    part = "foil port half"
+
+    def step(flight: _Flight, deep: float, alpha: float) -> list[tuple[Any, str]]:
+        return _kinds(flight.step(roll_deg=10.0, height_m=_height(flight.rule, 10.0, -deep),
+                                  alpha_deg=alpha, foil_port_half=0.5)[1])
+
+    for returns in (((0.25, TIP_BACK_DEG + 0.01, False), (0.25, TIP_BACK_DEG - 0.01, True)),
+                    ((1.9, 10.0, False), (2.1, 10.0, True))):
+        flight = _Flight(_rule(()))
+        assert step(flight, 0.25, 10.0) == [(VENTILATION_STARTED_KIND, part)]
+        for deep, alpha, ends in returns:
+            assert step(flight, deep, alpha) == [(VENTILATION_ENDED_KIND, part)] * ends
+
+
+def test_a_unit_with_air_that_becomes_near_gives_no_near_line():
+    """The air came with no lift, so with no vortex. Then the load comes at the same place."""
+    flight = _Flight(_rule(()))
+    where: dict[str, Any] = {"roll_deg": 10.0, "alpha_deg": 10.0,
+                             "height_m": _height(flight.rule, 10.0, 0.5)}
+    assert len(_ventilate(flight, **where)) == 1 and not flight.state.near.any()
+    assert not flight.step(foil_port_half=0.5, **where)[1]
+    assert flight.state.near.tolist() == [True, False]
 
 
 def _near(flight: _Flight, slip_deg: float) -> tuple[str, str]:

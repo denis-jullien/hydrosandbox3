@@ -41,6 +41,17 @@ largest strip chord of the whole foil above the plane and the line between its e
 lifting part before the cuts at the struts. A foil that is two mirrored lifting parts has the same
 largest chord in each, so the rule does not look for the other part.
 
+**A foil part whose tip is near the surface** also has a path when its highest point is not above
+`TIP_OUT` (design 2026-12-27, sections 3 and 5.1). The rule has two steps:
+
+1. Air can reach the tip vortex when `vortex_reach(Fr_c, C, h/c) > 1` (the part is **near**). Here
+   `C` is the load toward the low-pressure side, `h` the depth of the highest corner of the free
+   end and `c` the mean chord of the part. With no lift there is no vortex. This step gives a line
+   one time for each approach, and has no effect on the forces.
+2. The air covers the part when it is near, its heel is below `STEEP_RAD` and its angle is above
+   `COVER_RAD`. Then it has a path and starts. The start limit of a near part in place of
+   `tip_start_angle` is `COVER_RAD`.
+
 **A foil part at a strut** gets the air of the strut when the strut is ventilated down to its lower
 end (the change is complete and its lowest strip is in the cavity), the part is on the side of the
 strut with the air (an assumption, no source), its angle is above `START_MARGIN tip_return_angle`
@@ -66,8 +77,10 @@ Limits: a captive case, a prescribed march, a trim, a linear model and the strai
 speed (`sim.low_speed`) have no air. The paths read the plane of the step, not the local sea. The
 start of a strut is for a clean, smooth surface: a rough one starts at half the angle or less, and
 only `UnitAir.stay_ratio` tells that. The angle of an aft foil has no downwash of the front foil,
-so its start is early. A tip vortex brings no air. The other limits are in
-`docs/validation/ventilation.md`.
+so its start is early. The air of a tip vortex covers a foil by a law of calm water, from few
+points. Above `TIP_OUT` only `tip_start_angle` applies. So below `Fr_c` 4, where it is more than
+`COVER_RAD`, a tip at the surface starts at a smaller angle than a tip far out of the water. The
+other limits are in `docs/validation/ventilation.md`.
 """
 
 from __future__ import annotations
@@ -89,6 +102,7 @@ from hydrosandbox.health import HealthLine, Kind
 from hydrosandbox.mesh.mesh import Mesh
 from hydrosandbox.mesh.solve import Solve
 from hydrosandbox.sim.ventilation_limits import (
+    COVER_RAD,
     START_MARGIN,
     STEEP_RAD,
     TIP_OUT,
@@ -96,6 +110,7 @@ from hydrosandbox.sim.ventilation_limits import (
     strut_start_angle,
     tip_return_angle,
     tip_start_angle,
+    vortex_reach,
 )
 from hydrosandbox.solver.layout import Layout
 from hydrosandbox.solver.lift_tables import strip_frames, strip_potential
@@ -114,9 +129,9 @@ from hydrosandbox.solver.wave_table import G_MS2
 if TYPE_CHECKING:
     from hydrosandbox.sim.engines import EngineStep  # it imports the simulator, which imports this
 
-__all__ = ["VENTILATION_ENDED_KIND", "VENTILATION_STARTED_KIND", "VENTILATION_WET_FAULT_KIND",
-           "AirState", "FlightAir", "UnitAir", "change_shape", "flight_air", "surface_lines",
-           "wet_fault_line"]
+__all__ = ["VENTILATION_ENDED_KIND", "VENTILATION_NEAR_KIND", "VENTILATION_STARTED_KIND",
+           "VENTILATION_WET_FAULT_KIND", "AirState", "FlightAir", "UnitAir", "change_shape",
+           "flight_air", "surface_lines", "wet_fault_line"]
 
 Array = NDArray[np.float64]
 
@@ -126,6 +141,10 @@ the angle over the limit of the start."""
 VENTILATION_ENDED_KIND = Kind("ventilation_ended")
 """The kind of the line of the step at which a unit starts to go back to the wet load. Its subject:
 the unit. No number."""
+VENTILATION_NEAR_KIND = Kind("ventilation_near")
+"""The kind of the line of the step at which a foil part with no air becomes near: air can reach its
+tip vortex. The next line comes only after the part was not near. A part that starts in the same
+step has only the line of the start. Its subject: the unit. Its number: `UnitAir.reach`."""
 VENTILATION_WET_FAULT_KIND = Kind("ventilation_wet_fault")
 """The kind of the line of a step whose wet flow has a fault. The flight goes on; the next step
 reads the load of the ventilated flow in place of the wet load. No subject, no number."""
@@ -178,7 +197,12 @@ class UnitAir:
     - `stay_ratio`: above 1 air can stay if something starts it. A strut: `Fn_h` over that of the
       return (0 when the load is not toward the angle, or the air). A foil part: the
       angle over that of the return (with air: the angle toward the air, 0 when it is not).
-    - `path`: where the air can come from: `"surface"`, `"strut"` or None.
+    - `path`: where the air can come from: `"surface"`, `"strut"` or None. A near tip that is not
+      above `TIP_OUT` has the path `"surface"` only when its air covers the part (`start_ratio`
+      above 1, heel below `STEEP_RAD`).
+    - `reach`: above 1, air can reach the tip vortex of a foil part (`vortex_reach`; `inf` with lift
+      and the tip at the surface or out of the water). 0 for a strut, for a middle part and with no
+      load toward the low-pressure side. It has no effect on the forces without the angle.
     """
 
     air: float
@@ -186,6 +210,7 @@ class UnitAir:
     start_ratio: float
     stay_ratio: float
     path: str | None
+    reach: float
 
 
 @dataclass(frozen=True, eq=False)
@@ -196,8 +221,8 @@ class AirState:
     `on`: the unit has air or gets it. `side` (+1 upper, -1 lower). `amount` (0 to 1): the part
     of the travel of the change that is done, linear. `blocked`: a choked foil part. `origin`:
     where the air of the unit came from (0 none, 1 the surface, 2 a strut). `load`, `start`,
-    `stay` (the two ratios of `UnitAir`) and `path` (the numbers of `origin`): the values of the
-    last step."""
+    `stay` (the two ratios of `UnitAir`), `path` (the numbers of `origin`) and `reach`: the values
+    of the last step. `near`: `reach` is above 1, also for a unit with air."""
 
     on: NDArray[np.bool_]
     side: Array
@@ -208,6 +233,8 @@ class AirState:
     start: Array
     stay: Array
     path: NDArray[np.int64]
+    reach: Array
+    near: NDArray[np.bool_]
     last: EngineStep | None = None
     """The loads of the last flow step."""
     wet: EngineStep | None = None
@@ -359,7 +386,7 @@ class FlightAir:
     def _make_units(self, lay: Layout, struts: list[bool], cuts: dict[int, list[float]]) -> None:
         names: list[str] = []
         self._unit = np.zeros(len(lay.strip_part), dtype=np.int64)
-        tips: list[bool] = []
+        tips: list[tuple[bool, bool]] = []
         is_strut: list[bool] = []
         self._part_units: list[list[int]] = []
         self._cuts: dict[int, list[float]] = {}
@@ -369,7 +396,7 @@ class FlightAir:
                 self._unit[strips] = len(names)
                 self._part_units.append([len(names)])
                 names.append(name)
-                tips.append(False)
+                tips.append((False, False))
                 is_strut.append(True)
                 continue
             inner: list[float] = []
@@ -391,10 +418,11 @@ class FlightAir:
             for k in range(count):
                 self._unit[strips[piece == k]] = len(names)
                 names.append(f"{name} {words[k]}".strip())
-                tips.append((k == 0 and 0.0 not in ends) or (k == count - 1 and 1.0 not in ends))
+                tips.append((k == 0 and 0.0 not in ends, k == count - 1 and 1.0 not in ends))
                 is_strut.append(False)
         self.names = tuple(names)
-        self._tip = np.array(tips)
+        self._free_ends = np.array(tips)  # (U, 2): the ends of each unit that are tips
+        self._tip = self._free_ends.any(axis=1)
         self._strut = np.array(is_strut)
         units = len(names)
         self._chord = (np.bincount(self._unit, lay.strip_chord_m * self._area, units)
@@ -404,7 +432,9 @@ class FlightAir:
                                         for p, cut in enumerate(self._part_units) for _ in cut])
 
     def _make_points(self, lay: Layout) -> None:
-        """The four corners of each strip, in the order of the units."""
+        """The four corners of each strip, in the order of the units, and the corners of the free
+        ends: `_tip_points` (U, 4) are their places in `_rest`. A unit with one free end has its two
+        corners two times. A unit with none has the first corner of `_rest`: no rule reads it."""
         first = np.flatnonzero(lay.ring_chord_index == 0)
         lead = np.empty((len(lay.te_ring), 2, 3))
         lead[lay.ring_strip[first]] = lay.corners[first][:, :2]
@@ -412,6 +442,16 @@ class FlightAir:
         self._rest = np.concatenate((lead, lay.te_nodes), axis=1)[order].reshape(-1, 3)
         self._group = np.repeat(lay.ring_group[lay.te_ring][order], 4)
         self._starts = 4 * np.searchsorted(self._unit[order], np.arange(len(self.names)))
+        place = np.argsort(order)  # the place of each strip in `order`
+        self._tip_points = np.zeros((len(self.names), 4), dtype=np.int64)
+        for u in np.flatnonzero(self._tip).tolist():
+            strips = np.flatnonzero(self._unit == u)
+            eta = lay.strip_eta[strips]
+            # The corners of a strip: leading edge inner, outer, then trailing edge inner, outer.
+            corners = [4 * int(place[strips[at]]) + end + edge
+                       for end, at in enumerate((eta.argmin(), eta.argmax()))
+                       if self._free_ends[u, end] for edge in (0, 2)]
+            self._tip_points[u] = np.resize(corners, 4)
 
     def _make_angles(self, lay: Layout) -> None:
         """What the angle of the water and the heel of a part need, in the rest axes of the
@@ -472,7 +512,8 @@ class FlightAir:
         none = np.zeros(units)
         off = np.zeros(units, dtype=np.bool_)
         nowhere = np.zeros(units, dtype=np.int64)
-        return AirState(off, np.ones(units), none, off, nowhere, none, none, none, nowhere)
+        return AirState(off, np.ones(units), none, off, nowhere, none, none, none, nowhere, none,
+                        off)
 
     def stop(self, state: AirState) -> tuple[AirState, tuple[HealthLine, ...]]:
         """The state of a step with the straight wake, which has no air, and a line for each unit
@@ -487,7 +528,7 @@ class FlightAir:
         return MappingProxyType({
             name: UnitAir(float(air[u]), float(state.load[u]),
                           float(state.start[u]), float(state.stay[u]),
-                          (None, "surface", "strut")[int(state.path[u])])
+                          (None, "surface", "strut")[int(state.path[u])], float(state.reach[u]))
             for u, name in enumerate(self.names)})
 
     def _frames(self, angles: Mapping[Signal, float]) -> tuple[Array, Array]:
@@ -556,8 +597,8 @@ class FlightAir:
              sea: SeaStep | None) -> tuple[AirState, AirInput | None, tuple[HealthLine, ...]]:
         """The state of the next flow step at `nu`, `angles`, the plane `pose` and the sea `sea`
         (None: calm water), its `AirInput` (None: no strip has air) and the lines of the units that
-        start or return. `state.last` has the loads of the last step; with none the units stay as
-        they are."""
+        start, return or become near. `state.last` has the loads of the last step; with none the
+        units stay as they are."""
         last = state.last
         if last is None or last.drag is None or last.strip_wet is None:
             return state, None, ()
@@ -587,6 +628,15 @@ class FlightAir:
         size = np.abs(angle)
         limit = np.where(self._strut, strut_start_angle(
             VAPOUR_MARGIN_PA / (0.5 * self.density_kgm3 * velocity**2)), tip_start_angle(froude_c))
+        # Step 1 at a tip near the surface, and the limit of step 2 (module docstring).
+        tip_depth = depths[self._tip_points].min(axis=1)
+        reach = np.asarray(vortex_reach(
+            froude_c, np.where(self._tip, np.sign(angle) * load, 0.0), tip_depth / self._chord))
+        near = reach > 1.0
+        gentle = slope < math.sin(STEEP_RAD)
+        above = high < -TIP_OUT * self._largest_chord
+        close = near & gentle & ~above
+        limit = np.where(close, COVER_RAD, limit)
         # `C` toward the air of a unit with air, else toward its low-pressure side.
         toward = np.where(state.on, state.side, np.sign(angle)) * load
         back = np.asarray(strut_return_froude(toward, deep / self._chord))
@@ -595,15 +645,15 @@ class FlightAir:
         held = np.where(state.on, np.maximum(state.side * angle, 0.0), size)
         stay = np.where(self._strut, froude / back, held / back_angle) * safe
         surface = in_water & np.where(
-            self._strut, high < 0.0,
-            self._tip & (slope < math.sin(STEEP_RAD))
-            & (high < -TIP_OUT * self._largest_chord))
+            self._strut, high < 0.0, (self._tip & gentle & above) | (close & (start > 1.0)))
         path = surface.astype(np.int64)
         starts = surface & (start > 1.0) & (~self._strut | (froude > START_MARGIN * back))
-        made = replace(state, load=load, start=start, stay=stay, path=path, given=False)
+        made = replace(state, load=load, start=start, stay=stay, path=path,
+                       reach=reach, near=near, given=False)
+        came = near & ~state.near
         if not (state.on.any() or state.amount.any() or starts.any()):
             # The usual step: nothing has air and nothing starts.
-            return made, self._dry_input(state), ()
+            return made, self._dry_input(state), self._near_lines(came, reach, tip_depth)
 
         on, side = state.on.copy(), state.side.copy()
         blocked, origin = state.blocked.copy(), state.origin.copy()
@@ -672,6 +722,7 @@ class FlightAir:
         travel = velocity * self.dt_s / (CHANGE_TRAVEL * self._chord)
         amount = np.where(in_water, np.clip(state.amount + np.where(on, travel, -travel), 0.0, 1.0),
                           0.0)
+        lines += self._near_lines(came & ~on & (amount == 0.0), reach, tip_depth)
         made = replace(made, on=on, side=side, amount=amount, blocked=blocked, origin=origin)
         if not amount.any():
             return made, self._dry_input(state), tuple(lines)
@@ -700,6 +751,21 @@ class FlightAir:
     def _ended(self, u: int, cause: str) -> HealthLine:
         return VENTILATION_ENDED_KIND.line(
             f"{self.names[u]}: the ventilation ends: {cause}", subject=(self.names[u],))
+
+    def _near_lines(self, units: NDArray[np.bool_], reach: Array, depth_m: Array
+                    ) -> tuple[HealthLine, ...]:
+        """The line of each unit of `units`, whose tip is `depth_m` under the plane."""
+        if not units.any():
+            return ()
+        lines = []
+        for u in np.flatnonzero(units).tolist():
+            deep = float(depth_m[u] / self._chord[u])
+            place = (f"{deep:.2f} chord under the surface, the limit {deep * reach[u]:.2f}"
+                     if deep > 0.0 else "at the surface or out of the water")
+            lines.append(VENTILATION_NEAR_KIND.line(
+                f"{self.names[u]}: air can reach its tip vortex: the tip is {place}",
+                subject=(self.names[u],), number=float(reach[u])))
+        return tuple(lines)
 
     def _started(self, u: int, angle: float, least: float, cause: str) -> HealthLine:
         name = self.names[u]
