@@ -32,7 +32,7 @@ part is wet again. "By eye": read from a figure with no calibration of the axes.
 | 5. Load with air, 17.5 % strut | report | 0.088 low to 0.001 high | chord not known |
 | 4. Start of a foil tip, the rule of a flight | 38 of 44 | 42 of 44 | pass, but fitted to these points, and after two changes (below) |
 | Start at a tip near the surface, 59 points | none | 53 of 59 | the 45 points of T-foils that stayed wet: no start. The limits were fitted to these points |
-| The MiniPOC event (section 7) | report | not flown | the controller does not hold the turn with the tip at the surface |
+| The MiniPOC event (section 7) | report | in part | the law gives no start in the held turn; air on the whole port elevator, started by the user, loses the turn in about 1 s |
 | 7. Half the time step, two times the strips: the load after the change | 5 % | 0.21 % | pass |
 | 7. The same during the change | 5 % | 2.7 % | pass; it failed first with 5.4 % (below) |
 | 9. Wet load against the tests, 357 points | report | -79 to +65 % | bad |
@@ -402,9 +402,22 @@ median of 200 steps after 30, from the trim at 6 m/s with its command held, two 
   times the step in calm water and 2.0 times in the sea.
 - The largest single step was 12.0 ms (calm, air).
 - At the trim no unit can keep air. For this measurement only, the return limits of a foil half were off, so
-  that the air stayed. The work of a step is the same.
+  that the air stayed. That the work of a step is then the same is assumed, not measured.
 - The plant core with its record adds 0.01 to 0.05 ms.
-- The desk was not open here.
+- The desk was not open here. With the desk open, and its page drawn on the same GPU (ROS plant, `realtime`,
+  2026-12-27), from `/diagnostics`:
+
+| Boat | State | Late steps | Mean step, ms | Limit, ms | Real-time factor |
+|---|---|---|---|---|---|
+| MiniPOC, page not drawn | no air | 456 of 45790 | 3.89 | 5 | 1.00 |
+| MiniPOC, page drawn | no air | 41475 of 44282 | 4.85 | 5 | 0.92 |
+| MiniPOC, page drawn | air | 4632 of 4632 | 9.35 | 5 | **0.50** |
+| MiniPOC, `ventilation:=off`, page drawn for a part | no air | 9464 of 10739 | 4.63 | 5 | 0.95 |
+| POC, about 45 s of it with no page | no air | 22 of 10040 | 7.01 | 12.5 | 1.00 |
+| POC | air | 4458 of 4458 | 16.64 | 12.5 | **0.72** |
+
+- So with no air the late steps of the MiniPOC come from the page that shares the GPU: they are there with
+  `ventilation:=off` too. With air each step is late, and the MiniPOC flies at half speed.
 
 The trim with `"on"` after a trim with `"off"` (`plant.with_ventilation`) is bit-equal in all 31 arrays for the
 POC too: 3.9 s with a new solve, 1.2 s with the trim in the store.
@@ -549,19 +562,20 @@ the turn strongly, and perhaps the rudder lost authority too. The air stopped at
 had to stop. The roll was less than half of the ideal bank. **There is no log. The load condition (ballast), the
 roll factor, the turn rate and the height of that day are not known.**
 
-**The law predicts no start for a wet elevator in the held turn**: the angle of the elevator is 2 degrees, not 9.
+**The law predicts no start for a wet elevator in the held turn**: the angle of the elevator is 2.0 to 2.6 degrees, not 9.
 So the user starts the air. **A start by the user is not a prediction of a start.** These flights only show what
 the air does after it.
 
     FCS_SANDBOX2=<FS2 checkout> HS_STORE=<store> pixi run python scripts/ventilation_flights.py \
         fly --vessel minipoc --folder <folder> --pycontrol <pycontrol checkout> \
-        --tip [--ballast] [--rudder | --no-air] [--turn 20] [--height <m>]
+        --tip [--ballast] [--rudder | --no-air | --unit <name> ...] [--turn 20] [--height <m>] \
+        [--start 11] [--hold 2]
 
 - Calm water, `"on"`, `lqi` on the true state (FS2 as in section 6), 7.5 m/s. The turn goes to 20 deg/s to
   starboard from 3 to 8 s, so the port elevator is the outer one.
 - The roll command is 0.45 of the ideal bank `atan(U r / g)`, thus 6.7 of 14.9 degrees. The `lqi` has no roll
   command of its own in FS2: it holds the bank of its trims, nearly the ideal one. The script gives it the command.
-- At 11 s the user starts air on the outer half of the port elevator, and with `--rudder` 5 ms later on the port
+- With no other option the user starts air at 11 s on the outer half of the port elevator, and with `--rudder` 5 ms later on the port
   rudder. At 13 s the turn and the roll command go to 0 and the speed command goes to 6 m/s.
 - The height command is one number for the whole flight. It comes from the geometry: at 6.7 degrees of roll, -2.9
   degrees of pitch and the joint angles of the trim, the outer tip is at the surface. This is 0.310 m for the
@@ -581,63 +595,136 @@ the air does after it.
 | Ballast, elevator | 8.00 s, by the law | refused: it has air | 21.6 | 68 | the same flight, each bit |
 | Ballast, elevator and rudder | 8.00 s, by the law | elevator refused, rudder yes | 25.1 | 40 | flown |
 
-- **So the event was not flown in the state that Denis saw.** When the tip comes to the surface (about 7 s) the
-  slip and the turn rate go away from the command: -12 degrees and 29 deg/s at 8.26 s, 0.8 cm of the tip out of
-  the water. Then the elevator has more than 9 degrees, and the law starts air on its two halves. This start
-  comes after the loss of the turn. **It is not the event of Denis.**
-- The air is not the cause. A scratch flight in which no unit can start (all start limits off) also loses the turn, and
-  its roll is above 60 degrees at 11.5 s. With the ideal bank and the same height it also loses the turn.
-- The height is the cause: with the same roll command the turn is steady at 0.20, 0.25, 0.27 and 0.28 m,
-  moves by a few cm at 0.29 m, and is lost at 0.30 m (scratch flights of 14 s of
-  the present craft, with all start limits off).
-- A slower turn, with its own height for the tip, does not help: at 15 and 10 deg/s the slip gets to 37 and 18
-  degrees.
+- **The tip comes to the surface, but the turn is not steady there.** The tip is out of the water, by 1.7 cm at most,
+  for 1.3 to 1.5 s before the first air. In this time the slip and the turn rate go away from the command: -12 degrees
+  and 29 deg/s at 8.26 s. Then the elevator has more than 9 degrees, and the law starts air on its two halves at 7.6
+  m/s. So this start comes after the loss of the turn.
+- The air is not the cause: with all start limits off the turn is lost too (below).
+
+Which command loses the turn? Flights of 14 s of the present craft, 7.5 m/s, in which no unit can start (a scratch
+script puts all start limits off; its output is kept with the flights):
+
+| Turn, deg/s | Roll command, deg | Height command, m | From 10 s: slip, deg | Outer tip under water, cm | |
+|---|---|---|---|---|---|
+| 20 | 6.7 | 0.20 | -3.4 | 10.7 to 11.2 | steady |
+| 20 | 6.7 | 0.25 | -4.0 to -4.1 | 5.7 to 6.2 | steady |
+| 20 | 6.7 | 0.27 | -4.4 to -4.5 | 3.7 to 4.3 | steady |
+| 20 | 6.7 | 0.28 | -4.6 to -4.8 | 2.6 to 3.5 | steady |
+| 20 | 6.7 | 0.29 | -4.4 to -5.9 | -0.2 to 4.6 | height 0.27 to 0.31 m; it comes back |
+| 20 | 6.7 | 0.30 | -53 to 34 | | lost |
+| 20 | 6.7 | 0.310, tip at the surface | -48 to -3 | | lost; roll above 60 degrees at 11.5 s |
+| 15 | 5.1 | 0.326, tip at the surface | -24 to -9 | | lost; roll above 60 degrees at 11.0 s |
+| 10 | 3.4 | 0.342, tip at the surface | -51 to 76 | | lost |
+| 20 | 14.9, the ideal bank | 0.20 | -1.2 to -1.4 | 1.4 to 2.8 | steady |
+| 20 | 14.9, the ideal bank | 0.226, tip at the surface | -1.0 to -1.4 | -0.6 to 0.2 | **steady** |
+| 20 | 14.9, the ideal bank | 0.31 | -60 to 62 | | lost |
+
+- **With the ideal bank the controller holds the tip at the surface.** So a tip at the surface is not enough to lose
+  the turn. With 0.45 of this bank the height must be larger to bring the tip to the surface, and there the turn is lost.
+- For this set of commands (7.5 m/s, 20 deg/s, 0.45 of the ideal bank) the limit is between 0.28 and 0.30 m.
+  This does not name the cause in the boat or in the controller. Two things of the controller can have a part:
+  - The script gives only the roll. The `lqi` keeps the control angles and the sway of its trim, which has nearly the
+    ideal bank. So with 0.45 of it the reference is not a trim.
+  - 20 deg/s is the last turn rate of the `lqi` table. Above it the gains do not change any more. But at 15 and 10
+    deg/s the turn is lost too.
 - This says that this controller on this model does not fly there. It does not say that the real boat cannot.
 
-### The highest steady turn, 0.28 m (not in the plan)
+### Air in a turn that the controller holds, 0.28 m (added, not in the plan)
 
-These flights were added after the result above, to see what the air does in a turn that the controller holds. The
-height is the largest one, in steps of 1 cm, with a steady turn and no air. The flights with air did not select it.
-**The outer tip is 3.5 to 3.7 cm (0.6 to 0.7 chord) under the surface at the start, not at the surface**, and
-`reach` is 0.16 to 0.18: by the law, air does not even reach the tip vortex there.
+The height command is the largest one, in steps of 1 cm, with a steady turn and no air. The flights with air did not
+select it. With no air the turn stays steady up to 19 s with the two load conditions: 19.3 to 19.6 deg/s, slip -4.6 to
+-4.8 degrees, roll 6.7 to 6.8 degrees. The lift of the port elevator is 39 N, and 47 N with ballast.
 
-| From 11 to 13 s, turn command 20 deg/s | Lift of the port elevator, N | Roll, deg | Turn rate, deg/s | Slip, deg | Height, m | Units with air in the flight |
+**The tip passes near the surface at the end of the ramp**, for about 1 s: it is less than 1 cm under it from 8.2 to
+9.1 s (ballast: 8.1 to 9.2 s), with 20 deg/s. The nearest point is 0.65 cm (0.12 chord) at 8.595 s, with `reach` 0.81;
+with ballast 0.48 cm (0.09 chord) at 8.605 s, with `reach` 1.29. So with ballast the flight has the line "air can reach
+its tip vortex", from 8.33 to 8.90 s. In the steady turn at 11 s the tip is 3.5 to 3.7 cm under water and `reach` is 0.16
+to 0.18.
+
+The user starts the air in three ways. The hold is the time from the start to the end of the turn command (2 or 8 s,
+choice). At its end the speed command also goes from 7.5 to 6 m/s.
+
+- **A**: outer half of the port elevator, at the time when the tip is nearest to the surface in the flight with no
+  air. **B**: the same half at 11 s. **C**: the two halves of the port elevator, the outer one at 11.000 s and the
+  inner one at the next step, 11.005 s (a step takes one start). The rudder stays wet in the three.
+- "Lost": the turn rate is below 10 or above 30 deg/s in the hold (choice, made before these flights were read).
+
+| Flight | Lift of the port elevator, N: before; after 0.5 s; end of hold | Port rudder, N: the same | In the hold: roll, deg | Turn rate, deg/s | Slip, deg | Height, m | Tip under water, cm | Turn |
+|---|---|---|---|---|---|---|---|---|
+| A, 2 s | 41; 33; 41 | 1; 4; 1 | 6.7 to 7.9 | 19.3 to 21.3 | -5.0 to -7.5 | 0.30 to 0.33 | -0.3 to 2.2 | not lost in 2 s |
+| A, 8 s | 41; 33; 21 | 1; 4; 5 | 5.3 to 7.9 | 17.9 to 21.3 | -4.4 to -7.5 | 0.26 to 0.33 | -0.3 to 7.2 | **held** |
+| B, 2 s | 39; 32; 42 | 4; 9; 1 | 5.6 to 7.4 | 18.3 to 22.3 | -4.6 to -7.9 | 0.28 to 0.33 | -0.6 to 4.8 | not lost in 2 s |
+| B, 8 s | 39; 32; 21 | 4; 9; 5 | 5.1 to 7.7 | 17.2 to 22.7 | -4.1 to -8.2 | 0.25 to 0.33 | -0.9 to 8.1 | **held** |
+| C, 8 s | 39; 0; 54 | 4; 12; 38 | -7.7 to 6.8 | 2 to 20 | -4.6 to -18.1 | 0.28 to 0.43 | 3.5 to 14.9 | **lost** after 1.0 s |
+| A, ballast, 2 s | 49; 40; 54 | 1; 5; 0 | 6.5 to 8.0 | 19.1 to 25.4 | -5.2 to -9.9 | 0.30 to 0.34 | -1.9 to 2.3 | it grows at the end |
+| A, ballast, 8 s | 49; 40; 72 | 1; 5; 30 | -8.4 to 8.0 | -14 to 31 | -5.2 to -17.9 | 0.30 to 0.42 | -2.0 to 16.8 | **lost** after 2.8 s |
+| B, ballast, 2 s | 47; 39; 43 | 5; 10; 0 | 5.3 to 7.8 | 17.9 to 26.2 | -4.6 to -10.1 | 0.28 to 0.35 | -1.9 to 5.3 | it grows at the end |
+| B, ballast, 8 s | 47; 39; 68 | 5; 10; 29 | -8.3 to 7.8 | -12 to 33 | -4.6 to -18.9 | 0.28 to 0.42 | -1.9 to 16.8 | **lost** after 2.4 s |
+| C, ballast, 8 s | 47; 2; 63 | 5; 15; 37 | -8.5 to 6.7 | 2 to 20 | -4.6 to -17.9 | 0.28 to 0.44 | 3.7 to 15.7 | **lost** after 1.0 s |
+
+| Flight | Air of the port elevator, s | Why it ends, and the speed then | Other units with air |
+|---|---|---|---|
+| A, 2 s | outer 8.60 to 10.88 | angle below 1.0 degree, 7.3 m/s | none |
+| A, 8 s | outer 8.60 to 16.75 | angle below 1.0 degree, 7.4 m/s | none |
+| B, 2 s | outer 11.00 to 13.31 | angle below 1.0 degree, 7.2 m/s | none |
+| B, 8 s | outer 11.00 to 19.15 | angle below 1.0 degree, 7.4 m/s | none |
+| C, 8 s | outer 11.00 to 20.1, inner to 20.6 | in the loss of control, 6.7 and 6.4 m/s | front foil: port half from 11.87 s, starboard half from 15.70 s |
+| A, ballast, 2 s | outer 8.61 to 10.51 | out of the water, 7.6 m/s | none |
+| A, ballast, 8 s | outer 8.61 to 10.51, by the law again from 11.28; inner by the law from 11.41 | out of the water, 7.6 m/s; the last at 6.5 to 6.7 m/s | front foil: port half from 11.63 s, starboard half from 12.07 s |
+| B, ballast, 2 s | outer 11.00 to 12.91 | out of the water, 7.6 m/s | none |
+| B, ballast, 8 s | outer 11.00 to 12.91, by the law again from 13.33; inner by the law from 13.49 | out of the water, 7.6 m/s; the last at 6.5 to 6.7 m/s | front foil: port half from 13.70 s, starboard half from 14.13 s |
+| C, ballast, 8 s | outer 11.00 to 19.9, inner to 20.2 | in the loss of control, 7.1 and 6.7 m/s | front foil: port half from 11.74 s, starboard half from 15.85 s; starboard elevator 19.83 to 19.89 s |
+
+The four flights with a lost turn end with a roll above 60 degrees, 1.6 to 2.0 s after the end of the turn command. The
+rudders and the struts stay wet in all ten.
+
+- **Air on the outer half only, present craft: the turn is disturbed, and the controller gets it back.** The slip, the
+  turn rate and the height still grow at 2 s: 22.3 deg/s, -7.9 degrees, 0.330 m and the tip 0.6 cm out at 13.0 s in B.
+  Then they fall, and 5 to 6 s after the start the turn is steady again, with 21 to 24 N on the elevator.
+- **The same air with ballast: the turn is lost.** At 13.0 s in B it has 26.2 deg/s, -10.1 degrees, 0.347 m and the tip
+  1.9 cm out. The outer half comes out of the water and the user's air ends. The slip grows on, and at 13.3 s
+  (A: 11.3 s) the angle passes 9 degrees and the law starts air on the two halves, at 7.7 m/s. The flights of 2 s
+  ended the turn just before this.
+- **Air on the whole port elevator: the turn is lost in 1 s with the two load conditions.** The elevator has no lift after
+  0.1 s. After 0.9 s (present craft) the boat is 15 cm higher and the roll went from 6.8 to -1.3 degrees. Only then does
+  the front foil get air, by the law.
+- A and B differ little. So the place of the tip at the start changes the result less than the ballast or the inner half.
+
+### Air on the rudder too, 0.28 m
+
+Start at 11 s on the outer half, on the rudder 5 ms later, hold 2 s.
+
+| Flight | Lift of the port elevator, N | Lost | Largest slip, deg | Largest turn rate, deg/s | Units with air | |
 |---|---|---|---|---|---|---|
-| Present craft, no air | 39 to 40 | 6.7 to 6.8 | 19.4 to 19.6 | -4.6 to -4.8 | 0.28 | 0 |
-| Present craft, elevator | 39, then 26 after 0.1 s | 5.6 to 7.4 | 18.3 to 22.3 | -4.6 to -7.9 | 0.28 to 0.33 | 1 |
-| Present craft, elevator and rudder | 39, then 0 after 0.1 s | -5.6 to 6.8 | -7 to 31 | -4.6 to -21.9 | 0.17 to 0.43 | 11 |
-| Ballast, no air | 47 to 48 | 6.7 to 6.8 | 19.3 to 19.6 | -4.6 to -4.8 | 0.28 | 0 |
-| Ballast, elevator | 47, then 31 after 0.1 s | 5.3 to 7.8 | 17.9 to 26.2 | -4.6 to -10.1 | 0.28 to 0.35 | 1 |
-| Ballast, elevator and rudder | 47, then 0 after 0.1 s | -6.1 to 6.7 | -3 to 32 | -4.6 to -22.0 | 0.18 to 0.43 | 11 |
+| Present craft | 39, then 0 after 0.1 s; up to 238 at 12.62 s | after 1.0 s | 36 | 139 | 11 | near the commands again at 22.6 s |
+| Ballast | 47, then 0 after 0.1 s; up to 247 at 12.43 s | after 0.9 s | 50 | 205 | 11 | not steady at 24 s |
 
-| Flight | End of the air of the outer elevator half | Cause | Speed then, m/s | After 13 s |
-|---|---|---|---|---|
-| Present craft, elevator | 13.30 s | the angle is below 1.0 degree | 7.2 | straight flight, as with no air |
-| Present craft, elevator and rudder | 12.60 s; again air, the last until 17.6 s | no air path | 7.9; 5.7 | 139 deg/s, slip -36 degrees; back at 22.6 s |
-| Ballast, elevator | 12.91 s | it is out of the water | 7.6 | straight flight, as with no air |
-| Ballast, elevator and rudder | 12.41 s; again air, the last until 22.6 s | no air path | 7.8; 6.0 | 205 deg/s, slip -50 degrees; not steady at 24 s |
-
-- **Air on the elevator half only**: the elevator loses about one third of its lift, the boat pitches up by about 2
-  degrees and rises by 5 to 7 cm. The turn goes on.
-- **Air on the rudder too**: the air of the rudder goes to the inner half of the elevator after 0.04 s, and the
-  elevator has no lift. The turn is lost in about 1 s. Then air also starts on the front foil, its struts and
-  the other side, by the law.
+- The air of the rudder goes to the inner half of the elevator after 0.04 s. So these flights have air on the whole port
+  elevator, as C, and on the rudder. The large lift comes later, in the loss of control.
+- The wet port rudder carried only 4 to 5 N before the start. **These flights do not show an effect of the rudder**: C
+  loses the turn after the same time with a wet rudder.
+- The first air of the outer half ends at 7.9 and 7.8 m/s, with no air path. The last air of the port elevator ends at
+  5.7 and 6.0 m/s, long after the end of the turn command.
 
 ### Against the event
 
-| The event | The flights | |
-|---|---|---|
-| The tip at the surface or a little under it | Not held by the controller | not reached |
-| Air on a wet elevator in a turn at 7 to 8 m/s | The law gives no start in the held turn: 2 degrees of 9 | **does not agree**: the user starts it |
-| The air stays while the turn goes on | It stays for the 2 s with the elevator alone and the present craft. With ballast it ends after 1.9 s, because the half comes out of the water | agrees in part |
-| The turn is strongly disturbed | Only with the rudder too. With the elevator alone the roll changes by 1.3 degrees at most | **does not agree** for the elevator alone |
-| The elevator only | True with the elevator alone. With the rudder 11 units get air | **does not agree** for the case with the strong effect |
-| Perhaps the rudder lost authority | The strong effect needs it | agrees with the supposition, but does not prove it |
-| The air stops at about 6 m/s | At 7.2 to 7.9 m/s for the first time. The rule has no return speed: no source gives one | **does not agree** |
-| The turn also has to stop | Present craft, elevator: the air ends 0.3 s after the turn command stops, because the angle falls | agrees in this one flight |
+All flights together. **The user starts the air, and this is not a prediction.** "Not shown": the flights cannot say it.
 
-A flight with the air held in a longer turn, a turn that stops at a constant speed, and a speed that falls in a held turn
-were not made. So the flights do not separate the end of the turn from the lower speed.
+| What Denis said | The flights | |
+|---|---|---|
+| The tip at the surface or a little under it | In A the tip is 0.65 and 0.48 cm under water at the start. The controller does not hold it there: about 1 s at 0.28 m, and at 0.310 m the turn is lost | agrees at the start; steady: not shown |
+| The start at 7 to 8 m/s | The speed of 7.5 m/s is a command. The law gives no start there: 2.0 to 2.6 degrees of 9. It starts at 7.6 to 7.7 m/s only after the slip is above 10 degrees | does not agree |
+| The stop at about 6 m/s | In the turns that are not lost the air ends at 7.2 to 7.6 m/s. In a loss of control the last air of the port elevator ends at 5.7 to 6.8 m/s. The rule has no return speed: no source gives one. No flight slows down in a held turn | does not agree |
+| The turn had to stop too | Outer half, present craft: the air stays for the full 8 s of the turn, and ends 0.15 s after the turn command stops, at 7.4 m/s, because the angle falls | agrees (present craft) |
+| The turn strongly affected | Whole port elevator: lost after 1.0 s. Outer half: lost after 2.4 and 2.8 s with ballast; held with the present craft, with slip to -8.2 degrees and 17 to 23 deg/s | agrees for the whole elevator, and for the outer half with ballast; does not agree for the outer half with the present craft |
+| The elevator only | Outer half, present craft: no other unit. In each lost turn the front foil also gets air: 0.7 to 0.9 s after the start in C | agrees for the turns that are held; does not agree for the lost turns |
+| The rudder perhaps | The turn is lost with a wet rudder (C), so air on the rudder is not necessary. With air on it the elevator has air too, so its own effect is not seen | not shown |
+| Roll less than half of the ideal bank | It is a command: 0.45. The elevator carries 29 N with it and 16 to 18 N with the ideal bank (0.20 m, no air) | not shown |
+
+- The nearest to "clearly the elevator only" with a strong effect is C. It needs air on the inner half too, and the
+  model has no way for air to go there from the outer half: the user starts it.
+- The turn command and the speed command change at the same time. With the hold of 8 s the air ended after 0.15 s,
+  at 7.4 m/s, so there it was the turn and not the speed. A stop at a lower speed in a held turn was not flown.
 
 ## 8. Limits
 
