@@ -128,6 +128,8 @@ air. This gives the direction, not a rule for our boats.
 
 ## 5. The design (A)
 
+### 5.1 The simulator
+
 1. **The start at a tip near the surface.** For each foil half: the tip is less than
    `0.1 Fr_c C_L` chords under the surface, the heel is less than `STEEP_RAD`, and the angle to the
    zero-lift line is more than 9 deg. The rule for a tip out of the water stays as it is.
@@ -145,6 +147,58 @@ air. This gives the direction, not a rule for our boats.
 7. **The validation page** gets the tables of section 3 and the limits: few points, and no start
    predicted at a small angle.
 
+### 5.2 The desk
+
+Denis selected these on 2026-12-27: a colour on the foils, a label in the toolbar, on or off at the
+start, and a button that starts air. An air pocket with bubbles in the water is not in this design:
+the model has no shape for it, so it would be decoration.
+
+**The data.** One new message, `PlantVentilation`, on `/fcs/plant/ventilation`. It has the units by
+name (`Outputs.ventilation`) and, for each unit: the air (-1 to 1, the sign is the side), the number
+of step 1, the start ratio, the stay ratio, the path, and if the user started the air. It also has
+the unit of each strip, in the strip order of `SceneLattice`, and says if ventilation is on. The
+plant sends it at most one time for each 50 ms of sim time and at each start and end of air. The
+messages that exist now do not change, because other repositories can read them.
+
+**The colour on the foils**, with the strip paint of the load overlay:
+
+| State of the unit | Colour [choice] |
+|---|---|
+| Wet | The colour of the part, as now |
+| Wet, and air can reach the tip vortex (step 1) | Amber |
+| Air | White, mixed with the colour of the part by the size of the air |
+
+- The colour is on the whole unit (a foil half or a strut): the model has no front of air along the
+  span. The desk does not show one.
+- An active load overlay has priority. The label then still shows the air.
+- The foils are dark and the flaps are orange (`scene.ts`), so amber is a yellow that is clearly
+  different from the orange. A picture of each boat is a check.
+
+**The label in the toolbar**, beside that of the diagnostics:
+
+    [ AIR  port elevator, upper side  1.2 s ]          a unit has air (one line for each unit)
+    [ AIR  port elevator, started by user  1.2 s ]     the user started it
+    [ NEAR AIR  port elevator tip ]                    step 1 only, amber
+    [ ventilation off ]                                the run has no ventilation
+
+There is no label and no colour when no message comes, thus none on a real boat: it has no sensor
+for this. Data older than the limit of the other desk data does not stay on the page as present.
+
+**On or off at the start.** The start of the plant (`loop.launch.py`) gets
+`ventilation:=on` or `off`. With no value the run file decides, as now; no boat file has it on. The
+mesh, and so the scene of the desk, is the same with on and off. The trim has no air, so it must be
+the same too, each bit.
+
+**The button.** A service `/fcs/plant/start_air` with the name of a unit and a side. The desk has a
+list of the units and a button; the side is the low-pressure side, or the other one when the user
+selects it. The plant applies it at its next step, as the event of 5.1. The answer has the reason
+of a refusal (ventilation off, wrong name, plant with a fault), and the desk shows it.
+
+**The time of a step.** With air, the plant makes a second flow step. `docs/validation/ventilation.md`
+gives 4.2 ms for the reference boat, of 5 ms. In a sea the MiniPOC takes 6.4 ms with the rule and no
+air, more than its step of 5 ms. So a flight in real time can be late in a sea or with air.
+The time is measured with the desk open, and the page gives the number.
+
 ## 6. Checks
 
 - With no event, the flights of the present page that have no tip near the surface with more than
@@ -153,13 +207,19 @@ air. This gives the direction, not a rule for our boats.
 - The start occurs at the given step, on the given part and side only.
 - The air leaves by the present return rule (one test for angle, one for depth).
 - Wrong part, wrong side and `"off"` each give an error that names the cause.
+- The desk: each state gives its colour and label; an active load overlay stays; no message gives
+  no label. The button starts air on the selected unit, and a refusal shows its reason.
+- One live run of the MiniPOC with `lqi`: air started with the button, with a picture of each state
+  and the time of a step with the desk open.
+- `ventilation:=on` gives the same mesh identity and the same trim, each bit, as the run file.
 - **The MiniPOC event as a flight, a check and not a fit:** 7.5 m/s, bank at less than half of the
   ideal value, air on the outer elevator, with and without its rudder; then the turn ends and the
   speed goes to 6 m/s. The page gives what agrees and what does not.
 
 ## 7. Decisions for Denis
 
-- **T1. Approach A**, with C left out. If this is wrong: the constant 0.1 and the angle limit are two numbers.
+- **T1. Approach A**, with C left out. If this is wrong: the constant 0.1 and the
+  angle limit are two numbers.
 - **T2. The load condition of that day.** The mass, the ballast and its place decide if the elevator
   was loaded. Without them the check of section 6 flies the documented 8 kg ballast condition
   (57.54 kg, x = 0.769 m) and the present one, and the page says that the real one is not known.
