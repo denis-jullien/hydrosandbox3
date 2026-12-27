@@ -61,7 +61,7 @@ and its mean chord. Depth is that of the tip, in chords.
 | `brentjes1964` | Aspect ratio 1.33 | 8 deg, zero-lift angle not printed | 3.5 to 7 | 0.1 to 0.2 under | Air on the full upper side |
 | `brentjes1964` fig. 9 | The same | 8 deg | 3.5, 5.2, 7.0 | 0.23, 0.45, 0.60 under | Air in the tip vortex only |
 | `ramsen1957` | Flat plates, aspect ratio 0.25 | 7 to 20 deg | - | Under 0.1 | Air. A small angle needs much more speed |
-| NACA Report 1246 fig. 19 (not in the corpus) | Flat plates, aspect ratio 0.125 to 1 | Limit 11 to 13 deg | - | 0.5 inch under | Air only above this angle, 5 to 9 m/s. The limit is almost flat with speed |
+| `wadlin1955a` (NACA Report 1246) fig. 19 | Flat plates, aspect ratio 0.125 to 1 | Limit 11 to 13 deg | - | 0.5 inch under | Air only above this angle, 5 to 9 m/s. The limit is almost flat with speed |
 | `ashworthbriggs2018` (thesis, Tasmania) | NACA 0012 T-foil, chord 0.1175 m | 8 deg | 1.9 to 11.2 | 0.1 to 1.7 under | **No air on the foil, 34 tests.** Air in the tip vortex at 12 m/s, 0.22 and 0.43 under |
 
 The present rule misses all starts with the tip under the water. The start has two steps:
@@ -75,7 +75,7 @@ The present rule misses all starts with the tip under the water. The start has t
    surface air occur between and above these. (Lift per depth from its table 5-2, at 2 m/s.) Our
    boats have T-foils, so the constant is 0.1. The short foil of `brentjes1964` has 0.3.
 2. **The air goes forward and covers the foil.** This needs a large angle, because the flow must
-   separate at the leading edge (`ramsen1957`, Report 1246). The line of step 1 alone does not give
+   separate at the leading edge (`ramsen1957`, `wadlin1955a`). The line of step 1 alone does not give
    the full start: its constant would be 0.04 to 0.38, a factor of about ten between the sources.
 
 Score of the two conditions together, with an angle limit of 9 deg to the zero-lift line and the
@@ -88,12 +88,15 @@ constants 0.1 and 0.3:
 | `binns2008` | 1 of 1 | 1 of 1 | C_L estimated |
 | `brentjes1964`, air on the full side | 2 of 6 | 6 of 6 | One statement of the paper at three speeds; the zero-lift angle of -1.8 deg is from thin-foil theory |
 | `ramsen1957` | 5 of 7 | 5 of 7 | The two misses are at 22 and 24 m/s, with 8 and 7 deg |
-| Report 1246 | Starts too early | Starts too early | Its plates stay wet up to 11 to 13 deg |
+| `wadlin1955a` | Starts too early | Starts too early | Its plates stay wet up to 11 to 13 deg |
 
 In total 53 of 59 are correct with 0.1, and 57 of 59 with 0.3. The constant 0.1 is worse for the
 short foil and is selected because it agrees with the air seen in the vortex of a T-foil.
 
 The limit is between 8.3 deg (wet) and 9.8 deg (air), so it is known to about 1 deg for these foils.
+**The limit of 9 deg is for speeds up to about 12 m/s.** At much higher speeds air covers a plate at
+smaller angles (`ramsen1957`, `vaughan1957`): the two misses of `ramsen1957` are at 22 and 24 m/s. A
+thicker plate needs more speed (`vaughan1957`, fig. 11); this is not in the law.
 `breslin1959` is not in this score: its foils pierce the surface and have their own rule.
 
 **For the MiniPOC** at 7.5 m/s, air reaches the tip vortex when the tip is less than 0.1 cm (10 N),
