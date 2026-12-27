@@ -569,7 +569,7 @@ the air does after it.
     FCS_SANDBOX2=<FS2 checkout> HS_STORE=<store> pixi run python scripts/ventilation_flights.py \
         fly --vessel minipoc --folder <folder> --pycontrol <pycontrol checkout> \
         --tip [--ballast] [--rudder | --no-air | --unit <name> ...] [--turn 20] [--height <m>] \
-        [--start 11] [--hold 2]
+        [--start 11] [--hold 2] [--slow <s> [--slow-to 5]]
 
 - Calm water, `"on"`, `lqi` on the true state (FS2 as in section 6), 7.5 m/s. The turn goes to 20 deg/s to
   starboard from 3 to 8 s, so the port elevator is the outer one.
@@ -728,6 +728,44 @@ Start at 11 s on the outer half, on the rudder 5 ms later, hold 2 s.
 - The first air of the outer half ends at 7.9 and 7.8 m/s, with no air path. The last air of the port elevator ends at
   5.7 and 6.0 m/s, long after the end of the turn command.
 
+### The boat slows down in the turn, 0.28 m
+
+Outer half, start at 11 s. `--slow`: the speed command falls in the turn by 0.5 m/s2 (choice, no source) to 5 or 6 m/s,
+and stays there after the turn. The roll command is 0.45 of the ideal bank at the speed command. "Margin": the angle toward
+the air divided by the angle below which the air ends (`stay_ratio`; below 1 the air ends). All flights end at 24 s.
+
+| Flight | Speed command | End of the turn command, s | Air ends | Smallest margin: in the turn; after it | Turn rate in the turn, deg/s |
+|---|---|---|---|---|---|
+| Present craft | 7.5 to 5 from 11 s | 23 | **no** | 2.12; 2.18 | 18.4 to 21.0 |
+| Ballast | 7.5 to 5 from 11 s | 23 | **no** | 2.40; 2.99 | 18.0 to 22.3 |
+| Present craft | 7.5 to 5 from 17 s | 24 | **no** | 2.01; - | 17.2 to 22.7 |
+| Present craft | 7.5 to 6 from 17 s | 22 | **no** | 2.01; 1.91 | 17.2 to 22.7 |
+| Present craft, added | 7.5 to 6 from 11 s | 17 | **no**, 7 s straight at 6 m/s | 2.12; 1.80 | 18.4 to 21.0 |
+| Ballast, added | 7.5 to 6 from 11 s | 17 | **no**, 7 s straight at 6 m/s | 2.40; 2.52 | 18.0 to 22.3 |
+| Present craft, added | 7.5 all the time (`--hold 8 --slow 99`) | 19 | 19.36 s, 7.5 m/s, the angle | 2.12; 0.95 | 17.2 to 22.7 |
+
+The three added flights were made after the first four were read: those have 2 s or less after the turn, and in the flights of
+the sections above the turn command and the speed command change at the same time. Three flights with no air (the
+first three rows) have a turn rate of 19.3 to 20.1 deg/s in the turn, and no start.
+
+- **A lower speed in the turn does not end the air**, down to 4.8 m/s. The angle toward the air is always at least two
+  times the limit.
+- **The end of the turn ends the air at 7.5 m/s, but not at 6 m/s.** At 7.5 m/s, with the speed command constant, the
+  angle falls below 1.0 degree 0.36 s after the turn command stops. At 6 m/s the smallest angle is 2.2 degrees and the
+  limit is 1.2 degrees.
+- The cause is in the rule: the limit is 10 / `Fr_c` degrees, so it grows as 1 / speed. The angle that carries a given
+  load grows as 1 / speed squared. So in level flight the model holds the air more easily at a low speed. **This is the
+  opposite of the event.** The limit is a fit to one source (`fridsma1963`) and is not tested.
+- **The other way to end, by depth, is missed by a little.** Air with no path ends when the tip is 2 chords under water, 13.6
+  cm for this elevator. When the turn stops the boat rolls upright, and in the added flights at 6 m/s the tip goes from 4 to
+  12.8 cm (1.9 chords). `brentjes1964` gives 1.5 to 2 chords for the air in a tip vortex, and
+  says that a full cavity on a lowered foil stays "many seconds". The model has 2. The recorded flights read with 1.5 chords
+  (10.2 cm): the air ends 0.6 to 0.7 s after the end of the turn at 6 m/s, and never in the turn of these
+  flights, where the tip is 1.24 chords deep at most. This is a reading of the records. No flight was made with 1.5.
+- With ballast, the turn is held when the boat slows down from the start of the air. At a constant 7.5 m/s it is lost after
+  2.4 s (B, 8 s).
+- No other unit gets air in these flights.
+
 ### Against the event
 
 All flights together. **The user starts the air, and this is not a prediction.** "Not shown": the flights cannot say it.
@@ -736,8 +774,8 @@ All flights together. **The user starts the air, and this is not a prediction.**
 |---|---|---|
 | The tip at the surface or a little under it | In A the tip is 0.65 and 0.48 cm under water at the start. This is set and is not a result: the height is a command, and the time was selected at the nearest point. The controller does not hold it there: about 1 s at 0.28 m, and at 0.310 m the turn is lost | set at the start; steady: not shown |
 | The start at 7 to 8 m/s | The speed of 7.5 m/s is a command. The law gives no start there: 2.0 to 2.6 degrees of 9. It starts at 7.6 to 7.7 m/s only after the slip is above 10 degrees | does not agree |
-| The stop at about 6 m/s | In the turns that are not lost the air ends at 7.2 to 7.6 m/s. In a loss of control the last air of the port elevator ends at 5.7 to 6.8 m/s. The rule has no return speed: no source gives one. No boat slows down in a held turn in these flights | the end at 7.2 to 7.6 m/s does not agree; a stop when the boat slows down in a held turn: not shown |
-| The turn had to stop too | Outer half, present craft: the air stays for the full 8 s of the turn, and ends 0.15 s after the turn command stops, at 7.4 m/s, because the angle falls. With ballast this air ends after 1.9 s, out of the water, while the turn command goes on | agrees for the present craft; does not agree with ballast |
+| The stop at about 6 m/s | In the turns that are not lost the air ends at 7.2 to 7.6 m/s. In a loss of control the last air of the port elevator ends at 5.7 to 6.8 m/s. The rule has no return speed: no source gives one. When the boat slows down in the turn the air does not end, down to 4.8 m/s | **does not agree** |
+| The turn had to stop too | Outer half, present craft: the air stays for the full 8 s of the turn, and ends 0.15 s after the turn command stops, at 7.4 m/s, because the angle falls. At a constant 7.5 m/s it ends 0.36 s after the turn stops. At 6 m/s it does not end after the turn. With ballast this air ends after 1.9 s, out of the water, while the turn command goes on | agrees for the present craft at 7.2 to 7.5 m/s; does not agree at 6 m/s, and not with ballast |
 | The turn strongly affected | Whole port elevator, before other air: roll 6.8 to -1.3 degrees, 15 cm higher, slip -4.6 to -9.0 degrees in 0.87 s. The loss after 1.0 s has air on the front foil in it. Outer half: lost after 2.4 and 2.8 s with ballast; held with the present craft, with slip to -8.2 degrees and 17 to 23 deg/s | agrees for the whole elevator, and for the outer half with ballast; does not agree for the outer half with the present craft |
 | The elevator only | Outer half, present craft: no other unit. In C the front foil has air 0.2 s before the turn is lost. In A and B with ballast it gets air 0.2 to 0.3 s after the turn is lost | agrees for the turns that are held, and up to the loss in A and B with ballast; does not agree for C |
 | The rudder perhaps | With air on it the rudder loses its side force (12 to 15 N until the front foil has air), and the turn rate and the slip grow more. It is not necessary: with a wet rudder (C) the turn is lost too | possible, not necessary; if it occurred on the boat: not shown |
@@ -745,8 +783,11 @@ All flights together. **The user starts the air, and this is not a prediction.**
 
 - The nearest to "clearly the elevator only" with a strong effect is C. It needs air on the inner half too, and the
   model has no way for air to go there from the outer half: the user starts it.
-- The turn command and the speed command change at the same time. With the hold of 8 s the air ended after 0.15 s,
-  at 7.4 m/s, so there it was the turn and not the speed. A stop at a lower speed in a held turn was not flown.
+- In the flights of 2 and 8 s the turn command and the speed command change at the same time. The flight with only the end
+  of the turn shows that the turn is sufficient at 7.5 m/s.
+- **The end of the air is the part of the model that agrees least with the event.** The end by depth at 1.5 chords
+  would give a stop at 6 m/s that also needs the end of the turn, as in the event. The value is inside the range of its
+  source, but one event with no log is not a reason to select it: the model keeps 2.
 
 ## 8. Limits
 

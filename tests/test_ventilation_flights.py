@@ -48,6 +48,19 @@ def test_the_start_and_the_hold_move_the_end_of_the_turn():
     assert set(TipTurn(turn_deg_s=0.0).commands(9.0).values()) == {7.5, 0.0}
 
 
+def test_the_speed_falls_in_the_turn_and_the_bank_is_that_of_the_speed():
+    tip = TipTurn(after_s=12.0, slow_s=11.0, slow_to_ms=5.0)
+    assert tip.commands(10.99) == TipTurn(after_s=12.0).commands(10.99)
+    # 0.5 m/s2: 6.5 m/s after 2 s, 5 m/s after 5 s, and no less.
+    assert [tip.commands(t)["speed"] for t in (13.0, 16.0, 22.9)] == pytest.approx([6.5, 5.0, 5.0])
+    rate = math.radians(20.0)
+    assert tip.commands(22.9) == pytest.approx(
+        {"speed": 5.0, "turn_rate": rate, "roll": 0.45 * ideal_bank(5.0, rate)})
+    # The end of the turn does not make the boat faster again.
+    assert tip.commands(23.0) == {"speed": 5.0, "turn_rate": 0.0, "roll": 0.0}
+    assert tip_case(tip, False, ()) == "tip20-hold12-slow11-to5-no-air"
+
+
 def test_the_name_of_a_flight_has_only_what_is_not_the_default():
     outer = TIP_UNITS[:1]
     assert tip_case(TipTurn(), False, outer) == "tip20"

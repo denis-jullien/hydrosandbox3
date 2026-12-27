@@ -9,7 +9,7 @@ sections 6 and 7 of `docs/validation/ventilation.md`.
         pixi run python scripts/ventilation_flights.py fly --vessel poc --folder <folder> \\
         [--setting on] [--case turn] [--slip] [--pycontrol <pycontrol checkout>] \\
         [--tip [--ballast] [--rudder | --no-air | --unit <name>] [--turn 20] [--height <m>] \\
-        [--start 11] [--hold 2]]
+        [--start 11] [--hold 2] [--slow <s> [--slow-to 5]]]
     pixi run python scripts/ventilation_flights.py report --folder <folder>
 
 `fly` flies the turn and the sea for each setting of `Solve.ventilation` (`--setting` and `--case`,
@@ -20,9 +20,10 @@ with air on the rudder of the elevator too, `--no-air` with no start by the user
 `--unit` (repeatable) with air on these units in their place, `--turn` with another turn rate
 (deg/s), `--height` with another height command (m) than that of the tip at the surface, `--start`
 with another time of the first start (s), `--hold` with another time from that start to the end of
-the turn command (s). Its file is `minipoc_tip<turn rate>[-<height>][-start<s>][-hold<s>][-ballast]
-[-rudder | -no-air | -<unit>...]_on.json` (`tip_case`). `report` prints the tables of all the
-files. The folder must be outside the repository.
+the turn command (s), `--slow` with a speed command that falls in the turn from this time on (s), to
+`--slow-to` (m/s). Its file is `minipoc_tip<turn rate>[-<height>][-start<s>][-hold<s>]
+[-slow<s>-to<m/s>][-ballast][-rudder | -no-air | -<unit>...]_on.json` (`tip_case`). `report` prints
+the tables of all the files. The folder must be outside the repository.
 
 `--pycontrol`: the FS2 process imports `fcs_poc_pycontrol` from this checkout (its folder `src`),
 not the one of the FS2 environment. An FS2 checkout that imports `PlannedWater` needs a pycontrol
@@ -86,6 +87,10 @@ BOATS = {"minipoc": Boat("lqi", 30.0, (0.25, 3.0)), "poc": Boat("lqi", 8.0, (0.5
          "sifly": Boat("tracking", 45.0, (0.10, 3.0))}
 
 
+SLOW_MS2 = 0.5
+"""How fast the speed command falls in the turn (`TipTurn.slow_s`), m/s2: choice, no source."""
+
+
 @dataclasses.dataclass(frozen=True)
 class TipTurn:
     """The case `tip`: a turn to starboard in calm water, so the port elevator is the outer one.
@@ -95,7 +100,9 @@ class TipTurn:
     the whole flight: `height_m`, or that at which the outer tip of the port elevator is at the
     surface in the turn (`tip_height`). At `air_s` the user starts the air. `after_s` later the
     turn rate command, and the roll command with it, go to 0, and the speed command goes to
-    `end_speed_ms`."""
+    `end_speed_ms`. With `slow_s` the speed command falls from that time on in the turn, by
+    `SLOW_MS2`, to `slow_to_ms`, and stays there after the turn; the roll command is `bank` times
+    the ideal bank at the speed command."""
 
     speed_ms: float = 7.5  # [observed] the air started at 7 to 8 m/s
     end_speed_ms: float = 6.0  # [observed] it stopped at about 6 m/s
@@ -106,17 +113,22 @@ class TipTurn:
     air_s: float = 11.0  # choice: 3 s after the end of the ramp
     after_s: float = 2.0  # choice
     height_m: float | None = None  # None: `tip_height`
+    slow_s: float | None = None  # None: the speed command does not fall in the turn
+    slow_to_ms: float = 5.0  # choice: below the 6 m/s [observed] at which the air stopped
 
     def commands(self, now: float) -> dict[str, float]:
         """The speed (m/s), the turn rate (rad/s) and the roll (rad) that are asked for."""
         share = max(0.0, min(1.0, (now - self.start_s) / self.ramp_s))
         over = now >= self.air_s + self.after_s - 1e-9
         rate = 0.0 if over else math.radians(self.turn_deg_s) * share
-        return {"speed": self.end_speed_ms if over else self.speed_ms, "turn_rate": rate,
-                "roll": self.roll(rate)}
+        speed = self.end_speed_ms if over else self.speed_ms
+        if self.slow_s is not None:
+            fall = SLOW_MS2 * max(0.0, now - self.slow_s)
+            speed = max(self.slow_to_ms, self.speed_ms - fall)
+        return {"speed": speed, "turn_rate": rate, "roll": self.bank * ideal_bank(speed, rate)}
 
     def roll(self, rate_rads: float) -> float:
-        """The roll command (rad) at a turn rate command."""
+        """The roll command (rad) at a turn rate command and the speed `speed_ms`."""
         return self.bank * ideal_bank(self.speed_ms, rate_rads)
 
 
@@ -156,6 +168,8 @@ def tip_case(tip: TipTurn, ballast: bool, starts: tuple[str, ...]) -> str:
     words += [] if tip.height_m is None else [f"{tip.height_m:.2f}"]
     words += [] if tip.air_s == default.air_s else [f"start{tip.air_s:g}"]
     words += [] if tip.after_s == default.after_s else [f"hold{tip.after_s:g}"]
+    if tip.slow_s is not None:
+        words += [f"slow{tip.slow_s:g}", f"to{tip.slow_to_ms:g}"]
     words += ["ballast"] * ballast
     if starts != TIP_UNITS[:1]:
         words += (["no-air"] if not starts else ["rudder"] if starts == TIP_UNITS else
@@ -488,6 +502,12 @@ def main() -> None:
     parser.add_argument("--hold", type=float, default=TipTurn.after_s,
                         help="--tip: the turn command goes to 0 this time after the start, s "
                              "(default: %(default)g)")
+    parser.add_argument("--slow", type=float, default=None,
+                        help="--tip: the speed command falls in the turn from this time on, s "
+                             "(default: it does not)")
+    parser.add_argument("--slow-to", type=float, default=TipTurn.slow_to_ms,
+                        help="--tip --slow: the speed command at the end of the fall, m/s "
+                             "(default: %(default)g)")
     parser.add_argument("--pycontrol", type=Path, default=None,
                         help="a pycontrol checkout for the FS2 process")
     a = parser.parse_args()
@@ -506,15 +526,16 @@ def main() -> None:
     if a.slip + a.tip + bool(a.case) > 1:
         raise SystemExit("--slip and --tip fly one case of their own: give one, and no --case")
     if not a.tip and (a.ballast or a.rudder or a.no_air or a.unit or (
-            a.turn, a.height, a.start, a.hold) != (
-            TipTurn.turn_deg_s, None, TipTurn.air_s, TipTurn.after_s)):
-        raise SystemExit("--ballast, --rudder, --no-air, --unit, --turn, --height, --start and "
-                         "--hold are for --tip")
+            a.turn, a.height, a.start, a.hold, a.slow, a.slow_to) != (
+            TipTurn.turn_deg_s, None, TipTurn.air_s, TipTurn.after_s, None, TipTurn.slow_to_ms)):
+        raise SystemExit("--ballast, --rudder, --no-air, --unit, --turn, --height, --start, "
+                         "--hold, --slow and --slow-to are for --tip")
     if folder.is_relative_to(ROOT):
         raise SystemExit("--folder must be outside the repository")
     folder.mkdir(parents=True, exist_ok=True)
     if a.tip:
-        tip = TipTurn(turn_deg_s=a.turn, height_m=a.height, air_s=a.start, after_s=a.hold)
+        tip = TipTurn(turn_deg_s=a.turn, height_m=a.height, air_s=a.start, after_s=a.hold,
+                      slow_s=a.slow, slow_to_ms=a.slow_to)
         starts = (() if a.no_air else TIP_UNITS if a.rudder else tuple(a.unit) if a.unit else
                   TIP_UNITS[:1])
         case = tip_case(tip, a.ballast, starts)
