@@ -738,6 +738,40 @@ def test_the_angle_of_a_strut_through_the_surface_is_that_of_the_strips_of_the_c
     assert worst < 0.05 and moved > 2.0 and off < 1e-12
 
 
+@pytest.mark.parametrize("roll_deg", [0.0, 20.0])
+@pytest.mark.parametrize("state", ["dry", "under the water"])
+def test_a_strut_that_the_plane_does_not_cut_keeps_its_rest_points(state, roll_deg):
+    """The strut 0.05 m above the plane or 0.05 m below it: the cut lays out no strut, and the rule
+    moves no strip. Dry: each strip of the cut has the wet part 0, and the unit has no angle, no load and
+    no path. Under the water: the angle is that of the strip points of `wet_geometry`."""
+    rule = _rule_of(_raked_craft())
+    lay, unit = rule._lay, rule.names.index("strut_0")
+    strips = rule._unit == unit
+    # All the points of the strut that the cut reads: its panel nodes and its ring nodes.
+    nodes = np.concatenate((np.asarray(lay.lattice_of(lay.part_names.index("strut_0")).nodes)
+                            .reshape(-1, 3), lay.corners[strips[lay.ring_strip]].reshape(-1, 3)))
+    depth = nodes @ pose_of(0.0, math.radians(roll_deg), math.radians(3.0)).down
+    height = float(depth.max()) + 0.05 if state == "dry" else float(depth.min()) - 0.05
+    pose = pose_of(height, math.radians(roll_deg), math.radians(3.0))
+    rest = lay.geometry({})
+    made = cut(lay, rest, pose)
+    assert not made.spans
+    assert np.array_equal(wet_geometry(lay, rest, made).strip_point, lay.strip_point)
+    rotation, position = rule._frames({})
+    assert rule._legs.points(pose.down @ rotation, pose.z0_m + position @ pose.down) is None
+    nu = [SPEED_MS, 0.3, 0.0, 1.0, 0.0, 0.2]
+    flight = _Flight(rule)
+    flight.step(nu=nu, height_m=height, roll_deg=roll_deg, pitch_deg=3.0, strut_0=1.0)
+    found = flight.of("strut_0")
+    if state == "dry":
+        assert np.all(made.strip_wet[strips] == 0.0)
+        assert (found.start_ratio, found.stay_ratio, found.load, found.path) == (0.0, 0.0, 0.0, None)
+    else:
+        assert np.all(made.strip_wet[strips] == 1.0) and found.path is None
+        assert _start_deg(flight, "strut_0") == pytest.approx(
+            abs(_oracle_deg(rule, nu, {}, "strut_0", None, pose)), abs=0.01)
+
+
 def test_the_angle_of_a_foil_is_to_its_zero_lift_line_with_its_flap():
     """A flap down adds `tau_p` times its angle to the angle of its strips."""
     rule = _boat_rule()
