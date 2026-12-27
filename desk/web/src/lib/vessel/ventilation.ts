@@ -96,18 +96,19 @@ export function airRgba(v: Ventilation): Uint8Array {
     return rgba;
 }
 
-/** The lines of the toolbar: one for each unit with air or near air, or that the run has none.
- *  `warn`: near air (amber). */
+/** The lines of the toolbar: one for each unit with air or near air, or that the run has none. First
+ *  the air that the user started, then other air, then near air (`warn`: amber). */
 export function airLabels(v: Ventilation): { text: string; warn: boolean }[] {
     if (!v.on) return [{ text: 'ventilation off', warn: false }];
-    return v.units.flatMap((unit, i): { text: string; warn: boolean }[] => {
+    const byUser: string[] = [], other: string[] = [], near: string[] = [];
+    v.units.forEach((unit, i) => {
         if (v.air[i] > 0 || v.air[i] < 0) {
             const side = v.air[i] > 0 ? v.upper_side[i] : v.lower_side[i];
             const user = v.by_user[i] ? ', started by user' : '';
-            return [{ text: `AIR  ${unit}, ${side} side${user}  ${v.air_age_s[i].toFixed(1)} s`, warn: false }];
-        }
-        return v.reach[i] > 1 ? [{ text: `NEAR AIR  ${unit} tip`, warn: true }] : [];
+            (user ? byUser : other).push(`AIR  ${unit}, ${side} side${user}  ${v.air_age_s[i].toFixed(1)} s`);
+        } else if (v.reach[i] > 1) near.push(`NEAR AIR  ${unit} tip`);
     });
+    return [...[...byUser, ...other].map((text) => ({ text, warn: false })), ...near.map((text) => ({ text, warn: true }))];
 }
 
 /** What the painted meshes show: the load overlay (overlay.ts) while a signal is selected, else the

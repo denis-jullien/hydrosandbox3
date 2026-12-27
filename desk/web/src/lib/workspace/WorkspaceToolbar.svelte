@@ -58,9 +58,10 @@
         </DropdownMenu.Portal>
     </DropdownMenu.Root>
     <Separator orientation="vertical" class="h-4 bg-slate-200" />
-    <Button variant="outline" size="sm" aria-pressed={$drawers.open === 'graphs'} onclick={() => drawers.toggle('graphs')}
+    <Button variant="outline" size="sm" aria-pressed={$drawers.open === 'graphs'} title="Configure Graphs" onclick={() => drawers.toggle('graphs')}
         class="h-7 gap-1 text-xs {$drawers.open === 'graphs' ? 'bg-slate-100' : ''}">
-        <GripVertical class="h-3 w-3" /> Configure Graphs
+        <!-- a narrow window: the icon only, or the diagnostics and the air push Graphics out of view -->
+        <GripVertical class="h-3 w-3" /> <span class="max-[1200px]:sr-only">Configure Graphs</span>
     </Button>
     <Button variant="outline" size="sm" aria-pressed={$drawers.open === 'graphics'} onclick={() => drawers.toggle('graphics')}
         class="h-7 gap-1 text-xs {$drawers.open === 'graphics' ? 'bg-slate-100' : ''}">

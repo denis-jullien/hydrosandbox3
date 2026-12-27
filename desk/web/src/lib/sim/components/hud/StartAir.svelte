@@ -15,6 +15,7 @@
 
     let open = $state(false);
     let chip = $state<HTMLButtonElement>();
+    let root = $state<HTMLElement>();
     const units = $derived($ventilation?.on ? $ventilation : null);
     const off = $derived(!$ventilation ? 'no ventilation data from the plant'
         : !$ventilation.on ? 'ventilation is off: start the plant with ventilation:=on' : null);
@@ -39,6 +40,11 @@
         chip?.focus();
     }
 
+    /** A press or the focus outside closes the list, and the focus stays where the user put it. */
+    function leave(e: Event) {
+        if (open && !root?.contains(e.target as Node)) open = false;
+    }
+
     function choose(unit: string, side: '' | 'upper' | 'lower') {
         close();
         startAir.call({ unit, side });
@@ -46,12 +52,13 @@
 </script>
 
 <!-- capture: before the dock, which restores a maximized panel at an Escape that nothing took -->
-<svelte:window onkeydowncapture={(e) => { if (open && e.key === 'Escape') { e.preventDefault(); close(); } }} />
+<svelte:window onkeydowncapture={(e) => { if (open && e.key === 'Escape') { e.preventDefault(); close(); } }}
+    onpointerdowncapture={leave} onfocusincapture={leave} />
 
 {#if $startAir.available}
     <!-- not positioned: the list (absolute, below the chip) takes its right edge and its width from
          the bar of the panel, so the panel does not cut the names of the units -->
-    <div>
+    <div bind:this={root}>
         <!-- while a call waits: aria-disabled, because a disabled button loses the focus -->
         <button type="button" data-start-air bind:this={chip} aria-expanded={open} {title}
             disabled={off !== null} aria-disabled={off !== null || $startAir.phase === 'pending'}

@@ -38,13 +38,36 @@ describe('AirChip', () => {
         t.done();
     });
 
-    it('the title of the row has each line, because a full toolbar does not show them all', () => {
+    it.each([
+        ['air and near air', [{ name: 'a', reach: 2 }, { name: 'b', air: 1 }, { name: 'c', air: 1 }], 'AIR 2 · NEAR 1'],
+        ['no near air', [{ name: 'b', air: 1 }, { name: 'c', air: 1 }], 'AIR 2'],
+        // a narrow toolbar gives the row of the labels no width, so one label has the chip too
+        ['one label', [{ name: 'a', reach: 2 }], 'NEAR 1'],
+    ])('the chip of the counts is outside the row, does not shrink, and has each line in its title: %s', (_name, units, text) => {
         fakeBridge.setConnected(true);
         advertiseVentilation();
         const t = mountChip();
-        sendVentilation(message([{ name: 'a', air: 1, age: 1.2 }, { name: 'b', reach: 2 }]));
+        sendVentilation(message(units));
         flushSync();
-        expect(t.target.querySelector('div')!.title).toBe('AIR  a, up side  1.2 s\nNEAR AIR  b tip');
+        const counts = t.target.querySelector<HTMLElement>('[data-air-counts]')!;
+        expect(counts.textContent).toBe(text);
+        expect(counts.title).toBe(t.chips().map((e) => e.textContent).join('\n'));
+        expect(counts.className).toContain('shrink-0');
+        expect(counts.parentElement).toBe(t.target);
+        t.done();
+    });
+
+    it('no count for wet units; "ventilation off" is in the chip that does not shrink', () => {
+        fakeBridge.setConnected(true);
+        advertiseVentilation();
+        const t = mountChip();
+        sendVentilation(message([{ name: 'a' }]));
+        flushSync();
+        expect(t.target.querySelector('*')).toBeNull();
+        sendVentilation(message([], { on: false }));
+        flushSync();
+        expect(t.target.querySelector('[data-air-counts]')!.textContent).toBe('ventilation off');
+        expect(t.chips()).toEqual([]);
         t.done();
     });
 });

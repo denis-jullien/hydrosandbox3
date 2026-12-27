@@ -223,16 +223,19 @@ moves along the span.
 
 A load overlay (key G) has priority: then the strips show the load, and only the label shows the air.
 
-The labels in the toolbar, beside the diagnostics chip, one for each unit:
+In the toolbar, beside the diagnostics chip, a chip gives the counts of the units with air and with near
+air, for example `AIR 2 · NEAR 9`. It is always visible, and its title has each label. After it comes a row
+with one label for each unit, which scrolls; a narrow window has no space for it. First comes the air that
+a user started, then other air, then near air:
 
 - `AIR  elevator_port port half, up side  1.2 s`: the unit has air, on this side, since this time.
   `, started by user` comes after the side when a user started it.
 - `NEAR AIR  elevator_port port half tip` (amber): only the tip vortex can get air.
-- `ventilation off`: the run has no ventilation.
+- `ventilation off` (in the place of the counts): the run has no ventilation.
 
 The button **start air** is there while the bridge offers `/fcs/plant/start_air`. It opens a list of the
 units, each with "low-pressure side" and its two sides (up and down, or port and starboard). A choice
-starts air at the next step of the plant. Escape closes the list. The button shows the result for 3 s,
+starts air at the next step of the plant. Escape, or a press outside, closes the list. The button shows the result for 3 s,
 and its title has the reason of a refusal. This is not a prediction of a start: a unit that cannot keep the air loses it in the same
 step. The button is disabled:
 

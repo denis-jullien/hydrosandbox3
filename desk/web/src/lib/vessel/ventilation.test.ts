@@ -62,6 +62,12 @@ describe('airLabels', () => {
             { name: 'a', air: 1, age: 0.5 }, { name: 'b' }, { name: 'c', air: -1, reach: 3, age: 2 },
         ]))).toEqual(['AIR  a, up side  0.5 s', 'AIR  c, down side  2.0 s']);
     });
+    it('first the air that the user started, then other air, then near air; in each the order of the message', () => {
+        expect(texts(message([
+            { name: 'n1', reach: 2 }, { name: 'a1', air: 1 }, { name: 'u1', air: 1, byUser: true },
+            { name: 'n2', reach: 2 }, { name: 'a2', air: 1 }, { name: 'u2', air: 1, byUser: true },
+        ])).map((t) => t.split(/  |,/)[1])).toEqual(['u1', 'u2', 'a1', 'a2', 'n1 tip', 'n2 tip']);
+    });
 });
 
 describe('the ventilation store', () => {

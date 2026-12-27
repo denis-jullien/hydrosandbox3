@@ -162,6 +162,29 @@ describe('StartAir', () => {
         t.done();
     });
 
+    it.each([
+        ['a press outside', (field: HTMLElement) => field.dispatchEvent(new Event('pointerdown', { bubbles: true }))],
+        ['the focus outside', (field: HTMLElement) => field.focus()],
+    ])('%s closes the list; an Escape in a field is then for the field', (_name, leave) => {
+        const t = mountButton();
+        const field = document.body.appendChild(document.createElement('input'));
+        service();
+        send();
+        t.open();
+        t.choices()[0].dispatchEvent(new Event('pointerdown', { bubbles: true }));
+        t.choices()[1].focus();
+        flushSync();
+        expect(t.choices()).toHaveLength(6);
+        leave(field);
+        flushSync();
+        expect(t.choices()).toEqual([]);
+        field.focus();
+        expect(t.escape()).toBe(false);
+        expect(document.activeElement).toBe(field);
+        field.remove();
+        t.done();
+    });
+
     it('after a choice the button has the focus, also while the call is pending, and takes no click then', async () => {
         const t = mountButton();
         service();
