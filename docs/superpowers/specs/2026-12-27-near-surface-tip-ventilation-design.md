@@ -61,13 +61,36 @@ and its mean chord. Depth is that of the tip, in chords.
 | `brentjes1964` | Aspect ratio 1.33 | 8 deg, zero-lift angle not printed | 3.5 to 7 | 0.1 to 0.2 under | Air on the full upper side |
 | `brentjes1964` fig. 9 | The same | 8 deg | 3.5, 5.2, 7.0 | 0.23, 0.45, 0.60 under | Air in the tip vortex only |
 | `ramsen1957` | Flat plates, aspect ratio 0.25 | 7 to 20 deg | - | Under 0.1 | Air. A small angle needs much more speed |
+| NACA Report 1246 fig. 19 (not in the corpus) | Flat plates, aspect ratio 0.125 to 1 | Limit 11 to 13 deg | - | 0.5 inch under | Air only above this angle, 5 to 9 m/s. The limit is almost flat with speed |
 
-- Air enters through the tip vortex, so a tip under the water can start. The present rule misses this.
-- The start needs a **highly loaded** foil. The measured wet points go up to 8.3 deg.
-- **No source has a foil at Fr_c 9 to 11 with a small angle.** This is the case of the MiniPOC. With
-  45 N the elevator has a lift coefficient of only about 0.11.
-- So the data give no start rule that predicts the event. A rule that starts at such a small angle
-  would be a guess, and outside its speed it is against 11 measured points.
+The present rule misses all starts with the tip under the water. The start has two steps:
+
+1. **Air reaches the tip vortex.** The three points of `brentjes1964` fig. 9 are on one line:
+   `depth / chord = 0.3 Fr_c C_L` (0.29, 0.29, 0.31) [fit]. The lift makes a trough in the surface,
+   and the trough brings the air to the vortex. The base is small: three points, one foil, read by
+   eye, with the lift coefficient interpolated from fig. 11.
+2. **The air goes forward and covers the foil.** This needs a large angle, because the flow must
+   separate at the leading edge (`ramsen1957`, Report 1246). The line of step 1 alone does not give
+   the full start: its constant would be 0.04 to 0.38, a factor of about ten between the sources.
+
+Score of the two conditions together, with an angle limit of 9 deg to the zero-lift line:
+
+| Source | Correct | Remark |
+|---|---|---|
+| T-foils that stayed wet | 11 of 11 | |
+| `binns2008` | 1 of 1 | C_L estimated |
+| `brentjes1964`, air on the full side | 6 of 6 | One statement of the paper at three speeds; the zero-lift angle of -1.8 deg is from thin-foil theory |
+| `ramsen1957` | 5 of 7 | The two misses are at 22 and 24 m/s, with 8 and 7 deg |
+| Report 1246 | Starts too early | Its plates stay wet up to 11 to 13 deg |
+
+The limit is between 8.3 deg (wet) and 9.8 deg (air), so it is known to about 1 deg for these foils.
+`breslin1959` is not in this score: its foils pierce the surface and have their own rule.
+
+**For the MiniPOC:** with 45 N at 7.5 m/s, step 1 occurs when the elevator tip is less than 1.8 cm
+under the surface (0.4 cm with 10 N, 3.1 cm with 80 N). This agrees with the event. Step 2 does not
+occur at the angle of about 2 deg that 45 N needs. So the elevator of that day had a larger angle
+than this, or its flow separated for another reason (surface finish, a wave, the junction with the
+rudder). The data do not say which.
 
 For the stop, `brentjes1964` has strong hysteresis, and the air of the vortex goes away at 1.5 to 2
 chords of depth. `binns2008` has a stop with less angle or more depth. This agrees with the present
@@ -81,28 +104,34 @@ air. This gives the direction, not a rule for our boats.
 
 | | What | For | Against |
 |---|---|---|---|
-| **A (proposed)** | The user starts the air on a named part at a given time. The stay, the load and the stop come from the model | Flies the event now. Tests a controller against it. No false physics | Does not predict when the event occurs |
-| B | A start rule for a tip up to 0.2 chord under, with an angle of more than 9 deg | Catches the `binns2008` and `brentjes1964` cases; keeps the 11 wet points | The limit is between 8.3 deg and about 10 deg, from few points. It does not start in the MiniPOC event |
-| C | A start at small angles, as in the test flights | Shows the event with no input | A guess. Starts where nobody has measured one |
-
-B can be added later with no change to A.
+| **A (proposed)** | The two conditions of section 3 start the air. Step 1 alone gives a warning. The user can also start the air on a named part | A law from measurements; flies the event now | Few points; the event itself does not start by the law at 2 deg |
+| B | Only the warning and the start by the user | No new start rule | Misses the measured starts of `binns2008` and `brentjes1964` |
+| C | Step 1 alone starts the air on the foil | Shows the event with no input | Wrong for the 11 wet points of the T-foils |
 
 ## 5. The design (A)
 
-1. **An event of the flight:** start of air on one part (a foil half or a strut), its side, and the
+1. **The start at a tip near the surface.** For each foil half: the tip is less than
+   `0.3 Fr_c C_L` chords under the surface, the heel is less than `STEEP_RAD`, and the angle to the
+   zero-lift line is more than 9 deg. The rule for a tip out of the water stays as it is.
+2. **A warning for step 1.** Each foil half gives the number `0.3 Fr_c C_L / (depth / chord)`. Above 1,
+   or with the tip out of the water, air can reach its tip vortex, and the flight reports it once for each time that it occurs. It has
+   no effect on the forces.
+3. **An event of the flight:** start of air on one part (a foil half or a strut), its side, and the
    time. It is an input of the step, as the push of a flight is. It is not a setting of `hs.Solve`.
    With `ventilation="off"` it is refused with a clear error.
-2. **After the start, the present rules apply.** The air stays or leaves by angle and depth. If the
+4. **After the start, the present rules apply.** The air stays or leaves by angle and depth. If the
    part cannot keep the air at that time, the air leaves again, and the event list says so.
-3. **The rudder is a separate part.** The user names it also, to fly the case "the rudder has air
+5. **The rudder is a separate part.** The user names it also, to fly the case "the rudder has air
    too". There is no automatic path from a foil to its strut, because there is no number for it.
-4. **The event list says that the user started the air**, so that nobody reads it as a prediction.
-5. **The validation page** gets the table of section 3 and the limit: a start with the tip under the
-   water is not predicted.
+6. **The event list says that the user started the air**, so that nobody reads it as a prediction.
+7. **The validation page** gets the tables of section 3 and the limits: few points, and no start
+   predicted at a small angle.
 
 ## 6. Checks
 
-- With no event, all flights are the same, each bit, as before.
+- With no event, the flights of the present page that have no tip near the surface with more than
+  9 deg are the same, each bit, as before.
+- The scores of section 3 are a test in the repository.
 - The start occurs at the given step, on the given part and side only.
 - The air leaves by the present return rule (one test for angle, one for depth).
 - Wrong part, wrong side and `"off"` each give an error that names the cause.
@@ -112,9 +141,12 @@ B can be added later with no change to A.
 
 ## 7. Decisions for Denis
 
-- **T1. Approach A**, with B and C left out. If this is wrong: B is a small addition later.
+- **T1. Approach A**, with C left out. If this is wrong: the angle limit is one number.
 - **T2. The load condition of that day.** The mass, the ballast and its place decide if the elevator
   was loaded. Without them the check of section 6 flies the documented 8 kg ballast condition
   (57.54 kg, x = 0.769 m) and the present one, and the page says that the real one is not known.
 - **T3. The roll factor of that day**, if it is known. Without it the check uses 0.45 of the ideal
   bank [choice].
+- **T4. The thesis of A. Ashworth Briggs** (Tasmania, 2018) studies this start on a T-foil at 2 to
+  12 m/s, the speeds of our boats. Its file does not allow an automatic download. It can change
+  both constants, so it is better to read it before the work starts.
