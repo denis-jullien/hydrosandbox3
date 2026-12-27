@@ -12,6 +12,7 @@ import hashlib
 import json
 import math
 import shutil
+from collections.abc import Callable
 from dataclasses import dataclass, field
 from pathlib import Path
 from typing import Any, Self
@@ -161,8 +162,6 @@ def write_case(case: SectionCase, folder: Path) -> MeshPlan:
 
     Raises `MeshRefused` with the name of the section when the mesher cannot mesh it (before any
     file is written), and `FileExistsError` when `folder` is not empty."""
-    from foamlib import FoamFile  # pyright: ignore[reportMissingImports]
-
     folder = Path(folder)
     if folder.exists() and any(folder.iterdir()):
         raise FileExistsError(f"the case folder {folder} is not empty")
@@ -175,14 +174,41 @@ def write_case(case: SectionCase, folder: Path) -> MeshPlan:
             f"section {case.label!r} (hinge {case.hinge:g}, flap {case.flap_deg:g} deg): {exc}"
         ) from exc
 
+    def outer(u: Any, k: float, omega: float) -> dict[str, dict[str, dict[str, Any]]]:
+        far: dict[str, dict[str, Any]] = {
+            "U": {"type": "freestreamVelocity", "freestreamValue": u},
+            "p": {"type": "freestreamPressure", "freestreamValue": 0.0},
+            "k": {"type": "inletOutlet", "inletValue": k, "value": k},
+            "omega": {"type": "inletOutlet", "inletValue": omega, "value": omega},
+            "nut": {"type": "calculated", "value": 0.0},
+        }
+        return {name: {"farfield": values} for name, values in far.items()}
+
+    write_steady(folder, plan, case.alpha_deg, case.re, (xh, yh), outer)
+    return plan
+
+
+Outer = Callable[[Any, float, float], dict[str, dict[str, dict[str, Any]]]]
+"""The conditions at the outer patches for each field of `FIELDS` (field, patch, entries), from
+the velocity vector, `k` and `omega` of the free stream."""
+
+
+def write_steady(folder: Path, plan: MeshPlan, alpha_deg: float, re: float,
+                 hinge_xy: tuple[float, float], outer: Outer) -> None:
+    """Write the files of the steady `simpleFoam` run on the mesh `plan`, in chords and with
+    U = 1 at the incidence `alpha_deg`. The conditions at the outer patches come from `outer`."""
+    from foamlib import FoamFile  # pyright: ignore[reportMissingImports]
+
+    xh, yh = hinge_xy
     for sub in ("0", "constant", "system"):
         (folder / sub).mkdir(parents=True, exist_ok=True)
     (folder / "case.foam").touch()  # the marker file of the PyVista reader
-    nu = 1.0 / case.re
-    a = math.radians(case.alpha_deg)
+    nu = 1.0 / re
+    a = math.radians(alpha_deg)
     u_inf = np.array([math.cos(a), math.sin(a), 0.0])
     k = 1.5 * TU**2
     omega = k / (NUT_RATIO * nu)
+    outside = outer(u_inf, k, omega)
 
     with FoamFile(folder / "system/blockMeshDict") as f:
         f["FoamFile"] = _header("blockMeshDict")
@@ -267,9 +293,9 @@ def write_case(case: SectionCase, folder: Path) -> MeshPlan:
                     "kOmegaSSTCoeffs": {"decayControl": True, "kInf": k, "omegaInf": omega}}
 
     def field(name: str, cls: str, dims: Any, internal: Any,
-              wall: dict[str, Any], far: dict[str, Any]) -> None:
+              wall: dict[str, Any]) -> None:
         boundary: dict[str, Any] = {w: dict(wall) for w in WALLS}
-        boundary["farfield"] = far
+        boundary.update(outside[name])
         boundary["frontAndBack"] = {"type": "empty"}
         with FoamFile(folder / "0" / name) as f:
             f["FoamFile"] = _header(name, cls)
@@ -279,18 +305,15 @@ def write_case(case: SectionCase, folder: Path) -> MeshPlan:
 
     dim = FoamFile.DimensionSet
     field("U", "volVectorField", dim(length=1, time=-1), u_inf,
-          {"type": "noSlip"}, {"type": "freestreamVelocity", "freestreamValue": u_inf})
+          {"type": "noSlip"})
     field("p", "volScalarField", dim(length=2, time=-2), 0.0,
-          {"type": "zeroGradient"}, {"type": "freestreamPressure", "freestreamValue": 0.0})
+          {"type": "zeroGradient"})
     field("k", "volScalarField", dim(length=2, time=-2), k,
-          {"type": "kqRWallFunction", "value": k},
-          {"type": "inletOutlet", "inletValue": k, "value": k})
+          {"type": "kqRWallFunction", "value": k})
     field("omega", "volScalarField", dim(time=-1), omega,
-          {"type": "omegaWallFunction", "blended": True, "value": omega},
-          {"type": "inletOutlet", "inletValue": omega, "value": omega})
+          {"type": "omegaWallFunction", "blended": True, "value": omega})
     field("nut", "volScalarField", dim(length=2, time=-1), 0.0,
-          {"type": "nutUSpaldingWallFunction", "value": 0.0}, {"type": "calculated", "value": 0.0})
-    return plan
+          {"type": "nutUSpaldingWallFunction", "value": 0.0})
 
 
 def time_folders(folder: Path) -> list[Path]:

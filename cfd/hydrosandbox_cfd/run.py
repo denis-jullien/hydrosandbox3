@@ -18,7 +18,7 @@ import subprocess
 import time
 from collections.abc import Callable
 from pathlib import Path
-from typing import Any
+from typing import Any, Protocol
 
 import numpy as np
 from numpy.typing import NDArray
@@ -294,7 +294,16 @@ def _coefficients(values: dict[str, float]) -> dict[str, float]:
     return {k: float(values[k]) for k in ("cl", "cd", "cm", "ch", "ch_f")}
 
 
-def _run_steady(case: SectionCase, folder: Path, scope: foam.Scope,
+class Foil(Protocol):
+    """What the steady run needs of a case."""
+
+    @property
+    def alpha_deg(self) -> float: ...
+    @property
+    def hinge(self) -> float: ...
+
+
+def run_steady(case: Foil, folder: Path, scope: foam.Scope,
                 poll_s: float) -> tuple[post.Steady, dict[str, Any]]:
     t0 = time.monotonic()
 
@@ -379,7 +388,7 @@ def run_case(case: SectionCase, folder: Path, scope: foam.Scope, *,
     scope.run(["checkMesh", "-constant"], folder, "checkMesh")
     numbers, mesh_flags = read_check_mesh((folder / "log.checkMesh").read_text())
 
-    steady, steady_info = _run_steady(case, folder, scope, poll_s)
+    steady, steady_info = run_steady(case, folder, scope, poll_s)
     urans_info = None
     run_dir = folder
     if steady.converged:

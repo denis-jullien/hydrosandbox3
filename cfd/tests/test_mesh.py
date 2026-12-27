@@ -1,12 +1,22 @@
 """The mesher: the structured 13-block C-grid of the spike, as a plan of `blockMeshDict`.
 No test here runs OpenFOAM."""
 
+import hashlib
+import json
 import re
 from pathlib import Path
 
+import aerosandbox as asb  # pyright: ignore[reportMissingImports]
 import numpy as np
 import pytest
-from hydrosandbox_cfd.mesh import MeshRefused, first_cell, plan_mesh
+from hydrosandbox_cfd.mesh import (
+    CAVITY_CELL,
+    CAVITY_HEIGHT,
+    Channel,
+    MeshRefused,
+    first_cell,
+    plan_mesh,
+)
 from hydrosandbox_cfd.shape import hinge_point, section_points, trailing_edge_gap
 
 import hydrosandbox as hs
@@ -171,3 +181,104 @@ def test_a_fold_is_refused_before_blockmesh(naca0009):
     found = re.search(r"x = ([0-9.]+)", str(refused.value))
     assert found is not None
     assert abs(float(found.group(1)) - 0.70) < 0.03
+
+
+# ------------------------------------------------------------------ the channel (cavitation trial)
+
+
+def _section(code: str) -> np.ndarray:
+    shape = asb.Airfoil(f"naca{code}").repanel(n_points_per_side=120)
+    airfoil = hs.Airfoil.from_points(f"n{code}", np.asarray(shape.coordinates, float))
+    return section_points(airfoil, 0.75, 0.0)
+
+
+@pytest.fixture(scope="module")
+def naca4412() -> np.ndarray:
+    return _section("4412")
+
+
+def _channel_plan(points: np.ndarray, alpha_deg: float, f: float = 2.0):
+    return plan_mesh(points, (0.75, 0.0), 8e5, f=f, channel=Channel(14 / 3, alpha_deg))
+
+
+@pytest.mark.parametrize(("code", "flap", "f", "re", "digest"), [
+    ("0009", 0.0, 1.41, 1.43e6, "611def18a693df30feaa"),
+    ("0012", 5.0, 1.0, 1e6, "b8276e1fa5a35846bd15"),
+    ("4412", -3.0, 2.0, 8e5, "888a982bea119aafceda"),
+])
+def test_the_channel_does_not_change_the_open_mesh(code, flap, f, re, digest):
+    """The digests are those of the mesher before the channel existed (commit a267eaf0): the
+    stored wet results stay valid."""
+    shape = asb.Airfoil(f"naca{code}").repanel(n_points_per_side=120)
+    airfoil = hs.Airfoil.from_points(f"n{code}", np.asarray(shape.coordinates, float))
+    hinge = 0.7 if code == "0009" else 0.75
+    plan = plan_mesh(section_points(airfoil, hinge, np.radians(flap)),
+                     hinge_point(airfoil, hinge), re, f=f)
+    text = json.dumps(plan.block_mesh_dict)
+    assert hashlib.sha256(text.encode()).hexdigest()[:20] == digest
+
+
+def _patch_edges(plan, patch: str) -> list[tuple[np.ndarray, np.ndarray]]:
+    """The two end points of each block face of a patch (at z = 0)."""
+    d = plan.block_mesh_dict
+    v = np.asarray(d["vertices"], float)
+    faces = dict(d["boundary"])[patch]["faces"]
+    out = []
+    for face in faces:
+        a, b = (v[i][:2] for i in face if v[i][2] == 0.0)
+        out.append((a, b))
+    return out
+
+
+@pytest.mark.parametrize("alpha", [-8.0, 0.0, 4.0, 8.0, 12.0])
+def test_the_channel_walls_are_straight_and_at_the_incidence(naca4412, alpha):
+    channel = Channel(14 / 3, alpha)
+    plan = _channel_plan(naca4412, alpha)
+    for a, b in _patch_edges(plan, "channel"):
+        for p in (a, b):
+            assert abs(channel.local(p)[1]) == pytest.approx(7 / 3, abs=1e-9)
+    (a, b), *_ = _patch_edges(plan, "outlet")
+    assert channel.local(a)[0] == pytest.approx(channel.downstream)
+    assert channel.local(b)[0] == pytest.approx(channel.downstream)
+    # The inlet is the half circle ahead of the straight walls, with its radius half the height.
+    d = plan.block_mesh_dict
+    pts = channel.local(_mesh_points(plan))
+    front = pts[pts[:, 0] < -channel.upstream - 1.0]
+    assert len(front) > 3
+    assert pts[:, 0].min() == pytest.approx(-channel.upstream - 7 / 3, abs=1e-9)
+    assert np.abs(pts[:, 1]).max() == pytest.approx(7 / 3, abs=1e-9)
+    assert [name for name, _ in d["boundary"]] == [
+        "foil_main", "foil_flap", "inlet", "outlet", "channel", "frontAndBack"]
+
+
+@pytest.mark.parametrize("alpha", [-8.0, 4.0, 8.0, 12.0])
+def test_each_half_of_the_inlet_has_cells_of_a_useful_size(naca4412, alpha):
+    plan = _channel_plan(naca4412, alpha, f=1.41)
+    d = plan.block_mesh_dict
+    lines = [np.asarray(e, float)[:, :2] for e in d["edges"] if isinstance(e, list)]
+    channel = Channel(14 / 3, alpha)
+    halves = [q for q in map(channel.local, lines) if (q[:, 0] < -channel.upstream).all()]
+    assert len(halves) == 4  # the upper and the lower half, each at two z
+    for q in halves:
+        assert len(q) >= 8
+        assert np.hypot(*np.diff(q, axis=0).T).max() < 0.8
+
+
+def test_the_channel_mesh_resolves_the_cavity(naca4412):
+    """Above the foil the cells stay below the cap up to the height of the cavity zone."""
+    plan = _channel_plan(naca4412, 4.0, f=1.0)
+    y = np.asarray(plan.layer["heights"])
+    step = np.diff(y)
+    inside = y[1:] <= CAVITY_HEIGHT
+    assert step[inside].max() <= CAVITY_CELL * 1.02
+    assert plan.layer["first_cell"] == pytest.approx(first_cell(8e5), rel=0.1)
+
+
+def test_the_channel_cell_count_scales_with_f(naca4412):
+    coarse, fine = (_channel_plan(naca4412, 4.0, f).n_cells for f in (2.0, 2.0 / 1.41))
+    assert fine / coarse == pytest.approx(1.41**2, rel=0.08)
+
+
+def test_a_channel_smaller_than_its_foil_is_refused(naca4412):
+    with pytest.raises(MeshRefused, match="channel"):
+        plan_mesh(naca4412, (0.75, 0.0), 8e5, f=2.0, channel=Channel(0.1, 4.0))

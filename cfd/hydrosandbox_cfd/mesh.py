@@ -12,6 +12,9 @@ The topology:
 
 The far field is a semicircle of radius `radius_c` about the trailing edge, with straight lines to
 the outlet at `radius_c` aft of the trailing edge. One factor `f` refines all sizes (1 = medium).
+With a `Channel`, the outer curve is that of a water tunnel: two straight walls and a half circle as
+the inlet, and the cells stay small where a cavity can be. That mesh has 17 blocks: each side has
+one more cut, from the foil to the place where the straight wall meets the inlet.
 The module is pure: it needs no OpenFOAM and no foamlib. foamlib writes the dict (Task 5).
 """
 
@@ -73,8 +76,25 @@ SPAN = 1.0
 CLOSED_GAP = 1e-9
 """A trailing-edge gap below this value (chords) is zero: the trailing edge is closed."""
 
+CAVITY_CELL = 8e-3
+"""The largest cell where a cavity can be (across the flow), in chords. A choice."""
+CAVITY_HEIGHT = 0.4
+"""The cap `CAVITY_CELL` applies up to this distance from the wall, in chords. A choice."""
+CAVITY_WAKE_CELL = 2e-2
+"""The largest cell along the flow behind the foil where a cavity can be, in chords. A choice."""
+CAVITY_WAKE = 1.5
+"""The cap `CAVITY_WAKE_CELL` applies up to this distance from the trailing edge, in chords."""
+CUT_LE = 0.02
+"""The cut between the wall and the inlet stays this far from the leading edge along the foil, in
+chords, so that the inlet always gets a good number of cells (channel only)."""
+STRETCH = 4
+"""The power of the stretch that puts the wall-normal points on a longer line (channel only)."""
+
 PATCHES = {"foil_main": "wall", "foil_flap": "wall", "farfield": "patch"}
 """The patch names and types; `frontAndBack` (type `empty`) is the fourth patch."""
+CHANNEL_PATCHES = {"foil_main": "wall", "foil_flap": "wall", "inlet": "patch", "outlet": "patch",
+                   "channel": "patch"}
+"""The patch names and types of a mesh with a `Channel`."""
 
 
 class MeshRefused(ValueError):
@@ -88,6 +108,61 @@ def first_cell(re: float) -> float:
 
 
 @dataclass(frozen=True)
+class Channel:
+    """The channel of a water tunnel about the foil. All lengths are in chords.
+
+    The quarter chord is at half the height. The foil keeps its frame (chord line on x), so the
+    channel is turned by the incidence. `upstream` is the length of the straight walls ahead of
+    the quarter chord: the inlet, a half circle, starts there. `downstream` is the distance to
+    the outlet. The local axes are along the channel (downstream) and across it (up)."""
+
+    height: float
+    alpha_deg: float
+    upstream: float = 6.0
+    downstream: float = 10.0
+
+    @property
+    def axes(self) -> NDArray[np.float64]:
+        a = np.radians(self.alpha_deg)
+        return np.array([[np.cos(a), np.sin(a)], [-np.sin(a), np.cos(a)]])
+
+    def local(self, p) -> NDArray[np.float64]:
+        """Points of the foil frame in the local axes."""
+        return (np.asarray(p, float) - [0.25, 0.0]) @ self.axes.T
+
+    def point(self, p) -> NDArray[np.float64]:
+        """Points of the local axes in the foil frame."""
+        return np.asarray(p, float) @ self.axes + [0.25, 0.0]
+
+    def curve(self, q, x_te: float, side: float) -> NDArray[np.float64]:
+        """The points (foil frame) at the arc lengths `q` of the outer curve of one side (+1 up,
+        -1 down): from the wall above `x_te` upstream along the wall, then along the inlet."""
+        r, straight = 0.5 * self.height, x_te + self.upstream
+        q = np.asarray(q, float)
+        turn = np.clip(q - straight, 0.0, None) / r
+        x = np.where(q <= straight, x_te - q, -self.upstream - r * np.sin(turn))
+        return self.point(np.column_stack([x, side * r * np.cos(turn)]))
+
+    def hit(self, p, n, x_te: float, side: float) -> NDArray[np.float64]:
+        """The arc length on `curve` where the ray from each `p` along `n` (foil frame) meets it.
+        A ray that goes to the other side gives the end of the curve."""
+        r, straight = 0.5 * self.height, x_te + self.upstream
+        end = straight + 0.5 * np.pi * r
+        p, d = self.local(p), np.asarray(n, float) @ self.axes.T
+        q = np.full(len(p), end)
+        up = side * d[:, 1] > 1e-9
+        x = p[up, 0] + d[up, 0] * (side * r - p[up, 1]) / d[up, 1]
+        q[up] = np.maximum(x_te - x, 0.0)
+        arc = up & (q > straight)
+        m = p[arc] - [-self.upstream, 0.0]
+        b = np.sum(m * d[arc], axis=1)
+        along = -b + np.sqrt(b**2 - np.sum(m * m, axis=1) + r**2)
+        e = m + along[:, None] * d[arc]
+        q[arc] = straight + r * np.arctan2(-e[:, 0], np.maximum(side * e[:, 1], 0.0))
+        return np.minimum(q, end)
+
+
+@dataclass(frozen=True)
 class MeshPlan:
     """The plan of a mesh.
 
@@ -95,7 +170,8 @@ class MeshPlan:
     (the header is foamlib's). `wall_points` are the wall mesh points in Selig order (shape
     `(n, 2)`). `n_cells` is the cell count, `base_cells` the cell count across the base. `hte`
     is the cell length at the trailing edge before the factor f. `layer` gives the wall-normal
-    values: `n_normal`, `n_inner`, `first_cell`, `growth`, `inner_height`.
+    values: `n_normal`, `n_inner`, `first_cell`, `growth`, `inner_height`; with a channel also all
+    the `heights`.
     """
 
     block_mesh_dict: dict[str, Any]
@@ -103,7 +179,7 @@ class MeshPlan:
     n_cells: int
     base_cells: int
     hte: float
-    layer: dict[str, float] = field(default_factory=dict)
+    layer: dict[str, Any] = field(default_factory=dict)
 
 
 # ------------------------------------------------------------------ geometry helpers
@@ -119,7 +195,11 @@ def _point_at(poly: NDArray[np.float64], s_poly: NDArray[np.float64], s) -> NDAr
 
 def _distribute(s0: float, s1: float, hfun, nsamp: int = 40001) -> NDArray[np.float64]:
     """Points in [s0, s1] with the local size `hfun(s)` (f already in it), the ends included."""
-    s = np.linspace(s0, s1, nsamp)
+    return _spread(np.linspace(s0, s1, nsamp), hfun)
+
+
+def _spread(s: NDArray[np.float64], hfun) -> NDArray[np.float64]:
+    """Points from `s[0]` to `s[-1]` with the local size `hfun(s)`, which is read at each `s`."""
     xi = np.concatenate([[0.0], np.cumsum(0.5 * (1 / hfun(s[1:]) + 1 / hfun(s[:-1])) * np.diff(s))])
     n = max(2, round(float(xi[-1])))
     return np.interp(np.linspace(0, xi[-1], n + 1), xi, s)
@@ -137,6 +217,20 @@ def _geom_dist(first: float, total: float, n: int) -> NDArray[np.float64]:
             hi = c
     a = total / (np.exp(c * n) - 1)
     return a * (np.exp(c * np.arange(n + 1)) - 1)
+
+
+def _wide(first: float, total: float) -> NDArray[np.float64]:
+    """Places to read a size that starts at `first` and grows to `total` (for `_spread`)."""
+    return np.concatenate([[0.0], np.geomspace(1e-2 * first, total, 40000)])
+
+
+def _steps(values: NDArray[np.float64], least: NDArray[np.float64],
+           width: NDArray[np.float64], length: float) -> NDArray[np.float64]:
+    """Places from 0 to `length` that follow `values`, with each step at least `least`, blended
+    with places in proportion to `width` (the blend `BETA_FAR`)."""
+    u = np.concatenate([[0.0], np.cumsum(np.maximum(np.diff(values), 0.0) + least)])
+    w = np.concatenate([[0.0], np.cumsum(width)])
+    return length * ((1 - BETA_FAR) * u / u[-1] + BETA_FAR * w / w[-1])
 
 
 def _tangent(poly: NDArray[np.float64], s_poly: NDArray[np.float64], s) -> NDArray[np.float64]:
@@ -193,10 +287,12 @@ def plan_mesh(
     re: float,
     f: float = 1.0,
     radius_c: float = 30.0,
+    channel: Channel | None = None,
 ) -> MeshPlan:
     """The plan of the C-grid about the section `points` (Selig order, chord 1, blunt trailing
     edge). The wall has a vertex at x = hinge on each side; the flap patch `foil_flap` is the
-    wall aft of it and the base. Only the x of `hinge_xy` sets the mesh.
+    wall aft of it and the base. Only the x of `hinge_xy` sets the mesh. With `channel`, the outer
+    curve is the channel and `radius_c` has no effect.
 
     Raises `MeshRefused` for a closed trailing edge, for a side that does not cross the hinge
     and for a folded quad of the inner or the outer layer (before `blockMesh` runs).
@@ -283,18 +379,32 @@ def plan_mesh(
     phis = (weights @ phi) / weights.sum(axis=1)
     normal = np.column_stack([np.sin(phis), -np.cos(phis)])
 
-    # The wall-normal distribution.
-    n_tot = round(float(np.log(1 + (NORMAL_R - 1) * radius_c / h1) / (f * (NORMAL_R - 1))))
-    cc = np.log(1 + (NORMAL_R - 1) * radius_c / h1) / n_tot
-    ywall = h1 / (NORMAL_R - 1) * (np.exp(cc * np.arange(n_tot + 1)) - 1)
+    x_te = 0.5 * (xy[0, 0] + xy[-1, 0])
+    te_mid = 0.5 * (xy[0] + xy[-1])
+    if channel is not None:
+        far_size = 0.5 * channel.height
+        room = far_size - np.abs(channel.local(wall)[:, 1]).max()
+        if room < 2 * CAVITY_HEIGHT:
+            raise MeshRefused(f"the channel is {channel.height:g} c high: {room:.3g} c between the "
+                              f"foil and the wall, less than {2 * CAVITY_HEIGHT:g} c")
+        ywall = _spread(_wide(h1, far_size), lambda s: f * np.minimum(
+            h1 + (NORMAL_R - 1) * s,
+            CAVITY_CELL + (NORMAL_R - 1) * np.maximum(s - CAVITY_HEIGHT, 0.0)))
+        n_tot = len(ywall) - 1
+        cc = float(np.log((ywall[2] - ywall[1]) / ywall[1]))
+    else:
+        far_size = radius_c
+        # The wall-normal distribution.
+        n_tot = round(float(np.log(1 + (NORMAL_R - 1) * radius_c / h1) / (f * (NORMAL_R - 1))))
+        cc = np.log(1 + (NORMAL_R - 1) * radius_c / h1) / n_tot
+        ywall = h1 / (NORMAL_R - 1) * (np.exp(cc * np.arange(n_tot + 1)) - 1)
     n_in = int(np.searchsorted(ywall, INNER_LAYER))
     d_in = ywall[n_in]
-    yout = _geom_dist(f * H1_OUTLET, radius_c, n_tot)
+    yout = _geom_dist(f * H1_OUTLET, far_size, n_tot)
     offset = wall + d_in * normal
 
     # The far points on the C: a circle about (x_te, 0); the upper wall maps to 90..180 deg and
     # the lower wall to 180..270 deg. Each angle step stays positive (a small minimum step).
-    x_te = 0.5 * (xy[0, 0] + xy[-1, 0])
     centre = np.array([x_te, 0.0])
 
     def far_theta(idx, th0, th1):
@@ -309,10 +419,39 @@ def plan_mesh(
         u = (1 - BETA_FAR) * u + BETA_FAR * su
         return th0 + (th1 - th0) * u
 
-    th_u = far_theta(np.arange(0, i_le + 1), np.pi / 2, np.pi)
-    th_l = far_theta(np.arange(i_tel, i_le - 1, -1), 1.5 * np.pi, np.pi)
-    th = np.concatenate([th_u, th_l[::-1][1:]])
-    far = np.column_stack([x_te + radius_c * np.cos(th), radius_c * np.sin(th)])
+    def channel_row(channel: Channel, idx, side):
+        """The outer points of one side (trailing edge to leading edge) and the row number of the
+        cut: the wall point whose line ends where the straight wall meets the inlet."""
+        x0 = float(channel.local(te_mid)[0])
+        straight, arc = x0 + channel.upstream, 0.25 * np.pi * channel.height
+        q = channel.hit(offset[idx], normal[idx], x0, side)
+        ds = np.hypot(*np.diff(wall[idx], axis=0).T)
+        to_le = np.concatenate([np.cumsum(ds[::-1])[::-1], [0.0]])
+        cut = min(int(np.argmax(q >= straight)), int(np.argmin(to_le >= CUT_LE)) - 1)
+        n_h = i_hu if side > 0 else i_tel - i_hl
+        if not n_h + 1 < cut < len(idx) - 2:
+            raise MeshRefused(f"no place for the cut of the channel inlet (point {cut} of "
+                              f"{len(idx)}, side {side:+g})")
+        wall_q = np.minimum(q[:cut + 1], straight)
+        wall_q = wall_q + (straight - wall_q[-1]) * (wall_q / wall_q[-1]) ** STRETCH
+        parts = [_steps(wall_q, 0.5 * ds[:cut], ds[:cut], straight),
+                 # The flow at the inlet is uniform: equal steps.
+                 straight + np.linspace(0.0, arc, len(idx) - cut)]
+        row = np.concatenate([parts[0], parts[1][1:]])
+        row[cut] = straight
+        return channel.curve(row, x0, side), cut
+
+    row_u, row_l = np.arange(0, i_le + 1), np.arange(i_tel, i_le - 1, -1)
+    cut_u = cut_l = 0
+    if channel is not None:
+        far_u, cut_u = channel_row(channel, row_u, 1.0)
+        far_l, cut_l = channel_row(channel, row_l, -1.0)
+        far = np.vstack([far_u, far_l[::-1][1:]])
+    else:
+        th_u = far_theta(row_u, np.pi / 2, np.pi)
+        th_l = far_theta(row_l, 1.5 * np.pi, np.pi)
+        th = np.concatenate([th_u, th_l[::-1][1:]])
+        far = np.column_stack([x_te + radius_c * np.cos(th), radius_c * np.sin(th)])
 
     # The fold test: in Selig order each wall-to-offset and offset-to-far quad turns clockwise
     # (negative area). A positive area is a fold.
@@ -328,10 +467,16 @@ def plan_mesh(
             )
 
     # The wake.
-    lw = radius_c
-    nw = round(float(np.log(1 + G_WAKE * lw / hte) / (f * G_WAKE)))
-    cw = np.log(1 + G_WAKE * lw / hte) / nw
-    xw = hte / G_WAKE * (np.exp(cw * np.arange(nw + 1)) - 1)
+    if channel is not None:
+        lw = channel.downstream - float(channel.local(te_mid)[0])
+        xw = _spread(_wide(hte, lw), lambda s: f * np.minimum(
+            hte + G_WAKE * s, CAVITY_WAKE_CELL + G_WAKE * np.maximum(s - CAVITY_WAKE, 0.0)))
+        nw = len(xw) - 1
+    else:
+        lw = radius_c
+        nw = round(float(np.log(1 + G_WAKE * lw / hte) / (f * G_WAKE)))
+        cw = np.log(1 + G_WAKE * lw / hte) / nw
+        xw = hte / G_WAKE * (np.exp(cw * np.arange(nw + 1)) - 1)
     x_out = x_te + lw
     te_u, te_l = xy[0], xy[-1]
     tb = _distribute(0.0, gap, lambda s: np.minimum(
@@ -340,19 +485,28 @@ def plan_mesh(
 
     # Vertices (2-D) and edges.
     verts: dict[str, NDArray[np.float64]] = {}
-    for nm, i in (("TEu", 0), ("Hu", i_hu), ("LE", i_le), ("Hl", i_hl), ("TEl", i_tel)):
+    cuts = [("Hu", i_hu), ("LE", i_le), ("Hl", i_hl)]
+    if channel is not None:
+        cuts = [("Hu", i_hu), ("Su", cut_u), ("LE", i_le), ("Sl", i_tel - cut_l), ("Hl", i_hl)]
+    for nm, i in (("TEu", 0), *cuts, ("TEl", i_tel)):
         verts[nm] = wall[i]
         verts["o" + nm] = offset[i]
         verts["F" + nm] = far[i]
     # The base strip widens downstream, so that its cells at the outlet match the wake-cut cells.
     ymid = 0.5 * (te_u[1] + te_l[1])
     hb = max(gap, nb * yout[1])
-    verts["Wu"] = np.array([x_out, ymid + hb / 2])
-    verts["Wl"] = np.array([x_out, ymid - hb / 2])
-    verts["Wou"] = np.array([x_out, ymid + hb / 2 + yout[n_in]])
-    verts["Wol"] = np.array([x_out, ymid - hb / 2 - yout[n_in]])
-    verts["Wfu"] = np.array([x_out, radius_c])
-    verts["Wfl"] = np.array([x_out, -radius_c])
+    if channel is not None:
+        y0 = float(channel.local(te_mid)[1])
+        for nm, y in (("Wu", y0 + hb / 2), ("Wl", y0 - hb / 2), ("Wou", y0 + hb / 2 + yout[n_in]),
+                      ("Wol", y0 - hb / 2 - yout[n_in]), ("Wfu", far_size), ("Wfl", -far_size)):
+            verts[nm] = channel.point([channel.downstream, y])
+    else:
+        verts["Wu"] = np.array([x_out, ymid + hb / 2])
+        verts["Wl"] = np.array([x_out, ymid - hb / 2])
+        verts["Wou"] = np.array([x_out, ymid + hb / 2 + yout[n_in]])
+        verts["Wol"] = np.array([x_out, ymid - hb / 2 - yout[n_in]])
+        verts["Wfu"] = np.array([x_out, radius_c])
+        verts["Wfl"] = np.array([x_out, -radius_c])
 
     # edges[(a, b)] = (polyLine inner points or None, mesh point positions as arc fractions a->b)
     edges: dict[tuple[str, str], tuple[NDArray[np.float64] | None, NDArray[np.float64]]] = {}
@@ -364,12 +518,18 @@ def plan_mesh(
     # The edges of each side run from its trailing edge to the leading edge (the lower side on
     # the reversed polygon), so that the two sides have the same arithmetic.
     sides = (
-        (("TEu", "Hu", "LE"), s_u, n_ua, xy, ihu, ile, np.arange(0, i_le + 1)),
-        (("TEl", "Hl", "LE"), s_l, n_la, rev_xy, n_xy - 1 - ihl, n_xy - 1 - ile,
-         np.arange(i_tel, i_le - 1, -1)),
+        (("TEu", "Hu", "Su", "LE"), s_u, n_ua, cut_u, xy, ihu, ile, row_u),
+        (("TEl", "Hl", "Sl", "LE"), s_l, n_la, cut_l, rev_xy, n_xy - 1 - ihl, n_xy - 1 - ile,
+         row_l),
     )
-    for (te, h, le), s_o, n_a, poly, p_h, p_le, rows in sides:
-        segments = ((te, h, 0, n_a, 0, p_h), (h, le, n_a, len(rows) - 1, p_h, p_le))
+    for (te, h, cut_name, le), s_o, n_a, cut, poly, p_h, p_le, rows in sides:
+        n_le = len(rows) - 1
+        segments = [(te, h, 0, n_a, 0, p_h), (h, le, n_a, n_le, p_h, p_le)]
+        if channel is not None:
+            # The first section point after the cut; the cut itself is not a section point.
+            p_cut = int(np.searchsorted(_arclen(poly), s_o[cut], side="right"))
+            segments[1:] = [(h, cut_name, n_a, cut, p_h, p_cut),
+                            (cut_name, le, cut, n_le, p_cut - 1, p_le)]
         for a, b, k0, k1, p0, p1 in segments:
             # The wall edge goes through the section points; the mesh points are at arc
             # fractions of the polygon.
@@ -379,9 +539,14 @@ def plan_mesh(
             edges[("F" + a, "F" + b)] = (far[r][1:-1], frac_of(far[r]))
     y_in = ywall[:n_in + 1] / ywall[n_in]
     y_o = ywall[n_in:] - ywall[n_in]
-    for nm in ("TEu", "Hu", "LE", "Hl", "TEl"):
+    for nm in ("TEu", *(nm for nm, _ in cuts), "TEl"):
         edges[(nm, "o" + nm)] = (None, y_in)
-        edges[("o" + nm, "F" + nm)] = (None, y_o / y_o[-1])
+        fr = y_o / y_o[-1]
+        if channel is not None:
+            # The lines have different lengths: the cells near the foil stay the same.
+            longer = float(np.hypot(*(verts["F" + nm] - verts["o" + nm]))) / y_o[-1] - 1.0
+            fr = (fr + longer * fr**STRETCH) / (1.0 + longer)
+        edges[("o" + nm, "F" + nm)] = (None, fr)
     fw = xw / xw[-1]
     for a, b in (("TEu", "Wu"), ("TEl", "Wl"), ("oTEu", "Wou"), ("oTEl", "Wol")):
         edges[(a, b)] = (None, fw)
@@ -414,6 +579,24 @@ def plan_mesh(
         ("lwo", ("FTEl", "Wfl", "Wol", "oTEl"), {"x1max": "farfield", "x2min": "farfield"}),
         ("base", ("TEl", "Wl", "Wu", "TEu"), {"x1min": "foil_flap", "x1max": "farfield"}),
     ]
+
+    patches = PATCHES
+    if channel is not None:
+        patches = CHANNEL_PATCHES
+        out = []
+        for name, (a, b, c, dd), patch_of in blocks:
+            patch_of = {side: {"x1max": "outlet"}.get(side, "channel") if p == "farfield" else p
+                        for side, p in patch_of.items()}
+            if name[1] != "f":
+                out.append((name, (a, b, c, dd), patch_of))
+                continue
+            # The fore blocks: LE is corner a and d (upper) or b and c (lower). Cut them in two.
+            front = {side: "inlet" if p == "channel" else p for side, p in patch_of.items()}
+            cut = "Su" if name[0] == "u" else "Sl"
+            low, top = (a[0] if a.startswith("o") else "") + cut, c[0] + cut
+            first, second = (front, patch_of) if name[0] == "u" else (patch_of, front)
+            out += [(name, (a, low, top, dd), first), (name + "2", (low, b, c, top), second)]
+        blocks = out
 
     def edge_fr(a, b):
         if (a, b) in edges:
@@ -453,7 +636,7 @@ def plan_mesh(
     faces = {"x1min": (0, 4, 7, 3), "x1max": (1, 2, 6, 5), "x2min": (0, 1, 5, 4),
              "x2max": (3, 7, 6, 2)}
     boundary: list[Any] = []
-    for patch, kind in PATCHES.items():
+    for patch, kind in patches.items():
         patch_faces = []
         for _, corner_names, patch_of in blocks:
             v = hex_ids(corner_names)
@@ -466,6 +649,10 @@ def plan_mesh(
         empty_faces += [[v[0], v[3], v[2], v[1]], [v[4], v[5], v[6], v[7]]]
     boundary.append(("frontAndBack", {"type": "empty", "faces": empty_faces}))
 
+    layer = {"n_normal": n_tot, "n_inner": n_in, "first_cell": float(ywall[1]),
+             "growth": float(np.exp(cc)), "inner_height": float(d_in)}
+    if channel is not None:
+        layer["heights"] = [float(y) for y in ywall]
     return MeshPlan(
         block_mesh_dict={
             "scale": 1,
@@ -479,6 +666,5 @@ def plan_mesh(
         n_cells=n_cells,
         base_cells=nb,
         hte=hte,
-        layer={"n_normal": n_tot, "n_inner": n_in, "first_cell": float(ywall[1]),
-               "growth": float(np.exp(cc)), "inner_height": float(d_in)},
+        layer=layer,
     )
