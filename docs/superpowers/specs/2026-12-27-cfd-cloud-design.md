@@ -17,7 +17,7 @@ task.wait(); task.results()     # the same for the two
 Why now: the 46 runs of 2026-12-07 took 63 core-hours, thus about 1.4 h for one case on one core. The flap table of the MiniPOC
 (1752 points) is then about 2400 core-hours: 8 days on 12 cores. Cavitating flow is the next use and costs more for one point.
 
-**Not in this work:** cavitation, 3-D, a case on more than one core, more than one machine for one task, a second supplier, a studio
+**Not in this work:** cavitation, 3-D, a case on more than one core, more than one machine for one task, the class for Verda (section 3.1), a studio
 page, an automatic choice between `Local` and `Cloud`.
 
 ## 2. Approaches
@@ -28,14 +28,14 @@ page, an automatic choice between `Local` and `Cloud`.
 | B. SkyPilot | Many suppliers, automatic stop | A large dependency for one supplier and one machine at a time |
 | C. ssh to a machine that Denis rents by hand | No supplier code | A forgotten machine costs credit until a person sees it |
 
-Verda has a lower price, but no automatic delete, and Denis has the credit at Google. The part `Machine` keeps the supplier apart, so
-Verda can come later.
+Verda has a lower price, but no automatic delete, and Denis has the credit at Google. **Verda stays
+possible** (Denis, 2026-12-27): section 3.1.
 
 ## 3. The parts
 
 | Part | Task |
 |---|---|
-| `Cloud(max_cost, cores=None, spot=True)` | The resource, a frozen value as `Local`. `max_cost` has no default |
+| `Cloud(max_cost, cores=None, spot=True, supplier="google")` | The resource, a frozen value as `Local`. `max_cost` has no default |
 | `Machine` (interface: rent, address, price, delete, list) | All that is special to a supplier. One real one, `GoogleMachine`, and one for the tests |
 | `Host` (interface: run, send, fetch) | ssh and rsync to an address. A second one for the tests |
 | `python -m hydrosandbox_cfd run <work>` | New command: runs the task of a folder with `Local`. The rented machine runs this, so the solver code has one path |
@@ -45,6 +45,23 @@ The work folder keeps its form. `task.json` gets the kind `cloud`. A new file `c
 times. `attach(work)` thus finds a cloud task again and `wait()` goes on with the cases that have no result.
 
 The limit of 12 cases in `Local` is a rule for this computer. It becomes "the physical cores of the machine", which is 12 here (`lscpu`: a T2D has one thread for each core).
+
+### 3.1 Verda stays possible
+
+A second supplier is one new class behind `Machine` and one name for `supplier`. The task, the copy, the run and the rules of the money do
+not change. For this, `Machine` holds the points where the two are different:
+
+| Point | Google | Verda |
+|---|---|---|
+| Deletes itself at a time that we give | Yes | **No.** `Machine` says so, and the text before the rent then says: "when this computer goes off, the machine costs money until the balance is zero" |
+| A spot machine that is taken back | Deleted with its disk | Its disk stays and costs money, if the request does not say "delete permanently" |
+| Limit of the account | Quota of cores, credit of the trial | Prepaid balance |
+| Login | `gcloud` login | A client id and a secret in `~/.config/hydrosandbox/` |
+| Cores for one case | 1 or 2 vCPU, by the type | 2 vCPU |
+
+- No name of Google is in `Cloud`, `Task`, `Host`, `task.json` or `cloud.json`. `cloud.json` keeps the name of the supplier.
+- The rules are tested with two false suppliers: one that deletes itself and one that does not.
+- The class for Verda is **not** built now. It cannot be tested without an account there.
 
 ## 4. One run
 
