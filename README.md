@@ -3083,19 +3083,37 @@ limit is lower), and the air stays down to a much smaller angle. A foil half sta
 tip is more than 0.3 chord out of the water, the heel is below 45 degrees and its angle to the
 zero-lift line is above `1.3 (2 + 78 / Fr_c^2)` degrees (`Fr_c = U / sqrt(g c)`; about 5 degrees at 7 m/s
 with a chord of 0.125 m). It also gets the air of a strut that is ventilated down to the foil, on the
-side of that air. **The start is a best estimate for a clean, smooth
-surface, not a safe limit.** So `outputs.ventilation` gives two ratios for each strut and foil half,
-beside the air, the wet load and the air path:
+side of that air. A tip that is near the surface or a little out of the water starts by two
+conditions: air reaches its tip vortex (`reach` above 1: the tip is less than `0.1 Fr_c C_L` chords
+under the surface), and the angle to the zero-lift line is above 9 degrees. **The start is a best
+estimate for a clean, smooth surface, not a safe limit.** So `outputs.ventilation` gives three
+numbers for each strut and foil half, beside the air, the wet load and the air path:
 
 - `start_ratio`: the angle over its start limit, for a clean, smooth surface. Above 1 the air starts,
   if there is a path and the air can stay. Below 1 a rough or damaged surface can start too.
 - `stay_ratio`: above 1, air can stay if something starts it (a rough or damaged surface, a wave,
   spray). Most turns are in this range.
+- `reach`: above 1, air can reach the tip vortex of a foil half. It has no effect on the load below
+  9 degrees; the health line `ventilation_near` says it one time for each approach.
 
 Each value is an `hs.UnitAir`. A start gives the health line `ventilation_started` and a return
 `ventilation_ended`, with the cause. `ventilation_wet_fault` says that the second flow, which gives the wet load of
 a part with air, has a fault: that part can then return too early. While a part has air, a step takes
 about two times longer, because of this second flow.
+
+**You can start the air yourself**, to see its effect where the model predicts no start:
+
+```py
+start = hs.StartAir("elevator_port port half")   # a name of sim.air_units; side="upper" or "lower"
+if sim.air_refusal(state, start) is None:        # else the reason, for example: it has air
+    outputs = sim.advance(state, command, start_air=start)
+```
+
+With no `side` the air goes to the low-pressure side (`sim.air_sides` gives the words of the two
+sides). The air then stays or goes away by the rules above, and `UnitAir.by_user` is True until it is
+gone. **It is not a prediction of a start.** The air of a foil does not go to its strut: start that
+one too, in the next step. The ROS plant has the launch argument `ventilation:=on` and the service
+`/fcs/plant/start_air` (`ros/README.md`), and the desk has a button for it (`desk/web/README.md`).
 
 The limits of the model:
 
@@ -3103,8 +3121,9 @@ The limits of the model:
 - Scatter: a factor of 1.24 on the start angle of smooth struts, and of 1.5 on the speed of the return.
 - Waves: a start in waves was measured 2 to 7 degrees earlier. The rule reads the angle and the depth
   in the wave, not its disturbance.
-- A tip vortex of a submerged tip brings no air in the model, and an aft foil starts early (its angle
-  has no downwash).
+- The start at a tip near the surface is a law of calm water from few points (59, 53 correct). It
+  predicts no start below 9 degrees, and sailors report such starts at sea.
+- An aft foil starts early (its angle has no downwash).
 - The wet load has an error of -79 to +65 % against the tests, and to +265 % with cavitation. It does not change
   with `Fn_h`; the measured one does.
 - With air only the lift changes, not the centre of pressure.

@@ -15,13 +15,12 @@ Angles in rad. Each function takes floats or arrays.
   `|alpha_0| > START_MARGIN tip_return_angle(Fr_c)`.
 - **A near tip starts** (tip near the surface or above it, calm water) when air reaches the tip
   vortex, `vortex_reach(Fr_c, C, h/c) > 1`, and `|alpha_0| > COVER_RAD`, so that the air can
-  cover the foil. Here `h` is the depth of the tip, and `C` is the load toward the low-pressure
-  side.
+  cover the foil. Here `h` is the depth of the tip.
 - **A foil half returns** when `|alpha_0| < tip_return_angle(Fr_c)`.
 
 `Fn_h = U / sqrt(g h)`, `Fr_c = U / sqrt(g c)`; `sigma_v`: the vapour cavitation number at the
-surface; `C`: the wet load coefficient toward the side of the air; `alpha_0`: the angle of the
-water to the zero-lift line.
+surface; `C`: the wet load coefficient toward the low-pressure side, to which the air goes;
+`alpha_0`: the angle of the water to the zero-lift line.
 """
 
 from __future__ import annotations

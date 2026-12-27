@@ -143,7 +143,8 @@ cycles the per-panel / per-flap signal painted on the foil surfaces, F toggles t
 arrows, V the graphics settings (a drawer), H (or ?)
 the help (with the manual-input keys and gamepad buttons) — these keys only while the viewer panel is
 visible, never while typing in a field; while the bridge offers the simulator's
-`/fcs/reset`, a reset chip leads that row (one click, the service's reply shown on it). The left sidebar holds every parameter — each controller node's and the wave node's (`/fcs_waves`) — as one touch control: − / + (a hold repeats and speeds up),
+`/fcs/reset`, a reset chip leads that row (one click, the service's reply shown on it), and beside it
+the button **start air** ("The air on the foils" below). The left sidebar holds every parameter — each controller node's and the wave node's (`/fcs_waves`) — as one touch control: − / + (a hold repeats and speeds up),
 a typed value, a bar only for a declared range; each write shows the node's confirmation after the
 label (✓, ! when it holds another value, ? without a reply — tap it to send again); a filter at the
 top, groups collapse. Arm manual input from the Flight card's chip (green while armed), with M or a gamepad's Start,
@@ -203,6 +204,41 @@ brightness, glint; discreet by default, all at 1 is the physical look) tunes how
 component shares one heading until it gains directional spreading). Topic
 contract: fcs-sandbox2 `packages/fcs-apps/ros/README.md`.
 Unit tests: `npm test` (vitest).
+
+### The air on the foils
+
+The plant sends the ventilation of its struts and foil halves on `/fcs/plant/ventilation`
+(`ros/README.md`, "The ventilation"). With no message there is no colour and no label, thus none on a
+real boat: it has no sensor for this. The state goes away 3 s after the last message and at a
+disconnect.
+
+The colour of the strips. It is on a whole strut or foil half: the model has no front of the air that
+moves along the span.
+
+| State | Colour |
+|---|---|
+| Wet | The colour of the part |
+| Air can reach the tip vortex (`reach` above 1) | Amber (`#facc15`). It is a warning: it has no effect on the forces |
+| Air | White (`#f8fafc`), mixed with the colour of the part (or with amber) by the size of the air |
+
+A load overlay (key G) has priority: then the strips show the load, and only the label shows the air.
+
+The labels in the toolbar, beside the diagnostics chip, one for each unit:
+
+- `AIR  elevator_port port half, up side  1.2 s`: the unit has air, on this side, since this time.
+  `, started by user` comes after the side when a user started it.
+- `NEAR AIR  elevator_port port half tip` (amber): only the tip vortex can get air.
+- `ventilation off`: the run has no ventilation.
+
+The button **start air** is there while the bridge offers `/fcs/plant/start_air`. It opens a list of the
+units, each with "low-pressure side" and its two sides (up and down, or port and starboard). A choice
+starts air at the next step of the plant. The button shows the result, and its title has the reason of
+a refusal. This is not a prediction of a start: a unit that cannot keep the air loses it in the same
+step. The button is disabled:
+
+- while a call waits for its answer (10 s at most);
+- with no ventilation data from the plant (title: "no ventilation data from the plant");
+- when the ventilation is off (title: "ventilation is off: start the plant with ventilation:=on").
 
 ## Building
 

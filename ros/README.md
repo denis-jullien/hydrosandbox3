@@ -97,8 +97,9 @@ pixi run -e ros ros2 run hs_plant plant --ros-args -p run:=vessels/minipoc/plant
 
 The parameters are `run` (the path of a run file; necessary), `mode` (`realtime` or `lockstep`),
 `realtime_factor` (1.0), `command_timeout_s` (0.2), `sea_fade_s` (5.0) and `ventilation` (`""`,
-`on` or `off`; "The ventilation" below). A run file that is not valid stops the node at start with the reason. The docstring of `hs_plant/plant_node.py` gives the
-topics, the services and the pacing rules. The run file of the MiniPOC needs `HS_STORE`
+`on` or `off`; "The ventilation" below). A run file that is not valid stops the node at start with
+the reason. The docstring of `hs_plant/plant_node.py` gives the topics, the services and the pacing
+rules. The run file of the MiniPOC needs `HS_STORE`
 (`vessels/minipoc/plant.py`). The controller period of a run file is 20 ms when the file gives
 none (`Run.controller_period_s`, the MPC period of the firmware). The MiniPOC run file gives
 0.05 s (10 steps of 0.005 s), the period of the FS2 controller (`SAMPLE` of FS2 `control.py`).
@@ -204,10 +205,12 @@ sensor needs a deep queue: the loop test uses best effort with depth 10000
 Air on the struts and the foils (near-surface and tip ventilation design 5.2).
 
 - **On or off at the start.** The parameter and the launch argument `ventilation`: `on` or `off`.
-  With no value the run file decides. Another value stops the node at start with the reason. `on`
-  needs a simulator that can have the rule (section tables and a free surface); a run file that
-  cannot stops the node with the reason. When the value changes the setting of the run file, the
-  node builds the simulator and solves the trim again. The mesh is the same.
+  With no value the run file decides. Another text stops the node at start with the reason. On a
+  command line (`-p ventilation:=yes`) ROS reads the YAML words of a bool, so `yes` and `true` give
+  `on`, `no` and `false` give `off`. `on` needs a simulator that can have the rule (section tables
+  and a free surface); a run file that cannot stops the node with the reason. When the value changes
+  the setting of the run file, the node builds the simulator and solves the trim again. The mesh is
+  the same.
 - **`/fcs/plant/ventilation`** (`hs_interfaces/PlantVentilation`; the comments of the message give
   each field and its unit): for each strut and foil part the air, the number for the tip vortex,
   the two ratios, the path, if the user started it and the time with air; and the unit of each

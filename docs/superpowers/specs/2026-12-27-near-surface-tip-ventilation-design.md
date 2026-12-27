@@ -1,6 +1,10 @@
 # Ventilation of a foil tip near the surface: design
 
-2026-12-27. Status: **proposed, waits for the approval of Denis.** No code is changed. It adds to
+2026-12-27. Status: **approved by Denis, built on the branch `tip-ventilation`, not merged.**
+Built: the start at a near tip and `reach`, the start by the user (`hs.StartAir`), the ROS message, the
+service and the launch argument, the colour, the label and the button of the desk, and the check flights
+of section 6. The live run with pictures is not recorded here. The results are in
+`docs/validation/ventilation.md`, sections 2, 5 and 7. It adds to
 `2026-12-26-ventilation-one-setting-design.md`; the setting stays `hs.Solve(ventilation="off" | "on")`.
 
 Marks: **[source]** from a paper, **[observed]** told by Denis, **[test]** a scratch flight of

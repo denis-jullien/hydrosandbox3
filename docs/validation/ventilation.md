@@ -1,6 +1,8 @@
 # Ventilation: the checks
 
 2026-12-27. Design: `docs/superpowers/specs/2026-12-26-ventilation-one-setting-design.md`, section 8.
+The start at a tip near the surface and the air that the user starts (sections 2, 5 and 7):
+`docs/superpowers/specs/2026-12-27-near-surface-tip-ventilation-design.md` ("the design of the near tip").
 The setting is `hs.Solve(ventilation="off" | "on")`, `"off"` by default. Code:
 `hydrosandbox.solver.ventilation` (the load), `hydrosandbox.sim.ventilation_limits` (the limits) and
 `hydrosandbox.sim.ventilation` (the flight). Sources are named by their key in the corpus.
@@ -28,7 +30,9 @@ part is wet again. "By eye": read from a figure with no calibration of the axes.
 | 5. Load with air, 62 points, 12 % or less | rms 0.05 | 0.036 | pass |
 | 5. The same with two more points of `breslin1959` | none | 0.061 | above 0.05 |
 | 5. Load with air, 17.5 % strut | report | 0.088 low to 0.001 high | chord not known |
-| 4. Start of a foil tip, the rule of a flight | 38 of 44 | 41 of 44 | pass, but fitted to these points, and after two changes (below) |
+| 4. Start of a foil tip, the rule of a flight | 38 of 44 | 42 of 44 | pass, but fitted to these points, and after two changes (below) |
+| Start at a tip near the surface, 59 points | none | 53 of 59 | the 45 points of T-foils that stayed wet: no start. The limits were fitted to these points |
+| The MiniPOC event (section 7) | report | not flown | the controller does not hold the turn with the tip at the surface |
 | 7. Half the time step, two times the strips: the load after the change | 5 % | 0.21 % | pass |
 | 7. The same during the change | 5 % | 2.7 % | pass; it failed first with 5.4 % (below) |
 | 9. Wet load against the tests, 357 points | report | -79 to +65 % | bad |
@@ -38,7 +42,8 @@ part is wet again. "By eye": read from a figure with no calibration of the axes.
   - Half the time step, during the change: with a straight change the load differed by 5.38 % (0012) and
     4.30 % (4412), so the check failed. The shape was then changed to `s^2 (3 - 2 s)`: 2.65 % and 2.14 %.
   - Foil tips: 37 of 44 with the height in the chord of the tip strip (failed), 38 with the mean chord of the
-    half, 41 with the largest chord. The definition was changed after the data was seen.
+    half, 41 with the largest chord (42 with the later rule of a near tip). The
+    definition was changed after the data was seen.
 - **The load with air is good for sections of 12 % or less.** But the law was chosen on a part of
   these points, so this is not an independent test.
 - **The start of a strut is a best estimate for a smooth surface. It is not a safe limit.** 284 of 495
@@ -122,9 +127,9 @@ also where the test is wet.
 
 | Wing | Heel, deg | Angle, deg | h/c | Tip above water, chords | Wet C_L | Angle / limit | Rule of a flight | Test | C_L with air | C_L of the test |
 |---|---|---|---|---|---|---|---|---|---|---|
-| hauville2024 | 28 | 6 | 2 | -0.22 | 0.651 | 1.71 | wet | wet | 0.296 | 0.645 |
-| hauville2024 | 28 | 6 | 1.75 | +0.03 | 0.624 | 1.71 | wet | wet | 0.292 | 0.620 |
-| hauville2024 | 28 | 6 | 1.5 | +0.28 | 0.569 | 1.71 | wet | wet | 0.288 | 0.620 |
+| hauville2024 | 28 | 6 | 2 | -0.22 | 0.651 | 0.90 | wet | wet | 0.296 | 0.645 |
+| hauville2024 | 28 | 6 | 1.75 | +0.03 | 0.624 | 0.90 | wet | wet | 0.292 | 0.620 |
+| hauville2024 | 28 | 6 | 1.5 | +0.28 | 0.569 | 0.90 | wet | wet | 0.288 | 0.620 |
 | hauville2024 | 28 | 6 | 1.44 | +0.34 | 0.559 | 1.71 | air | air | 0.287 | 0.345 |
 | hauville2024 | 28 | 6 | 1.375 | +0.41 | 0.543 | 1.71 | air | air | 0.286 | 0.495 |
 | hauville2024 | 28 | 6 | 1.31 | +0.47 | 0.526 | 1.71 | air | air | 0.285 | 0.330 |
@@ -133,23 +138,23 @@ also where the test is wet.
 | hauville2024 | 28 | 6 | 0.75 | +1.03 | 0.392 | 1.71 | air | air | 0.274 | 0.315 |
 | hauville2024 | 28 | 6 | 0.5 | +1.28 | 0.332 | 1.71 | air | air | 0.267 | 0.300 |
 | hauville2024 | 28 | 2 | 2 | -0.22 | 0.336 | 0.87 | wet | wet | 0.142 | 0.385 |
-| hauville2024 | 28 | 2 | 1.5 | +0.28 | 0.295 | 0.87 | wet | wet | 0.140 | 0.355 |
+| hauville2024 | 28 | 2 | 1.5 | +0.28 | 0.295 | 0.46 | wet | wet | 0.140 | 0.355 |
 | hauville2024 | 28 | 2 | 1 | +0.78 | 0.237 | 0.87 | wet | wet | 0.138 | 0.300 |
 | hauville2024 | 28 | 2 | 0.5 | +1.28 | 0.175 | 0.87 | wet | wet | 0.134 | 0.225 |
 | bot2025 | 0 | 4 | 0.5 | -0.50 | 0.436 | 1.36 | wet | wet | 0.181 | 0.405 |
 | bot2025 | 0 | 4 | 0.25 | -0.25 | 0.380 | 1.36 | wet | wet | 0.156 | 0.335 |
-| bot2025 | 20 | 4 | 1.25 | -0.02 | 0.471 | 1.36 | wet | wet | 0.211 | 0.470 |
-| bot2025 | 20 | 4 | 1 | +0.23 | 0.414 | 1.36 | wet | wet | 0.208 | 0.420 |
+| bot2025 | 20 | 4 | 1.25 | -0.02 | 0.471 | 0.68 | wet | wet | 0.211 | 0.470 |
+| bot2025 | 20 | 4 | 1 | +0.23 | 0.414 | 0.68 | wet | wet | 0.208 | 0.420 |
 | bot2025 | 20 | 4 | 0.875 | +0.36 | 0.384 | 1.36 | air **(wrong)** | wet | 0.206 | 0.400 |
 | bot2025 | 20 | 4 | 0.75 | +0.48 | 0.352 | 1.36 | air | air | 0.204 | 0.220 |
-| bot2025 | 30 | 6 | 2 | -0.20 | 0.658 | 1.80 | wet | wet | 0.299 | 0.625 |
-| bot2025 | 30 | 6 | 1.5 | +0.30 | 0.573 | 1.80 | wet | wet | 0.292 | 0.600 |
+| bot2025 | 30 | 6 | 2 | -0.20 | 0.658 | 0.90 | wet | wet | 0.299 | 0.625 |
+| bot2025 | 30 | 6 | 1.5 | +0.30 | 0.573 | 0.90 | wet | wet | 0.292 | 0.600 |
 | bot2025 | 30 | 6 | 1.25 | +0.55 | 0.519 | 1.80 | air | air | 0.288 | 0.335 |
 | bot2025 | 30 | 6 | 1 | +0.80 | 0.461 | 1.80 | air | air | 0.283 | 0.325 |
-| bot2025 | 30 | 4 | 2 | -0.20 | 0.499 | 1.36 | wet | wet | 0.218 | 0.500 |
-| bot2025 | 30 | 4 | 1.5 | +0.30 | 0.436 | 1.36 | wet | wet | 0.215 | 0.477 |
+| bot2025 | 30 | 4 | 2 | -0.20 | 0.499 | 0.68 | wet | wet | 0.218 | 0.500 |
+| bot2025 | 30 | 4 | 1.5 | +0.30 | 0.436 | 0.68 | wet | wet | 0.215 | 0.477 |
 | bot2025 | 30 | 4 | 1.25 | +0.55 | 0.396 | 1.36 | air | air | 0.213 | 0.300 |
-| bot2025 | 30 | 2 | 1.5 | +0.30 | 0.297 | 0.91 | wet | wet | 0.142 | 0.295 |
+| bot2025 | 30 | 2 | 1.5 | +0.30 | 0.297 | 0.46 | wet | wet | 0.142 | 0.295 |
 | bot2025 | 30 | 2 | 1 | +0.80 | 0.241 | 0.91 | wet | wet | 0.140 | 0.240 |
 | bot2025 | 30 | 2 | 0.5 | +1.30 | 0.178 | 0.91 | wet | wet | 0.136 | 0.180 |
 | bot2025 | 60 | 6 | 2 | +1.12 | 0.526 | 1.80 | wet | wet | 0.300 | 0.570 |
@@ -165,11 +170,12 @@ also where the test is wet.
 | hauville2024 | 50 | 2 | 1 | +1.91 | 0.198 | 0.87 | wet | wet | 0.140 | 0.245 |
 | hauville2024 | 50 | 2 | 0.5 | +2.41 | 0.162 | 0.87 | wet | wet | 0.138 | 0.195 |
 | bot2025 | 30 | 6 | 1.25 | +0.55 | 0.519 | 1.80 | air **(wrong)** | wet | 0.288 | 0.570 |
-| binns2008 | 30 | 14 | 1.046 | +0.04 | 0.762 | 1.38 | wet **(wrong)** | air | 0.442 | - |
+| binns2008 | 30 | 14 | 1.046 | +0.04 | 0.762 | 1.56 | air | air | 0.442 | - |
 
 | Rule | Right | Air too early | Start missed |
 |---|---|---|---|
-| **Rule of a flight** | **41** | 2 | 1 |
+| **Rule of a flight** | **42** | 2 | 0 |
+| The same with no rule of a near tip | 41 | 2 | 1 |
 | Never air | 32 | 0 | 12 |
 
 - **Check 4 is passed, but it is not a test of the limits: they were fitted to these points.** It tests
@@ -178,10 +184,12 @@ also where the test is wet.
   two papers (chord at the centre of the wing).
 - Two points (30 degrees, h/c 1.5, 6 and 4 degrees) have the tip at 0.30 chord, on the limit. The highest
   corner of the lattice, which the rule reads, is at 0.283 (output of `foils`), so they are wet.
-  If they started, 39 would be right.
+  If they started, 40 would be right.
 - `bot2025` at 30 degrees, 6 degrees, h/c 1.25 was wet in one run and ventilated in another one. No rule can be
   right for both.
-- The missed start is `binns2008`: the tip was only 5 mm out of the water.
+- The start of `binns2008` has its tip only 5 mm out of the water. The first rule missed it; the rule of a
+  near tip has it.
+- "Angle / limit" of a near tip that is not above 0.3 chord is the angle over 9 degrees.
 - All points but one are at 7 m/s. **The change of the limit with speed is not tested on a wing.** The two
   angles of the tests nearest to the limit are 2 and 4 degrees, so its value is known to about 2 degrees.
 - **Lift with air:** 11 points have air and a lift in the test. The model is low for all of them, by 0.016 to 0.209.
@@ -190,6 +198,39 @@ also where the test is wet.
 - The wings have the section NACA 2413 in place of H105, and `bot2025` has a straight wing in place of
   drooped tips. The 2413 is 13 % thick, so it has the limit at 0 of section 1. With no limit 8 of
   the 11 are within 0.06, low by 0.035 to 0.221.
+
+### A tip near the surface
+
+A tip under the surface, or less than 0.3 chord out of the water, starts when the two conditions are met (the
+design of the near tip, section 3). `Fr_c = U / sqrt(g c)`, `h` is the depth of the tip.
+
+1. Air reaches the tip vortex: `h / c < 0.1 Fr_c C_L`. `reach` is the ratio of the two sides. The constant
+   0.1 is a fit to the air seen in the vortex of the T-foil of `ashworthbriggs2018`. The short foil of
+   `brentjes1964` has 0.3.
+2. The air covers the foil: the angle to the zero-lift line is above 9 degrees, and the heel is below 45
+   degrees. The limit is between 8.3 (wet) and 9.8 degrees (air).
+
+Condition 1 alone gives a line of the flight (`ventilation_near`) and no change of the load. The points are in
+`tests/data/ventilation/near_tips.json`, and `tests/sim/test_ventilation_limits.py` has the total.
+
+| Source | Foil | Test | Right |
+|---|---|---|---|
+| `bot2025`, `hauville2024` | T-foils with heel, 6.3 and 8.3 degrees, `Fr_c` 6.3 | wet | 11 of 11 |
+| `ashworthbriggs2018` | T-foil, 8 degrees, `Fr_c` 1.9 to 11.2, tip 0.1 to 1.7 chords deep | wet | 34 of 34 |
+| `binns2008` | T-foil of a Moth rudder, 14.5 degrees | air | 1 of 1 |
+| `brentjes1964` | Aspect ratio 1.33, 9.8 degrees | air | 2 of 6 |
+| `ramsen1957` | Plates of aspect ratio 0.25, 7 to 20 degrees | air | 5 of 7 |
+| **All** | | | **53 of 59** |
+
+- **No point of a T-foil that stayed wet gets a start (45 of 45).** In 10 of the 34 points of the thesis
+  condition 1 is met, so there it is the angle that keeps them wet.
+- The six wrong points are missed starts: 4 of the short foil, and 2 at 22 and 24 m/s with 8 and 7 degrees.
+  The limit of 9 degrees is for speeds up to about 12 m/s.
+- **There are few points, and the limits were fitted to them.** Only one start is of a T-foil. Most values are
+  read by eye, and some zero-lift angles and loads are estimates (`about` in the file).
+- `wadlin1955a` is not in the 59: its plates stayed wet up to 11 to 13 degrees, so the law starts them too early.
+- **All tests are in calm water.** `ashworthbriggs2018` says that sailors report this start at sea at random
+  times, and that its tank did not give it. The law predicts no start at a small angle.
 
 ## 3. The start and the return of a strut
 
@@ -346,6 +387,28 @@ from 0.8 to 2.9. Our boats are outside, on the side where the cavity stays: POC 
 | The same with joints that move | 0.34 / 0.50 ms of 3.6 / 6.4 ms (9.5 / 7.9 %) | the same |
 | First step with air, reference boat | 4.7 ms; the next steps 4.2 ms | measured with commit 4b067ed2 |
 
+With the rule of a near tip, MiniPOC, `"on"` (branch `tip-ventilation`, 2026-12-27), nothing else on the GPU. The
+median of 200 steps after 30, from the trim at 6 m/s with its command held, two runs that agree within 0.04 ms.
+`Plant`: a step of the plant core, whose record reads `Outputs.ventilation`. The sea is that of section 6.
+
+| Case | `advance`, ms | `Plant`, ms | `Plant` with the sensors, ms | p99 of `Plant`, ms | Rule, ms | Against the step of 5 ms |
+|---|---|---|---|---|---|---|
+| Calm, no air | 3.52 | 3.55 | 3.71 | 3.6 | 0.28 | below |
+| Calm, air on one elevator half | 7.18 | 7.19 | 7.35 | 10.3 | 0.34 | **above** |
+| Sea, no air | 6.26 | 6.31 | 6.54 | 7.0 | 0.44 | **above** |
+| Sea, air on one elevator half | 9.84 | 9.89 | 10.10 | 10.8 | 0.50 | **above** |
+
+- **With air, and in this sea also with no air, the MiniPOC does not fly in real time.** With air it takes 1.4
+  times the step in calm water and 2.0 times in the sea.
+- The largest single step was 12.0 ms (calm, air).
+- At the trim no unit can keep air. For this measurement only, the return limits of a foil half were off, so
+  that the air stayed. The work of a step is the same.
+- The plant core with its record adds 0.01 to 0.05 ms.
+- The desk was not open here.
+
+The trim with `"on"` after a trim with `"off"` (`plant.with_ventilation`) is bit-equal in all 31 arrays for the
+POC too: 3.9 s with a new solve, 1.2 s with the trim in the store.
+
 While a part has air the wet flow marches too, so a step takes about two times longer (reference
 boat: 3.77 ms against 1.90 ms, commit f26fbbb4).
 
@@ -392,6 +455,8 @@ the strut is safe at a larger one.
 
 - **No turn and no sea starts ventilation.** Each step of these six flights is bit-equal with `"on"` and `"off"`
   (motion, side force and lift).
+- The 7 flights with `"on"` were flown again with the rule of a near tip (section 2): each step is bit-equal, and
+  no tip is near (`reach` below 1).
 - The largest angle at a strut is 0.25 of the limit: 5.2 degrees of 21 (MiniPOC, sea, 8.8 s).
 - **On the MiniPOC and the POC air can stay on a strut for a large part of the flight.** If something starts it,
   for example a rough surface, it can stay. On the
@@ -476,7 +541,105 @@ The flights with `"severe"` and `"mild"` were of 2025-12-25, with the same boats
   not a test of the size of the loss or of the return of a real boat**: the struts are 16 to 18 % thick, and
   there the load with air has one test (section 1).
 
-## 7. Limits
+## 7. An event of the real MiniPOC
+
+**What Denis saw** (the design of the near tip, section 1). In a turn the tip of one elevator was at the surface
+or a little under it, and got air at about 7 to 8 m/s. It was clearly the elevator only. The loss of lift disturbed
+the turn strongly, and perhaps the rudder lost authority too. The air stopped at about 6 m/s, and the turn also
+had to stop. The roll was less than half of the ideal bank. **There is no log. The load condition (ballast), the
+roll factor, the turn rate and the height of that day are not known.**
+
+**The law predicts no start for a wet elevator in the held turn**: the angle of the elevator is 2 degrees, not 9.
+So the user starts the air. **A start by the user is not a prediction of a start.** These flights only show what
+the air does after it.
+
+    FCS_SANDBOX2=<FS2 checkout> HS_STORE=<store> pixi run python scripts/ventilation_flights.py \
+        fly --vessel minipoc --folder <folder> --pycontrol <pycontrol checkout> \
+        --tip [--ballast] [--rudder | --no-air] [--turn 20] [--height <m>]
+
+- Calm water, `"on"`, `lqi` on the true state (FS2 as in section 6), 7.5 m/s. The turn goes to 20 deg/s to
+  starboard from 3 to 8 s, so the port elevator is the outer one.
+- The roll command is 0.45 of the ideal bank `atan(U r / g)`, thus 6.7 of 14.9 degrees. The `lqi` has no roll
+  command of its own in FS2: it holds the bank of its trims, nearly the ideal one. The script gives it the command.
+- At 11 s the user starts air on the outer half of the port elevator, and with `--rudder` 5 ms later on the port
+  rudder. At 13 s the turn and the roll command go to 0 and the speed command goes to 6 m/s.
+- The height command is one number for the whole flight. It comes from the geometry: at 6.7 degrees of roll, -2.9
+  degrees of pitch and the joint angles of the trim, the outer tip is at the surface. This is 0.310 m for the
+  controller point (0.311 m with ballast).
+- Ballast: 57.54 kg with the centre of gravity at x = 0.769 m, the condition of the MiniPOC simulation with 8 kg. The
+  present craft: 55.54 kg, 0.794 m. The controller does not know the ballast.
+- The turn rate, the bank, the times and the ramp are choices.
+
+### The tip at the surface: the controller does not hold the turn
+
+| Flight | First air | Start by the user at 11 s | Largest slip, deg | Largest turn rate, deg/s | End |
+|---|---|---|---|---|---|
+| Present craft, no start by the user | 8.26 s, by the law | - | 20.7 | 72 | roll above 60 degrees at 14.8 s |
+| Present craft, elevator | 8.26 s, by the law | refused: it has air | 20.7 | 72 | the same flight, each bit |
+| Present craft, elevator and rudder | 8.26 s, by the law | elevator refused, rudder yes | 33.6 | 54 | flown |
+| Ballast, no start by the user | 8.00 s, by the law | - | 21.6 | 68 | roll above 60 degrees at 15.1 s |
+| Ballast, elevator | 8.00 s, by the law | refused: it has air | 21.6 | 68 | the same flight, each bit |
+| Ballast, elevator and rudder | 8.00 s, by the law | elevator refused, rudder yes | 25.1 | 40 | flown |
+
+- **So the event was not flown in the state that Denis saw.** When the tip comes to the surface (about 7 s) the
+  slip and the turn rate go away from the command: -12 degrees and 29 deg/s at 8.26 s, 0.8 cm of the tip out of
+  the water. Then the elevator has more than 9 degrees, and the law starts air on its two halves. This start
+  comes after the loss of the turn. **It is not the event of Denis.**
+- The air is not the cause. A scratch flight in which no unit can start (all start limits off) also loses the turn, and
+  its roll is above 60 degrees at 11.5 s. With the ideal bank and the same height it also loses the turn.
+- The height is the cause: with the same roll command the turn is steady at 0.20, 0.25, 0.27 and 0.28 m,
+  moves by a few cm at 0.29 m, and is lost at 0.30 m (scratch flights of 14 s of
+  the present craft, with all start limits off).
+- A slower turn, with its own height for the tip, does not help: at 15 and 10 deg/s the slip gets to 37 and 18
+  degrees.
+- This says that this controller on this model does not fly there. It does not say that the real boat cannot.
+
+### The highest steady turn, 0.28 m (not in the plan)
+
+These flights were added after the result above, to see what the air does in a turn that the controller holds. The
+height is the largest one, in steps of 1 cm, with a steady turn and no air. The flights with air did not select it.
+**The outer tip is 3.5 to 3.7 cm (0.6 to 0.7 chord) under the surface at the start, not at the surface**, and
+`reach` is 0.16 to 0.18: by the law, air does not even reach the tip vortex there.
+
+| From 11 to 13 s, turn command 20 deg/s | Lift of the port elevator, N | Roll, deg | Turn rate, deg/s | Slip, deg | Height, m | Units with air in the flight |
+|---|---|---|---|---|---|---|
+| Present craft, no air | 39 to 40 | 6.7 to 6.8 | 19.4 to 19.6 | -4.6 to -4.8 | 0.28 | 0 |
+| Present craft, elevator | 39, then 26 after 0.1 s | 5.6 to 7.4 | 18.3 to 22.3 | -4.6 to -7.9 | 0.28 to 0.33 | 1 |
+| Present craft, elevator and rudder | 39, then 0 after 0.1 s | -5.6 to 6.8 | -7 to 31 | -4.6 to -21.9 | 0.17 to 0.43 | 11 |
+| Ballast, no air | 47 to 48 | 6.7 to 6.8 | 19.3 to 19.6 | -4.6 to -4.8 | 0.28 | 0 |
+| Ballast, elevator | 47, then 31 after 0.1 s | 5.3 to 7.8 | 17.9 to 26.2 | -4.6 to -10.1 | 0.28 to 0.35 | 1 |
+| Ballast, elevator and rudder | 47, then 0 after 0.1 s | -6.1 to 6.7 | -3 to 32 | -4.6 to -22.0 | 0.18 to 0.43 | 11 |
+
+| Flight | End of the air of the outer elevator half | Cause | Speed then, m/s | After 13 s |
+|---|---|---|---|---|
+| Present craft, elevator | 13.30 s | the angle is below 1.0 degree | 7.2 | straight flight, as with no air |
+| Present craft, elevator and rudder | 12.60 s; again air, the last until 17.6 s | no air path | 7.9; 5.7 | 139 deg/s, slip -36 degrees; back at 22.6 s |
+| Ballast, elevator | 12.91 s | it is out of the water | 7.6 | straight flight, as with no air |
+| Ballast, elevator and rudder | 12.41 s; again air, the last until 22.6 s | no air path | 7.8; 6.0 | 205 deg/s, slip -50 degrees; not steady at 24 s |
+
+- **Air on the elevator half only**: the elevator loses about one third of its lift, the boat pitches up by about 2
+  degrees and rises by 5 to 7 cm. The turn goes on.
+- **Air on the rudder too**: the air of the rudder goes to the inner half of the elevator after 0.04 s, and the
+  elevator has no lift. The turn is lost in about 1 s. Then air also starts on the front foil, its struts and
+  the other side, by the law.
+
+### Against the event
+
+| The event | The flights | |
+|---|---|---|
+| The tip at the surface or a little under it | Not held by the controller | not reached |
+| Air on a wet elevator in a turn at 7 to 8 m/s | The law gives no start in the held turn: 2 degrees of 9 | **does not agree**: the user starts it |
+| The air stays while the turn goes on | It stays for the 2 s with the elevator alone and the present craft. With ballast it ends after 1.9 s, because the half comes out of the water | agrees in part |
+| The turn is strongly disturbed | Only with the rudder too. With the elevator alone the roll changes by 1.3 degrees at most | **does not agree** for the elevator alone |
+| The elevator only | True with the elevator alone. With the rudder 11 units get air | **does not agree** for the case with the strong effect |
+| Perhaps the rudder lost authority | The strong effect needs it | agrees with the supposition, but does not prove it |
+| The air stops at about 6 m/s | At 7.2 to 7.9 m/s for the first time. The rule has no return speed: no source gives one | **does not agree** |
+| The turn also has to stop | Present craft, elevator: the air ends 0.3 s after the turn command stops, because the angle falls | agrees in this one flight |
+
+A flight with the air held in a longer turn, a turn that stops at a constant speed, and a speed that falls in a held turn
+were not made. So the flights do not separate the end of the turn from the lower speed.
+
+## 8. Limits
 
 | Limit | Effect |
 |---|---|
@@ -484,25 +647,29 @@ The flights with `"severe"` and `"mild"` were of 2025-12-25, with the same boats
 | Scatter of smooth struts | A factor of 1.24 on the start angle (one standard deviation) |
 | Return | A factor of 1.5 on `Fn_h`. Above `Fn_h` 10 the formula fails |
 | Waves | A start in waves was measured 2 to 7 degrees earlier. The rule reads the angle and the depth in the wave, not its disturbance |
-| Tip vortex of a submerged tip | Can bring air (`brentjes1964`, `binns2017`). Not in the model: its three starts are missed and are not in the 44 |
+| Start at a tip near the surface | Few points (59), fitted, in calm water (section 2). No start is predicted at an angle of 9 degrees or less. The speed limit is about 12 m/s |
+| Air in the tip vortex only | A line of the flight and `reach`, no change of the load. The constant 0.1 is that of a T-foil: the three points of `brentjes1964` need 0.3 |
+| Near tip at a low speed | Below `Fr_c` 4 (2.9 m/s on the elevator of the MiniPOC) the limit of a tip more than 0.3 chord out of the water is above 9 degrees. So there a tip at the surface starts at a smaller angle than a tip far out of the water. No test is at this place |
+| Free tip | It is the outermost line of the lattice, a little inside the real tip. A foil end that is joined to another foil counts as a free tip. No boat of `vessels/` has such a joint |
+| Air started by the user | It is not a prediction. The air of a foil does not go to its strut: there is no number for it |
 | Aft foil | Its angle has no downwash of the front foil, so its start is early |
 | Chord of `Fr_c` at a foil tip | A flight has the mean chord of the half, the tests have the chord at the centre. At 7 m/s the start limit of the elliptic wing is 4.75 degrees, not 5.14 (about 7 % low), and that of the tapered wing 4.51 (12 % low). So the start is early. No point of the 44 changes |
 | One state for a whole strut or foil half | It starts and returns as a whole. A partly ventilated half does not exist in the model: the two worst lift points of section 2 come from this |
-| Air on all strips at the same time | In a flight the air does not go from the surface down |
+| Air on all strips at the same time | The air covers the whole strut or foil half at one time. No front moves down from the surface, or along the span from the tip |
 | Wet load | -79 to +65 % against the tests, to +265 % with cavitation (section 4) |
 | Wet load and speed | The calculated load does not change with `Fn_h`. `harwood2016` measured 0.359 at `Fn_h` 1.5 and 0.265 at 4 (0.5 chord, 15 degrees). The model has 0.157, so the return is too early there: `Fn_h` 1.35 in place of 0.89 to 1.04. `breslin1959` (conclusion 13): above `U / sqrt(g c)` = 2, with the chord, the wet coefficient does not change with the speed any more; this limit changes a little with the depth |
 | Free lower end of the tests | The struts of the tests have a free lower end. For such a strut `hydrofoilhandbook1954vol2` eq. 7.7 adds `sin^2(psi) cos(psi)` to the side force coefficient: 0.065 at 15 degrees (the book assumes its size, and finds close agreement with towing tank tests of struts with a free end, fig. 7.4). For a strut that carries a foil it adds nothing. The model has no such term, and it needs none for the boats: each of their struts carries a foil. Tried on the 357 points of section 4, outside the solver, with the angle from zero load: model / test - 1 goes from -25 % to -9 % in the mean and the rms error of the coefficient from 0.234 to 0.166; at `Fn_h` 3 or more from -15 % to +4 % and from 0.143 to 0.072. It does not explain all: the two 12 % sections of `breslin1959` and `rothblum1969` get worse (+18 % to +36 %, -4 % to +9 %), `harwood2016` at 0.5 chord is about 1.6 times the model already at 7.5 to 10 degrees, where the term is small, and below `Fn_h` 1.5 -20 % stays. No strut with a foil is in the data |
 | Moments | With air the centre of pressure moves aft. The model changes only the lift |
 | Cavitation | Only through `sigma_v` in the start limit |
 
-The values of the first five rows are from the design, section 7, and its evidence.
+The values of the first four rows are from the design of 2026-12-26, section 7, and its evidence.
 **Read `stay_ratio` of `outputs.ventilation` too.** Above 1 air can stay if something starts it, for example a
 rough surface or a wave. `start_ratio` below 1 does not say that the boat is safe.
 
-## 8. Not checked
+## 9. Not checked
 
 - The load with air of a section thicker than 12 % below 9 degrees, and of the sections of our boats.
-- A start on a real boat, and on a rough chord above 0.13 m.
+- A start on a real boat, and on a rough chord above 0.13 m. The event of section 7 has no log.
 - A strut with its foil. `faltinsen2005` fig. 6.60 shows a loss of about 50 % of the side force, but the book
   gives no dimensions. That air goes to the half on the side of the air is an assumption.
 - The return of a foil tip: 10 / `Fr_c` degrees is a fit to `fridsma1963` with no other source.
