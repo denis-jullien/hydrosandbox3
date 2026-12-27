@@ -351,7 +351,12 @@ While a part has air the wet flow marches too, so a step takes about two times l
 ## 6. The boats in a turn and in a sea
 
     FCS_SANDBOX2=<FS2 checkout> HS_STORE=<store> pixi run python scripts/ventilation_flights.py \
-        fly --vessel minipoc --folder <folder> [--slip]        # then: report --folder <folder>
+        fly --vessel minipoc --folder <folder> --pycontrol <pycontrol checkout> [--slip]
+    pixi run python scripts/ventilation_flights.py report --folder <folder>
+
+FS2: branch `hs3-contract`, commit b4f51e12. It imports `PlannedWater`, for all three boats. If the pycontrol of
+the FS2 environment does not have it, the controller does not start: give a checkout of the pycontrol branch
+`wave-input` (commit b33ab5d) with `--pycontrol`, and the FS2 process imports that one.
 
 Flights of 24 s with the FS2 controllers on the true state (`lqi` for the MiniPOC and the POC, `tracking` for
 the SiFly), each with `"off"` and with `"on"`. All values are choices, with no source. The sea is JONSWAP from
@@ -365,7 +370,7 @@ starboard, seed 1.
 
 The case `slip` (MiniPOC, calm water): a side force of 1400 N from 2.0 to 2.5 s, 0.1 m above the body origin.
 **This is 2.6 times the weight of the boat, so it is not a load of a normal flight.** It was chosen by tries:
-1200 N at the same place gives no start (`start_ratio` 0.94).
+1200 N at the same place gives no start (largest `start_ratio` of a strut 0.94, a flight of 12 s).
 
 ### Result
 
@@ -380,13 +385,28 @@ The case `slip` (MiniPOC, calm water): a side force of 1400 N from 2.0 to 2.5 s,
 | MiniPOC | slip | **4 / 4** | 17.3 | 12.5 | 1.40 | 7.02 | 0.8 to 22.0 | 4.29 | 15.33 |
 
 The ratios are the largest of all struts or foil parts. The time is that of the strut with the shortest and
-of the strut with the longest time.
+of the strut with the longest time. **`stay_ratio` of a strut is for the angle of that step**: it goes with the
+square root of the load, so a larger angle gives a larger value. A value below 1 at a small angle does not say that
+the strut is safe at a larger one.
 
 - **No turn and no sea starts ventilation.** Each step of these six flights is bit-equal with `"on"` and `"off"`
   (motion, side force and lift).
 - The largest angle at a strut is 0.26 of the limit: 5.5 degrees of 21 (MiniPOC, sea, 8.8 s).
 - **On the MiniPOC and the POC air can stay on a strut for a large part of the flight.** If something starts it,
-  for example a rough surface, it can stay. On the SiFly it cannot: `stay_ratio` of the mast is 0.37 at most.
+  for example a rough surface, it can stay. On the
+  SiFly `stay_ratio` of the mast is 0.37 at most, but its angle is below 1 degree in these flights.
+- **On the SiFly mast air can stay from about 2.2 degrees.** This is where the rule gives `stay_ratio` 1:
+
+  | Condition, 6 m/s, mast 16 % thick | Depth of the lower end, m | Air can stay above, deg |
+  |---|---|---|
+  | Trim, height 0.200 m | 0.559 | 2.2 |
+  | Turn, height 0.181 m, roll 26 degrees | 0.498 | 1.9 to 2.1 (the two sides) |
+  | Lowest height in the sea, 0.161 m | 0.598 | 2.4 |
+  | Largest height in the sea, 0.224 m | 0.535 | 2.2 |
+
+  The load is that of a steady solve of the whole boat in calm water, with section tables. The thickness is not in
+  the limit. The start needs 21 degrees, so between about 2 and 21 degrees a rough surface or a wave can
+  start air that stays.
 - Foils of the MiniPOC and the POC have an angle above their start limit (`start_ratio` 1.16 to 1.63), but they
   stay wet: they have no air path. If a strut gets air, its foil can get it too, as in the case `slip`.
 
@@ -402,19 +422,30 @@ of the strut with the longest time.
 
 Side force and lift are the sums over all strips. "On" / "off":
 
-| Time, s | Side force, N | Lift, N | Roll, deg | Pitch, deg | Height, m | Turn rate, deg/s |
-|---|---|---|---|---|---|---|
-| 2.25 | -785 / -785 | 539 / 539 | 0.1 / 0.1 | -0.8 / -0.8 | 0.100 / 0.100 | 55 / 55 |
-| 2.35 | -302 / -821 | 267 / 511 | 0.3 / 1.6 | -1.0 / -0.8 | 0.117 / 0.115 | 89 / 59 |
-| 2.40 | -337 / -825 | 187 / 510 | -1.7 / 2.3 | -2.0 / -0.8 | 0.124 / 0.123 | 122 / 61 |
-| 2.50 | -256 / -839 | 501 / 514 | -7.0 / 3.9 | -5.6 / -1.2 | 0.138 / 0.137 | 107 / 61 |
-| 2.70 | -397 / -219 | 1023 / 420 | -3.0 / 6.9 | -13.3 / -3.3 | 0.127 / 0.163 | -17 / 1 |
-| 3.15 | -72 / -149 | -106 / 508 | 11.2 / 10.7 | -10.9 / -5.7 | 0.016 / 0.113 | -2 / -10 |
-| 5.00 | -78 / -59 | 410 / 481 | 12.0 / 5.7 | -4.8 / -6.7 | 0.067 / 0.097 | -2 / -2 |
-| 12.00 | -2 / -1 | 513 / 513 | 0.1 / 0.1 | -3.7 / -3.5 | 0.118 / 0.116 | 0 / 0 |
+| Time, s | Speed, m/s | Side force, N | Lift, N | Roll, deg | Pitch, deg | Height, m | Turn rate, deg/s |
+|---|---|---|---|---|---|---|---|
+| 2.25 | 7.0 / 7.0 | -785 / -785 | 539 / 539 | 0.1 / 0.1 | -0.8 / -0.8 | 0.100 / 0.100 | 55 / 55 |
+| 2.35 | 7.6 / 7.6 | -302 / -821 | 267 / 511 | 0.3 / 1.6 | -1.0 / -0.8 | 0.117 / 0.115 | 89 / 59 |
+| 2.40 | 7.8 / 7.9 | -337 / -825 | 187 / 510 | -1.7 / 2.3 | -2.0 / -0.8 | 0.124 / 0.123 | 122 / 61 |
+| 2.50 | 8.6 / 8.4 | -256 / -839 | 501 / 514 | -7.0 / 3.9 | -5.6 / -1.2 | 0.138 / 0.137 | 107 / 61 |
+| 2.70 | 8.2 / 8.1 | -397 / -219 | 1023 / 420 | -3.0 / 6.9 | -13.3 / -3.3 | 0.127 / 0.163 | -17 / 1 |
+| 3.15 | 5.8 / 7.1 | -72 / -149 | -106 / 508 | 11.2 / 10.7 | -10.9 / -5.7 | 0.016 / 0.113 | -2 / -10 |
+| 5.00 | 5.4 / 5.2 | -78 / -59 | 410 / 481 | 12.0 / 5.7 | -4.8 / -6.7 | 0.067 / 0.097 | -2 / -2 |
+| 12.00 | 6.1 / 6.0 | -2 / -1 | 513 / 513 | 0.1 / 0.1 | -3.7 / -3.5 | 0.118 / 0.116 | 0 / 0 |
 
-- **0.075 s after the start the side force is 63 % smaller than with `"off"`, and 0.125 s after it the lift is
-  63 % smaller.** The later differences also come from the different motion of the two flights.
+The largest losses against `"off"` at the same time, while a strut has air (2.275 to 2.685 s):
+
+| | Time | After the start | "On" / "off", N | Loss |
+|---|---|---|---|---|
+| Lift | 2.375 s | 0.100 s | 23 / 507 | 96 % |
+| Side force, during the push | 2.330 s | 0.055 s | -201 / -818 | 75 % |
+| Side force, all | 2.520 s | 0.245 s | -121 / -612 | 80 % |
+
+- **For a short time nearly all lift is gone.** 0.1 s later (2.475 s) most of it is back, and the side force is still
+  about 70 % smaller.
+- **The losses are not from the air alone: the two flights do not have the same motion.** At 2.375 s the turn rate is
+  105 against 60 deg/s, with nearly the same slip (16.9 and 16.1 degrees). At 2.520 s the roll is -7 against 4
+  degrees and the slip 10.8 against 12.3.
 - The boat turns at up to 168 deg/s (62 with `"off"`), pitches to -14.7 degrees (-6.7) and goes down to a
   height of 0.016 m (0.065).
 - **The boat comes back.** Roll and slip stay within 1 degree and the height within 10 mm of the end values

@@ -5,13 +5,17 @@
     FCS_SANDBOX2=<FS2 checkout> HS_STORE=<store with the tables of the boat> \\
         systemd-run --user --scope -q -p MemoryMax=8G -p MemorySwapMax=0 \\
         pixi run python scripts/ventilation_flights.py fly --vessel poc --folder <folder> \\
-        [--setting on] [--case turn] [--slip]
+        [--setting on] [--case turn] [--slip] [--pycontrol <pycontrol checkout>]
     pixi run python scripts/ventilation_flights.py report --folder <folder>
 
 `fly` flies the turn and the sea for each setting of `Solve.ventilation` (`--setting` and `--case`,
 repeatable; the default is all) and writes `<vessel>_<case>_<setting>.json`. `--slip` flies the case
 `slip` in their place: the push `PUSH` to the side, which gives a start. `report` prints the tables
 of all the files. The folder must be outside the repository.
+
+`--pycontrol`: the FS2 process imports `fcs_poc_pycontrol` from this checkout (its folder `src`),
+not the one of the FS2 environment. An FS2 checkout that imports `PlannedWater` needs a pycontrol
+that has it (branch `wave-input`).
 
 The plant is that of `vessels/<vessel>/plant.py` at its trim, with no sensors. The controller is a
 strategy of the FS2 composition on the true state (`scripts/fs2_lockstep.py`): `lqi` for the
@@ -79,8 +83,10 @@ def turn_rate(boat: Boat, now: float) -> float:
     return math.radians(boat.turn_deg_s) * max(0.0, min(1.0, up, down))
 
 
-def controller(vessel: str, cache: Path) -> None:
+def controller(vessel: str, cache: Path, pycontrol: Path | None) -> None:
     """The FS2 side (`fs2_lockstep.serve`)."""
+    if pycontrol is not None:
+        sys.path.insert(0, str(pycontrol / "src"))
     lines = fs2_lockstep.answers()
     from fcs_apps.compositions import load  # type: ignore[import-not-found]
 
@@ -136,7 +142,8 @@ def ratios(units: dict[str, list[list[float]]], dt: float) -> dict[str, dict[str
             for name, rows in units.items() if rows}
 
 
-def fly(vessel: str, case: str, setting: str, run: Any, folder: Path) -> dict[str, Any]:
+def fly(vessel: str, case: str, setting: str, run: Any, folder: Path,
+        pycontrol: Path | None = None) -> dict[str, Any]:
     """One flight: a row of `FIELDS` for each step, the `UNIT_FIELDS` of each unit at each step
     with their `ratios`, and the starts and returns."""
     import hydrosandbox as hs
@@ -155,7 +162,8 @@ def fly(vessel: str, case: str, setting: str, run: Any, folder: Path) -> dict[st
     events: list[list[Any]] = []
     units: dict[str, list[list[float]]] = {}
     every, fault = round(PERIOD_S / dt), None
-    with fs2_lockstep.Controller(Path(__file__), ["--vessel", vessel],
+    more = [] if pycontrol is None else ["--pycontrol", str(pycontrol)]
+    with fs2_lockstep.Controller(Path(__file__), ["--vessel", vessel, *more],
                                  folder / f"controller_{vessel}",
                                  folder / f"controller_{vessel}_{case}_{setting}.log", sim) as fs2:
         for step in range(round(END_S / dt)):
@@ -243,14 +251,19 @@ def main() -> None:
     parser.add_argument("--setting", action="append", choices=SETTINGS, default=None)
     parser.add_argument("--slip", action="store_true",
                         help="fly the case `slip`, not the turn and the sea (MiniPOC only)")
+    parser.add_argument("--pycontrol", type=Path, default=None,
+                        help="a pycontrol checkout for the FS2 process")
     a = parser.parse_args()
+    pycontrol = None if a.pycontrol is None else a.pycontrol.expanduser().resolve()
+    if pycontrol is not None and not (pycontrol / "src/fcs_poc_pycontrol").is_dir():
+        raise SystemExit(f"--pycontrol: {pycontrol} has no src/fcs_poc_pycontrol")
     folder: Path = a.folder.expanduser().resolve()
     if a.what == "report":
         return report(folder)
     if a.vessel is None:
         raise SystemExit("--vessel is necessary")
     if a.what == "controller":
-        return controller(a.vessel, folder)
+        return controller(a.vessel, folder, pycontrol)
     if a.slip and a.vessel != "minipoc":
         raise SystemExit("--slip: the push is chosen for the MiniPOC")
     if a.slip and a.case:
@@ -261,7 +274,7 @@ def main() -> None:
     for setting in a.setting or SETTINGS:
         run = plant(a.vessel, setting)
         for case in ("slip",) if a.slip else a.case or CASES:
-            made = fly(a.vessel, case, setting, run, folder)
+            made = fly(a.vessel, case, setting, run, folder, pycontrol)
             (folder / f"{a.vessel}_{case}_{setting}.json").write_text(json.dumps(made))
             print(a.vessel, case, setting, "steps", len(made["rows"]), "events",
                   len(made["events"]), "fault", made["fault"], flush=True)
