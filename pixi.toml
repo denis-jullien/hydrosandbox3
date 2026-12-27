@@ -139,6 +139,8 @@ test-tables = "pytest -q -m tables tests/solver/test_make_tables.py tests/solver
 [feature.cfd.dependencies]
 openfoam = "2412.*"
 pyvista = "*"
+google-cloud-compute = ">=1.59,<2"   # rents the machine of `cfd.Cloud` (hydrosandbox_cfd/google.py only)
+google-cloud-sdk = "*"   # `gcloud auth application-default login`: the login of cfd.Cloud
 
 [feature.cfd.tasks]
 test-cfd = "pytest -q cfd/tests -m 'not openfoam'"   # no OpenFOAM, each test well below 10 s

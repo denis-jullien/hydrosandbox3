@@ -179,6 +179,21 @@ class Scope:
         self._started = False
 
 
+class NoCaps(Scope):
+    """The `Scope` with no memory caps and no systemd: for a rented machine that has no other
+    use. The end of the processes by their pids stays."""
+
+    @staticmethod
+    def _check_session() -> None:
+        pass
+
+    def _start(self) -> None:
+        pass
+
+    def command(self, argv: list[str]) -> list[str]:
+        return argv
+
+
 def stop(proc: subprocess.Popen, grace_s: float = 30.0) -> None:
     """End one process by its pid: SIGTERM, then SIGKILL after `grace_s`."""
     if proc.poll() is not None:

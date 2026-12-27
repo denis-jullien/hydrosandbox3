@@ -115,6 +115,17 @@ def debris(folder: Path) -> None:
     (folder / "log.simpleFoam").write_text("Time = 1200")
 
 
+def test_the_physical_cores_count_two_threads_of_a_core_one_time():
+    def cpus(*pairs):
+        return "\n\n".join(f"processor\t: {i}\nphysical id\t: {p}\ncore id\t\t: {c}\nflags\t: x"
+                           for i, (p, c) in enumerate(pairs)) + "\n\n"
+
+    assert task.physical_cores(cpus((0, 0), (0, 1), (0, 0), (0, 1))) == 2
+    assert task.physical_cores(cpus((0, 0), (1, 0))) == 2
+    assert task.physical_cores("processor\t: 0\n\nprocessor\t: 1\n") == 2  # no core numbers
+    assert task.MAX_CASES == task.physical_cores()
+
+
 def test_at_most_cores_cases_run_at_once(tmp_path):
     fake = Fake(sleep_s=0.05)
     task = submit(cases(30), on=Local(cores=4), work=tmp_path / "w", runner=fake, scope=FakeScope)

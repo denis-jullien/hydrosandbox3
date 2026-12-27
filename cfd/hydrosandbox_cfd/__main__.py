@@ -1,5 +1,14 @@
-"""The command `python -m hydrosandbox_cfd hinge <craft file> <part> --re <Re> [--re ...]
---work <folder> [--cores 12]` (pixi task `cfd-hinge`).
+"""The commands `python -m hydrosandbox_cfd ...`:
+
+    hinge ...               the hinge slopes of a part of a craft file (below)
+    run <work>              run the cases of a task folder that have no result; 0, 1, 2 as below
+    cloud offers            the machines that a rented task can take now; it rents nothing
+    cloud list              our rented machines and disks that exist
+    cloud delete <name>     delete one of them
+
+`hinge <craft file> <part> --re <Re> [--re ...]
+--work <folder> [--cores 12] [--max-cost 5]`
+(pixi task `cfd-hinge`; with `--max-cost` the cases run on a rented machine).
 
 It finds the drag table jobs of the part (`hs.tables_needed` with an empty store, so the airfoil
 and the hinge are exactly those of the XFOIL table), runs the 5 check points of `hinge_points`
@@ -21,7 +30,18 @@ import hydrosandbox as hs
 from hydrosandbox.solver.table_jobs import TableJob
 from hydrosandbox.store import Store
 from hydrosandbox_cfd.case import CaseResult
-from hydrosandbox_cfd.foam import NoSystemdSession, OpenFoamMissing, Scope
+from hydrosandbox_cfd.cloud import (
+    CASE_HOURS,
+    PREFIX,
+    SUPPLIERS,
+    Cloud,
+    CloudError,
+    Machine,
+    Tools,
+    choose,
+    supplier_machine,
+)
+from hydrosandbox_cfd.foam import NoCaps, NoSystemdSession, OpenFoamMissing, Scope
 from hydrosandbox_cfd.run import run_case
 from hydrosandbox_cfd.task import (
     MAX_CASES,
@@ -30,6 +50,7 @@ from hydrosandbox_cfd.task import (
     Runner,
     ScopeMaker,
     Task,
+    attach,
     hinge_points,
     hinge_slopes,
     submit,
@@ -106,8 +127,53 @@ def report(task: Task, jobs: Sequence[TableJob], res: Sequence[float]) -> tuple[
     return {"work": str(task.work), "slopes_unit": "per degree", "checks": checks}, complete
 
 
+def run_task(work: Path, *, runner: Runner, scope: ScopeMaker, tools: Tools | None) -> int:
+    """`run`: the cases of the task folder `work` that have no result."""
+    try:
+        task = attach(work, runner=runner, scope=scope, tools=tools)
+        task.wait()
+    except (OSError, ValueError, OpenFoamMissing, NoSystemdSession, CloudError) as exc:
+        print(f"run: {exc}", file=sys.stderr)
+        return 2
+    failed = [o for o in task.outcomes() if isinstance(o, CaseFailed)]
+    for case in failed:
+        print(f"run: {case}", file=sys.stderr)
+    return 1 if failed else 0
+
+
+def cloud_command(args: argparse.Namespace, machine: Machine) -> int:
+    """`cloud offers`, `cloud list` and `cloud delete`."""
+    if args.what == "offers":
+        offers = machine.offers(not args.no_spot)
+        for at_once in (4, 12, 40):
+            fit = [o for o in offers if o.cores >= at_once]
+            if not fit:
+                print(f"{at_once} cores: no machine (price list, zone or quota)")
+                continue
+            c = choose(fit, at_once, CASE_HOURS, None)
+            print(f"{at_once} cores: {c.offer.type} in {c.offer.zone}, {c.offer.cores} physical "
+                  f"cores, {c.offer.price_per_hour:.3f} $ for one hour")
+        return 0
+    ours = {m.name: m for m in machine.listed()}
+    if args.what == "list":
+        for m in ours.values():
+            print(f"{m.name}  zone {m.zone}  {m.address or 'no address (a disk, or stopped)'}")
+        if not ours:
+            print("no machine and no disk of ours")
+        return 0
+    if args.name not in ours or not args.name.startswith(PREFIX):
+        print(f"cloud: there is no machine {args.name!r} of ours", file=sys.stderr)
+        return 2
+    machine.delete(args.name, ours[args.name].zone)
+    if any(m.name == args.name for m in machine.listed()):
+        print(f"cloud: {args.name} is still in the list", file=sys.stderr)
+        return 1
+    print(f"{args.name} is deleted")
+    return 0
+
+
 def main(argv: Sequence[str] | None = None, *, runner: Runner = run_case,
-         scope: ScopeMaker = Scope) -> int:
+         scope: ScopeMaker = Scope, tools: Tools | None = None) -> int:
     parser = argparse.ArgumentParser(prog="python -m hydrosandbox_cfd",
                                      description="2-D OpenFOAM RANS checks of flapped sections.")
     commands = parser.add_subparsers(dest="command", required=True)
@@ -121,20 +187,46 @@ def main(argv: Sequence[str] | None = None, *, runner: Runner = run_case,
                        help="the folder of the case folders (outside the repository)")
     hinge.add_argument("--cores", type=int, default=MAX_CASES,
                        help=f"cases at the same time, 1 to {MAX_CASES}")
+    hinge.add_argument("--max-cost", type=float,
+                       help="run on a rented machine, with this limit of the cost in US dollars")
+    run = commands.add_parser("run", help="run the cases of a task folder that have no result")
+    run.add_argument("work", type=Path, help="the folder of the task (it has a task.json)")
+    run.add_argument("--no-caps", action="store_true",
+                     help="no memory caps: for a rented machine, which has no systemd session")
+    rented = commands.add_parser("cloud", help="our rented machines")
+    kinds = rented.add_subparsers(dest="what", required=True)
+    for what in ("offers", "list", "delete"):
+        sub = kinds.add_parser(what)
+        sub.add_argument("--supplier", choices=list(SUPPLIERS), default="google")
+        if what == "offers":
+            sub.add_argument("--no-spot", action="store_true", help="machines at the full price")
+        if what == "delete":
+            sub.add_argument("name")
     args = parser.parse_args(argv)
+    if args.command == "run":
+        return run_task(args.work, runner=runner, scope=NoCaps if args.no_caps else scope,
+                        tools=tools)
+    if args.command == "cloud":
+        try:
+            return cloud_command(args, tools.machine(args.supplier) if tools
+                                 else supplier_machine(args.supplier))
+        except CloudError as exc:
+            print(f"cloud: {exc}", file=sys.stderr)
+            return 2
 
     try:
-        on = Local(cores=args.cores)
+        on = Local(cores=args.cores) if args.max_cost is None else Cloud(max_cost=args.max_cost)
         jobs = part_jobs(args.craft, args.part)
         cases = [case for job in jobs for re in args.re
                  for case in hinge_points(job.airfoil, cast(float, job.hinge_x_over_c), re)]
-        task = submit(cases, on=on, work=args.work, runner=runner, scope=scope)
+        task = submit(cases, on=on, work=args.work, runner=runner, scope=scope,
+                      tools=tools)
     except (Refused, ValueError, FileExistsError) as exc:
         print(f"hinge: {exc}", file=sys.stderr)
         return 2
     try:
         task.wait()
-    except (OpenFoamMissing, NoSystemdSession) as exc:
+    except (OpenFoamMissing, NoSystemdSession, CloudError) as exc:
         print(f"hinge: {exc}", file=sys.stderr)
         return 2
     data, complete = report(task, jobs, args.re)

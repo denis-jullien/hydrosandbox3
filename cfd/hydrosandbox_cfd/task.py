@@ -1,8 +1,9 @@
 """The resource, the task and the hinge check points (spec 5.8 and section 9).
 
-The shape is that of the Inductiva Python client: a resource (`Local`), frozen cases
+The shape is that of the Inductiva Python client: a resource (`Local`, or `Cloud` for a rented
+machine: `hydrosandbox_cfd.cloud`), frozen cases
 (`SectionCase`), a `Task` with `wait()` and `results()`. The state of a task is on disk, so that
-`attach(work)` finds a task again and a later cloud runner can use the same folders:
+`attach(work)` finds a task again and the two resources use the same folders:
 
     work/
       task.json         the resource and the cases (all values and the airfoil points), in order
@@ -31,12 +32,26 @@ from pathlib import Path
 from typing import Any, NamedTuple
 
 import hydrosandbox as hs
+from hydrosandbox_cfd import cloud
 from hydrosandbox_cfd.case import CaseResult, SectionCase
+from hydrosandbox_cfd.cloud import Cloud, Tools
 from hydrosandbox_cfd.foam import Scope
 from hydrosandbox_cfd.run import run_case
 
-MAX_CASES = 12
-"""The largest number of cases at the same time (Global Constraints: one core for each case)."""
+
+def physical_cores(cpuinfo: str | None = None) -> int:
+    """The physical cores of this machine (from `/proc/cpuinfo`, or its text): 2 threads of one
+    core count one time. With no core numbers in the text, the count of threads."""
+    text = Path("/proc/cpuinfo").read_text() if cpuinfo is None else cpuinfo
+    line = re.compile(r"^(processor|physical id|core id)\s*:\s*(\d+)$", re.MULTILINE)
+    blocks = [dict(line.findall(block)) for block in text.strip().split("\n\n")]
+    blocks = [b for b in blocks if "processor" in b]
+    cores = {(b.get("physical id"), b["core id"]) for b in blocks if "core id" in b}
+    return len(cores) or len(blocks) or 1
+
+
+MAX_CASES = physical_cores()
+"""The largest number of cases at the same time: one physical core for each case."""
 MANIFEST = "task.json"
 RESULT = "result.json"
 ERROR = "error.txt"
@@ -54,8 +69,8 @@ STOPPED = "stopped by Ctrl-C before its end"
 
 @dataclass(frozen=True)
 class Local:
-    """The resource of this computer: `cores` cases at the same time (one core for each case, 12
-    or fewer), all OpenFOAM processes of the task in one cap of `memory_gb`."""
+    """The resource of this computer: `cores` cases at the same time (one physical core for
+    each case), all OpenFOAM processes of the task in one cap of `memory_gb`."""
 
     cores: int = MAX_CASES
     memory_gb: int = 24
@@ -107,8 +122,13 @@ def _folder_name(index: int, case: SectionCase) -> str:
             f"_f{case.f:.3g}")
 
 
-def _write_manifest(work: Path, on: Local, docs: list[dict[str, Any]]) -> None:
-    data = {"format": FORMAT, "on": {"kind": "local", **dataclasses.asdict(on)}, "cases": docs}
+Resource = Local | Cloud
+KINDS: dict[str, type[Local | Cloud]] = {"local": Local, "cloud": Cloud}
+
+
+def _write_manifest(work: Path, on: Resource, docs: list[dict[str, Any]]) -> None:
+    kind = "cloud" if isinstance(on, Cloud) else "local"
+    data = {"format": FORMAT, "on": {"kind": kind, **dataclasses.asdict(on)}, "cases": docs}
     temp = work / f".{MANIFEST}.{os.getpid()}.tmp"
     temp.write_text(json.dumps(data, indent=1))
     os.replace(temp, work / MANIFEST)
@@ -119,10 +139,10 @@ def _read_manifest(work: Path) -> dict[str, Any]:
     if not path.is_file():
         raise FileNotFoundError(f"no task in {work} (there is no {MANIFEST})")
     data = json.loads(path.read_text())
-    if data.get("format") != FORMAT or data.get("on", {}).get("kind") != "local":
+    if data.get("format") != FORMAT or data.get("on", {}).get("kind") not in KINDS:
         raise ValueError(f"{path}: format {data.get('format')!r}, resource "
                          f"{data.get('on', {}).get('kind')!r}; this version reads format "
-                         f"{FORMAT} with a local resource")
+                         f"{FORMAT} with a resource {' or '.join(KINDS)}")
     return data
 
 
@@ -133,13 +153,15 @@ class Task:
     """The cases of one `work` folder and their runs. Make it with `submit` or `attach`."""
 
     def __init__(self, work: Path, cases: Sequence[SectionCase], folders: Sequence[Path],
-                 on: Local, runner: Runner, scope: ScopeMaker = Scope):
+                 on: Resource, runner: Runner, scope: ScopeMaker = Scope,
+                 tools: Tools | None = None):
         self.work = work
         self.cases = tuple(cases)
         self.folders = tuple(folders)
         self.on = on
         self.runner = runner
         self.scope = scope
+        self.tools = tools
         self._stopping = threading.Event()
 
     def _read(self, index: int, key: str) -> CaseResult | CaseFailed:
@@ -179,15 +201,20 @@ class Task:
         return [o for o in found if isinstance(o, CaseResult)]
 
     def wait(self) -> None:
-        """Run each case that is not finished, `on.cores` at the same time, and return when all
-        have stopped. A case whose runner raises gets `error.txt` and does not stop the others
-        (`results` gives the error). All runs are in one scope (`self.scope`, made with the cap
+        """With a `Cloud` resource: `hydrosandbox_cfd.cloud.wait`. With `Local`: run each case
+        that is not finished, `on.cores` at the same time, and return when all have stopped.
+        A case whose runner raises gets `error.txt` and does not stop the others (`results` gives
+        the error). All runs are in one scope (`self.scope`, made with the cap
         `on.memory_gb`); the scope closes after the last runner stops.
 
         On Ctrl-C (any `BaseException` in this thread) the cases not started are dropped, and the
         scope closes at once: this ends the OpenFOAM processes that run, and a runner that wants
         to start one more gets `ScopeClosed`. Then the workers are joined and the exception goes
         up. A case cut by the stop never keeps a `result.json`: it gets `error.txt`."""
+        if isinstance(self.on, Cloud):
+            if cloud.has_work(self):
+                cloud.wait(self, self.on, self.tools or cloud.real_tools(self.on.supplier))
+            return
         keys = [case.key for case in self.cases]
         todo = [i for i, key in enumerate(keys)
                 if not isinstance(self._read(i, key), CaseResult)]
@@ -264,11 +291,12 @@ def _write_error(folder: Path, text: str) -> None:
         pass
 
 
-def submit(cases: Sequence[SectionCase], on: Local, work: Path,
-           runner: Runner = run_case, *, scope: ScopeMaker = Scope) -> Task:
+def submit(cases: Sequence[SectionCase], on: Resource, work: Path,
+           runner: Runner = run_case, *, scope: ScopeMaker = Scope,
+           tools: Tools | None = None) -> Task:
     """A task of `cases` on the resource `on`, with its state in the folder `work` (outside the
     repository). It writes `work/task.json`; `wait()` runs the cases, each in a scope made by
-    `scope` (default: `Scope`, a systemd user slice).
+    `scope` (default: `Scope`, a systemd user slice). `tools`: for the tests of a `Cloud` task.
 
     A `work` folder with a task of the same cases is taken again (its finished cases do not run
     again), with the resource `on`. A `work` folder with a task of other cases is refused
@@ -279,8 +307,8 @@ def submit(cases: Sequence[SectionCase], on: Local, work: Path,
     for case in cases:
         if not isinstance(case, SectionCase):  # pyright: ignore[reportUnnecessaryIsInstance]
             raise TypeError(f"submit: a case is {type(case).__name__}, not SectionCase")
-    if not isinstance(on, Local):  # pyright: ignore[reportUnnecessaryIsInstance]
-        raise TypeError(f"submit: the resource is {type(on).__name__}; this version has Local only")
+    if not isinstance(on, Resource):  # pyright: ignore[reportUnnecessaryIsInstance]
+        raise TypeError(f"submit: the resource is {type(on).__name__}, not Local or Cloud")
     work = Path(work).resolve()
     docs = [_case_document(case, _folder_name(i, case)) for i, case in enumerate(cases)]
     if (work / MANIFEST).exists():
@@ -291,19 +319,20 @@ def submit(cases: Sequence[SectionCase], on: Local, work: Path,
                 "with it, or give another work folder")
     work.mkdir(parents=True, exist_ok=True)
     _write_manifest(work, on, docs)
-    return Task(work, cases, [work / d["folder"] for d in docs], on, runner, scope)
+    return Task(work, cases, [work / d["folder"] for d in docs], on, runner, scope, tools)
 
 
-def attach(work: Path, *, runner: Runner = run_case, on: Local | None = None,
-           scope: ScopeMaker = Scope) -> Task:
+def attach(work: Path, *, runner: Runner = run_case, on: Resource | None = None,
+           scope: ScopeMaker = Scope, tools: Tools | None = None) -> Task:
     """The task of the folder `work` (from `work/task.json`), with the resource of the file or
     `on`, and the scope maker `scope`. Its `wait()` runs only the cases that are not finished."""
     work = Path(work).resolve()
     data = _read_manifest(work)
-    resource = Local(**{k: v for k, v in data["on"].items() if k != "kind"})
+    kind = KINDS[data["on"]["kind"]]
+    resource = kind(**{k: v for k, v in data["on"].items() if k != "kind"})
     cases = [_case_of(doc) for doc in data["cases"]]
     return Task(work, cases, [work / doc["folder"] for doc in data["cases"]],
-                on or resource, runner, scope)
+                on or resource, runner, scope, tools)
 
 
 # ---------------------------------------------------------------- the hinge check points

@@ -1,6 +1,6 @@
 # CFD on a rented machine: `cfd.Cloud`
 
-Status: proposal, 2026-12-27. No code is changed, no machine is rented. It waits for Denis.
+Status: approved by Denis on 2026-12-27. Plan: `docs/superpowers/plans/2026-12-27-cfd-cloud.md`. No machine is rented yet.
 Supplier: Google Cloud (Denis, 2026-12-27: "we'll use google cloud, got the 300$"). The first version of this file had Verda.
 
 ## 1. Goal
