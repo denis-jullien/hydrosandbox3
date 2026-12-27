@@ -834,6 +834,18 @@ def test_by_user_stays_until_the_air_is_gone():
     assert not flight.of(PORT).by_user and not flight.state.user.any()
 
 
+def test_a_start_of_the_rule_takes_the_mark_of_the_user_away():
+    """The air of the user is on its way back, above 0, when the rule starts the half again."""
+    flight = _Flight(_rule(()))
+    where = {**_tip_at(flight.rule, 0.25), "foil_port_half": 0.5}
+    flight.step(alpha_deg=5.0, start=hs.StartAir(PORT), **where)
+    _ventilate(flight, 5, alpha_deg=5.0, **where)
+    assert _kinds(flight.step(**where)[1]) == [(VENTILATION_ENDED_KIND, PORT)]
+    assert flight.of(PORT).air > 0.0 and flight.of(PORT).by_user
+    assert _kinds(flight.step(alpha_deg=10.0, **where)[1]) == [(VENTILATION_STARTED_KIND, PORT)]
+    assert flight.of(PORT).air > 0.0 and not flight.of(PORT).by_user
+
+
 def test_air_of_a_foil_half_does_not_go_to_its_wet_strut():
     """The strut has 10 deg and a load that would keep air, but no path from the foil exists."""
     flight = _Flight(_rule())

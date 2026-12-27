@@ -237,7 +237,8 @@ class UnitAir:
     - `reach`: above 1, air can reach the tip vortex of a foil part (`vortex_reach`; `inf` with lift
       and the tip at the surface or out of the water). 0 for a strut, for a middle part and with no
       load toward the low-pressure side. It has no effect on the forces without the angle.
-    - `by_user`: the user started the air (`StartAir`); True until the air is 0.
+    - `by_user`: the user started the air (`StartAir`); True until the air is 0 or the rule
+      starts the unit again.
     """
 
     air: float
@@ -714,7 +715,7 @@ class FlightAir:
             return made, self._dry_input(state), self._near_lines(came, reach, tip_depth)
 
         on, side = state.on.copy(), state.side.copy()
-        blocked, origin = state.blocked.copy(), state.origin.copy()
+        blocked, origin, user = state.blocked.copy(), state.origin.copy(), state.user.copy()
         lines: list[HealthLine] = []
         if start is not None:
             u = self.names.index(start.unit)
@@ -723,6 +724,7 @@ class FlightAir:
 
         def begin(u: int, source: int, cause: str, least: float) -> None:
             on[u], side[u], origin[u] = True, 1.0 if angle[u] >= 0.0 else -1.0, source
+            user[u] = False  # also when air of the user is still on its way back
             lines.append(self._started(u, float(angle[u]), least, cause))
 
         def end(u: int, cause: str) -> None:
@@ -784,7 +786,7 @@ class FlightAir:
                           0.0)
         lines += self._near_lines(came & ~on & (amount == 0.0), reach, tip_depth)
         made = replace(made, on=on, side=side, amount=amount, blocked=blocked, origin=origin,
-                       user=state.user & (on | (amount > 0.0)))
+                       user=user & (on | (amount > 0.0)))
         if not amount.any():
             return made, self._dry_input(state), tuple(lines)
         air = AirInput((side * change_shape(amount))[self._unit], self._faces)

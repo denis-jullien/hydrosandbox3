@@ -3111,7 +3111,7 @@ if sim.air_refusal(state, start) is None:        # else the reason, for example:
 
 With no `side` the air goes to the low-pressure side (`sim.air_sides` gives the words of the two
 sides). The air then stays or goes away by the rules above, and `UnitAir.by_user` is True until it is
-gone. **It is not a prediction of a start.** The air of a foil does not go to its strut: start that
+gone or the rule starts the unit again. **It is not a prediction of a start.** The air of a foil does not go to its strut: start that
 one too, in the next step. The ROS plant has the launch argument `ventilation:=on` and the service
 `/fcs/plant/start_air` (`ros/README.md`), and the desk has a button for it (`desk/web/README.md`).
 

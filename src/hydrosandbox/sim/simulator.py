@@ -1507,10 +1507,11 @@ class Simulator:
         With `start_air` (an `hs.StartAir`) the user starts air on one strut or one part of a foil
         in this step. The air then stays or goes away by the rules of `sim.ventilation`, also in
         this step. The health line says that the user started it, and `UnitAir.by_user` is True
-        until the air is 0. A start with a cause of `air_refusal` is refused with that cause before
-        anything is written (`InvalidDefinition`, field `start_air`); a state with a fault gives its
-        record, as with no start. A call that makes no step starts no air: after a fault of the flow
-        step the record can have the line of the start, although the state has no air.
+        until the air is 0 or the rule starts the unit again. A start with a cause of `air_refusal`
+        is refused with that cause before anything is written (`InvalidDefinition`, field
+        `start_air`); a state with a fault gives its record, as with no start. A call that makes
+        no step starts no air: after a fault of the flow step the record can have the line of the
+        start, although the state has no air.
 
         Sensors (sensors design 6.8): when `state` holds a sensor state (a state of a simulator
         with a sensor suite), each step runs its sensors on the trajectory of the step (the
