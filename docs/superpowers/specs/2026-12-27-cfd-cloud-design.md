@@ -1,6 +1,6 @@
 # CFD on a rented machine: `cfd.Cloud`
 
-Status: approved by Denis on 2026-12-27. Plan: `docs/superpowers/plans/2026-12-27-cfd-cloud.md`. No machine is rented yet.
+Status: approved by Denis on 2026-12-27. Plan: `docs/superpowers/plans/2026-12-27-cfd-cloud.md`. First run at Google: 2026-12-27 (section 11).
 Supplier: Google Cloud (Denis, 2026-12-27: "we'll use google cloud, got the 300$"). The first version of this file had Verda.
 
 ## 1. Goal
@@ -150,11 +150,24 @@ when the code is ready for its first run.
 - **Tasks for the login:** `pixi run -e cfd cloud-project <project>`, then `pixi run -e cfd cloud-login`.
 - `cloud offers` is new: it reads prices and quotas and rents nothing.
 
-Not proved without an account: the texts of the price list, and if the quota "CPUs (all regions)" counts for spot machines (the code says
-yes). With a wrong text there is no offer and nothing is rented.
+## 11. The first run at Google (2026-12-27)
 
-## 11. Sources
+Eight stored cases of 2026-12-07 on one `t2d-standard-8` spot machine in europe-southwest1-b, with `max_cost=1.0` (Denis: yes for this one run).
+
+- **The results are equal** to the stored ones in each printed digit: lift, drag and hinge moment, four steady cases and four URANS cases.
+- **Speed:** 1.4 to 2.8 times faster for one core than here, 2.1 times for the sum. The stored runs had 12 cases at the same time on this
+  computer. The cores have the same generation (Zen 3), so the memory and the cache are the probable reason; this is not measured.
+- **Time and cost:** 52 min in all, 1.6 min for the installation. 0.85 h at 0.0734 $ is about 0.06 $, from the clock and the price list, not from a bill.
+- **After the run** `cloud list` shows no machine and no disk.
+- The texts of the price list and of the quotas read correctly. The quota "CPUs (all regions)" of the project is 12 vCPU, so 8 cores is the
+  largest T2D machine.
+- The spot machine was not taken back, so a replacement in the real cloud is not proved.
+- The MiniPOC table (1752 points) at this speed: about 1100 core-hours, 6 days on 8 cores, about 10 $ on spot machines.
+
+Not known: if the credit of the trial pays for spot machines (the billing page shows it later).
+
+## 12. Sources
 
 Read on 2026-12-27, documentation of Google Cloud: free trial; limit of the run time of a VM; spot VMs; machine types; budgets; network
 prices; login for local work. PyPI page of `google-cloud-compute`. The official page of the spot prices was too large to read: a third-party
-list gives about 0.015 $ for one vCPU-hour of a C4D. The code reads the price from Google. Not known: the speed of a core for our cases.
+list gives about 0.015 $ for one vCPU-hour of a C4D. The code reads the price from Google.
