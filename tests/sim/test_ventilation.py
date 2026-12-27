@@ -42,7 +42,7 @@ from hydrosandbox.sim.ventilation_limits import (
 from hydrosandbox.solver.device.compare import RUN_BAND
 from hydrosandbox.solver.layout import layout
 from hydrosandbox.solver.lift_tables import strip_frames, strip_potential
-from hydrosandbox.solver.reference.cut import FOIL_CUTS_SURFACE_KIND
+from hydrosandbox.solver.reference.cut import FOIL_CUTS_SURFACE_KIND, cut, wet_geometry
 from hydrosandbox.solver.reference.step import onset_of_body
 from hydrosandbox.solver.sea_step import SeaStep, sea_steps, water_velocity
 from hydrosandbox.solver.surface import pose_of
@@ -99,15 +99,16 @@ class _Flight:
     """The rule with loads by hand: `load` by unit name, above 0 toward the upper side, 0 for the
     others. The motion: 6 m/s ahead, a sway that gives the slip `slip_deg` and a heave that gives the
     incidence `alpha_deg`; or `nu`. `load` is that of the wet flow; the last step of the flow of the
-    flight has `share` of it."""
+    flight has `share` of it. The wet part of each strip is that of the cut of the engine at the pose."""
 
     def __init__(self, rule: FlightAir) -> None:
         self.rule, self.state = rule, rule.start()
 
-    def step(self, *, height_m: float = 0.0, roll_deg: float = 0.0, slip_deg: float = 0.0,
+    def step(self, *, height_m: float = 0.0, roll_deg: float = 0.0, pitch_deg: float = 0.0,
+             slip_deg: float = 0.0,
              alpha_deg: float = 0.0, sea: Any = None, drag_n: float = 0.0, margin: float = 1.0,
              speed_ms: float = SPEED_MS, nu: Any = None, angles: Any = None,
-             strip_wet: Any = None, share: float = 1.0, **load: float
+             share: float = 1.0, **load: float
              ) -> tuple[Any, tuple[Any, ...]]:
         rule = self.rule
         lay = rule._lay
@@ -118,8 +119,10 @@ class _Flight:
                                strip_speed_ms=np.full(strips, speed_ms))
         wrench = np.zeros((parts, 6))
         wrench[0, 0] = -drag_n
+        angles = {} if angles is None else angles
+        pose = pose_of(height_m, math.radians(roll_deg), math.radians(pitch_deg))
         last: Any = SimpleNamespace(drag=drag, part_wrench=wrench,
-                                    strip_wet=np.ones(strips) if strip_wet is None else strip_wet,
+                                    strip_wet=cut(lay, lay.geometry(angles), pose).strip_wet,
                                     air_margin=np.full(strips, margin))
         flown = SimpleNamespace(**{**vars(last), "drag": SimpleNamespace(
             **{**vars(drag), "strip_cl": share * drag.strip_cl})})
@@ -129,8 +132,7 @@ class _Flight:
         with np.errstate(all="raise"):
             self.state, air, lines = rule.step(
                 replace(self.state, last=flown, wet=last), np.array(nu, dtype=np.float64),
-                {} if angles is None else angles, pose_of(height_m, math.radians(roll_deg), 0.0),
-                sea)
+                angles, pose, sea)
         return air, lines
 
     def of(self, name: str) -> Any:
@@ -614,11 +616,13 @@ def test_a_choked_foil_stays_wet_until_the_strut_starts_again():
 
 
 def _oracle_deg(rule: FlightAir, nu: Any, angles: Any, unit: str, sea: Any = None,
-                wet: Any = 1.0) -> float:
-    """The angle of a strut to its chord line, from the functions of the engine: `Layout.geometry`
-    and `onset_of_body`. `wet`: the wet part of each strip."""
+                pose: Any = None) -> float:
+    """The angle of a strut to its chord line, the mean over its wet area, from the functions of the
+    engine: `cut` and `wet_geometry` at the pose (the height 0 with none) and `onset_of_body`."""
     lay = rule._lay
-    moved = lay.geometry(angles)
+    rest = lay.geometry(angles)
+    made = cut(lay, rest, pose_of(0.0, 0.0, 0.0) if pose is None else pose)
+    moved = wet_geometry(lay, rest, made)
     strips = np.flatnonzero(rule._unit == rule.names.index(unit))
     lead = np.array([moved.corners[(lay.ring_strip == s) & (lay.ring_chord_index == 0)][0, :2]
                      .mean(axis=0) for s in strips])
@@ -631,7 +635,7 @@ def _oracle_deg(rule: FlightAir, nu: Any, angles: Any, unit: str, sea: Any = Non
     if sea is not None:
         water = water + water_velocity(sea, moved.strip_point[strips])
     angle = np.arctan2(np.sum(water * normal, axis=1), np.sum(water * chord, axis=1))
-    return math.degrees(float(np.average(angle, weights=(wet * rule._area)[strips])))
+    return math.degrees(float(np.average(angle, weights=(made.strip_wet * rule._area)[strips])))
 
 
 def _boat_rule() -> FlightAir:
@@ -666,16 +670,72 @@ def test_the_angle_of_a_rudder_adds_to_the_slip():
 
 
 def test_the_angle_is_the_mean_over_the_wet_area():
-    """A roll rate gives a side velocity that goes with the depth; only the lower strips are wet."""
+    """A roll rate gives a side velocity that goes with the depth. By hand: the strut goes from 0.3 m
+    below the origin to 0.2 m above it, and only the part from 0.3 m to 0.1 m is in the water, so
+    the mean is that of the depth 0.2 m (that of the whole strut: 0.05 m)."""
     flight = _Flight(_rule())
-    lay = flight.rule._lay
-    depth = lay.strip_point[:, 2]
-    wet = np.where(depth > 0.1, 0.5, 0.0)
-    flight.step(nu=[6.0, 0.0, 0.0, 2.0, 0.0, 0.0], strip_wet=wet)
-    strut = lay.strip_part == lay.part_names.index("strut_0")
-    slip = np.degrees(np.arctan2(2.0 * depth[strut], 6.0))
-    expected = np.average(slip, weights=(wet * flight.rule._area)[strut])
-    assert _start_deg(flight, "strut_0") == pytest.approx(expected)
+    flight.step(nu=[6.0, 0.0, 0.0, 2.0, 0.0, 0.0], height_m=0.1)
+    assert _start_deg(flight, "strut_0") == pytest.approx(
+        math.degrees(math.atan2(2.0 * 0.2, 6.0)), abs=0.02)
+
+
+def _raked_craft() -> hs.Craft:
+    """A foil with a strut that is raked aft and tapered: the plane cuts it at an angle to its lines."""
+    wing = hs.Airfoil.naca4("0012")
+    foil = hs.Foil("foil", tuple(hs.Section((0.0, y, DEPTH_M), CHORD_M, wing) for y in (-0.2, 0.2)))
+    leg = hs.Strut("strut_0", (hs.Section((0.15, 0.0, -0.2), 1.6 * CHORD_M, wing),
+                               hs.Section((0.05, 0.0, 0.1), 1.2 * CHORD_M, wing),
+                               hs.Section((0.0, 0.0, DEPTH_M), CHORD_M, wing)), ends_on={"last": foil})
+    return hs.Craft("air", axes=hs.Axes.BODY, parts=[foil, leg],
+                    body=hs.Body(10.0, cg_m=(0.0, 0.0, 0.0), gyradius_m=(0.5, 0.5, 0.5)))
+
+
+@pytest.mark.parametrize("roll_deg", [0.0, 20.0, -20.0])
+@pytest.mark.parametrize("wet", [0.4, 0.7])
+@pytest.mark.parametrize("with_sea", [False, True], ids=["calm", "sea"])
+def test_the_angle_of_a_strut_through_the_surface_is_that_of_the_strips_of_the_cut(
+        roll_deg, wet, with_sea):
+    """A roll rate of 1 rad/s and a yaw rate, a strut with about 0.4 and about 0.7 of its length in the
+    water. The expected angle has the strip points and the wet areas of `cut` and `wet_geometry`."""
+    sea = hs.Sea.jonswap(significant_height_m=0.25, peak_period_s=2.0, from_deg=90.0, seed=1)
+    nu = [SPEED_MS, 0.3, 0.0, 1.0, 0.0, 0.2]
+    yaw = hs.reference_boat().thing("yaw", hs.Joint).angle
+    worst, moved, off = 0.0, 0.0, 0.0
+    for rule, names, angles in ((_rule_of(_raked_craft()), ("strut_0",), {}),
+                                (_boat_rule(), ("front_strut", "rudder"), {yaw: 0.1})):
+        lay = rule._lay
+        for name in names:
+            nodes = lay.geometry(angles).te_nodes[lay.strip_part == lay.part_names.index(name)]
+            down = pose_of(0.0, math.radians(roll_deg), math.radians(3.0)).down
+            low, top = float((nodes @ down).max()), float((nodes @ down).min())
+            height = low - wet * (low - top)
+            pose = pose_of(height, math.radians(roll_deg), math.radians(3.0))
+            part = cut(lay, lay.geometry(angles), pose).strip_wet[
+                lay.strip_part == lay.part_names.index(name)]
+            assert part.mean() == pytest.approx(wet, abs=0.08) and part.min() > 0.0
+            # The strip points are those of the engine.
+            rotation, position = rule._frames(angles)
+            found = rule._legs.points(pose.down @ rotation, pose.z0_m + position @ pose.down)
+            assert found is not None
+            strips, at = rule._legs.strips[found[0]], found[1][found[0]]
+            group = rule._strip_group[strips]
+            rest = lay.geometry(angles)
+            made = cut(lay, rest, pose)
+            assert set(lay.strip_part[strips]) == {span.part for span in made.spans}
+            off = max(off, float(np.abs(
+                np.einsum("sij,sj->si", rotation[group], at) + position[group]
+                - wet_geometry(lay, rest, made).strip_point[strips]).max()))
+            flight = _Flight(rule)
+            for now in np.arange(0.0, 4.0, 0.5) if with_sea else (0.0,):
+                step = SeaStep(sea, SeaFrame(np.zeros(3), np.eye(3), float(now)), pose)
+                water = step if with_sea else None
+                flight.step(nu=nu, angles=angles, height_m=height, roll_deg=roll_deg, pitch_deg=3.0,
+                            sea=water)
+                expected = _oracle_deg(rule, nu, angles, name, water, pose)
+                worst = max(worst, abs(_start_deg(flight, name) - abs(expected)))
+                moved = max(moved, abs(expected))
+    print(f"the largest error of the angle: {worst:.4f} deg, the largest angle {moved:.2f} deg")
+    assert worst < 0.05 and moved > 2.0 and off < 1e-12
 
 
 def test_the_angle_of_a_foil_is_to_its_zero_lift_line_with_its_flap():
@@ -924,10 +984,10 @@ def test_a_flight_in_a_sea_has_the_water_of_the_sea_in_its_angle():
     for _ in range(40):
         frame = SeaFrame(state._position.copy(), rotation(state._attitude), state._time_s)
         step = sea_steps(sea, (frame,), fit.points, fit.weights, fit.surface)[0]
-        nu, wet = state._nu.copy(), state._air.last.strip_wet
+        nu = state._nu.copy()
         out = setup.sim.advance(state, command, sea=sea)
         for name in ("front_strut", "rudder"):
-            calm, expected = (abs(_oracle_deg(setup.sim._air, nu, {}, name, water, wet))
+            calm, expected = (abs(_oracle_deg(setup.sim._air, nu, {}, name, water, step.plane))
                               for water in (None, step))
             found = 21.0 * out.ventilation[name].start_ratio
             assert found == pytest.approx(expected, abs=0.1)

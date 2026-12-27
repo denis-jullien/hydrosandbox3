@@ -11,7 +11,9 @@ the mast of the SiFly).
 
 **The angle** of a unit is the mean over its wet area of the angle of the water to the strip, from
 the motion of the body and the sea at the joint angles of the step, with no induced velocity. Above
-0 the water goes toward the upper side, so the low pressure is there.
+0 the water goes toward the upper side, so the low pressure is there. The engine lays all the strips
+of a strut that goes through the surface between its lower end and the plane (`reference.cut` rule
+2), and the angle is read at these places. The dry strips of a foil have no weight.
 
 - A strut: the angle to its chord line (the yaw angle of a strut in a tank).
 - A foil part: the angle to its zero-lift line: minus `alpha_0p`, plus `tau_p` times the angle of
@@ -97,7 +99,7 @@ from hydrosandbox.sim.ventilation_limits import (
 )
 from hydrosandbox.solver.layout import Layout
 from hydrosandbox.solver.lift_tables import strip_frames, strip_potential
-from hydrosandbox.solver.reference.cut import FOIL_CUTS_SURFACE_KIND
+from hydrosandbox.solver.reference.cut import FOIL_CUTS_SURFACE_KIND, WET_SPAN_FLOOR
 from hydrosandbox.solver.sea_step import SeaStep, water_velocity
 from hydrosandbox.solver.surface import Pose
 from hydrosandbox.solver.ventilation import (
@@ -139,7 +141,10 @@ SEA_PLACES: Final = (0.21, 0.79)
 """The angle reads the sea at two strips of each lifting part, at these shares of its strips, with a
 straight line through them (choice: the cost of a step). They are the two Gauss points, so the mean
 over a part is nearly that of all strips: the largest error of the angle of a unit of the reference
-boat in a sea of 0.25 m and 2 s is 0.10 degrees (with the boat 0.3 m up)."""
+boat in a sea of 0.25 m and 2 s is 0.10 degrees for a foil half (with the boat 0.3 m up) and 0.03
+degrees for a strut."""
+_NEXT, _LAST = [1, 2, 0], [2, 0, 1]
+"""The axes of a vector product: `(a x b)_i = a_next b_last - a_last b_next`."""
 VAPOUR_MARGIN_PA: Final = 101325.0 - 1700.0
 """The pressure of the atmosphere (ISO 2533) minus that of the vapour of water at 15 degrees C."""
 AIR_DENSITY_KGM3: Final = 1.225
@@ -226,6 +231,105 @@ class _Feed:
     part: int
 
 
+class _Legs:
+    """The lattices of the L struts for the cut at the plane, in the rest axes of their groups. A
+    strut has its node lines from its lower end at rest (the root) to its top.
+
+    `edges` (N, 2 L, 3): the leading panel nodes of each strut, then the trailing ones; a strut with
+    fewer node lines has its top line again. `eta`, `length_m` (N, 2 L): the span parameter and the
+    length along the edge, from the root. `ends` (E, 3): the ring nodes and the panel nodes of the
+    root of each strut, then those of the top of each; `starts` (2 L,): the first of each.
+    `floor_m` (L,): the least wet span. `strips` (K,): the strips of the struts; `line`, `leg` (K,):
+    the node line at the root side of each, and its strut. `group` (L,)."""
+
+    def __init__(self, lay: Layout, struts: list[int]) -> None:
+        self.count = len(struts)
+        lattices = [lay.lattice_of(p) for p in struts]
+        most = max((len(lattice.eta) for lattice in lattices), default=0)
+        edges, eta, floor, group = [], [], [], []
+        strips, line, leg = [], [], []
+        ends: list[list[Array]] = [[], []]
+        for k, (part, lattice) in enumerate(zip(struts, lattices, strict=True)):
+            rows = np.flatnonzero(lay.strip_part == part)
+            nodes = np.asarray(lattice.nodes, dtype=np.float64)
+            # The corners of a ring: `[i, j], [i + 1, j], [i + 1, j + 1], [i, j + 1]`.
+            ring = lay.corners[lay.ring_part == part].reshape(len(rows), -1, 4, 3)
+            sides = [np.concatenate((nodes[at], ring[at, :, ahead], ring[at, -1:, behind]))
+                     for at, ahead, behind in ((0, 0, 3), (-1, 1, 2))]
+            order = np.arange(len(nodes))
+            if nodes[0, :, 2].max() < nodes[-1, :, 2].max():
+                order, rows, sides = order[::-1], rows[::-1], sides[::-1]
+            order = np.append(order, np.full(most - len(order), order[-1]))
+            edges.append(nodes[order][:, [0, -1]])
+            eta.append(np.abs(np.asarray(lattice.eta)[order] - lattice.eta[order[0]]))
+            for side, points in zip(ends, sides, strict=True):
+                side.append(points)
+            floor.append(WET_SPAN_FLOOR * float(lay.strip_width_m[rows].min()))
+            group.append(int(lay.ring_group[lay.te_ring[rows[0]]]))
+            strips += rows.tolist()
+            line += range(len(rows))
+            leg += [k] * len(rows)
+        self.strips, self.line = np.array(strips, dtype=np.int64), np.array(line, dtype=np.int64)
+        self.leg, self.group = np.array(leg, dtype=np.int64), np.array(group, dtype=np.int64)
+        if not struts:
+            return
+        self.edges = np.stack(edges, axis=1).transpose(0, 2, 1, 3).reshape(most, -1, 3)
+        self.eta = np.tile(np.stack(eta, axis=1), 2)
+        step = np.linalg.norm(np.diff(self.edges, axis=0), axis=-1)
+        self.length_m = np.concatenate((np.zeros((1, step.shape[1])), np.cumsum(step, axis=0)))
+        self.ends = np.concatenate(ends[0] + ends[1])
+        sizes = [len(points) for points in ends[0] + ends[1]]
+        self.starts = np.concatenate(([0], np.cumsum(sizes)[:-1]))
+        self.floor_m = np.array(floor)
+        self.edge_group = np.tile(self.group, 2)
+        self.end_group = np.repeat(self.edge_group, sizes)
+        self.columns = np.arange(2 * self.count)
+
+    def points(self, down: Array, z0_m: Array) -> tuple[NDArray[np.bool_], Array] | None:
+        """For each strip of `strips`: True when the engine lays its strut out between the root and
+        the plane, and its point there (K, 3), in the rest axes. None when no strut is laid out.
+        `down` (G, 3), `z0_m` (G,): the plane in the axes of the groups.
+
+        The rule is that of `reference.cut` rules 2 and 9 (`tests/sim/test_ventilation.py`
+        compares the points): the waterline of an edge is linear in `eta` between two node lines,
+        and the node lines keep their relative places between the root and the waterline. A strut
+        with its top in the water, with its root out of the water or with less than the least wet
+        span is not laid out. One difference: the engine also lays out a strut whose upper end at
+        rest is the one in the water (a boat upside down); here it keeps its rest points."""
+        if not self.count:
+            return None
+        end = np.einsum("ij,ij->i", self.ends, down[self.end_group]) + z0_m[self.end_group]
+        least = np.minimum.reduceat(end, self.starts)
+        root, top = least[:self.count], least[self.count:]
+        laid = (root >= self.floor_m) & (root > 0.0) & (top <= 0.0)
+        if not laid.any():
+            return None
+        depth = np.einsum("nij,ij->ni", self.edges, down[self.edge_group]) + z0_m[self.edge_group]
+        above = depth < 0.0
+        crossed = above.any(axis=0)
+        after = np.maximum(above.argmax(axis=0), 1)
+        columns = self.columns
+        d0, d1 = depth[after - 1, columns], depth[after, columns]
+        share = np.where(crossed, d0 / np.where(crossed, d0 - d1, 1.0), 0.0)
+
+        def at_plane(values: Array) -> Array:
+            low = values[after - 1, columns]
+            return np.where(crossed, low + share * (values[after, columns] - low), values[-1])
+
+        span = at_plane(self.length_m)
+        laid &= (np.maximum(span[:self.count], span[self.count:]) >= self.floor_m) & (
+            crossed[:self.count] | crossed[self.count:])
+        eta = self.eta * (at_plane(self.eta) / self.eta[-1])
+        k = np.minimum((self.eta[1:-1, None] <= eta).sum(axis=0), len(eta) - 2)
+        e0 = self.eta[k, columns]
+        part = (eta - e0) / np.maximum(self.eta[k + 1, columns] - e0, 1e-300)
+        low = self.edges[k, columns]
+        nodes = low + part[..., None] * (self.edges[k + 1, columns] - low)
+        quarter = 0.75 * nodes[:, :self.count] + 0.25 * nodes[:, self.count:]
+        middle = 0.5 * (quarter[:-1] + quarter[1:])
+        return laid[self.leg], middle[self.line, self.leg]
+
+
 class FlightAir:
     """The ventilation rule of the flights of a craft (module docstring). Make it with
     `flight_air`."""
@@ -243,6 +347,7 @@ class FlightAir:
         self._make_units(lay, struts, cuts)
         self._make_points(lay)
         self._make_angles(lay)
+        self._legs = _Legs(lay, np.flatnonzero(struts).tolist())
         self._make_feeds(lay, struts, joined)
         thick = strip_thickness(lay)
         self._thick = np.array([thick[self._unit == u].max() for u in range(len(self.names))])
@@ -405,12 +510,14 @@ class FlightAir:
                 + np.einsum("ij,ij->i", self._rest, down[self._group]),
                 np.abs(np.einsum("ij,ij->i", self._span, down[self._span_group])))
 
-    def _angles(self, nu: Array, angles: Mapping[Signal, float], sea: SeaStep | None,
+    def _angles(self, nu: Array, angles: Mapping[Signal, float], pose: Pose, sea: SeaStep | None,
                 wet: Array, area: Array) -> Array:
         """The angle of the water of each unit (U,), rad (module docstring). `wet`: the wet area of
         the strips. `area`: that of the units, above 0. The onset is that of the engine
-        (`reference.step.onset_of_body` at the strip points). The sea is read at two strips of
-        each lifting part (`SEA_PLACES`)."""
+        (`reference.step.onset_of_body` at the strip points of the cut, `_Legs.points`). The sea is
+        read at two strips of each lifting part (`SEA_PLACES`). The axes of a strip are those at
+        rest, also for a strip that the cut moves: on a strut with a twist this is an error of the
+        size of the twist between the two places."""
         rotation, position = self._frames(angles)
         # The motion of each group at its origin, in its own axes: (G, 6).
         p, q, r = nu[3:].tolist()
@@ -419,11 +526,23 @@ class FlightAir:
                                  nu[3:] @ rotation[:, None]), axis=2)[:, 0]
         group = self._strip_group
         water = np.einsum("ski,si->sk", self._rows, motion[group])
+        points = self._lay.strip_point
+        found = self._legs.points(pose.down @ rotation, pose.z0_m + position @ pose.down)
+        if found is not None:
+            # The turning gives a strip that the cut moves by `d` the velocity `w x d` more.
+            laid, places = found
+            strips, places = self._legs.strips[laid], places[laid]
+            moved = places - points[strips]
+            w = motion[group[strips], 3:]
+            more = (w[:, _NEXT] * moved[:, _LAST] - w[:, _LAST] * moved[:, _NEXT])
+            water[strips] -= np.einsum("ski,si->sk", self._axes[strips], more)
+            points = points.copy()
+            points[strips] = places
         if sea is not None:
             at = self._sea_strips
             turn = rotation[group[at]]
-            points = np.einsum("sij,sj->si", turn, self._lay.strip_point[at]) + position[group[at]]
-            flow = np.einsum("si,sij->sj", water_velocity(sea, points), turn)
+            read = np.einsum("sij,sj->si", turn, points[at]) + position[group[at]]
+            flow = np.einsum("si,sij->sj", water_velocity(sea, read), turn)
             water = water + np.einsum("ski,si->sk", self._axes, self._sea_mix @ flow)
         flap = np.array([float(angles.get(s, 0.0)) for s in self._lay.flap_signals] + [0.0])
         angle = (np.arctan2(water[:, 1], water[:, 0]) - self._zero_lift
@@ -464,7 +583,7 @@ class FlightAir:
         velocity = np.sqrt(weight / area)
         froude = velocity / np.sqrt(G_MS2 * deep)
         froude_c = velocity / self._root_gc
-        angle = self._angles(nu, angles, sea, wet, area) * safe
+        angle = self._angles(nu, angles, pose, sea, wet, area) * safe
         size = np.abs(angle)
         limit = np.where(self._strut, strut_start_angle(
             VAPOUR_MARGIN_PA / (0.5 * self.density_kgm3 * velocity**2)), tip_start_angle(froude_c))
