@@ -1,6 +1,6 @@
 # Air from a strut to its foil, and a fairing at the joint
 
-Status: approach A approved by Denis on 2026-12-27. Plan: `docs/superpowers/plans/2026-12-27-faired-strut-end.md`.
+Status: approach A approved by Denis on 2026-12-27 and built. Plan: `docs/superpowers/plans/2026-12-27-faired-strut-end.md`.
 
 ## 1. The question
 

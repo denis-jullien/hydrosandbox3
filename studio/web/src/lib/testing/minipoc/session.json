@@ -24,12 +24,12 @@
    "picture": 1,
    "name": "minipoc",
    "set": null,
-   "code": "01d51315c1f83d5fd89f51332d65af081ceeb4da5ec270003dd2d5803e3a3190",
+   "code": "4343e8bf4de59a31df828322f55468fc58ed4a2b34b48cc94a94b7295846277c",
    "things": {
     "body": {
      "kind": "body",
      "label": "body",
-     "line": 113,
+     "line": 116,
      "rows": [
       {
        "label": "mass",
@@ -214,6 +214,10 @@
       {
        "label": "shape",
        "text": "from assets/aft_251017_v5_5cm.foil"
+      },
+      {
+       "label": "faired ends",
+       "text": "last"
       }
      ],
      "moves": []
@@ -221,7 +225,7 @@
     "prop_stbd": {
      "kind": "propeller",
      "label": "prop_stbd",
-     "line": 70,
+     "line": 73,
      "rows": [
       {
        "label": "on",
@@ -253,7 +257,7 @@
     "pod_stbd": {
      "kind": "pod",
      "label": "pod_stbd",
-     "line": 81,
+     "line": 84,
      "rows": [
       {
        "label": "on",
@@ -281,7 +285,7 @@
     "radar_stbd": {
      "kind": "radar",
      "label": "radar_stbd",
-     "line": 99,
+     "line": 102,
      "rows": [
       {
        "label": "on",
@@ -338,6 +342,10 @@
       {
        "label": "shape",
        "text": "from assets/aft_251017_v5_5cm.foil"
+      },
+      {
+       "label": "faired ends",
+       "text": "last"
       }
      ],
      "moves": []
@@ -345,7 +353,7 @@
     "prop_port": {
      "kind": "propeller",
      "label": "prop_port",
-     "line": 70,
+     "line": 73,
      "rows": [
       {
        "label": "on",
@@ -377,7 +385,7 @@
     "pod_port": {
      "kind": "pod",
      "label": "pod_port",
-     "line": 81,
+     "line": 84,
      "rows": [
       {
        "label": "on",
@@ -405,7 +413,7 @@
     "radar_port": {
      "kind": "radar",
      "label": "radar_port",
-     "line": 99,
+     "line": 102,
      "rows": [
       {
        "label": "on",
@@ -537,7 +545,7 @@
     "actuators.flap_port": {
      "kind": "actuator",
      "label": "flap_port",
-     "line": 105,
+     "line": 108,
      "rows": [
       {
        "label": "drives",
@@ -563,7 +571,7 @@
     "actuators.flap_stbd": {
      "kind": "actuator",
      "label": "flap_stbd",
-     "line": 105,
+     "line": 108,
      "rows": [
       {
        "label": "drives",
@@ -589,7 +597,7 @@
     "actuators.yaw_stbd": {
      "kind": "actuator",
      "label": "yaw_stbd",
-     "line": 105,
+     "line": 108,
      "rows": [
       {
        "label": "drives",
@@ -615,7 +623,7 @@
     "actuators.rake_stbd": {
      "kind": "actuator",
      "label": "rake_stbd",
-     "line": 105,
+     "line": 108,
      "rows": [
       {
        "label": "drives",
@@ -641,7 +649,7 @@
     "actuators.yaw_port": {
      "kind": "actuator",
      "label": "yaw_port",
-     "line": 105,
+     "line": 108,
      "rows": [
       {
        "label": "drives",
@@ -667,7 +675,7 @@
     "actuators.rake_port": {
      "kind": "actuator",
      "label": "rake_port",
-     "line": 105,
+     "line": 108,
      "rows": [
       {
        "label": "drives",
@@ -693,7 +701,7 @@
     "actuators.prop_stbd": {
      "kind": "actuator",
      "label": "prop_stbd",
-     "line": 107,
+     "line": 110,
      "rows": [
       {
        "label": "drives",
@@ -719,7 +727,7 @@
     "actuators.prop_port": {
      "kind": "actuator",
      "label": "prop_port",
-     "line": 107,
+     "line": 110,
      "rows": [
       {
        "label": "drives",
@@ -745,7 +753,7 @@
     "references.minipoc_surfaces_and_points": {
      "kind": "reference",
      "label": "minipoc_surfaces_and_points",
-     "line": 126,
+     "line": 130,
      "rows": [
       {
        "label": "file",
@@ -777,7 +785,7 @@
     "references.MINIPOC_2m_cut": {
      "kind": "reference",
      "label": "MINIPOC_2m_cut",
-     "line": 134,
+     "line": 138,
      "rows": [
       {
        "label": "file",
@@ -925,7 +933,7 @@
     "solve": {
      "kind": "solve",
      "label": "solve",
-     "line": 148,
+     "line": 163,
      "rows": [
       {
        "label": "step",
@@ -1983,7 +1991,7 @@
      "low": 45.0,
      "high": 75.0,
      "written": 55.54,
-     "line": 88
+     "line": 91
     },
     {
      "name": "incidence_deg",
@@ -1991,7 +1999,15 @@
      "low": -5.0,
      "high": 5.0,
      "written": 2.0,
-     "line": 89
+     "line": 92
+    },
+    {
+     "name": "full_band",
+     "value": 0.0,
+     "low": 0.0,
+     "high": 1.0,
+     "written": 0.0,
+     "line": 153
     }
    ],
    "refused": null,
@@ -2393,7 +2409,7 @@
      "name": "rudder_stbd",
      "kind": "strut",
      "frame": "rake_stbd",
-     "digest": "2fbaf649ccb0a2fb",
+     "digest": "eddcc36c0303a43a",
      "end_faces": [
       [
        [
@@ -2462,7 +2478,7 @@
      "name": "rudder_port",
      "kind": "strut",
      "frame": "rake_port",
-     "digest": "68530d887186d8e6",
+     "digest": "7c3b30e2607b21a1",
      "end_faces": [
       [
        [
@@ -2688,7 +2704,7 @@
   {
    "type": "part",
    "name": "rudder_stbd",
-   "digest": "2fbaf649ccb0a2fb",
+   "digest": "eddcc36c0303a43a",
    "arrays": [
     {
      "name": "loft_points",
@@ -2826,7 +2842,7 @@
   {
    "type": "part",
    "name": "rudder_port",
-   "digest": "68530d887186d8e6",
+   "digest": "7c3b30e2607b21a1",
    "arrays": [
     {
      "name": "loft_points",
