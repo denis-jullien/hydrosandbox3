@@ -14,6 +14,7 @@
     import { ventilation } from '$lib/vessel/ventilation';
 
     let open = $state(false);
+    let chip = $state<HTMLButtonElement>();
     const units = $derived($ventilation?.on ? $ventilation : null);
     const off = $derived(!$ventilation ? 'no ventilation data from the plant'
         : !$ventilation.on ? 'ventilation is off: start the plant with ventilation:=on' : null);
@@ -29,19 +30,30 @@
         done: 'bg-emerald-500/25 border-emerald-400/60 text-emerald-50',
         failed: 'bg-red-500/25 border-red-400/60 text-red-50',
     } as const;
-    const title = $derived(off ?? (`Start air on one unit at the next step of the plant (/fcs/plant/start_air)`
-        + ($startAir.message ? `: ${$startAir.message}` : '')));
+    const title = $derived((off ?? 'Start air on one unit at the next step of the plant (/fcs/plant/start_air)')
+        + ($startAir.message ? `. Last reply: ${$startAir.message}` : ''));
+
+    // The focused element goes away with the list, so the chip takes the focus.
+    function close() {
+        open = false;
+        chip?.focus();
+    }
 
     function choose(unit: string, side: '' | 'upper' | 'lower') {
-        open = false;
+        close();
         startAir.call({ unit, side });
     }
 </script>
 
+<!-- capture: before the dock, which restores a maximized panel at an Escape that nothing took -->
+<svelte:window onkeydowncapture={(e) => { if (open && e.key === 'Escape') { e.preventDefault(); close(); } }} />
+
 {#if $startAir.available}
     <div class="relative">
-        <button type="button" data-start-air aria-expanded={open} {title}
-            disabled={off !== null || $startAir.phase === 'pending'} onclick={() => open = !open}
+        <!-- while a call waits: aria-disabled, because a disabled button loses the focus -->
+        <button type="button" data-start-air bind:this={chip} aria-expanded={open} {title}
+            disabled={off !== null} aria-disabled={off !== null || $startAir.phase === 'pending'}
+            onclick={() => { if ($startAir.phase !== 'pending') open = !open; }}
             class="px-2 py-1 rounded-md border font-mono text-[11px] backdrop-blur-sm transition-colors {TONE[$startAir.phase]}">
             {LABEL[$startAir.phase]}
         </button>
@@ -52,7 +64,7 @@
                         <span class="text-slate-400">{unit}</span>
                         <div class="flex gap-1">
                             {#each [['', 'low-pressure side'], ['upper', units.upper_side[i]], ['lower', units.lower_side[i]]] as const as [side, word] (side)}
-                                <button type="button" data-unit={unit} data-side={side} onclick={() => choose(unit, side)}
+                                <button type="button" data-unit={unit} data-side={side} aria-label="{unit}: {word}" onclick={() => choose(unit, side)}
                                     class="rounded border border-slate-700 px-1.5 py-0.5 text-slate-300 hover:bg-slate-700 hover:text-slate-50">
                                     {word}
                                 </button>

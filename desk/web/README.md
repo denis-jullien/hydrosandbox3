@@ -232,8 +232,8 @@ The labels in the toolbar, beside the diagnostics chip, one for each unit:
 
 The button **start air** is there while the bridge offers `/fcs/plant/start_air`. It opens a list of the
 units, each with "low-pressure side" and its two sides (up and down, or port and starboard). A choice
-starts air at the next step of the plant. The button shows the result, and its title has the reason of
-a refusal. This is not a prediction of a start: a unit that cannot keep the air loses it in the same
+starts air at the next step of the plant. Escape closes the list. The button shows the result for 3 s,
+and its title has the reason of a refusal. This is not a prediction of a start: a unit that cannot keep the air loses it in the same
 step. The button is disabled:
 
 - while a call waits for its answer (10 s at most);

@@ -1,7 +1,7 @@
 // @vitest-environment happy-dom
 // The paint of the Robot: the air of /fcs/plant/ventilation, and the load overlay above it. The 3D
 // parts are stubs: only the calls of the paint are read.
-import { beforeEach, describe, expect, it, vi } from 'vitest';
+import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { flushSync, mount, unmount } from 'svelte';
 import { writable } from 'svelte/store';
 
@@ -25,6 +25,7 @@ vi.mock('$lib/vessel/scene', () => ({
 vi.mock('$lib/stores/ros-connection', async () => ({ rosConnection: (await import('$lib/ros/testing/fakeBridge')).fakeBridge }));
 const { fakeBridge } = await import('$lib/ros/testing/fakeBridge');
 const { message, advertiseVentilation, sendVentilation } = await import('./testing/ventilationMsg');
+const { STALE_AFTER_MS } = await import('$lib/sim/stores/diagnostics');
 const Robot = (await import('./Robot.svelte')).default;
 
 describe('Robot: the paint of the air', () => {
@@ -33,6 +34,7 @@ describe('Robot: the paint of the air', () => {
         fakeBridge.setConnected(true);
         advertiseVentilation();
     });
+    afterEach(() => vi.useRealTimers());
 
     it('a message paints the strips; with a load overlay it does not change the colours', () => {
         const target = document.body.appendChild(document.createElement('div'));
@@ -54,6 +56,24 @@ describe('Robot: the paint of the air', () => {
         options.set({ overlaySignal: null });
         flushSync();
         expect(painted.colours.at(-1)?.[3]).toBe(128);
+        unmount(c);
+        target.remove();
+    });
+
+    it.each([
+        ['a disconnect', () => fakeBridge.setConnected(false)],
+        ['the stale limit', () => vi.advanceTimersByTime(STALE_AFTER_MS)],
+    ])('the base colour comes back after %s', (_name, end) => {
+        vi.useFakeTimers();
+        const target = document.body.appendChild(document.createElement('div'));
+        const c = mount(Robot, { target });
+        flushSync();
+        sendVentilation(message([{ name: 'a', air: 1 }]));
+        flushSync();
+        expect(painted.modes.at(-1)).toBe(1);
+        end();
+        flushSync();
+        expect(painted.modes.at(-1)).toBe(0);
         unmount(c);
         target.remove();
     });

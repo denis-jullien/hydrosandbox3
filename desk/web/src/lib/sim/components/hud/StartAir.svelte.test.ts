@@ -21,7 +21,14 @@ function mountButton() {
         flushSync();
     };
     const open = () => { button()!.click(); flushSync(); };
-    return { target, button, choices, choose, open, done: () => { unmount(c); target.remove(); } };
+    /** An Escape on the focused element; true: the list took it. */
+    const escape = () => {
+        const e = new KeyboardEvent('keydown', { key: 'Escape', bubbles: true, cancelable: true });
+        (document.activeElement ?? document.body).dispatchEvent(e);
+        flushSync();
+        return e.defaultPrevented;
+    };
+    return { target, button, choices, choose, open, escape, done: () => { unmount(c); target.remove(); } };
 }
 const service = () => fakeBridge.advertiseService('/fcs/plant/start_air', 'hs_interfaces/srv/StartAir');
 const send = (more: Parameters<typeof message>[1] = {}) => { sendVentilation(message(UNITS, more)); flushSync(); };
@@ -111,6 +118,73 @@ describe('StartAir', () => {
         expect(t.button()!.disabled).toBe(true);
         expect(t.button()!.title).toBe('ventilation is off: start the plant with ventilation:=on');
         expect(t.choices()).toEqual([]);
+        t.done();
+    });
+
+    it('each side button has the unit in its name', () => {
+        const t = mountButton();
+        service();
+        send();
+        t.open();
+        expect(t.choices().map((b) => b.getAttribute('aria-label'))).toEqual([
+            'foil port half: low-pressure side', 'foil port half: up', 'foil port half: down',
+            'rudder: low-pressure side', 'rudder: port', 'rudder: starboard',
+        ]);
+        t.done();
+    });
+
+    it('Escape closes the list and gives the focus back to the button', () => {
+        const t = mountButton();
+        service();
+        send();
+        t.open();
+        t.choices()[1].focus();
+        expect(t.escape()).toBe(true);
+        expect(t.choices()).toEqual([]);
+        expect(document.activeElement).toBe(t.button());
+        t.button()!.blur();
+        expect(t.escape()).toBe(false);
+        expect(document.activeElement).not.toBe(t.button());
+        t.done();
+    });
+
+    it('after a choice the button has the focus, also while the call is pending, and takes no click then', async () => {
+        const t = mountButton();
+        service();
+        send();
+        let reply = (_: { success: boolean; message: string }) => {};
+        fakeBridge.setServiceReply(() => new Promise((resolve) => { reply = resolve; }));
+        t.open();
+        t.choices()[1].focus();
+        t.choose('rudder', 'port');
+        expect(t.button()!.textContent?.trim()).toBe('starting air…');
+        expect(document.activeElement).toBe(t.button());
+        expect(t.button()!.disabled).toBe(false);
+        expect(t.button()!.getAttribute('aria-disabled')).toBe('true');
+        t.open();
+        expect(t.choices()).toEqual([]);
+        reply({ success: true, message: '' });
+        await vi.advanceTimersByTimeAsync(0);
+        flushSync();
+        expect(document.activeElement).toBe(t.button());
+        expect(t.button()!.getAttribute('aria-disabled')).toBe('false');
+        t.open();
+        expect(t.choices()).toHaveLength(6);
+        t.done();
+    });
+
+    it('a disabled button keeps the reason of the refusal in its title', async () => {
+        const t = mountButton();
+        service();
+        send();
+        fakeBridge.setServiceReply(() => Promise.resolve({ success: false, message: 'the plant has a fault' }));
+        t.open();
+        t.choose('rudder', 'port');
+        await vi.advanceTimersByTimeAsync(0);
+        sendVentilation(message([], { on: false }));
+        flushSync();
+        expect(t.button()!.disabled).toBe(true);
+        expect(t.button()!.title).toBe('ventilation is off: start the plant with ventilation:=on. Last reply: the plant has a fault');
         t.done();
     });
 
