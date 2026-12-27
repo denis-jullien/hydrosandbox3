@@ -76,7 +76,9 @@ class CavitatingCase:
     """One cavitating case: the section, the incidence (degrees), the cavitation number, the
     height of the channel (chords), the Reynolds number, the chord (m), the speed (m / s), the grid
     factor (1 = medium), n of the viscosity correction (`None`: no correction) and the end time
-    (c / U). `hinge` only names the cut between the two wall patches: there is no flap."""
+    (c / U). `hinge` only names the cut between the two wall patches: there is no flap.
+    `downstream` is the distance from the quarter chord to the outlet (chords): a cavity that grows
+    must push all the water up to there, so this length has an effect on the pressure swings."""
 
     airfoil: hs.Airfoil
     alpha_deg: float
@@ -89,6 +91,7 @@ class CavitatingCase:
     viscosity_power: float | None = 3.0
     end: float = 50.0
     hinge: float = 0.75
+    downstream: float = 10.0
 
     def as_dict(self) -> dict[str, Any]:
         n = self.viscosity_power
@@ -98,6 +101,7 @@ class CavitatingCase:
             "re": float(self.re), "chord": float(self.chord), "speed": float(self.speed),
             "f": float(self.f), "viscosity_power": None if n is None else float(n),
             "end": float(self.end), "hinge": float(self.hinge),
+            "downstream": float(self.downstream),
         }
 
     @property
@@ -108,7 +112,7 @@ class CavitatingCase:
 
     @property
     def channel(self) -> Channel:
-        return Channel(self.height, self.alpha_deg)
+        return Channel(self.height, self.alpha_deg, downstream=self.downstream)
 
     @property
     def head(self) -> float:

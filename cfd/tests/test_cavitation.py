@@ -38,7 +38,7 @@ def test_each_value_has_its_key(case, monkeypatch):
     monkeypatch.setattr(foam, "openfoam_version", lambda: "x")
     changed = [dataclasses.replace(case, **{k: v}) for k, v in (
         ("alpha_deg", 8.0), ("k", 0.5), ("height", 6.0), ("f", 2.0), ("viscosity_power", None),
-        ("chord", 0.1), ("speed", 5.0), ("end", 20.0), ("re", 1e6))]
+        ("chord", 0.1), ("speed", 5.0), ("end", 20.0), ("re", 1e6), ("downstream", 5.0))]
     assert len({c.key for c in (case, *changed)}) == len(changed) + 1
 
 
