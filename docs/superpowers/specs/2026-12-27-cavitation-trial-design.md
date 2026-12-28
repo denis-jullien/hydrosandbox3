@@ -210,3 +210,25 @@ not have them. Lift, drag and vapour are means from 45 to 50 c/U; the cavity end
 
 **One change of K does not remove all misses** (run with 1.6e9 /m3). At K 0.503 the test has the lift part of the CFD, but its change of drag is 0.0335 (CFD 0.0435, a miss)
 and its change of moment is +0.003 (CFD -0.0149, a miss). The cavity pressure of the test alone does not explain this point.
+
+### Error in the setup: surface tension at the wall (found 2026-12-28)
+
+In all our cavitating runs, a layer of liquid stays between the cavity and the foil. It is one cell thick. Its pressure is above the vapour pressure:
+
+| Model A, 4 deg, K 0.661 | f = 2 | f = 1.41 | f = 1 |
+|---|---|---|---|
+| Wall cell to next cell | 7.0 um | 4.5 um | 3.0 um |
+| Pressure jump, part of `1/2 rho U^2` (median) | 0.160 | 0.218 | 0.269 |
+| Jump times this size, divided by the surface tension | 0.67 | 0.58 | 0.48 |
+| Part of the upper side with this layer (mean) | 0.36 | 0.32 | 0.22 |
+| Lift lost directly by the jump (mean of 12 times from 39 to 50 c/U) | 0.053 | 0.066 | 0.057 |
+
+The jump grows when the cells get thinner, as `sigma / size` does. It is thus an error of the numerical surface tension term, not physics:
+at the size of the foil `rho U^2 c / sigma` is about 90 000, so surface tension has no real effect. The direct loss is about a quarter to a third of the lift miss (about 0.22 in CL).
+The effect on the shape and motion of the cavity is not known. A run with `sigma` = 0 must show it.
+
+- The seven points started on 2026-12-28 have the same error.
+- The mesh rule of gate 1 passed with this error in all three meshes, so that pass is weaker than stated.
+- The tutorial case has the same `sigma`, but its first cell is about 2 mm, so the jump there is much smaller.
+
+**State of our test point:** in Fig. 20 of `kermeen1956` the cavity at 4 deg starts near mid-chord (K 0.75) and reaches the trailing edge at K 0.53. In our run it starts at 0.10 to 0.15 chord.
