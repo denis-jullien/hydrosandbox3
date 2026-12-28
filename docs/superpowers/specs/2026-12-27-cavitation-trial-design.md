@@ -175,3 +175,38 @@ Model A, f = 2, the same point, one change for each run. The limit is 10 %, as f
 
 The time stepping is not the main cause of the miss at this point. Short peaks of lift stay (up to 15 with half the step, from -3 to 2.2 with
 3 passes). They have little effect on the means.
+
+### Comparison with a public tutorial (2026-12-28)
+
+The tutorial is "Cavitation" of BaramFlow (baramcfd.org): NACA 66, 4 deg, K 0.84, with the same solver and the same vapour model as here. Its main
+differences are 10 000 times fewer nuclei (1.6e9 /m3), vapour 25 times denser, k-epsilon with wall functions and a time step 40 times longer (in c/U).
+It compares pressure only, at one instant (20 c/U). It has no force from a test.
+
+**Our point with the nuclei number of the tutorial** (model A, f = 2, 4 deg, K 0.661, one change):
+
+| Run | K | Mean lift | Lift, part of wet | Change of drag | Change of moment | Change of K that removes the lift miss |
+|---|---|---|---|---|---|---|
+| Reference, 1.6e13 /m3 | 0.645 | 0.507 +/- 0.009 | 0.605 | 0.0443 | -0.0130 | -0.159 |
+| 1.6e9 /m3 | 0.652 | 0.532 +/- 0.001 (+4.9 %) | 0.634 | 0.0435 (-1.8 %) | -0.0149 | -0.149 |
+
+The nuclei number is below the 10 % limit and is not the main cause of the miss. We keep 1.6e13 /m3, the value set before the runs.
+
+**The case of the tutorial on our OpenFOAM version, to 50 c/U.** Three numerical schemes and the two turbulence inlets are replaced, because v2412 does
+not have them. Lift, drag and vapour are means from 45 to 50 c/U; the cavity end is a mean from 30 to 50 c/U.
+
+| Quantity | Their step, 1e-2 s (max Courant 27) | 1/40 of the step, 2.5e-4 s (max Courant 0.64) |
+|---|---|---|
+| Lift | 0.688 (0.643 to 0.744) | 0.735 (0.732 to 0.736), +6.8 % |
+| Drag | 0.0185 | 0.0225, +22 % |
+| Vapour volume, c2 | 0.0076 | 0.0161, 2.1 times |
+| End of the cavity (-Cp = 0.42), x/c | 0.56 | 0.67 |
+
+- The front 45 % of the chord agrees with the test for the two steps. There -Cp is equal to K, so this agreement says little about the model.
+- At the cavity end the result depends on the step. Mean -Cp from 10 to 25 s at x/c 0.557 and 0.680: 0.13 and 0.33 with their step, 0.84 and 0.02 with the short step,
+  0.75 and 0.30 in the test. The good agreement of the tutorial is thus not a proof of its method.
+- The cavity is steady with the two steps. The long step is not what keeps it steady.
+- The median eddy viscosity where vapour is more than 10 % is 650 to 740 times (long step) and 1150 to 1210 times (short step) that of water. In our point (model A) it is
+  6 to 46 times, at three instants. This can explain why their cavity is steady and ours swings. It is not proved: section, K, mesh and turbulence model are all different.
+
+**One change of K does not remove all misses** (run with 1.6e9 /m3). At K 0.503 the test has the lift part of the CFD, but its change of drag is 0.0335 (CFD 0.0435, a miss)
+and its change of moment is +0.003 (CFD -0.0149, a miss). The cavity pressure of the test alone does not explain this point.
