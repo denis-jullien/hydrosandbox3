@@ -232,3 +232,26 @@ The effect on the shape and motion of the cavity is not known. A run with `sigma
 - The tutorial case has the same `sigma`, but its first cell is about 2 mm, so the jump there is much smaller.
 
 **State of our test point:** in Fig. 20 of `kermeen1956` the cavity at 4 deg starts near mid-chord (K 0.75) and reaches the trailing edge at K 0.53. In our run it starts at 0.10 to 0.15 chord.
+
+### The other seven points, coarse mesh (2026-12-29)
+
+Model A, f = 2, the same settings as gate 1, so **with the surface tension error above**. All runs reached 50 c/U. Each cell with "/" gives CFD / test, at the mean K of the run.
+
+| Point | Mean K | Lift, part of wet | Change of drag | Change of moment | Change of K that removes the lift miss | Lift, 5 to 95 % of the time |
+|---|---|---|---|---|---|---|
+| 4 deg, 0.850 | 0.845 | 0.815 / 0.979 | 0.035 / 0.003 | -0.027 / -0.002 | -0.23 | 0.48 to 0.89 |
+| 4 deg, 0.661 | 0.645 | 0.605 / 0.870 | 0.044 / 0.025 | -0.013 / -0.012 (good) | -0.16 | 0.36 to 0.70 |
+| 4 deg, 0.505 | 0.499 | 0.414 / 0.627 | 0.042 / 0.033 | 0.010 / 0.004 (good) | -0.11 | 0.27 to 0.50 |
+| 4 deg, 0.345 | 0.347 | 0.208 / 0.330 | 0.040 / 0.028 | 0.027 / 0.040 (good) | -0.06 | 0.16 to 0.19 |
+| 8 deg, 1.331 | 1.315 | 0.860 / 0.988 | 0.113 / 0.045 | -0.089 / -0.024 | -0.37 | 0.66 to 1.44 |
+| 8 deg, 0.971 | 0.969 | 0.695 / 0.875 | 0.113 / 0.083 | -0.067 / -0.057 (good) | -0.24 | 0.53 to 1.12 |
+| 8 deg, 0.675 | 0.664 | 0.477 / 0.635 | 0.095 / 0.072 | -0.024 / -0.028 (good) | -0.15 | 0.44 to 0.80 |
+| 8 deg, 0.358 | 0.365 | 0.195 / 0.304 | 0.059 / 0.036 | 0.034 / 0.035 (good) | -0.12 | 0.23 to 0.26 |
+
+- **Lift and drag miss at all eight points.** Lift is too low and drag is too high each time. The moment is good at six of eight.
+- **Wet lift misses too:** +6 % at 4 deg, +12 % at 8 deg (limit 5 %). More wet lift means more suction, so cavitation starts earlier.
+- **The miss is not only a matter of the unsteady flow.** At K 0.345 and 0.358 the CFD is nearly steady and still misses.
+- **At 4 deg, K 0.850 the test foil has no cavitation** (Fig. 20 of `kermeen1956`). The CFD has a cavity that swings and takes 19 % of the lift.
+- The change of K is not constant (0.06 to 0.37), and larger at high K. One error of the K in the test cannot explain it: the test uncertainty is about 0.15.
+
+Result of the trial with this setup: **not good** (section 5). The setup error must be removed before the method itself is judged.
