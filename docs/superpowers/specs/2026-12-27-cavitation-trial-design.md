@@ -162,3 +162,16 @@ The mesh is thus not the main cause at this point. The cause is not found: it ca
 K in our channel and K in the test. One point cannot separate them.
 
 Measured time for one case, wet part included, on one core with 7 cases at the start and fewer later: 3.0 h (f = 2), 6.3 h (f = 1.41), 11.7 to 12.3 h (f = 1).
+
+### Check of the time stepping (2026-12-28)
+
+Model A, f = 2, the same point, one change for each run. The limit is 10 %, as for the mesh.
+
+| Run | K | Mean lift | Lift, part of wet | Change of drag | Change of moment |
+|---|---|---|---|---|---|
+| Reference: step 5e-4 c/U, 1 pass | 0.645 | 0.507 +/- 0.009 | 0.605 | 0.0443 | -0.0130 |
+| Half the step, half the Courant limit | 0.648 | 0.526 +/- 0.006 (+3.8 %) | 0.628 | 0.0456 (+3.1 %) | -0.0174 |
+| 3 passes (`nOuterCorrectors`) for one step | 0.657 | 0.507 +/- 0.005 (+0.1 %) | 0.605 | 0.0439 (-0.8 %) | -0.0128 |
+
+The time stepping is not the main cause of the miss at this point. Short peaks of lift stay (up to 15 with half the step, from -3 to 2.2 with
+3 passes). They have little effect on the means.
