@@ -1,6 +1,6 @@
 # Cavitation trial: can our CFD give the forces after cavitation starts?
 
-Status: approved by Denis on 2026-12-27 for gate 1 on this computer. The case is built, gate 1 runs. Gate 2 needs a new approval.
+Status: approved by Denis on 2026-12-27 for gate 1 on this computer. Gate 1 is finished (section 9): the mesh rule passes, but the point misses the limits. Gate 2 needs a new approval.
 Base: branch `cfd-cloud` (the runner for this computer and for a rented machine).
 
 ## 1. Goal
@@ -131,3 +131,34 @@ the reference table, typed from the scan and checked; one script and one report 
 - **Several machines.** One task has one machine. Two tasks, each with its own folder, have two machines at the same time. The second task reads
   the quota that is left and takes a machine inside it. Each task deletes only its own machine. `max_cost` is the limit of one task, so two tasks
   can cost two times this limit.
+
+## 9. Result of gate 1 (2026-12-28)
+
+4 deg, K 0.661 asked. Three meshes (f = 2 coarse, 1.41 medium, 1 fine) for each model. Means are from 20 to 50 chords/U.
+"Test" is the table of section 2, interpolated to the mean K at the inlet of each run.
+
+| Model, f | K | Wet lift | Mean lift | Lift, part of wet | Change of drag | Change of moment | Change of K that removes the lift miss |
+|---|---|---|---|---|---|---|---|
+| A, 2 | 0.645 | 0.838 | 0.507 +/- 0.009 | 0.605 | 0.0443 | -0.0130 | -0.159 |
+| A, 1.41 | 0.645 | 0.833 | 0.500 +/- 0.007 | 0.600 | 0.0441 | -0.0123 | -0.162 |
+| A, 1 | 0.646 | 0.830 | 0.512 +/- 0.012 | 0.617 | 0.0468 | -0.0170 | -0.153 |
+| B, 2 | 0.647 | 0.838 | 0.507 +/- 0.040 | 0.604 | 0.0576 | -0.0313 | -0.162 |
+| B, 1.41 | 0.655 | 0.833 | 0.506 +/- 0.033 | 0.607 | 0.0579 | -0.0345 | -0.168 |
+| B, 1 | 0.647 | 0.830 | 0.510 +/- 0.021 | 0.615 | 0.0583 | -0.0338 | -0.155 |
+| Test | 0.645 to 0.655 | 0.788 | | 0.870 to 0.888 | 0.0238 to 0.0250 | -0.0124 to -0.0128 | |
+
+The +/- value is the standard error of six blocks of 5 chords/U. It is a rough value, because the blocks are few and not fully independent.
+
+- **Mesh rule (10 %, medium to fine): passes.** A: lift +2.6 %, change of drag +6.0 %. B: lift +0.9 %, change of drag +0.6 %.
+  For B the pass is weak: the two lift means have standard errors of 6 % and 4 %.
+- **Limits: missed by the two models on all meshes** for wet lift (+5.3 % on the fine mesh, limit 5 %), lift part and change of drag.
+  The change of moment is good for A and a miss for B.
+- **Correction of the eddy viscosity (B against A):** no clear effect on mean lift. It gives about 25 % more change of drag on the fine mesh,
+  two or more times the change of moment, about two times the vapour volume and larger swings. It does not come nearer to the test.
+- **Change of K:** 0.153 to 0.168 removes the lift miss. The test can explain up to about 0.15 (section 2). It stays a miss.
+- **Outlet at 5 chords in place of 10** (B, f = 2): lift part 0.619, change of drag 0.0570. No clear effect.
+
+The mesh is thus not the main cause at this point. The cause is not found: it can be the 2-D method, the vapour model, or the relation between
+K in our channel and K in the test. One point cannot separate them.
+
+Measured time for one case, wet part included, on one core with 7 cases at the start and fewer later: 3.0 h (f = 2), 6.3 h (f = 1.41), 11.7 to 12.3 h (f = 1).
