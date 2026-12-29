@@ -1,7 +1,7 @@
 # Steady cavitation for the section tables: margin, cavity panel method, warning
 
 Status: part 1 (margin) is approved and built on 2026-12-29, results in section 9. Section 11 (2026-12-29) changes parts 2 and 3: the full cavity comes first.
-Parts 2 and 3 are not built. They wait for a decision by Denis.
+Denis approved the build of the full cavity (section 11) on 2026-12-29. Section 12 changes the method for a cavity on the foil; it is a design only. Part 3 is not built.
 Base: branch `cavitation-trial`. The CFD trial (`2026-12-27-cavitation-trial-design.md`) stays as the check.
 
 ## 1. Goal
@@ -228,7 +228,7 @@ Thus a panel method is best where the cavity closes behind the foil. Section 6 g
 
 | Model | Finding | Decision |
 |---|---|---|
-| Panel method with the boundary layer of XFOIL | Exists for a cavity on the foil and behind it (`kinnas2003` cites Kinnas, Mishima, Brewer 1994). For a full cavity, the effect of viscosity on the cavity is negligible (`kinnas2003` 2.2.5) | Not necessary for the full cavity. The first improvement to try for a cavity on the foil. The corpus does not have its measured accuracy |
+| Panel method with the boundary layer of XFOIL | Exists for a cavity on the foil and behind it (`kinnas2003` cites Kinnas, Mishima, Brewer 1994). For a full cavity, the effect of viscosity on the cavity is negligible (`kinnas2003` 2.2.5) | Not necessary for the full cavity. Part of the method for a cavity on the foil from the start, with its measured accuracy (section 12) |
 | Other cavity model in OpenFOAM | v2412 has Kunz, Merkle and Schnerr-Sauer only. It has no full Rayleigh-Plesset model | Not now |
 | CFD of `vernengo2017` (Kunz model, k-epsilon) | Good trends against a test of a 3-D foil with a sharp nose, K 0.1 to 0.5, thus at low K | It does not cover K 0.6 to 0.9 |
 | 2-D tables in a lifting line, `vernengo2017` | About 4 % from 3-D CFD in lift and drag up to 5 deg, below 10 % above that | Supports section tables in our strips |
@@ -242,15 +242,21 @@ The method of section 5, with these differences:
 | Item | Rule | Source |
 |---|---|---|
 | Cavity surface | Upper surface from the start point, and both sides of the cavity behind the foil. Speed `U sqrt(1 + K)` | `fine1992` 2.3 |
-| Cavity end | Curved end plate, equation C.4, `lambda_l` 0.11 and `lambda_u` 0.15 | `fine1992` C.2.1, Table C.2 |
+| Cavity end | Curved end plate, equation C.4. Its lengths are 0.073 (lower) and 0.10 (upper) of the cavity length, the values of Table C.2 | `fine1992` C.2.1, Table C.2 |
+| Joint of cavity and end plate | The pressure is smooth. This is an equation, see below | `fine1992` C.2.1 |
 | Given K | Solve for the length at which the cavity closes | `fine1992` B.2.2, `kinnas2003` eq. 16 |
 | Cavity start on the upper side | Smooth start, as in section 5 | `kinnas2003` 2.2.5 |
 | Cavity start on the lower side | The trailing edge. If the pressure before it is below vapour pressure, the result has a mark "lower side cavitates" | `fine1992` B.1.2 names this limit |
-| Drag | Pressure on the foil surface, and friction on the wet part | `kinnas2003` 5.1 for the friction rule |
-| Channel walls (test only) | Panels on the two walls. The test forces have no wall correction in cavitating flow | `vaz2005` 8.3, `kermeen1956a` |
+| Drag | Pressure on the foil surface, and friction on the wet part | `kinnas2003` 5.1: friction for the Reynolds number on the wet part, no formula. We use the ITTC 57 line of the simulator (`walree1999` 2.7) on the wet length: our choice |
+| Channel walls (test only) | Images of the panels in the two walls, as a closed form. The test forces have no wall correction in cavitating flow | `brewer1997` (images), `kermeen1956a` |
 
 The free constants of the end have a small effect on the forces: with four sets, lift 0.246 to 0.250 and drag 0.022 in all (`fine1992` Table C.1). The other end model gives 0.230 and 0.021 (Table C.2).
 K and the volume of the cavity change much more (K 0.130 and 0.205 in Table C.2). **So the lift at a given K can depend on the end model.** One check runs with both models.
+
+**Change from `fine1992`: one solution, not a family.** Its scheme moves the panels in steps and picks the lengths of the end plate by hand until the pressure is smooth.
+Without that condition the speed is infinite at the joint, and one length has many values of K. We make the smooth pressure an equation at each of the two joints and solve all equations together (Newton).
+Then the lengths of the end plate have almost no effect: 0.03 to 0.12 of the cavity length change K and lift by less than 1 % (flat plate, 6 deg). This replaces the check with the second end model.
+The equations also have solutions where the two sides cross near the end. They are not a flow, and the tool refuses them.
 
 **Known risks:** our foils have a round nose, so the start point is not fixed as on the sharp nose of `srivastava2024`. The test uses K from the vapour pressure. The measured pressure
 in a full cavity is 28 % higher (`kermeen1956`), which is about 0.016 in K at 9.1 m/s (with 2.34 kPa vapour pressure, water at 20 deg C, our assumption). It is small, and we do not correct it.
@@ -274,9 +280,12 @@ A range from the two ends would give a drag that is too low. The lift stays in t
 1. **Flat plate.** Lift and K for lengths of 1.5, 2 and 4 chords against the linear solution of Tulin (`brennen2014` eq. 8.46, 8.47), at 1 deg, where the linear theory is valid. *Gate F1:* 5 % (choice).
 2. **Source case.** NACA 16005 with an a = 0.8 mean line, camber 0.03, 4 deg, length 1.5, start 0.01: K 0.205, lift 0.230, drag 0.021 (`fine1992` Table C.2). *Gate F2:* 2 % for K and lift, 0.001 for drag (the last digit).
 3. **Test, NACA 4412,** in the channel: 4 deg at K 0.407, 0.345, 0.260; 8 deg at K 0.510, 0.358, 0.218 (`kermeen1956` Table IC; the cavity ends behind the foil below K 0.53 and 0.79).
+   The changes of drag and moment are from the wet flow of the same tool. The same incidence as in the test is reported and not counted.
+   One point was seen before this rule was written: 8 deg, K 0.358, same angle (lift 0.294, test 0.326).
    *Gate F3:* the limits of the CFD trial: lift part of wet 0.05; change of drag 20 % or 0.005; change of moment 0.015. A point with a computed length below 1.33 chord is reported and not counted.
 4. **Test, NACA 66(1)-012** (`kermeen1956a` Fig. 7): the points with a full cavity in its Fig. 5. The values and the rule are read and committed **before** the first run of the tool on this foil. Same limits.
-5. **Cavity on the foil:** section 7, steps 3 and 4. If gate 3 misses, the boundary layer of XFOIL is the first improvement to propose.
+5. **Cavity on the foil:** section 12.
+6. **Extra check, plate at K 0.** Long cavities must go to the exact force `2 pi sin(a) / (4 + pi sin(a))` (`hydrofoilhandbook1954vol2` eq. 3.5): 3 % at 20 chords (choice).
 
 A miss stays a miss. The measured miss of steps 3 and 4 is the error that the table shows.
 If gate F3 misses, the simulator gets the margin and the text only.
@@ -285,3 +294,45 @@ If gate F3 misses, the simulator gets the margin and the text only.
 
 The POC main foil at 30 to 35 kt is at K 0.86 to 0.63 (0.5 m deep, section 9). A section that cavitates there can have a cavity on the foil or a cavity that is not steady. **The full cavity alone does not give the forces of the POC at 35 kt.**
 It gives the lower end of the lift range there. It gives forces for deeper cavitation: more speed, more flap or more incidence.
+
+## 12. The cavity on the foil, with a boundary layer (2026-12-29, design only)
+
+Sections 5 to 7 use potential flow only for a cavity that closes on the foil. New documents in the corpus show that this is not sufficient. The boundary layer is thus part of the method from the start.
+
+### 12.1 What the tests show
+
+`brewer1995` Tables 5.1 and 5.2: symmetric foil, 12 % thick, chord 0.305 m, 8 m/s, Re 2.68e6, 3.5 deg, MIT channel. The method is a panel method with the boundary layer of XFOIL. The cavity length is an input.
+
+| Cavity length | Lift test | Lift code | Drag test | Drag code | K test (3 measures) | K code, with and without boundary layer |
+|---|---|---|---|---|---|---|
+| 0 (3.25 deg) | 0.362 | 0.368 | 0.0119 | 0.0102 | | |
+| 0.1 | 0.406 | 0.393 | 0.0164 | 0.0172 | 1.02, 1.12, 1.20 | 0.99, 1.06 |
+| 0.2 | 0.404 | 0.407 | 0.0190 | 0.0182 | 0.91, 0.99, 1.01 | 0.86, 0.92 |
+| 0.3 | 0.423 | 0.409 | 0.0208 | 0.0184 | 0.84, 0.93, 0.85 | 0.81, 0.86 |
+| 0.4 | 0.462 | 0.425 | 0.0261 | 0.0183 | 0.81, 0.88, 0.87 | 0.80, 0.84 |
+
+- Up to 0.3 chord the code has the lift within 3.3 % and the drag within 12 %. At 0.4 chord the lift is 8 % low and the drag 30 % low. The code has no loss of momentum at the cavity end (`brewer1995` 6.3).
+- `krishnaswamy2000` Table 5.6 and 5.7, NACA 66 (MOD), 4 deg, length 0.36: lift 0.670 in the test, 0.786 with the panel method alone, 0.623 with the boundary layer. K 0.91, 1.11 and 0.955.
+- `pellone2000`: without a wake behind the cavity the lift is much too high. Its thickness factor is fitted to a test, so we do not use it as a source for a constant.
+
+### 12.2 Method
+
+| Step | Rule | Source |
+|---|---|---|
+| Cavity shape | Panel method of section 5 | `brewer1997` |
+| Boundary layer | XFOIL equations on the foil and on the cavity, as one body. No friction on the cavity | `brewer1997` |
+| Start point | A small distance behind the laminar separation of the wet flow | `brewer1995` (from Franc and Michel) |
+| Drag | Drag of the cavity in potential flow, and the momentum thickness far behind the foil | `brewer1995` |
+
+### 12.3 Gate, and what the table says
+
+*Gate B:* `brewer1995` Table 5.1 and 5.2 at lengths 0.1, 0.2 and 0.3, with the length as input: lift 5 %, drag 15 %, K not more than 0.05 outside the three measures (choices, from the errors of the source code).
+After that, the points of section 7, step 4, with the limits there.
+
+| Cavity length | Table |
+|---|---|
+| Up to 0.3 chord | Forces, with the measured error |
+| 0.3 to 0.75 chord | Forces with the mark "less certain", and the text "drag probably too low" |
+| 0.75 to 1.33 chord | Section 11.4: not steady |
+
+**Gap:** Brewer gives the length and finds K. The simulator gives K. The error in K moves the length, so the error at a given K is larger than the table above shows. The points of step 4 measure it.
