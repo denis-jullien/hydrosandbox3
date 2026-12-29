@@ -169,3 +169,13 @@ forced transition (`grumman1965` 3.3.8.5). We have not compared our hinge values
 **A second source for the rule.** `mohammedarab2022` uses the same rule, the same tool and the same settings (XFOIL, `Ncrit` 9, transition at 0.05) on the NACA 0012 at Re 1e6, with
 no flap and with a 5 deg flap at 0.70 chord. It compares at the same lift, and reports good agreement with its tunnel, mainly at low lift. Our margin gives its XFOIL curves (read by eye
 from its Fig. 15). In that case the lowest pressure is near the nose and not at the hinge.
+
+## 10. Second test of the margin: NACA 66(1)-012 (rule written before the first XFOIL run, 2026-12-29)
+
+Source: `kermeen1956a` (Report 47-7, the same tunnel, chord 3.30 in). Denis approved this check. The rule "same lift" was chosen after the result of the NACA 4412,
+so it needs a test that we did not see.
+
+- **Test values:** the line of the start of cavitation on the upper side in Fig. 5, at 0 to 7 deg, 40 ft/s, read from the scan. The report has no table of these values.
+- **Lift:** the measured wet lift of the same incidence at 41.2 ft/s (Re 1.185e6), corrected for the channel.
+- **Margin:** XFOIL at Re 1.185e6 with our settings (transition forced at 0.05, `Ncrit` 9), read at the lift of the test.
+- **Limit:** 0.15 in K at 0 to 4 deg (5 points). At 5 to 7 deg we report the difference and set no limit. The check passes when all 5 points are in the limit.

@@ -1,5 +1,6 @@
 """The reference table of the cavitation trial and its comparison."""
 
+import numpy as np
 import pytest
 from hydrosandbox_cfd import kermeen
 
@@ -44,3 +45,20 @@ def test_the_start_values_go_into_groups_of_one_speed():
     assert groups[1].speed == pytest.approx((28.05 + 28.22) / 2 * 0.3048)
     assert groups[1].k == pytest.approx((0.726 + 0.748) / 2)
     assert groups[1].re == pytest.approx(8e5 * (28.05 + 28.22) / 2 / 30.0)
+
+
+def test_the_second_section_goes_through_the_ordinates_of_the_source():
+    points = kermeen.points_66()
+    upper = points[: len(points) // 2 + 1][::-1]
+    assert upper[0] == pytest.approx((0.0, 0.0))
+    assert np.interp([0.005, 0.10, 0.45, 0.95], *upper.T) == pytest.approx(
+        [0.00906, 0.03496, 0.06, 0.00474], abs=5e-5)
+    x, y = upper[1]  # the nose starts as a circle of the radius of the source: y^2 = 2 r x
+    assert y**2 / (2.0 * x) == pytest.approx(0.00952, rel=0.03)
+    assert points[::-1] * [1.0, -1.0] == pytest.approx(points)
+
+
+def test_the_start_values_of_the_second_section():
+    assert list(kermeen.START_66) == [0.0, 1.0, 2.0, 3.0, 4.0, 5.0, 6.0, 7.0]
+    assert kermeen.START_66[0.0].k == pytest.approx(0.35, abs=0.01)  # the text of the source
+    assert kermeen.START_66[4.0] == (0.331, 0.953)

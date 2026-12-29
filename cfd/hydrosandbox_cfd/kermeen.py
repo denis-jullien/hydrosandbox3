@@ -8,12 +8,17 @@ a CFD case has the channel in its mesh. The limits are those of section 5 of the
 `START` has the cavitation numbers at which cavitation goes away on the upper side (Table IB, typed
 from the scan, pdf pages 78 and 79). The source takes these values, and not those where cavitation
 begins, as the measure of the start, because of the hysteresis.
+
+The names with `66` are of the second report, `kermeen1956a`: the NACA 66(1)-012 in the same tunnel.
+It has no table of the start of cavitation.
 """
 
 import itertools
 from typing import Any, NamedTuple
 
 import numpy as np
+from numpy.typing import NDArray
+from scipy.interpolate import CubicSpline
 
 CHORD = 0.0762
 """m (3.00 in)."""
@@ -101,6 +106,48 @@ class Start(NamedTuple):
     k: float
     """The mean of the rows of the group."""
     n: int
+
+
+RE_66 = 1.185e6
+"""41.2 ft / s."""
+NOSE_RADIUS_66 = 0.00952
+ORDINATES_66 = (
+    (0.5, 0.906), (0.75, 1.087), (1.25, 1.358), (2.5, 1.808), (5.0, 2.496), (7.5, 3.037),
+    (10.0, 3.496), (15.0, 4.234), (20.0, 4.801), (25.0, 5.238), (30.0, 5.568), (35.0, 5.803),
+    (40.0, 5.947), (45.0, 6.000), (50.0, 5.965), (55.0, 5.836), (60.0, 5.588), (65.0, 5.139),
+    (70.0, 4.515), (75.0, 3.767), (80.0, 2.944), (85.0, 2.083), (90.0, 1.234), (95.0, 0.474),
+    (100.0, 0.0),
+)
+"""x and y of the upper side, percent of the chord (Table I, scan, pdf page 4)."""
+
+
+class Start66(NamedTuple):
+    cl: float
+    """The wet lift at `RE_66`, corrected for the channel (data table I, scan, pdf page 18)."""
+    k: float
+
+
+START_66 = {
+    0.0: Start66(-0.002, 0.346), 1.0: Start66(0.091, 0.374), 2.0: Start66(0.184, 0.450),
+    3.0: Start66(0.247, 0.609), 4.0: Start66(0.331, 0.953), 5.0: Start66(0.416, 1.432),
+    6.0: Start66(0.503, 2.032), 7.0: Start66(0.582, 2.724),
+}
+"""Incidence, deg -> lift and K of the line "incipient cavitation" of the upper side, 40 ft / s. K
+is read from the drawn line of Fig. 5 (scan, 300 dpi); the scatter of the reading is below 0.003.
+The report gives no error of its own for the line."""
+
+
+def points_66(n: int = 120) -> NDArray[np.float64]:
+    """The section from the trailing edge over the upper side and back, with `2 n + 1` points.
+    Between the ordinates `y / sqrt(x)` is a cubic spline over `sqrt(x)`; at the nose it has the
+    value of the nose radius (choice)."""
+    x, y = np.array(ORDINATES_66).T / 100.0
+    root = np.sqrt(np.r_[0.0, x])
+    curve = CubicSpline(root, np.r_[np.sqrt(2.0 * NOSE_RADIUS_66), y / root[1:]])
+    s = np.sin(np.linspace(0.0, np.pi / 2.0, n + 1))  # sqrt(x): close points at both ends
+    upper = np.stack([s**2, s * curve(s)], axis=1)
+    upper[-1, 1] = 0.0
+    return np.concatenate([upper[::-1], upper[1:] * [1.0, -1.0]])
 
 
 def start_groups(alpha_deg: float) -> tuple[Start, ...]:
