@@ -1,0 +1,153 @@
+# Research brief: forces on a flapped hydrofoil section after cavitation starts
+
+Date: 2026-12-29. Status: draft. This brief is complete by itself. The reader does not need our code.
+
+## 1. The question
+
+**How do lift, drag and moment of a thick, cambered hydrofoil section with a trailing-edge flap change when it cavitates, at a cavitation number K of 0.5 to 1.4?**
+
+We need a rule or a table that we can use for a section that was not in the test. We also need its error.
+
+`K = (p - p_v) / (1/2 rho U^2)`: `p` is the static pressure at the depth of the foil, `p_v` the vapour pressure, `U` the speed. Some sources write sigma.
+
+## 2. Use
+
+A time simulator of foiling boats. It has strips along the span. Each strip reads lift, drag and moment from a table (incidence, flap, Reynolds number). The table has no cavitation now.
+The simulator tests flight controllers, so it must show the loss of lift, the rise of drag and the loss of flap effect at the correct speed.
+
+**Conditions:**
+
+| Boat, foil | Depth | Speed and K | Reynolds number |
+|---|---|---|---|
+| Large boat, main foil | 0.5 m | 25 kt: 1.23. 30 kt: 0.86. 35 kt: 0.63 | about 6.5e6 |
+| Small boat, front foil | 0.3 m | 8 m/s: 3.13. 10 m/s: 2.00. 12 m/s: 1.39 | about 0.7e6 |
+
+**Sections:**
+
+| Section | Thickness | Camber | Flap |
+|---|---|---|---|
+| Large boat, main foil | 14.4 % | 2.55 % | Hinge at 0.65 chord, plain, **open gap** |
+| Small boat, front foil | 16.0 % | 2.79 % | Hinge at about 0.6 chord, plain, **open gap** |
+| Elevators | 17.5 % | 1.21 % | None |
+| Rudders and struts | 17.8 % | 0 | None |
+
+**Not in this brief:** air from the surface (ventilation), tip vortex cavitation, erosion, noise, sections made for full cavitation.
+
+## 3. What is a good answer
+
+| Quantity | Limit for a prediction |
+|---|---|
+| Lift, as a part of the lift without cavitation | 0.05 |
+| Increase of drag | 20 %, or 0.005 where the increase is small |
+| Change of moment coefficient | 0.015 |
+
+These are the limits of our own checks. A rule with a larger error can be useful if the error is known. A rule with no test is not sufficient.
+
+## 4. What the tests show
+
+**4.1 No single curve fits all sections.** We divided K by the lift coefficient without cavitation. This scaling is our trial. It is not from a source. The table gives the part of the lift that stays:
+
+| K / lift without cavitation | NACA 4412, 4 and 8 deg | NACA 66(1)-012, 6 and 8 deg |
+|---|---|---|
+| 0.5 | 0.44 and 0.51 | - and 0.21 |
+| 0.7 | 0.71 and 0.73 | 0.30 and 0.42 |
+| 0.9 | 0.94 and 0.89 | 0.53 and - |
+
+One section at two angles: about 0.12 or less between the two values. Two sections: a factor of about 2.
+
+**4.2 A section with a flap was tested in cavitating flow.** NACA 64A309 (9 % thick), plain sealed flap, 25 % chord, Reynolds number 2.4e6, 0 deg incidence. Test: Baloga 1979. We have only two lift plots of it, in a handbook (Grumman, Fig. 3.3.5-1 and 3.3.5-2). Values read by eye:
+
+| Flap | Lift with no cavitation | K 0.90 | K 0.53 | K 0.33 | K 0.22 |
+|---|---|---|---|---|---|
+| 0 deg | 0.235 | 0.235 | 0.235 | 0.235 | 0.12 |
+| 2.5 deg | 0.375 | 0.375 | 0.375 | 0.33 | 0.115 |
+| 7.5 deg | 0.685 | 0.70 | 0.68 | 0.355 | 0.18 |
+| 10 deg | 0.83 | 0.86 | 0.72 | 0.395 | 0.21 |
+
+- **At K 0.53 this section keeps 87 % of its lift with 10 deg of flap, and all of it with 7.5 deg.** Our large boat is at K 0.63 at 35 kt.
+- Our calculation for the large boat finds the first cavitation at the flap hinge much earlier (flap 5.4 deg: at each lift at K 0.86).
+  The first cavitation and the loss of lift can thus be far apart. The handbook also says that the first effect on lift does not agree with the start of cavitation and "is not predictable".
+- This section is thinner than ours, has a smaller flap and has no gap. We do not know if ours behaves the same.
+
+**4.3 The steady range has a gap.** A cavity of about 0.75 to 1.33 chord moves strongly. Forces there are means of a shaking flow. The drag has its maximum near this state.
+
+## 5. What we tried
+
+| Method | Result |
+|---|---|
+| 2-D unsteady CFD (OpenFOAM, Schnerr-Sauer cavitation model), NACA 4412 | 8 points. Lift too low and drag too high at all of them. Mesh, time step, number of nuclei and surface tension do not explain it: the lift is still about 20 % too low at K 0.66 |
+| Panel method, cavity longer than 1.33 chord | Lift error up to 0.07, drag 5 to 22 % too high, same angle as the test. Two sections. Applies at K below about 0.4 to 0.5 |
+| Panel method with boundary layer, cavity on the foil | With start and length of the cavity from the test: K good, lift within 7 %, **drag 39 to 45 % too low**. With only K given: no result at 6 of 6 points, because the start of the cavity is not known |
+| Lowest pressure from XFOIL as the start of cavitation | 12 of 23 groups are more than 0.15 in K from the test (NACA 4412). NACA 66(1)-012: 3 of 5 |
+
+## 6. Research questions, most important first
+
+**Q1. Force tests with a flap in cavitating flow.** Which tests give lift, drag and moment against K for a section with a trailing-edge flap?
+Done when: the tables or plots of Baloga 1979 are found, and each other test of this type is listed with section, flap, gap, Reynolds number and range of K.
+
+**Q2. Force tests on thick sections.** Which tests give the same for sections of 12 to 18 % thickness with camber, at K 0.4 to 1.5?
+Done when: we have at least three more sections, or a clear statement that they do not exist.
+
+**Q3. A rule from one section to another.** Is there a published rule for the K at which lift falls, and for the loss after it, from shape or pressure distribution? Look also at propeller sections, pump blades, rudders and tidal turbines.
+Done when: a rule is found with a check on a section that was not used to make it, or none is found in these four fields.
+
+**Q4. The loss at the end of the cavity.** Which measurement or law gives the momentum loss (or drag) where a cavity closes on the foil?
+Done when: we have a law with its test, or measured boundary layers behind a cavity.
+
+**Q5. Where the cavity starts on a smooth, round nose and at a flap hinge.** Which rule gives the start when K is known? What does an open hinge gap change?
+Known: laminar separation is one rule (Franc and Michel 1985). It gave results at only 2 of 6 points for the NACA 4412 in our method.
+
+**Q6. CFD with proved forces.** Which published 2-D or 3-D CFD agrees with measured lift **and** drag at K 0.5 to 1.4, on a section that it was not adjusted to? Which model, mesh and cost?
+
+**Q7. Our own test.** What does it cost to test our section with its flap in a cavitation tunnel? Mohammed Arab 2022 used 3-D printed foils in the tunnel of the French naval academy (IRENav), with a force balance, at a Reynolds number of 1e6.
+What can logs of a boat at 30 to 35 kt give, and which sensors are necessary?
+
+## 7. Leads
+
+**To get (we do not have the full text):**
+
+| Source | Reason | State |
+|---|---|---|
+| Baloga, P. (1979). *Flapped hydrofoil tests: water tunnel tests of the NACA 64A-309 foil section fitted with an adjustable flap in fully-wetted and cavitating flows.* Caltech, GALCIT report HSWT 1131. NASA STAR number N79-33439, from its ADS code | Q1: lift, drag and moment with a flap. **The most important one** | Record only. Not in the record search of Caltech or of NASA. Try NTIS, DTIC, the Caltech library |
+| Jones, E. A. and MacKay, M. *Water tunnel tests on a NACA 16-309 section equipped with a simple, sealed flap.* Defence Research Establishment (Canada), about 1979 | Q1. The handbook says that its forces are for flow with no cavitation only | Not searched well. Try the DRDC publications |
+| Villeneuve, R. (1993). *Effects of viscosity on hydrofoil cavitation.* MIT, master's thesis | Q4: he measured boundary layers on a cavitating foil | On MIT DSpace. A person must download it |
+
+**Open, found on 2026-12-29, not yet evaluated:**
+
+| Source | Content |
+|---|---|
+| Layne (1976), DTNSRDC SPD-326-07, AD-A032272 | Q1: 3-D foils, NACA 16-309 and 64A309, flap up to 17.5 deg, incidence up to 12 deg, lift and drag against speed. The flap effect falls with speed at large flap angles. Depth is one chord, so the surface has an effect |
+| Baloga (1982), Caltech HSWT 1139 | NACA 66 (modified) and YS-920, smooth and rough. Tables of lift, drag and moment. Most points are near the start of cavitation, few are far below it |
+| Caltech HSWT 1142 (1987) | NACA 66 (modified), 0 to 6 deg, smooth and rough nose. Forces and pressure at 13 points, down to cavitating flow |
+| Wade (1964), Caltech E-79-6 | Section with a flat lower side. Lift, drag and moment against K, and cavity length |
+| Wade (1965), Caltech E-133.3 | Q5: flat plate with full cavity, 20 % flap, hinge gap up to 10 % of the chord. A gap lowers lift and moment at 20 deg of flap. Drag does not change |
+
+**Read already, do not search again:** Kermeen 1956 (47-5 and 47-7), Kinnas and Fine 1993, Fine 1992, Brewer 1995, Brewer and Kinnas 1997, Krishnaswamy 2000, Kinnas 2003, Sun 2008 (UT Austin 08-2: no search for the cavity start in 2-D),
+Pellone 2000, Vaz 2005, Shen and Dimotakis 1989, Srivastava 2024, Ji 2013, Vernengo 2017, Brennen 2014, Mohammed Arab 2022 (start of cavitation only), the Grumman hydrofoil handbook.
+
+## 8. Rules for the research
+
+1. Give author, year, title, page, and figure or table number for each number.
+2. Keep measured and calculated values apart. Say which one each number is.
+3. For each test give: section, chord, flap, gap, Reynolds number, roughness, wall correction, and which pressure defines K (vapour or measured in the cavity). The two differ.
+4. Say when a flow is not steady, and if the forces are means.
+5. If the full text was not read, say so. An abstract is a lead, not a source.
+6. Do not fill a gap with an estimate. "Not found", with the places searched, is a good result.
+7. Do not go around a site that refuses automatic reading. List the document, and a person will get it.
+
+## 9. What to deliver
+
+1. A table of all force tests found, with the items of rule 3 and the range of K.
+2. One short answer for each question: found, partly found or not found, with sources.
+3. The files, or the exact place to get them.
+4. The three best next steps, with reasons.
+
+## 10. What we do with the answer
+
+| Result | Next step |
+|---|---|
+| Q1 gives Baloga 1979 | Read the values. Check first if one rule fits the 4412, the 66(1)-012 and the flapped 64A309, with one section kept out of the fit |
+| Q3 gives a tested rule | Check it on our data, then use it with its error |
+| Q4 and Q5 give laws | Add them to our panel method. Repeat the same gates, with the same limits |
+| Q6 gives a proved CFD method | Repeat its case first, then our section with its flap |
+| Nothing for Q1 to Q6 | Q7: test our own section. Until then the simulator shows the margin and a warning, and no force |
