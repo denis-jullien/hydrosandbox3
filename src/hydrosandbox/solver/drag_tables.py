@@ -16,9 +16,9 @@ engine copies the arrays of `StripTables`. `StripDrag` is the section drag that 
 from __future__ import annotations
 
 import math
-from collections.abc import Iterator
+from collections.abc import Iterator, Sequence
 from dataclasses import dataclass
-from typing import Final, NamedTuple
+from typing import Final, NamedTuple, Protocol
 
 import numpy as np
 from numpy.typing import ArrayLike, NDArray
@@ -313,9 +313,19 @@ def _hinge_text(hinge: float | None) -> str:
     return "none" if hinge is None else f"{hinge:g}"
 
 
+class TableOfSection(Protocol):
+    """What the matching of the tables to the strips reads of a table (`SectionTable`,
+    `cavitation_tables.CavitationTable`)."""
+
+    @property
+    def section(self) -> str: ...
+    @property
+    def hinge_x_over_c(self) -> float | None: ...
+
+
 def _table_for(
     part: LiftingPart, airfoil: Airfoil, hinge_of_flap: float | None,
-    tables: tuple[SectionTable, ...]
+    tables: Sequence[TableOfSection]
 ) -> int:
     """The index in `tables` of the table of the airfoil `airfoil` of `part` (an airfoil of a run
     of `Shape.airfoils`), for a strip that has the flap with hinge `hinge_of_flap` (None: no
@@ -397,7 +407,7 @@ def strip_runs(lay: Layout, part: int) -> Iterator[tuple[int, AirfoilRun, float]
 
 
 def match_strips(
-    craft: Craft, lay: Layout, found: tuple[SectionTable, ...]
+    craft: Craft, lay: Layout, found: Sequence[TableOfSection]
 ) -> tuple[NDArray[np.int64], NDArray[np.float64], dict[tuple[int, int], None]]:
     """The matching of the strips of `lay` to the tables `found` (the rule of `strip_tables`):
     `strip_table (S, 2)`, `strip_mix (S,)` and the used pairs `(part, table)` in order of first

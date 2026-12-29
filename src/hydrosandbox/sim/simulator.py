@@ -136,6 +136,7 @@ from hydrosandbox.sim.appendages import (
     waterline_items,
 )
 from hydrosandbox.sim.body import cg_of, mass_matrix, pose_step, quaternion, rotation
+from hydrosandbox.sim.cavitation import cavitation_check
 from hydrosandbox.sim.hulls import HULL_NOT_IN_FLIGHT_KIND, flight_hulls
 from hydrosandbox.sim.propulsion import PropellerItem, carried_notes, propeller_items
 from hydrosandbox.sim.sea_report import foil_fit_points, points_above_sea, sea_record
@@ -833,7 +834,7 @@ class _ViscousLoads(NamedTuple):
 
 def build(craft: Craft, mesh: Mesh, solve: Solve, *, device: str | None = None,
           store: Store | None = None, sensors: SensorSuite | None = None,
-          hulls: bool = True) -> Simulator:
+          hulls: bool = True, cavitation: bool = False) -> Simulator:
     """The simulator of `craft` with `mesh` and `solve` on the engine `solve.engine` (design
     19.27, decision 1; design 6.8): `"warp"` (the default) runs the cases on the GPU in fp32, on
     the CUDA device `device` of Warp (None: `"cuda:0"`); `"reference"` runs them with the fp64
@@ -875,9 +876,17 @@ def build(craft: Craft, mesh: Mesh, solve: Solve, *, device: str | None = None,
     `hull_not_in_flight`. A captive case, a prescribed march, a trim and `linearize` read no hull,
     so a simulator with `hulls=True` and one with `hulls=False` can fly the same trim. Refused
     (`InvalidDefinition`, field `hulls`): a value that is not a bool.
+
+    `cavitation`: True adds the cavitation warning to the health lines of each flight step
+    (`sim.cavitation`): "cavitation starts" and "the lift may fall". It changes no force and no id,
+    so a simulator with it and one without can fly the same trim. A captive case, a prescribed
+    march, a trim and `linearize` have no warning. The store must have the cavitation tables of the
+    sections: the refusal (`MissingKeys`) gives the command that makes them. Refused
+    (`InvalidDefinition`): a value that is not a bool, a solve with no section tables or with
+    `free_surface="none"`, and a store with no folder.
     """
     return Simulator(craft, mesh, solve, device=device, store=store, sensors=sensors,
-                     hulls=hulls)
+                     hulls=hulls, cavitation=cavitation)
 
 
 def _cg_of(
@@ -915,9 +924,11 @@ class Simulator:
 
     def __init__(self, craft: Craft, mesh: Mesh, solve: Solve, *,
                  device: str | None = None, store: Store | None = None,
-                 sensors: SensorSuite | None = None, hulls: bool = True) -> None:
+                 sensors: SensorSuite | None = None, hulls: bool = True,
+                 cavitation: bool = False) -> None:
         site = caller_site()
         check_type("build", "hulls", hulls, bool, site)
+        check_type("build", "cavitation", cavitation, bool, site)
         check_type("build", "craft", craft, Craft, site)
         check_type("build", "mesh", mesh, Mesh, site)
         check_type("build", "solve", solve, Solve, site)
@@ -938,7 +949,8 @@ class Simulator:
                     parts=[part for _, part in missing],
                 )
         self._sensors = sensors
-        self._device, self._with_hulls = device, hulls  # for `with_ventilation`
+        # For `with_ventilation` and `with_cavitation`.
+        self._device, self._with_hulls, self._with_cavitation = device, hulls, cavitation
         engine = solve.engine
         if device is not None and not isinstance(device, str):
             raise refused(
@@ -1090,6 +1102,9 @@ class Simulator:
             (HULL_NOT_IN_FLIGHT_KIND.line(
                 found.note, subject=tuple(hull.name for hull in craft.hulls)),)
             if found.note else ())
+        # The cavitation warning of a flight: only `advance` reads it.
+        self._cavitation, self._cavitation_notes = (
+            cavitation_check(craft, self._layout, solve, store, site) if cavitation else (None, ()))
         self._id = _identity(self.document())
         # The ids of a trim and of a state or a command of this simulator (`TRIM_IDS`,
         # `STATE_IDS`): made one time, so that the check of `advance` is one comparison.
@@ -1120,13 +1135,25 @@ class Simulator:
     def with_ventilation(self, setting: str) -> Simulator:
         """This simulator when its `Solve.ventilation` is `setting`, else a new build with that
         setting and with the craft, the mesh, the device, the store, the sensors and the choice of
-        the hulls of this one. The `Solve` refuses an unknown setting. A state or a trim of this
-        simulator is not one of the new simulator: the flow id has the setting."""
+        the hulls and of the cavitation warning of this one. The `Solve` refuses an unknown setting.
+        A state or a trim of this simulator is not one of the new simulator: the flow id has the
+        setting."""
         solve = self._solve.with_(ventilation=setting)
         if solve.ventilation == self._solve.ventilation:
             return self
         return Simulator(self._craft, self._mesh, solve, device=self._device, store=self._store,
-                         sensors=self._sensors, hulls=self._with_hulls)
+                         sensors=self._sensors, hulls=self._with_hulls,
+                         cavitation=self._with_cavitation)
+
+    def with_cavitation(self, on: bool) -> Simulator:
+        """This simulator when its choice of the cavitation warning is `on`, else a new build with
+        that choice and the same other arguments. The ids are the same, so the new simulator can fly
+        a trim of this one."""
+        if on == self._with_cavitation:
+            return self
+        return Simulator(self._craft, self._mesh, self._solve, device=self._device,
+                         store=self._store, sensors=self._sensors, hulls=self._with_hulls,
+                         cavitation=on)
 
     @property
     def craft(self) -> Craft:
@@ -1296,6 +1323,7 @@ class Simulator:
             owner=self,
             straight_wake_below_ms=self._solve.straight_wake_below_ms,
             air=self._air,
+            cavitation=self._cavitation,
         )
 
     def linearize(self, trim: Trim) -> Jacobian:
@@ -1546,7 +1574,7 @@ class Simulator:
         # The build notes that each `Outputs` gets: those of the build, the march note and the
         # fp32 note of the engine (ruling H13), as they are (records, no text).
         notes = (*self._build_notes, *self._march_notes, *self._hull_notes,
-                 *self._engine.health_lines)
+                 *self._cavitation_notes, *self._engine.health_lines)
         before = sensor_start(state)
         out = advance(state, command, outside, notes, sea, self._sea_fit, start_air)
         return out if before is None else with_samples(state, before, out, sea)

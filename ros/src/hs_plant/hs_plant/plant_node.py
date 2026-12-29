@@ -5,14 +5,15 @@ core.
     ros2 run hs_plant plant --ros-args -p run:=<run file> [-p mode:=lockstep]
 
 Parameters: `run` (the path of the run file; necessary), `mode` (`"realtime"` or `"lockstep"`),
-`realtime_factor` (1.0), `command_timeout_s` (0.2) and `sea_fade_s` (5.0) of `Plant`, and
+`realtime_factor` (1.0), `command_timeout_s` (0.2) and `sea_fade_s` (5.0) of `Plant`,
 `ventilation` (`""`, the default: the run file decides; `"on"` or `"off"`:
 `plant.with_ventilation`; a bool is taken as `"on"` or `"off"`, because `-p ventilation:=on` of
-a command line is a bool). The run file is loaded in the constructor: a run file or a parameter
-that is not valid stops the node at start with the reason (`main` writes it and gives the exit
-code 1). At the end of the start the
-node makes the warm step of the core (`Plant.warm`, ruling P19): one throwaway step, so that the
-first real step of the process is in time; its wall time goes to the log.
+a command line is a bool), and `cavitation` (the same values: `plant.with_cavitation`, the
+cavitation warning on `/diagnostics`). The run file is loaded in the constructor: a run file or a
+parameter that is not valid stops the node at start with the reason (`main` writes it and gives the
+exit code 1). At the end of the start the node makes the warm step of the core (`Plant.warm`, ruling
+P19): one throwaway step, so that the first real step of the process is in time; its wall time goes
+to the log.
 
 Pacing:
 
@@ -122,7 +123,7 @@ from hs_plant.convert import (
 from hs_plant.diagnostics import DiagnosticsPace
 from hs_plant.entry import run_node
 from hydrosandbox.errors import HsError
-from hydrosandbox.plant import Plant, StepRecord, load_run, with_ventilation
+from hydrosandbox.plant import Plant, StepRecord, load_run, with_cavitation, with_ventilation
 from hydrosandbox.sim.ventilation import VENTILATION_ENDED_KIND
 
 __all__ = [
@@ -207,10 +208,13 @@ class PlantNode(Node):
             raise StartFailure(f"mode={mode!r}; give one of {', '.join(_MODES)}")
         if not (math.isfinite(factor) and factor > 0.0):
             raise StartFailure(f"realtime_factor={factor!r}; give a finite value above 0")
-        ventilation = self._ventilation_setting()
+        ventilation = self._switch("ventilation")
+        cavitation = self._switch("cavitation")
         run = load_run(path)
         if ventilation:
             run = with_ventilation(run, ventilation)
+        if cavitation:
+            run = with_cavitation(run, cavitation == "on")
         self._run = run
         self._run_file = Path(path).expanduser().resolve()  # the file that load_run loads
         self._mode = mode
@@ -284,14 +288,14 @@ class PlantNode(Node):
         self._publish_sea()
         self._publish_ventilation(self._plant.record)
 
-    def _ventilation_setting(self) -> str:
-        """The parameter `ventilation`: "", "on" or "off" (module docstring)."""
-        given = self.declare_parameter("ventilation", "",
-                                       ParameterDescriptor(dynamic_typing=True)).value
+    def _switch(self, name: str) -> str:
+        """The parameter `name` (`ventilation`, `cavitation`): "", "on" or "off" (module
+        docstring)."""
+        given = self.declare_parameter(name, "", ParameterDescriptor(dynamic_typing=True)).value
         if isinstance(given, bool):
             return "on" if given else "off"
         if given not in ("", "on", "off"):
-            raise StartFailure(f"ventilation={given!r}; give on or off, or no value (the run "
+            raise StartFailure(f"{name}={given!r}; give on or off, or no value (the run "
                                "file decides)")
         return str(given)
 

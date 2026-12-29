@@ -61,10 +61,10 @@ def test_a_second_store_gets_an_on_disk_kind_and_not_another_kind(tmp_path):
 
 
 def test_default_on_disk_is_the_module_constant(tmp_path):
-    # the drag tables of design 6.5 (Task 6); the read, the cuts and the blends of a solid part
+    # the drag tables of design 6.5 (Task 6), the cavitation tables (design 2026-12-28, 17); the read, the cuts and the blends of a solid part
     # (Task 8); stage 4, Task 1: a distance (I.32), a trim, a linear model, a case result
-    assert ON_DISK == ("reference", "reference_distance", "drag_table", "solid_read", "solid_cut",
-                       "solid_blend", "trim", "linear_model", "case_result",
+    assert ON_DISK == ("reference", "reference_distance", "drag_table", "cavitation_table",
+                       "solid_read", "solid_cut", "solid_blend", "trim", "linear_model", "case_result",
                        "hull_tables", "hull_wave_tables")
     s = Store(tmp_path)
     for kind in ON_DISK:

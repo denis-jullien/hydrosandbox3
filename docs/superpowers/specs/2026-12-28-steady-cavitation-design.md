@@ -694,3 +694,26 @@ There is no time delay and no factor.
 
 **Known limits.** Those of section 16: sealed gaps, sections thicker than the tests, two dimensions for the pressure, a rule that did not pass its limit. The depth of a strut strip is that of its place at rest: near the surface the error of `K` is a few per cent.
 The tip vortex, the junctions, the pods and the propellers can cavitate first. The warning does not see them.
+
+### 17.1 Result (2026-12-29)
+
+Built on the local branch. The table of the maker: 6 rows, not 3. `K_start` is kept as the highest `-Cp` of four zones (front and rear of each side, the border at 0.30 chord) and the reader takes the highest of the four.
+Reason: the place of the lowest pressure goes from the nose to the hinge when the flap turns, and one row had an error of up to 0.19 there.
+
+| Limit | Result |
+|---|---|
+| 1, `K_fall` | **Good.** 4640 points for each side on the 9 sections of the two boats: largest error 0.029, median 0.0007 or less for each section |
+| 1, `K_start` | **Miss.** 376 of 4640 points past the limit (8 %), 372 of them on the three sections with a flap; largest error there 0.18 |
+| 2 | **Good.** POC, start: 2.26 deg (section 16.1: 2.36) at 30 kt, -0.48 (-0.45) at 35 kt. Fall: 5.96 (5.92) at 30 kt, 0.16 (-0.25) at 35 kt. Largest difference 0.41 deg |
+| 3 | **Good with no line** (0.24 ms), **miss with lines** (0.28 ms). A step of the POC takes 4.2 ms |
+| 4 | **Good.** 80 steps of the POC and of the MiniPOC with a sway of 0.5 m/s: the same strip forces, bit for bit |
+
+**The miss of `K_start`.** A finer flap axis does not remove it. The pressure peak at the corner of the hinge in XFOIL is not smooth over the flap angle: at lift 0.8 it jumps by 0.1 to 0.35 at some angles (steps of 0.5 deg; probable cause: the panel points move over the corner). The flap of XFOIL has a sharp corner and no gap; the real one has a gap.
+So the message "cavitation starts" has an error of up to about 0.2 in `K` when the peak is at the hinge. The message "the lift may fall" does not read the corner and does not have this error.
+
+**A flight.** The POC at 35 kt, 1.0 m, both flaps down by 4 deg from 0.25 s to 1.0 s with no controller: no line at the trim. In the motion after that, the front foil starts to cavitate at 1.58 s, on 6 % of its area. The elevators start at 1.84 s and have the second message on 7 % of their area.
+At the trim of 40 kt (outside the speed band) the front foil, the struts, the elevators and the rudders have the first message, and the struts, the elevators and the rudders have the second one.
+
+**Memory.** The first version of the pressure reader took 6 GB on one section and the limit of the job stopped it: XFOIL printed `NaN` without end. The reader now uses the guarded runner of the hinge moment: 0.3 s for a sweep in place of 22 s, and the test of section 15 gives the same output, line for line.
+
+**Tests.** The whole core tier: 5206 passed, 3 failed; the three are corrected and their files passed again (556 passed). CFD tier 224 passed, the tests with XFOIL 9 passed, the ROS tests of the changed parts 16 passed (not the whole ROS tier).

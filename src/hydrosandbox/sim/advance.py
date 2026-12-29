@@ -831,7 +831,8 @@ class Outputs:
     - `mass_rigid`: `M` of the step; `mass_added`: `Ma` of the state (`WrenchMatrix`).
     - `health_lines`: the health lines of the call (`hydrosandbox.health.HealthLine`): the lines
       of the actuators, of the engine, of the section tables of the step (stall, Reynolds
-      number, flap angle: `DragCheck`), of the hinge value (`HingeCheck`), of the struts at the
+      number, flap angle: `DragCheck`), of the hinge value (`HingeCheck`), of the cavitation
+      (`sim.cavitation`, with `hs.build(..., cavitation=True)`), of the struts at the
       waterline, of the propellers (`propeller_loads`), of the fit points above the sea, of a
       speed outside the speed range of the solve (`speed_line`) and of a fault, each a line of
       the step `step`; then the build notes of the simulator as they are (`Result.health` has
@@ -1675,6 +1676,9 @@ def advance(
             flap_section_nm, hinge_lines = state._context.flap_section(flow.drag, angles,
                                                                        flow.strip_wet)
             table_lines = (*table_lines, *hinge_lines)
+            if state._context.cavitation is not None and pose is not None:
+                table_lines = (*table_lines, *state._context.cavitation.lines(
+                    flow.drag, angles, pose, flow.strip_wet, air))
         flow_wrench = terms.add_to(flow_wrench)
         if terms.appendages is not None and viscous is not None:
             np.add.at(viscous, table.junction_parts, terms.appendages.junction_wrench)

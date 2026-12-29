@@ -107,7 +107,7 @@ import math
 from collections.abc import Mapping
 from dataclasses import dataclass, replace
 from types import MappingProxyType
-from typing import TYPE_CHECKING, Any, Final, Literal
+from typing import TYPE_CHECKING, Final, Literal
 
 import numpy as np
 from numpy.typing import NDArray
@@ -120,6 +120,7 @@ from hydrosandbox.handles import Signal
 from hydrosandbox.health import HealthLine, Kind
 from hydrosandbox.mesh.mesh import Mesh
 from hydrosandbox.mesh.solve import Solve
+from hydrosandbox.sim.group_frames import GroupFrames
 from hydrosandbox.sim.ventilation_limits import (
     COVER_RAD,
     START_MARGIN,
@@ -431,7 +432,7 @@ class FlightAir:
                 feed, thickness_m=float(thick[feed.low] * lay.strip_chord_m[feed.low]))
         self.strip_unit = self._unit.view()  # (S,): the unit of each strip, read-only
         self.strip_unit.flags.writeable = False
-        self._last_angles: tuple[tuple[float, ...], tuple[Array, Array]] | None = None
+        self._frames = GroupFrames(lay)
 
     def _make_units(self, lay: Layout, struts: list[bool], cuts: dict[int, list[float]]) -> None:
         names: list[str] = []
@@ -599,21 +600,10 @@ class FlightAir:
                           bool(state.user[u]))
             for u, name in enumerate(self.names)})
 
-    def _frames(self, angles: Mapping[Signal, float]) -> tuple[Array, Array]:
-        """The rotation (G, 3, 3) and the position (G, 3) of each group at the joint angles."""
-        lay = self._lay
-        key = tuple(float(angles.get(s, 0.0)) for s in lay.joint_signals)
-        if self._last_angles is None or self._last_angles[0] != key:
-            joints = dict(zip(lay.joint_signals, key, strict=True))
-            made: list[Any] = [lay.frames.motion_arrays(f, joints) for f in lay.group_frames]
-            self._last_angles = (key, (np.array([m[0] for m in made]),
-                                       np.array([m[1] for m in made])))
-        return self._last_angles[1]
-
     def _depths(self, angles: Mapping[Signal, float], pose: Pose) -> tuple[Array, Array]:
         """The depth of the points of `_make_points`, and the sine of the angle between the span
         line of each unit and the plane (U,)."""
-        rotation, position = self._frames(angles)
+        rotation, position = self._frames.at(angles)
         down = pose.down @ rotation  # (G, 3): the down vector in the axes of each group
         return (pose.z0_m + (position @ pose.down)[self._group]
                 + np.einsum("ij,ij->i", self._rest, down[self._group]),
@@ -627,7 +617,7 @@ class FlightAir:
         read at two strips of each lifting part (`SEA_PLACES`). The axes of a strip are those at
         rest, also for a strip that the cut moves: on a strut with a twist this is an error of the
         size of the twist between the two places."""
-        rotation, position = self._frames(angles)
+        rotation, position = self._frames.at(angles)
         # The motion of each group at its origin, in its own axes: (G, 6).
         p, q, r = nu[3:].tolist()
         turning = np.array(((0.0, r, -q), (-r, 0.0, p), (q, -p, 0.0)))  # x @ turning = w x x

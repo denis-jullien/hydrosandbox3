@@ -22,7 +22,8 @@ line of the run file in its text: an `HsError` keeps its class, another error be
 is in the traceback).
 
 `with_ventilation(run, setting)` gives a run with another `Solve.ventilation`: the start of a plant
-can set it, and the run file does not change.
+can set it, and the run file does not change. `with_cavitation(run, on)` does the same for the
+cavitation warning (`hs.build(..., cavitation=)`).
 """
 
 from __future__ import annotations
@@ -60,6 +61,7 @@ __all__ = [
     "Run",
     "findings_of",
     "load_run",
+    "with_cavitation",
     "with_ventilation",
 ]
 
@@ -243,6 +245,14 @@ def with_ventilation(run: Run, setting: str) -> Run:
     trim = simulator.trim_problem(motion=case.motion, ties=case.ties).solve(
         case.pins, guess=case.guess)
     return replace(run, simulator=simulator, trim=trim)
+
+
+def with_cavitation(run: Run, on: bool) -> Run:
+    """`run` with the cavitation warning (`sim.cavitation`) when `on` is True, else without it:
+    `run` itself when it is so, else a run on `Simulator.with_cavitation(on)`. The warning
+    changes no id, so the trim and the other fields of the run stay."""
+    simulator = run.simulator.with_cavitation(on)
+    return run if simulator is run.simulator else replace(run, simulator=simulator)
 
 
 def _refused(file: Path, problem: str) -> InvalidDefinition:

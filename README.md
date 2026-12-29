@@ -2319,6 +2319,7 @@ with tempfile.TemporaryDirectory() as folder:
   | `linear_model` | `sim.linear_model` | the key of its trim | disk |
   | `case_result` | `sim.prescribed` | the same layers, the three solve ids, the document of the case at full precision, the engine, the platform, the code id | disk |
   | `drag_table` | `make-tables` (`hs.build` with `tables="kept"` reads it) | "The drag tables step" | disk |
+  | `cavitation_table` | `make-tables` (`hs.build` with `cavitation=True` reads it) | the section, the hinge, the axes, the transition, the version of the maker | disk |
   | `solid_read`, `solid_cut`, `solid_blend` | the mesh of a part cut from a solid | the file, the place, the version of the maker | disk |
   | `reference`, `reference_distance` | `hs.reference.read`, `hs.reference.distances` | the file, the settings, the version of the maker | disk |
 
@@ -3165,6 +3166,19 @@ The limits of the model:
 - Cavitation is only in the start limit of a strut.
 
 The checks are in `docs/validation/ventilation.md`.
+
+**The cavitation warning.** `hs.build(..., store=..., cavitation=True)` adds two health lines to the
+steps of a flight, for each strut and foil part: `cavitation_starts` (the pressure on a strip goes
+below the vapour pressure) and `cavitation_lift_may_fall` (the vapour can cover so much of the
+low-pressure side that the lift falls). **It changes no force: the simulator has no loads with
+cavitation.** The second line is an estimate, from a rule of the Navy that did not pass its test
+here. The line `cavitation_not_known` says that the lift of a strip is outside the table. The build
+needs section tables, a free surface and the cavitation tables in the store; when a table is
+missing, the error gives the `make-tables` command. The warning is off by default, and it changes no
+id, so a trim made without it is good with it. It costs about 0.25 ms for each step. It does not see
+the tip vortex, the junctions, the pods, the propellers and the gap of a flap. The ROS plant has the
+launch argument `cavitation:=on`. The design and the checks are in
+`docs/superpowers/specs/2026-12-28-steady-cavitation-design.md`, section 17.
 
 `hs.reference.distances(craft, mesh, tolerance_m=...)` measures each foil, strut and pod of the
 mesh against the references of the craft. With a craft, a foil or a strut that `match` does not

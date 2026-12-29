@@ -451,24 +451,32 @@ def keep_table(store: Store, job: TableJob, table: SectionTable) -> None:
     store.put(KIND, job.key, table.file_arrays(), job_document(job))
 
 
-def write_jobs(jobs: Iterable[TableJob], folder: Path) -> Path:
-    """Write `jobs` to a file in `<folder>/jobs/`, with the store folder `folder`, and give its
+def write_jobs(jobs: Iterable[TableJob], folder: Path, *, kind: str = KIND) -> Path:
+    """Write `jobs` to a file in `<folder>/jobs/`, with the store folder `folder` and the kind of
+    the tables to make (`KIND`, or that of `cavitation_tables`; `jobs_kind` reads it), and give its
     path. The name of the file comes from the keys of the jobs. A relative `folder` is made
     absolute (from the working folder, as `Store` does): the maker runs in the folder of the pixi
     manifest, so the file names the folder in full."""
     items = list(jobs)
-    path = jobs_path(items, folder)
+    path = jobs_path(items, folder, kind=kind)
     path.parent.mkdir(parents=True, exist_ok=True)
-    doc = {"store": str(path.parents[1]), "jobs": [job_document(job) for job in items]}
+    doc = {"store": str(path.parents[1]), "kind": kind,
+           "jobs": [job_document(job) for job in items]}
     path.write_text(json.dumps(doc, indent=1) + "\n", encoding="utf-8")
     return path
 
 
-def jobs_path(jobs: Iterable[TableJob], folder: Path) -> Path:
+def jobs_path(jobs: Iterable[TableJob], folder: Path, *, kind: str = KIND) -> Path:
     """The path of the file that `write_jobs` writes for `jobs` and the store folder `folder`
     (made absolute from the working folder). It writes nothing."""
     keys = (job.key for job in jobs)
-    return Path(folder).expanduser().absolute() / JOBS_FOLDER / f"{KIND}-{key_of(*keys)}.json"
+    return Path(folder).expanduser().absolute() / JOBS_FOLDER / f"{kind}-{key_of(*keys)}.json"
+
+
+def jobs_kind(path: Path) -> str:
+    """The kind of the tables that a file of `write_jobs` asks for. A file with no kind asks for
+    section tables (`KIND`)."""
+    return str(json.loads(Path(path).read_text(encoding="utf-8")).get("kind", KIND))
 
 
 def read_jobs(path: Path) -> tuple[Path, tuple[TableJob, ...]]:

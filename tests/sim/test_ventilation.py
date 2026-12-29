@@ -1103,7 +1103,7 @@ def test_the_angle_of_a_strut_through_the_surface_is_that_of_the_strips_of_the_c
                 lay.strip_part == lay.part_names.index(name)]
             assert part.mean() == pytest.approx(wet, abs=0.08) and part.min() > 0.0
             # The strip points are those of the engine.
-            rotation, position = rule._frames(angles)
+            rotation, position = rule._frames.at(angles)
             found = rule._legs.points(pose.down @ rotation, pose.z0_m + position @ pose.down)
             assert found is not None
             strips, at = rule._legs.strips[found[0]], found[1][found[0]]
@@ -1146,7 +1146,7 @@ def test_a_strut_that_the_plane_does_not_cut_keeps_its_rest_points(state, roll_d
     made = cut(lay, rest, pose)
     assert not made.spans
     assert np.array_equal(wet_geometry(lay, rest, made).strip_point, lay.strip_point)
-    rotation, position = rule._frames({})
+    rotation, position = rule._frames.at({})
     assert rule._legs.points(pose.down @ rotation, pose.z0_m + position @ pose.down) is None
     nu = [SPEED_MS, 0.3, 0.0, 1.0, 0.0, 0.2]
     flight = _Flight(rule)

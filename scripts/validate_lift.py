@@ -265,11 +265,12 @@ def _craft(name: str, lift: str, engine: str = "reference") -> tuple[Any, Any]:
 
 def stated_kinds() -> tuple[Any, ...]:
     """The kinds of origin `"build"` that `run_lines` keeps: `WAVE_PART_UNSTEADY_KIND`,
-    `HULL_NOT_IN_FLIGHT_KIND` and `FP32_DIFFERS_KIND` (ruling H19).
+    `HULL_NOT_IN_FLIGHT_KIND`, `CAVITATION_TABLE_HOLES_KIND` and `FP32_DIFFERS_KIND` (ruling H19).
 
-    These three kinds have the origin "build", but they are stated limits of a run, not notes of
+    These four kinds have the origin "build", but they are stated limits of a run, not notes of
     the build of the tables: the steady wave part in unsteady motion (the wave model in a march
-    or a flight step with "wave"), the hulls that a flight does not put in the water, and the fp32
+    or a flight step with "wave"), the hulls that a flight does not put in the water, the empty
+    cells of the cavitation tables of a flight with the cavitation warning, and the fp32
     test solve of the Warp engine outside its band.
     They are the only lines of origin "build" that are not in `Simulator._build_notes`, so the
     selection of `run_lines` is that of the old set difference with the build notes.
@@ -277,9 +278,11 @@ def stated_kinds() -> tuple[Any, ...]:
     not name it. The import is in the function, as in the other functions of this script."""
     from hydrosandbox.sim.hulls import HULL_NOT_IN_FLIGHT_KIND
     from hydrosandbox.sim.simulator import FP32_DIFFERS_KIND
+    from hydrosandbox.solver.cavitation_tables import CAVITATION_TABLE_HOLES_KIND
     from hydrosandbox.solver.reference.waves import WAVE_PART_UNSTEADY_KIND
 
-    return (WAVE_PART_UNSTEADY_KIND, FP32_DIFFERS_KIND, HULL_NOT_IN_FLIGHT_KIND)
+    return (WAVE_PART_UNSTEADY_KIND, FP32_DIFFERS_KIND, HULL_NOT_IN_FLIGHT_KIND,
+            CAVITATION_TABLE_HOLES_KIND)
 
 
 def run_lines(lines: Iterable[Any]) -> tuple[Any, ...]:

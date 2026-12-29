@@ -18,6 +18,9 @@ it under the key of the job (`<store>/drag_table/<key>.npz`, the table file of `
   (`xtr` `trip_x_over_c` of the job on the two sides), `n_crit` of the job, the NeuralFoil model
   `TABLE_MODEL` (numbers of design 19.36).
 
+A jobs file of the kind `cavitation_table` (`hs.build(..., cavitation=True)` writes it) asks for
+the cavitation tables of the same sections: XFOIL makes them (`main_cavitation`).
+
 The flap is `aerosandbox.Airfoil.add_control_surface(deflection=<deg, down positive>,
 hinge_point_x=<hinge>)`. A positive flap angle of `hs` moves the trailing edge toward the lower
 side, so the two signs are the same; the script checks it with `cl` and stops when it fails.
@@ -84,6 +87,7 @@ import numpy as np
 sys.path.insert(0, str(Path(__file__).resolve().parent))  # the runner of XFOIL is beside this file
 import xfoil_hinge
 from hydrosandbox_cfd.shape import flap_shape, hinge_point  # pyright: ignore[reportMissingImports]
+from section_pressure import wet_flow
 
 import hydrosandbox as hs
 from hydrosandbox.definition.section_table import (
@@ -96,9 +100,19 @@ from hydrosandbox.definition.section_table import (
     table_flap_axis,
     table_re_axis,
 )
+from hydrosandbox.solver.cavitation_tables import KIND as CAVITATION_KIND
+from hydrosandbox.solver.cavitation_tables import (
+    LIMITS,
+    CavitationTable,
+    cavitation_axes,
+    cavitation_key,
+    keep_cavitation,
+    kept_cavitation,
+)
 from hydrosandbox.solver.drag_tables import branch_of
 from hydrosandbox.solver.table_jobs import (
     TableJob,
+    jobs_kind,
     keep_table,
     kept_table,
     read_jobs,
@@ -283,10 +297,55 @@ def make_table(job: TableJob) -> hs.SectionTable:
     )
 
 
+def make_cavitation(job: TableJob) -> CavitationTable:
+    """The cavitation table of `job` (`hydrosandbox.solver.cavitation_tables`): one sweep of XFOIL
+    for each flap angle and Reynolds number, in threads."""
+    flaps, re = cavitation_axes(job)
+    env = {k: v for k, v in os.environ.items() if k not in ("DISPLAY", "WAYLAND_DISPLAY")}
+    env["LD_PRELOAD"] = str(xfoil_hinge.preload_library())
+
+    def one(cell: tuple[float, float]) -> np.ndarray:
+        flap, reynolds = cell
+        wet = wet_flow(job.airfoil, job.hinge_x_over_c, math.degrees(flap), reynolds,
+                       TABLE_ALPHA_DEG, env, nose_at_no_flap=False)
+        rows = np.full((1 + len(LIMITS), TABLE_ALPHA_DEG.size), np.nan)
+        rows[:, : wet.cl.size] = wet.cl, *wet.peaks, wet.fall, wet.fall_low
+        return rows
+
+    workers = max(1, min(MAX_WORKERS, (os.cpu_count() or 1) - 2))
+    with ThreadPoolExecutor(max_workers=workers) as pool:
+        cells = list(pool.map(one, [(float(f), float(r)) for f in flaps for r in re]))
+    values = np.array(cells).reshape(flaps.size, re.size, 1 + len(LIMITS), TABLE_ALPHA_DEG.size)
+    return CavitationTable(job.section, job.airfoil.name, job.hinge_x_over_c,
+                           "scripts/section_pressure.py, XFOIL, tripped", re, flaps,
+                           values[:, :, 0], np.moveaxis(values[:, :, 1:], 2, 0))
+
+
+def main_cavitation(folder: Path, jobs: tuple[TableJob, ...]) -> None:
+    """Make and keep the cavitation table of each job that the store does not keep."""
+    store = Store(folder)
+    xfoil_hinge.programs()
+    for job in jobs:
+        if kept_cavitation(store, job) is not None:
+            print(f"{cavitation_key(job)} {job.airfoil.name}: kept already")
+            continue
+        start = time.perf_counter()
+        table = make_cavitation(job)
+        keep_cavitation(store, job, table)
+        lifts = np.isfinite(table.cl).sum(axis=-1)
+        print(f"{cavitation_key(job)} {job.airfoil.name}: hinge {table.hinge_x_over_c}, flap nodes "
+              f"{table.flap_rad.size}, Reynolds nodes {table.re.size}, {int((lifts < 2).sum())} "
+              f"empty cells, {int(lifts.min())} to {int(lifts.max())} points for a cell, "
+              f"{time.perf_counter() - start:.1f} s", flush=True)
+
+
 def main() -> None:
     parser = argparse.ArgumentParser(description=(__doc__ or "").split("\n")[0])
     parser.add_argument("jobs", type=Path, help="the jobs file (table_jobs.write_jobs)")
     args = parser.parse_args()
+    if jobs_kind(args.jobs) == CAVITATION_KIND:
+        main_cavitation(*read_jobs(args.jobs))
+        return
     tool = installed_tool()
     if tool != TABLE_TOOL:
         raise SystemExit(

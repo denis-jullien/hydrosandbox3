@@ -96,8 +96,8 @@ pixi run -e ros ros2 run hs_plant plant --ros-args -p run:=vessels/minipoc/plant
 ```
 
 The parameters are `run` (the path of a run file; necessary), `mode` (`realtime` or `lockstep`),
-`realtime_factor` (1.0), `command_timeout_s` (0.2), `sea_fade_s` (5.0) and `ventilation` (`""`,
-`on` or `off`; "The ventilation" below). A run file that is not valid stops the node at start with
+`realtime_factor` (1.0), `command_timeout_s` (0.2), `sea_fade_s` (5.0), `ventilation` and
+`cavitation` (`""`, `on` or `off`; "The ventilation" and "The cavitation warning" below). A run file that is not valid stops the node at start with
 the reason. The docstring of `hs_plant/plant_node.py` gives the topics, the services and the pacing
 rules. The run file of the MiniPOC needs `HS_STORE`
 (`vessels/minipoc/plant.py`). The controller period of a run file is 20 ms when the file gives
@@ -234,6 +234,19 @@ Air on the struts and the foils (near-surface and tip ventilation design 5.2).
 pixi run -e ros ros2 launch hs_plant loop.launch.py run:=vessels/minipoc/plant.py ventilation:=on
 ```
 
+## The cavitation warning
+
+The parameter and the launch argument `cavitation`: `on` or `off`, with the same rules as
+`ventilation`. With `on`, `/diagnostics` has a line for each strut and foil part where cavitation
+starts, and one where the lift may fall by cavitation. The second one is an estimate. The warning
+changes no force, and the trim stays the same. It needs section tables, a free surface and the
+cavitation tables in the store (`HS_STORE`). When a table is missing, the node stops at start and
+the reason gives the command that makes the tables.
+
+```sh
+pixi run -e ros ros2 launch hs_plant loop.launch.py run:=vessels/minipoc/plant.py cavitation:=on
+```
+
 ## The closed loop
 
 ```sh
@@ -246,8 +259,7 @@ file of the SiFly (`vessels/sifly/plant.py`, SiFly design 5.11) gives the contro
 (10 steps of 5 ms).
 
 The launch file starts the plant node only, in its own process. The arguments are `run`, `mode`
-(`realtime` or `lockstep`), `realtime_factor` and `ventilation` ("The ventilation" above). The
-launch file starts no zenoh router: start one before it (above).
+(`realtime` or `lockstep`), `realtime_factor`, `ventilation` and `cavitation` (above). The launch file starts no zenoh router: start one before it (above).
 
 The controller is a node of its own process. It reads `/fcs/plant/truth` and `/fcs/actuators/state`
 (the two messages of a step have the same `epoch` and `stamp`) and writes one `hs_interfaces/ActuatorCommand` to `/fcs/actuators/command` for each controller instant:

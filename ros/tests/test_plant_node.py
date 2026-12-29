@@ -1257,6 +1257,21 @@ def test_a_refusal_with_ventilation_off_names_the_launch_argument(boat):
     assert refused.message == "ventilation is off: start the plant with ventilation:=on"
 
 
+def test_the_parameter_cavitation_turns_the_warning_on_and_off(boat, monkeypatch):
+    calls: list[bool] = []
+
+    def spy(run: Any, on: bool) -> Any:
+        calls.append(on)
+        return run
+
+    monkeypatch.setattr("hs_plant.plant_node.with_cavitation", spy)
+    for value in (None, "", "on", True, "off", False):
+        boat(**({} if value is None else {"cavitation": value})).close()
+    assert calls == [True, True, False, False]
+    with pytest.raises(StartFailure, match="cavitation='maybe'; give on or off"):
+        boat(cavitation="maybe")
+
+
 def test_the_parameter_ventilation_wins_over_the_run_file(boat, tmp_path):
     def message(**parameters: Any) -> PlantVentilation:
         lp = boat(**parameters)

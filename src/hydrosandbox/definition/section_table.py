@@ -115,11 +115,12 @@ def table_re_axis(low: float, high: float) -> NDArray[np.float64]:
     return np.logspace(math.log10(low), math.log10(high), count)
 
 
-def table_flap_axis(limits_rad: tuple[float, float]) -> NDArray[np.float64]:
+def table_flap_axis(limits_rad: tuple[float, float], step_deg: float = TABLE_FLAP_STEP_DEG
+                    ) -> NDArray[np.float64]:
     """The flap axis of a made table over the travel `limits_rad`: uniform, with a step of
-    `TABLE_FLAP_STEP_DEG` at most, 2 nodes or more. The ends are the ends of the travel."""
+    `step_deg` at most, 2 nodes or more. The ends are the ends of the travel."""
     span_deg = math.degrees(limits_rad[1] - limits_rad[0])
-    count = max(2, math.ceil(span_deg / TABLE_FLAP_STEP_DEG - 1e-9) + 1)
+    count = max(2, math.ceil(span_deg / step_deg - 1e-9) + 1)
     return np.linspace(limits_rad[0], limits_rad[1], count)
 
 _AXIS_TOL = 1e-6
