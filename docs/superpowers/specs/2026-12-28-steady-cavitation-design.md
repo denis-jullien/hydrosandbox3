@@ -53,9 +53,11 @@ closes behind the foil. `brennen2014` (7.9, 8.8; tests of Wade and Acosta) gives
 - Cavitation starts where the lowest pressure of the wet flow is the vapour pressure: `K_start = -Cp_min` (`kermeen1956`, `godo2023` 2.7).
 - `Cp` comes from the viscous solution of XFOIL, the tool that already makes the flap tables. Axes: incidence, flap, Reynolds number.
 - Result for a strip: `K / K_start`. Below 1, the strip cavitates. No smooth step and no fitted factor.
+- **Read it at the lift of the strip, not at its incidence** (decision of Denis, 2026-12-29, after gate 1): find the point of the table that has the lift, the flap and
+  the Reynolds number of the strip, and take `K_start` there. `mohammedarab2022` compares at the same lift too. Cost: at high lift the warning can come too late (section 9).
 
 **Check:** the start values of `kermeen1956` (Fig. 14 and Table IB, read from the scan, not from the OCR text) at 0, 2, 4 and 8 deg.
-Limit at 0 to 4 deg: 0.15 in K (choice: the uncertainty of K in this test).
+Limit at 0 to 4 deg: 0.15 in K (choice: the uncertainty of K in this test). Gate 1 used the same incidence. The limit stays 0.15 for the rule at the same lift.
 
 **Known limit:** the test starts later at low speed (at 8 deg, 1.72 at 28 ft/s and 2.30 at 48 ft/s). Between 5 and 10 deg it starts at a higher K than
 the pressure says. There the margin can warn too late. At 8 deg we report the difference and set no limit.
@@ -140,7 +142,8 @@ number of the group. The section is that of the CFD trial. This rule was written
 | 8 | 10.0 / 12.0 / 14.7 | 1.85 / 2.06 / 2.38 | 2.91 / 2.94 / 2.97 | 1.83 / 1.82 / 1.81 |
 
 - **At the same lift** (test lift with the channel correction, Table IA, Re 0.8e6) 11 of 23 groups are in the limit, and 10 of the 11 groups at 14.6 m/s and above
-  (the other one is at 0.155). A strip of the simulator knows its lift, so this is how it would read the table. It is not the rule of gate 1.
+  (the other one is at 0.155). A strip of the simulator knows its lift, so this is the rule from now on (section 4). It was chosen after the result was known.
+  Gate 1 stays a miss, and the new rule does not pass the limit either: 12 of 23 groups are out of it.
 - **Below about 13 m/s** the test starts later than the lowest pressure says: the margin warns up to 0.27 in K too early. XFOIL has no effect of speed that explains this.
 - **At 8 deg** and the same lift the margin is right at 9 to 10 m/s and warns too late above: 0.57 in K at 14.7 m/s. The peak at the nose is narrow there.
 - **Trailing edge:** a closed edge in place of the open one (0.25 % chord) lowers K_start by 0.02 at 0 deg, 0.09 at 4 deg and 0.41 at 8 deg. The edge of the model of the test is not known.
