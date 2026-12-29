@@ -620,3 +620,17 @@ The numbers of all points look better than the rules are, because each rule is r
 **What this gives.** No rule for the lift after the fall. For the start of the fall, R3 is a usable warning for thin flapped sections with a sealed flap. For the 12 % section it warns early. Our foils are 14 to 18 % thick
 and have flaps with open gaps, and no test here is like that. The 64A309 is an approximation (its shape is not checked): 0.9 of the thickness of the 64A010 on 0.75 of the camber of the 64A410, because the source has no ordinates.
 The simulator does not change.
+
+## 16. Where the lift may start to fall on the two boats (method written on 2026-12-29, before the calculation)
+
+Approved by Denis on 2026-12-29. It is an estimate for a warning, not a test: R3 did not pass its limit (15.5), and no test has a section as thick as ours or an open flap gap.
+
+1. **Trim** of the craft in the simulator: straight flight in calm water, pitch 0, the two sides tied, flaps and rakes free. POC: 1.0 m, 25 to 45 kt in steps of 5 kt. MiniPOC: the height of its run file (0.065 m), 8 to 16 m/s in steps of 2 m/s.
+   The band of the solve ends at 35 kt and at 8 m/s; the speeds above that are outside it and get a mark.
+2. **Flap sweep** at each trim: the steady solve (`captive`) with the pose, the speed and the rakes of the trim, and both flaps at larger angles up to the stop of 15 deg. This is the load of a fast manoeuvre: the boat has not moved yet.
+3. **Each strip of the front foil**: its lift coefficient from the force normal to the flow, and its K at its own depth.
+4. **Section**: `K_start` (highest `-Cp` on the two sides) and `K_fall` (R3, 15.2) from XFOIL at the lift and the flap angle of the strip, transition forced at 0.05, `Ncrit` 9, Reynolds number of the mean chord.
+5. **Result** for each speed: the smallest flap angle, and the lift of the front foil as a multiple of the trim lift, where the first strip has K below `K_start`, and below `K_fall`; the last one also for half of the foil area.
+   Second value: the same with `K_fall` 0.34 lower, because R3 is that much too early on the NACA 4412, the thicker one of the sections that can tell.
+
+R3 is for the upper side. With the flap up the hinge has its low pressure on the lower side: there we give `K_start` only.
