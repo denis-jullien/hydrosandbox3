@@ -30,7 +30,7 @@ def script():
 
 def _wet(script, low):
     cl = np.linspace(0.0, 1.0, 11)
-    return script.Wet(cl, low(cl), cl, cl, cl)
+    return script.Wet(cl, low(cl), cl, cl, cl, np.tile(cl, (4, 1)))
 
 
 def test_the_ceiling_is_where_the_lift_is_k_plus_the_lower_side(script):
@@ -51,7 +51,7 @@ def test_the_fall_is_on_a_line_between_the_two_rows_of_the_test(script):
 def test_the_sections_have_the_thickness_and_camber_of_their_names(script):
     for name, thickness, camber in (("4412", 0.12, 0.04), ("66(1)-012", 0.12, 0.0),
                                     ("16-309", 0.09, 0.0165), ("64A309", 0.09, 0.0195)):
-        shape = script.flap_shape(script.sections()[name], None, 0.0)
+        shape = sys.modules["section_pressure"].flap_shape(script.sections()[name], None, 0.0)
         assert shape.max_thickness() == pytest.approx(thickness, abs=0.001), name
         assert shape.max_camber() == pytest.approx(camber, abs=0.0025), name
 

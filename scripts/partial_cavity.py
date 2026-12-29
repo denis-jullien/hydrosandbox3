@@ -24,7 +24,7 @@ for name in ("OMP_NUM_THREADS", "OPENBLAS_NUM_THREADS"):
 
 import numpy as np
 from hydrosandbox_cfd import brewer, kermeen, layer, partial
-from scipy.optimize import brentq
+from hydrosandbox_cfd.cavity import root
 
 import hydrosandbox as hs
 
@@ -58,11 +58,6 @@ def source(row: brewer.Row) -> str:
             f"{good(flow.cl / row.cl - 1.0, -brewer.LIFT_LIMIT, brewer.LIFT_LIMIT)}  "
             f"drag {flow.cd:.4f} ({row.cd:.4f}, code {row.cd_code:.4f}{own}) "
             f"{good(flow.cd / row.cd - 1.0, -brewer.DRAG_LIMIT, brewer.DRAG_LIMIT)}{k}{counted}")
-
-
-def root(function: Any, low: float, high: float) -> float:
-    result: Any = brentq(function, low, high, xtol=1e-3)
-    return float(result)
 
 
 def naca_4412() -> np.ndarray:

@@ -37,6 +37,7 @@ FLAPS_DEG = np.arange(-7.5, 15.1, 1.5)
 """The nodes of the flap sweep (choice); the sweep starts at the flap of the trim."""
 HELD_FLAP_DEG = -5.0
 """The flap of the trim with a free pitch, when pitch 0 needs a flap beyond its stop (choice)."""
+ALPHA = np.arange(-9.0, 12.25, 0.5)
 EARLY = 0.34
 """R3 is this much too early, in K, on the NACA 4412 (design, 15.5)."""
 VISCOSITY = 1.189e-6
@@ -129,8 +130,8 @@ def half_area(over: NDArray[np.float64], area: NDArray[np.float64]) -> float:
 
 def fall(boat: str, folder: Path) -> None:
     """Print the table of the design, 16."""
-    import lift_ceiling  # needs aerosandbox: the environment `tables` has it
-    import xfoil_hinge
+    import xfoil_hinge  # `section_pressure` needs aerosandbox: the environment `tables` has it
+    from section_pressure import wet_flow
 
     data = np.load(folder / f"{boat}.npz")
     job = next(j for j in read_jobs(Path(str(data["jobs"])))[1] if j.hinge_x_over_c is not None)
@@ -142,8 +143,7 @@ def fall(boat: str, folder: Path) -> None:
 
     def one(i: int) -> tuple[NDArray[np.float64], NDArray[np.float64], NDArray[np.float64]]:
         speed, flap, cl = float(data["speed"][i]), float(data["flap"][i]), data["cl"][i]
-        wet = lift_ceiling.wet_flow(job.airfoil, job.hinge_x_over_c, flap,
-                                    speed * chord / VISCOSITY, env)
+        wet = wet_flow(job.airfoil, job.hinge_x_over_c, flap, speed * chord / VISCOSITY, ALPHA, env)
         k = (VAPOUR_MARGIN_PA + density * GRAVITY * depth[i]) / (0.5 * density * speed**2)
         start, drop = (np.interp(cl, wet.cl, row, left=np.nan, right=np.nan)
                        for row in (wet.start, wet.fall))

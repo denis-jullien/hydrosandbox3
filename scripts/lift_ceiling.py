@@ -18,9 +18,7 @@ from __future__ import annotations
 
 import argparse
 import os
-import subprocess
 import sys
-import tempfile
 from concurrent.futures import ThreadPoolExecutor
 from dataclasses import dataclass
 from pathlib import Path
@@ -32,10 +30,9 @@ from numpy.typing import NDArray
 sys.path.insert(0, str(Path(__file__).resolve().parent))  # the runner of XFOIL is beside this file
 import xfoil_hinge
 from hydrosandbox_cfd import flap_tests, kermeen  # pyright: ignore[reportMissingImports]
-from hydrosandbox_cfd.shape import flap_shape  # pyright: ignore[reportMissingImports]
+from section_pressure import Wet, wet_flow
 
 import hydrosandbox as hs
-from hydrosandbox.definition.section_table import TABLE_N_CRIT, TABLE_TRIP
 
 GOOD, USEFUL, USEFUL_PART = 0.05, 0.10, 0.9
 """Limits of the error, as a part of the wet lift, and the part of the points for "useful"."""
@@ -45,13 +42,8 @@ FALL = 0.05
 """The lift has started to fall when it is this part below the wet lift."""
 FALL_LIMIT = 0.15
 """Limit of R3, in K."""
-MID = (0.30, 0.70)
-NOSE_STATION = 0.15
-BEFORE_HINGE = 0.05
 ALPHA = np.arange(-9.0, 12.25, 0.5)
 HINGES = {"16-309": flap_tests.HINGE, "64A309": flap_tests.HINGE}
-TIME_LIMIT_S = 20.0
-"""For one XFOIL process; a sweep with no hang takes less than 15 s."""
 OLDEST_K = 1.3
 """The rows of the two flap tests above this K are not in the test (section 15.3)."""
 
@@ -66,21 +58,6 @@ class Case:
     wet_k: float
     rows: tuple[tuple[float, float], ...]
     """(K, lift), from high to low K, without the wet row."""
-
-
-@dataclass(frozen=True)
-class Wet:
-    """The wet flow of one section and flap angle over the incidence."""
-
-    cl: NDArray[np.float64]
-    low: NDArray[np.float64]
-    """The mean of Cp over the lower side."""
-    sides: NDArray[np.float64]
-    """The lift from the pressure of the two sides, for a check against `cl`."""
-    fall: NDArray[np.float64]
-    """`K_fall` of R3."""
-    start: NDArray[np.float64]
-    """`K_start`: the highest -Cp of the two sides."""
 
 
 def section_64a() -> NDArray[np.float64]:
@@ -117,77 +94,6 @@ def cases() -> list[Case]:
     return out
 
 
-def pressures(points: NDArray[np.float64], alphas: list[float], re: float,
-              env: dict[str, str]) -> list[tuple[float, NDArray[np.float64]]]:
-    """The lift of XFOIL and the rows (x, Cp) from the trailing edge over the upper side and back,
-    for each incidence that has a solution. One process goes through `alphas` in their order. XFOIL
-    can hang in deep stall (NACA 16-309): it is stopped, and the points before that stay."""
-    with tempfile.TemporaryDirectory(prefix="ceiling-") as folder:
-        Path(folder, "s.dat").write_text(
-            "s\n" + "".join(f"{x:.7f} {y:+.7f}\n" for x, y in points))
-        lines = ["PLOP", "G F", "", "LOAD s.dat", "PANE", "OPER", f"VISC {re:.10g}", "ITER 200",
-                 "VPAR", f"N {TABLE_N_CRIT:g}", f"XTR {TABLE_TRIP:g} {TABLE_TRIP:g}", ""]
-        for i, alpha in enumerate(alphas):
-            lines += [f"ALFA {alpha:.10g}", f"CPWR {i}.txt"]
-        with Path(folder, "log.txt").open("w") as log:
-            try:
-                subprocess.run(["xfoil"], input="\n".join([*lines, "", "QUIT"]) + "\n", text=True,
-                               stdout=log, stderr=subprocess.DEVNULL, cwd=folder, env=env,
-                               timeout=TIME_LIMIT_S, check=False)
-                stopped = False
-            except subprocess.TimeoutExpired:
-                stopped = True
-        text = Path(folder, "log.txt").read_text(errors="replace")
-        last: dict[float, float] = {}
-        now = float("nan")
-        for line in text.splitlines():
-            if found := xfoil_hinge._LIFT.search(line):
-                now = round(float(found.group(1)), 3)
-                last[now] = float(found.group(2))
-            elif xfoil_hinge._FAILED.search(line):
-                last.pop(now, None)
-        if stopped:
-            last.pop(now, None)  # the text of this point can have no end
-        out = []
-        for i, alpha in enumerate(alphas):
-            path = Path(folder, f"{i}.txt")
-            if round(alpha, 3) in last and path.exists():
-                rows = [line.split() for line in path.read_text().splitlines()]
-                values = [(float(r[0]), float(r[-1])) for r in rows if _numbers(r)]
-                out.append((last[round(alpha, 3)], np.array(values)))
-    return out
-
-
-def _numbers(row: list[str]) -> bool:
-    try:
-        return len([float(value) for value in row]) >= 2
-    except ValueError:
-        return False
-
-
-def wet_flow(airfoil: hs.Airfoil, hinge: float | None, flap: float, re: float,
-             env: dict[str, str]) -> Wet:
-    """The wet flow over `ALPHA` with the flap at `flap` deg, sorted by lift up to the highest lift;
-    points with no solution are not in it."""
-    points = np.asarray(flap_shape(airfoil, hinge, np.radians(flap)).coordinates, float)
-    rows = []
-    down = pressures(points, [float(a) for a in ALPHA[ALPHA <= 0.0][::-1]], re, env)
-    up = pressures(points, [float(a) for a in ALPHA[ALPHA > 0.0]], re, env)
-    for cl, cp in [*down[::-1], *up]:
-        nose = int(np.argmin(cp[:, 0]))
-        top, low = cp[: nose + 1][::-1], cp[nose:]
-        end = MID[1] if hinge is None else hinge - BEFORE_HINGE
-        first = NOSE_STATION if hinge is None or flap == 0.0 else end
-        places = np.r_[first, np.linspace(MID[0], min(MID[1], end), 41)]
-        fall = float(np.max(-np.interp(places, top[:, 0], top[:, 1])))
-        low_mean, up_mean = (float(np.trapezoid(side[:, 1], side[:, 0])) for side in (low, top))
-        rows.append((cl, low_mean, low_mean - up_mean, fall, float(-cp[:, 1].min())))
-    values = np.array(rows)
-    values = values[: int(np.argmax(values[:, 0])) + 1]
-    keep = np.r_[True, values[1:, 0] > np.maximum.accumulate(values[:, 0])[:-1]]
-    return Wet(*values[keep].T)
-
-
 def ceiling(wet: Wet, k: float) -> float:
     """The lift L = K + P(L): the highest one in the range of the wet flow. NaN: none."""
     rest = k + wet.low - wet.cl
@@ -221,8 +127,8 @@ def main() -> None:
     keys = sorted({(c.section, c.flap, c.re) for c in tests})
     with ThreadPoolExecutor(min(8, os.cpu_count() or 1)) as pool:
         flows = dict(zip(keys, pool.map(
-            lambda key: wet_flow(shapes[key[0]], HINGES.get(key[0]), key[1], key[2], env), keys),
-            strict=True))
+            lambda key: wet_flow(shapes[key[0]], HINGES.get(key[0]), key[1], key[2], ALPHA, env),
+            keys), strict=True))
     worst = max(float(np.max(np.abs(flow.sides - flow.cl))) for flow in flows.values())
     print(f"XFOIL: {len(flows)} sweeps; largest difference between the lift of XFOIL and the lift "
           f"from its pressures: {worst:.3f}")

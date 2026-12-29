@@ -57,6 +57,13 @@ STARTS = (0.1, 0.0005, 0.001, 0.002, 0.005, 0.01, 0.02, 0.05, 0.2, 0.3, 0.4, 0.5
 """x of the start points of the search for the smooth start; the first is its begin."""
 
 
+def root(function: Callable[[float], float], low: float, high: float) -> float:
+    """A zero of `function` between `low` and `high`, to 1e-3 of the argument. The function must
+    change its sign between them. `scripts/partial_cavity.py` uses it."""
+    result: Any = brentq(function, low, high, xtol=1e-3)
+    return float(result)
+
+
 @dataclass(frozen=True)
 class Flow:
     k: float | None
