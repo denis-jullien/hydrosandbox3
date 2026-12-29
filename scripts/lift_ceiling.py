@@ -49,6 +49,7 @@ MID = (0.30, 0.70)
 NOSE_STATION = 0.15
 BEFORE_HINGE = 0.05
 ALPHA = np.arange(-9.0, 12.25, 0.5)
+HINGES = {"16-309": flap_tests.HINGE, "64A309": flap_tests.HINGE}
 TIME_LIMIT_S = 20.0
 """For one XFOIL process; a sweep with no hang takes less than 15 s."""
 OLDEST_K = 1.3
@@ -78,6 +79,8 @@ class Wet:
     """The lift from the pressure of the two sides, for a check against `cl`."""
     fall: NDArray[np.float64]
     """`K_fall` of R3."""
+    start: NDArray[np.float64]
+    """`K_start`: the highest -Cp of the two sides."""
 
 
 def section_64a() -> NDArray[np.float64]:
@@ -162,24 +165,23 @@ def _numbers(row: list[str]) -> bool:
         return False
 
 
-def wet_flow(airfoil: hs.Airfoil, flap: float, re: float, env: dict[str, str]) -> Wet:
-    """The wet flow over `ALPHA`, sorted by lift up to the highest lift; points with no solution
-    are not in it."""
-    has_flap = airfoil.name in ("16-309", "64A309")
-    points = np.asarray(flap_shape(airfoil, flap_tests.HINGE if has_flap else None,
-                                   np.radians(flap)).coordinates, float)
+def wet_flow(airfoil: hs.Airfoil, hinge: float | None, flap: float, re: float,
+             env: dict[str, str]) -> Wet:
+    """The wet flow over `ALPHA` with the flap at `flap` deg, sorted by lift up to the highest lift;
+    points with no solution are not in it."""
+    points = np.asarray(flap_shape(airfoil, hinge, np.radians(flap)).coordinates, float)
     rows = []
     down = pressures(points, [float(a) for a in ALPHA[ALPHA <= 0.0][::-1]], re, env)
     up = pressures(points, [float(a) for a in ALPHA[ALPHA > 0.0]], re, env)
     for cl, cp in [*down[::-1], *up]:
         nose = int(np.argmin(cp[:, 0]))
         top, low = cp[: nose + 1][::-1], cp[nose:]
-        end = flap_tests.HINGE - BEFORE_HINGE if has_flap else MID[1]
-        first = end if has_flap and flap != 0.0 else NOSE_STATION
+        end = MID[1] if hinge is None else hinge - BEFORE_HINGE
+        first = NOSE_STATION if hinge is None or flap == 0.0 else end
         places = np.r_[first, np.linspace(MID[0], min(MID[1], end), 41)]
         fall = float(np.max(-np.interp(places, top[:, 0], top[:, 1])))
         low_mean, up_mean = (float(np.trapezoid(side[:, 1], side[:, 0])) for side in (low, top))
-        rows.append((cl, low_mean, low_mean - up_mean, fall))
+        rows.append((cl, low_mean, low_mean - up_mean, fall, float(-cp[:, 1].min())))
     values = np.array(rows)
     values = values[: int(np.argmax(values[:, 0])) + 1]
     keep = np.r_[True, values[1:, 0] > np.maximum.accumulate(values[:, 0])[:-1]]
@@ -219,7 +221,8 @@ def main() -> None:
     keys = sorted({(c.section, c.flap, c.re) for c in tests})
     with ThreadPoolExecutor(min(8, os.cpu_count() or 1)) as pool:
         flows = dict(zip(keys, pool.map(
-            lambda key: wet_flow(shapes[key[0]], key[1], key[2], env), keys), strict=True))
+            lambda key: wet_flow(shapes[key[0]], HINGES.get(key[0]), key[1], key[2], env), keys),
+            strict=True))
     worst = max(float(np.max(np.abs(flow.sides - flow.cl))) for flow in flows.values())
     print(f"XFOIL: {len(flows)} sweeps; largest difference between the lift of XFOIL and the lift "
           f"from its pressures: {worst:.3f}")

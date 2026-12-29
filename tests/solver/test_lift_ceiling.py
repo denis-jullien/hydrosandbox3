@@ -30,7 +30,7 @@ def script():
 
 def _wet(script, low):
     cl = np.linspace(0.0, 1.0, 11)
-    return script.Wet(cl, low(cl), cl, cl)
+    return script.Wet(cl, low(cl), cl, cl, cl)
 
 
 def test_the_ceiling_is_where_the_lift_is_k_plus_the_lower_side(script):

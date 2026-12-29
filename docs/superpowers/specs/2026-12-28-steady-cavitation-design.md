@@ -627,6 +627,7 @@ Approved by Denis on 2026-12-29. It is an estimate for a warning, not a test: R3
 
 1. **Trim** of the craft in the simulator: straight flight in calm water, pitch 0, the two sides tied, flaps and rakes free. POC: 1.0 m, 25 to 45 kt in steps of 5 kt. MiniPOC: the height of its run file (0.065 m), 8 to 16 m/s in steps of 2 m/s.
    The band of the solve ends at 35 kt and at 8 m/s; the speeds above that are outside it and get a mark.
+   (Added when the first run stopped.) At 12 m/s and above the MiniPOC needs a flap beyond its stop of -7 deg at pitch 0. There the flap is held at -5 deg (choice) and the pitch is free.
 2. **Flap sweep** at each trim: the steady solve (`captive`) with the pose, the speed and the rakes of the trim, and both flaps at larger angles up to the stop of 15 deg. This is the load of a fast manoeuvre: the boat has not moved yet.
 3. **Each strip of the front foil**: its lift coefficient from the force normal to the flow, and its K at its own depth.
 4. **Section**: `K_start` (highest `-Cp` on the two sides) and `K_fall` (R3, 15.2) from XFOIL at the lift and the flap angle of the strip, transition forced at 0.05, `Ncrit` 9, Reynolds number of the mean chord.
@@ -634,3 +635,32 @@ Approved by Denis on 2026-12-29. It is an estimate for a warning, not a test: R3
    Second value: the same with `K_fall` 0.34 lower, because R3 is that much too early on the NACA 4412, the thicker one of the sections that can tell.
 
 R3 is for the upper side. With the flap up the hinge has its low pressure on the lower side: there we give `K_start` only.
+
+### 16.1 Result (2026-12-29)
+
+`scripts/lift_fall.py` (`strips`, then `fall`). The table gives the flap angle, and the lift of the front foil as a multiple of the trim lift. K is at the depth of the foil (POC 1.0 m; MiniPOC 0.22 m, a little more at 12 m/s and above, where the bow is down).
+
+| POC | K | Trim flap | Cavitation starts | Lift may fall, first strip | Half of the foil area | First strip, rule 0.34 lower |
+|---|---|---|---|---|---|---|
+| 25 kt | 1.29 | 1.2 deg | 5.3 deg, 1.43 x | not to 15 deg | not to 15 deg | not to 15 deg |
+| 30 kt | 0.90 | -1.7 deg | 2.4 deg, 1.63 x | 5.9 deg, 2.17 x | 6.5 deg, 2.26 x | 14.8 deg, 3.44 x |
+| 35 kt | 0.66 | -3.4 deg | -0.5 deg, 1.63 x | -0.2 deg, 1.68 x | 0.8 deg, 1.91 x | 8.1 deg, 3.41 x |
+| 40 kt, outside the band | 0.51 | -4.5 deg | at the trim | -4.3 deg, 1.04 x | -4.0 deg, 1.12 x | 4.8 deg, 3.58 x |
+| 45 kt, outside the band | 0.40 | -5.2 deg | at the trim | at the trim | at the trim | 2.2 deg, 3.67 x |
+
+| MiniPOC | K | Trim flap, pitch | Cavitation starts | Lift may fall, first strip | Half of the foil area | First strip, rule 0.34 lower |
+|---|---|---|---|---|---|---|
+| 8 m/s | 3.11 | -5.9 deg, 0 deg | 11.6 deg | not to 15 deg | not to 15 deg | not to 15 deg |
+| 10 m/s, outside the band | 1.99 | -6.6 deg, 0 deg | 8.5 deg | not to 15 deg | not to 15 deg | not to 15 deg |
+| 12 m/s, outside the band | 1.38 | -5 deg, -1.4 deg | 6.7 deg | not to 15 deg | not to 15 deg | not to 15 deg |
+| 14 m/s, outside the band | 1.02 | -5 deg, -1.6 deg | 4.3 deg | 8.2 deg | 9.4 deg | 14.7 deg |
+| 16 m/s, outside the band | 0.78 | -5 deg, -1.7 deg | 2.1 deg | 3.4 deg | 4.5 deg | 10.3 deg |
+
+- **POC, steady straight flight:** no cavitation on the front foil to 35 kt. At 35 kt K is 0.11 above `K_start` and 0.12 above `K_fall`; at 40 kt both are at zero (-0.01 and 0.00).
+- **POC, flap down at 35 kt:** the lift may start to fall at 1.7 times the trim lift, about 3 deg of flap from the trim. At 30 kt it is 2.2 times and 7.6 deg.
+- **MiniPOC:** the lift does not fall to 12 m/s at any flap angle. Cavitation can start at 8 m/s only with the flap near the end of its travel.
+- At small flap angles the lowest pressure is at mid-chord, so `K_start` and `K_fall` are almost equal: the rule then warns of the fall when cavitation starts. The last column shows how much the answer depends on the error of the rule.
+
+**Limits.** The flap gaps are open on the boats and sealed here. With an open gap the flap gives less lift, so it needs a larger angle for the same load; the effect on the pressure at the hinge is not known.
+The flap sweep is the steady load; the load of a fast flap is lower at first. Calm water, pitch 0, no turn. The elevators, struts and rudders are not in the table. Two dimensions for the pressure, with the lift of the strip.
+The kept section tables of the MiniPOC end at 8 m/s in Reynolds number and at the flap angles of its band; above that the simulator uses the end values.
