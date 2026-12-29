@@ -92,6 +92,7 @@ Done when: we have at least three more sections, or a clear statement that they 
 Done when: a rule is found with a check on a section that was not used to make it, or none is found in these four fields.
 
 **Q4. The loss at the end of the cavity.** Which measurement or law gives the momentum loss (or drag) where a cavity closes on the foil?
+Known: Villeneuve 1993 measured the layer behind the cavity on a foil 4 % thick. The momentum thickness is 15 to 30 % above his code just behind the cavity, and equal to it from 0.6 chord on. A rule "extra drag = constant times K times length" is right for one foil (Brewer 1995) and wrong for the NACA 66(1)-012 (3 of 15 points): the incidence has an effect.
 Done when: we have a law with its test, or measured boundary layers behind a cavity.
 
 **Q5. Where the cavity starts on a smooth, round nose and at a flap hinge.** Which rule gives the start when K is known? What does an open hinge gap change?
@@ -110,7 +111,7 @@ What can logs of a boat at 30 to 35 kt give, and which sensors are necessary?
 |---|---|---|
 | Baloga, P. (1979). *Flapped hydrofoil tests: water tunnel tests of the NACA 64A-309 foil section fitted with an adjustable flap in fully-wetted and cavitating flows.* Caltech, GALCIT report HSWT 1131. NASA STAR number N79-33439, from its ADS code | Q1: lift, drag and moment with a flap. **The most important one** | Record only. Not in the record search of Caltech or of NASA. Try NTIS, DTIC, the Caltech library |
 | Jones, E. A. and MacKay, M. *Water tunnel tests on a NACA 16-309 section equipped with a simple, sealed flap.* Defence Research Establishment (Canada), about 1979 | Q1. The handbook says that its forces are for flow with no cavitation only | Not searched well. Try the DRDC publications |
-| Villeneuve, R. (1993). *Effects of viscosity on hydrofoil cavitation.* MIT, master's thesis | Q4: he measured boundary layers on a cavitating foil | On MIT DSpace. A person must download it |
+| Grumman, *Hydrofoil Design Criteria and Specifications*, Volume IIA, **pages 3.3.8-89 to the end** | Q1. The contents list names lift, moment and drag of the flapped 64A309 (3.3.8.6), six "Cavitation Effects" plots at fixed incidence and flap (Fig. 3.3.8.6-26 to -31) and flap drag (3.3.9.4). **As important as Baloga 1979, and it uses his data** | Our file (foils.org number 71193, 316 pages) stops at page 3.3.8-88. The rest can be a second file at foils.org (perhaps number 71191 or 71192: a guess). The site refuses programs: a person must look |
 
 **Open, found on 2026-12-29, not yet evaluated:**
 
@@ -122,7 +123,7 @@ What can logs of a boat at 30 to 35 kt give, and which sensors are necessary?
 | Wade (1964), Caltech E-79-6 | Section with a flat lower side. Lift, drag and moment against K, and cavity length |
 | Wade (1965), Caltech E-133.3 | Q5: flat plate with full cavity, 20 % flap, hinge gap up to 10 % of the chord. A gap lowers lift and moment at 20 deg of flap. Drag does not change |
 
-**Read already, do not search again:** Kermeen 1956 (47-5 and 47-7), Kinnas and Fine 1993, Fine 1992, Brewer 1995, Brewer and Kinnas 1997, Krishnaswamy 2000, Kinnas 2003, Sun 2008 (UT Austin 08-2: no search for the cavity start in 2-D),
+**Read already, do not search again:** Villeneuve 1993, Kermeen 1956 (47-5 and 47-7), Kinnas and Fine 1993, Fine 1992, Brewer 1995, Brewer and Kinnas 1997, Krishnaswamy 2000, Kinnas 2003, Sun 2008 (UT Austin 08-2: no search for the cavity start in 2-D),
 Pellone 2000, Vaz 2005, Shen and Dimotakis 1989, Srivastava 2024, Ji 2013, Vernengo 2017, Brennen 2014, Mohammed Arab 2022 (start of cavitation only), the Grumman hydrofoil handbook.
 
 ## 8. Rules for the research

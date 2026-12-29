@@ -498,3 +498,33 @@ The change of drag is almost 0 there; the test has +0.006 and +0.012: miss. At 5
 - So this method does not make a table for the simulator. By section 7 only the margin and the warning go there.
 - Without a law for the loss at the end of the cavity and a rule for its start, more numerical work on this method does not change this.
 
+### 14.7 The drag miss, looked at again with `villeneuve1993` (2026-12-29)
+
+R. Villeneuve, MIT thesis, 1993: a foil 4 % thick with 2 % camber, chord 18 inch in the 20 inch channel, 5.8 m/s. It has the lift, the drag and the layer behind the cavity. The computed values are from his panel method with
+the equations of XFOIL, with no added loss at the end of the cavity.
+
+| Incidence, length | Lift (test; code) | Drag (test; code) | K, printed | K from the tunnel pressure (ours) |
+|---|---|---|---|---|
+| 5 deg, 0.36 | 0.882; 0.926 | 0.019; 0.018 | 1.22 | 1.02 |
+| 5 deg, 0.20 | 0.861; 0.883 | 0.011; 0.010 | 1.28 | 1.20 |
+| 8 deg, 0.20 | 1.361; 1.468 | 0.028; 0.031 | 1.31 | 1.92 |
+| 8 deg, 0.10 | 1.356; 1.438 | 0.0161; 0.015 | 4.06 | 2.45 |
+
+- **Do not use the printed K at 8 deg.** It does not agree with the pressure and the speed of the tunnel. With our K, the two cavities of 0.20 chord have the same lift / K (0.71 and 0.72); with the printed K 1.04 and 0.67.
+  Our K has no correction for the height of the pressure tap (not given) and uses water at 20 deg C (assumption).
+- **The layer behind the cavity** (Fig. 4-14, 4-20, 4-23, read by eye): just behind the cavity the measured momentum thickness is 15 to 30 % above the code. From 0.6 chord on it is equal or lower.
+  So on this thin foil the test does not show a large loss that the code does not have.
+- His code used the measured length, and a closing zone that he changed for each run until K was right. It is not a prediction from K.
+
+**Where our drag is low** (0.2 chord, section of Brewer):
+
+| Part | Our method | `brewer1995` (Fig. 6-2 and Table 5.1) |
+|---|---|---|
+| Boundary layer | 0.0089 | 0.0100 |
+| Cavity | 0.0021 | about 0.008 |
+
+Almost all of the miss is in the cavity part. One other reading of his eq. 3.42 (the pressure of the closing zone acts on the foil) gives 0.0014 to 0.0045 for 0.1 to 0.4 chord, in place of 0.0004 to 0.0043.
+More panels do not change it. We cannot get his value again and do not know why. So 14.6 says too much: the missing loss can be one reason, but his code agrees with the test up to 0.3 chord without it.
+
+**A rule that failed.** In the test of Brewer the extra drag is 0.034 to 0.042 times K times the length. We wrote the rule `0.038 K l` down and then read the NACA 66(1)-012 (`kermeen1956a` Fig. 5 and 8, by eye)
+at 4 to 8 deg and lengths of 0.25, 0.50 and 0.75 chord. Limit: 0.005 or 20 %. **Miss: 3 of 15 points are good.** The factor goes from 0.00 at 4 deg to 0.11 at 8 deg. The extra drag depends on the incidence also.
