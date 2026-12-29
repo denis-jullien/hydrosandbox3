@@ -577,3 +577,46 @@ The error is the calculated lift minus the test, divided by the wet lift.
 - **R3:** the test value of `K_fall` is the K at which the lift is 5 % below the wet lift. Good: each value is in 0.15 in K.
 
 A miss stays a miss. We do not change a rule after the result and call it a test. A change needs a section that is not in this table.
+
+### 15.5 Result (2026-12-29): a miss for all rules
+
+`pixi run -e tables python scripts/lift_ceiling.py --rows` (about 40 s). Test data in `cfd/hydrosandbox_cfd/flap_tests.py` and `kermeen.py`. 180 points: 4412 21, 66(1)-012 6, 16-309 127, 64A309 26.
+
+**All points.** The table has the part of the points in 0.10, and the largest error. The limit for "useful" is 90 % in each column.
+
+| Rule | 4412 | 66(1)-012 | 16-309 | 64A309 | Result |
+|---|---|---|---|---|---|
+| R1 (approved) | 43 %, +0.38 | 0 %, +0.51 | 62 %, +1.52 | 58 %, +0.43 | **Miss** |
+| R2 | 67 %, +0.21 | 0 %, +0.43 | 72 %, +1.52 | 77 %, +0.22 | **Miss** |
+| B | 90 %, +0.17 | 0 %, +0.40 | 69 %, +1.52 | 73 %, +0.43 | **Miss** |
+
+The numbers of all points look better than the rules are, because each rule is right by definition while the lift is still wet. **Only the points where the test has lost more than 5 % of the lift** (mean error; points in 0.10):
+
+| Rule | 4412 | 66(1)-012 | 16-309 | 64A309 |
+|---|---|---|---|---|
+| R1 | +0.21; 2 of 14 | +0.46; 0 of 6 | +0.29; 13 of 47 | +0.27; 1 of 11 |
+| R2 | +0.07; 7 of 14 | +0.34; 0 of 6 | +0.16; 25 of 47 | +0.07; 6 of 11 |
+| B | +0.02; 12 of 14 | +0.34; 0 of 6 | +0.19; 21 of 47 | +0.09; 6 of 11 |
+
+- **The hypothesis is wrong as a general rule.** The lift does not stay at the bound. It falls below it, by up to half of the wet lift, on the section with no camber and on the sections with little or no flap.
+- The error is almost always to the unsafe side: too much lift.
+- R2 is close where the flap is 5 deg or more and the incidence -1 deg or more: 17 of 22 points of the two flapped sections in 0.10. We saw this after the result. It is not a test.
+- **No rule gives the rise before the fall.** With a flap the lift goes above the wet value first: +33 % at 1 deg, flap 10 deg, K 0.90 (0.979 for 0.738), and +32 % at 2 deg, flap 5 deg, K 0.85.
+- At -4 deg with flap 7.5 deg the lift becomes negative at K 0.33 (-0.13; wet 0.245): the lower side cavitates. This is the error of +1.52. The limit of 0.2 for the wet lift (15.3) did not keep such a case out.
+
+**R3, the start of the fall: 18 of 25 values in 0.15 in K. By 15.4 a miss.** By section:
+
+| Section | In 0.15 | The others |
+|---|---|---|
+| 16-309, 9 % thick | 13 of 15 | -0.39 and -0.61 |
+| 64A309, 9 % thick | 5 of 6 | +0.154 |
+| 4412, 12 % thick | 0 of 2 | +0.34 both: the rule warns too early |
+| 66(1)-012, 12 % thick | 0 of 2 | The test cannot tell: it has no row between K 0.5 and K 2.0 (2.7 at 8 deg). The rule gives 0.73 and 0.91 |
+
+- The two large errors of the 16-309 are at -2 and -4 deg, where the lift of the test moves by 5 to 10 % at high K before the real fall. At -2 deg and flap 7.5 deg the real fall is between K 0.53 and 0.32; the rule gives 0.59.
+- In 6 of the 18 good values the two rows of the test are more than 0.3 in K from each other. There the test value is not better than about 0.15.
+- 0.70 chord as the end of mid-chord is our choice, and for a flap at 0.75 chord it is also the place of the Navy rule in front of the hinge.
+
+**What this gives.** No rule for the lift after the fall. For the start of the fall, R3 is a usable warning for thin flapped sections with a sealed flap. For the 12 % section it warns early. Our foils are 14 to 18 % thick
+and have flaps with open gaps, and no test here is like that. The 64A309 is an approximation (its shape is not checked): 0.9 of the thickness of the 64A010 on 0.75 of the camber of the 64A410, because the source has no ordinates.
+The simulator does not change.

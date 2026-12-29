@@ -175,7 +175,7 @@ Denis supplied a research report. Its short answer: no published rule moves the 
 
 From the table of 4.1 the same number is 0.88 to 1.04 for the NACA 4412 and 0.42 to 0.60 for the symmetric NACA 66(1)-012. For the 64A309 at K 0.22 with flap 0 and 2.5 deg it is 0.55 and 0.52.
 
-**Hypothesis, not tested:** a ceiling for the lift. The upper side cannot have a pressure below the vapour pressure, so the lift coefficient is at most about K plus the mean pressure coefficient of the lower side. That side stays wet, and a wet calculation can give its pressure.
+**Hypothesis. Tested on 2026-12-29: a miss** (design, section 15.5; scripts/lift_ceiling.py). A ceiling for the lift. The upper side cannot have a pressure below the vapour pressure, so the lift coefficient is at most about K plus the mean pressure coefficient of the lower side. That side stays wet, and a wet calculation can give its pressure.
 It would explain why camber and flap help and a symmetric section is worse. We saw it after we looked at the data. Thus the rule and its limits must be written down before the test, and all four sections must be in the test.
 It says nothing about drag.
 
