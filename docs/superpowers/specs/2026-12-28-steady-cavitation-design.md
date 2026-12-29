@@ -1,6 +1,7 @@
 # Steady cavitation for the section tables: margin, cavity panel method, warning
 
-Status: part 1 (margin) is approved and built on 2026-12-29, results in section 9. Parts 2 and 3 wait for the CFD runs without surface tension and for a decision by Denis.
+Status: part 1 (margin) is approved and built on 2026-12-29, results in section 9. Section 11 (2026-12-29) changes parts 2 and 3: the full cavity comes first.
+Parts 2 and 3 are not built. They wait for a decision by Denis.
 Base: branch `cavitation-trial`. The CFD trial (`2026-12-27-cavitation-trial-design.md`) stays as the check.
 
 ## 1. Goal
@@ -9,12 +10,12 @@ The simulator needs the lift, drag and moment of a section after cavitation star
 A table needs one repeatable value for each point. This design has three parts:
 
 1. **Margin:** the K at which cavitation starts, for each section, incidence and flap.
-2. **Cavity panel method:** steady forces with a cavity that closes on the foil.
+2. **Cavity panel method:** steady forces with a cavity that closes behind the foil (first, section 11), then on the foil (section 5).
 3. **Warning:** no steady force where the real cavity is not steady.
 
 `K = (p - p_v) / (1/2 rho U^2)`, with `p` at the depth of the strip. Examples: MiniPOC at 8 m/s 3.2; POC at 25 kt 1.3; POC at 35 kt 0.66 to 0.69.
 
-**Not in this design:** use in the simulator, a cavity longer than the chord, air (ventilation), tip vortex cavitation, 3-D cavities, erosion.
+**Not in this design:** use in the simulator, air (ventilation), tip vortex cavitation, 3-D cavities, erosion.
 
 ## 2. What the test shows
 
@@ -91,6 +92,8 @@ the pressure says. There the margin can warn too late. At 8 deg we report the di
 
 ## 6. Part 3: the warning
 
+Section 11.4 replaces the last row of this table.
+
 | Cavity length | Result |
 |---|---|
 | None | The wet table |
@@ -101,6 +104,8 @@ the pressure says. There the margin can warn too late. At 8 deg we report the di
 The simulator must do something with a strip that has no force value. That is a decision of the later simulator design. No source gives a rule for it.
 
 ## 7. Work and gates
+
+Section 11.5 gives the new order. Steps 2 to 4 below stay valid for a cavity that closes on the foil.
 
 1. **Margin.** XFOIL pressure at the test points. *Gate 1:* the limit of section 4.
 2. **Wet panel method.** Lift without walls against the inviscid solution of XFOIL: 1 %.
@@ -120,7 +125,7 @@ There is no new dependency and no change of the simulator.
 
 | | Recommended | Cost if wrong |
 |---|---|---|
-| Cavities longer than the chord | Later, only if gate 3 passes | No forces for the POC in deep cavitation until then |
+| Cavities longer than the chord | First, before the cavity on the foil (section 11) | The work on the full cavity is lost if gate F3 misses |
 | Drag misses, lift passes | Use lift and moment, no cavitating drag | Drag too low in cavitation, with a text that says so |
 | Limits of gate 3 | The same as for the CFD | None; a softer limit would hide a miss |
 
@@ -201,3 +206,82 @@ so it needs a test that we did not see.
 - Whether the noses of our boats act as smooth or as rough is not known. For a rough nose the margin is right by `shen1989`; for a smooth one it is on the safe side here.
   The NACA 4412 at 8 deg stays the opposite case: the margin warns too late above 10 m/s (section 9).
 - We add no correction. The Handbook has a statistical one for this delay (its eq. 12.11). It would remove the safe side, and `shen1989` shows no delay with a rough nose.
+
+## 11. The full cavity comes first (2026-12-29)
+
+### 11.1 Reason
+
+`srivastava2024` compares a 2-D panel method and CFD with one water tunnel test (circular arc foil, sharp nose, cut tail).
+
+| Subject | Result |
+|---|---|
+| Lift of the panel method, 10 deg | Correct trend, 6.8 to 16.4 % difference |
+| Drag of the panel method, 10 deg | The best of all methods at low K, and the only one with the correct trend |
+| Range of the panel method | Not above K 0.6 in that test: the cavity is not steady there |
+| CFD with the Schnerr-Sauer model (the model of our trial) | Lift too low at low K. All CFD drag is too high at low K |
+| CFD with k-omega and a full Rayleigh-Plesset model | The best lift, but the cavity shape is wrong |
+| Cost of one point | Panel method: 1 processor, 15 s. CFD: more than 200 processors, 2.5 days |
+
+Thus a panel method is best where the cavity closes behind the foil. Section 6 gave no force there.
+
+### 11.2 Is there a better model?
+
+| Model | Finding | Decision |
+|---|---|---|
+| Panel method with the boundary layer of XFOIL | Exists for a cavity on the foil and behind it (`kinnas2003` cites Kinnas, Mishima, Brewer 1994). For a full cavity, the effect of viscosity on the cavity is negligible (`kinnas2003` 2.2.5) | Not necessary for the full cavity. The first improvement to try for a cavity on the foil. The corpus does not have its measured accuracy |
+| Other cavity model in OpenFOAM | v2412 has Kunz, Merkle and Schnerr-Sauer only. It has no full Rayleigh-Plesset model | Not now |
+| CFD of `vernengo2017` (Kunz model, k-epsilon) | Good trends against a test of a 3-D foil with a sharp nose, K 0.1 to 0.5, thus at low K | It does not cover K 0.6 to 0.9 |
+| 2-D tables in a lifting line, `vernengo2017` | About 4 % from 3-D CFD in lift and drag up to 5 deg, below 10 % above that | Supports section tables in our strips |
+
+**Gap:** we found no method with proved steady forces for a cavity of about 0.75 to 1.33 chord. The flow itself is not steady there (`brennen2014` 8.8, `kermeen1956`).
+
+### 11.3 Method for the full cavity
+
+The method of section 5, with these differences:
+
+| Item | Rule | Source |
+|---|---|---|
+| Cavity surface | Upper surface from the start point, and both sides of the cavity behind the foil. Speed `U sqrt(1 + K)` | `fine1992` 2.3 |
+| Cavity end | Curved end plate, equation C.4, `lambda_l` 0.11 and `lambda_u` 0.15 | `fine1992` C.2.1, Table C.2 |
+| Given K | Solve for the length at which the cavity closes | `fine1992` B.2.2, `kinnas2003` eq. 16 |
+| Cavity start on the upper side | Smooth start, as in section 5 | `kinnas2003` 2.2.5 |
+| Cavity start on the lower side | The trailing edge. If the pressure before it is below vapour pressure, the result has a mark "lower side cavitates" | `fine1992` B.1.2 names this limit |
+| Drag | Pressure on the foil surface, and friction on the wet part | `kinnas2003` 5.1 for the friction rule |
+| Channel walls (test only) | Panels on the two walls. The test forces have no wall correction in cavitating flow | `vaz2005` 8.3, `kermeen1956a` |
+
+The free constants of the end have a small effect on the forces: with four sets, lift 0.246 to 0.250 and drag 0.022 in all (`fine1992` Table C.1). The other end model gives 0.230 and 0.021 (Table C.2).
+K and the volume of the cavity change much more (K 0.130 and 0.205 in Table C.2). **So the lift at a given K can depend on the end model.** One check runs with both models.
+
+**Known risks:** our foils have a round nose, so the start point is not fixed as on the sharp nose of `srivastava2024`. The test uses K from the vapour pressure. The measured pressure
+in a full cavity is 28 % higher (`kermeen1956`), which is about 0.016 in K at 9.1 m/s (with 2.34 kPa vapour pressure, water at 20 deg C, our assumption). It is small, and we do not correct it.
+
+### 11.4 What the table says for each state
+
+| State | Lift and moment | Drag |
+|---|---|---|
+| No cavity | Wet table | Wet table |
+| Cavity closes on the foil, up to 0.75 chord | Section 6, only if gate 3 passes | The same |
+| Cavity 0.75 to 1.33 chord | No single value. The two ends of the range: the wet lift, and the lift of the shortest steady full cavity. Text: "cavity not steady" | **No value and no range** |
+| Cavity longer than 1.33 chord | Force of 11.3, with its measured error | The same |
+
+The limits 0.75 and 1.33 are 3/4 and 4/3 of `brennen2014` (8.8).
+
+**Why no range for drag:** in the test (`kermeen1956` Table IC) the drag has its maximum between the two states. At 8 deg: wet 0.031, maximum 0.114 at K 0.971, and 0.087 at K 0.510 with a full cavity.
+A range from the two ends would give a drag that is too low. The lift stays in the range at 4 deg. At 8 deg it is at most 3 % above the wet lift (1.131 and 1.102).
+
+### 11.5 Work and gates
+
+1. **Flat plate.** Lift and K for lengths of 1.5, 2 and 4 chords against the linear solution of Tulin (`brennen2014` eq. 8.46, 8.47), at 1 deg, where the linear theory is valid. *Gate F1:* 5 % (choice).
+2. **Source case.** NACA 16005 with an a = 0.8 mean line, camber 0.03, 4 deg, length 1.5, start 0.01: K 0.205, lift 0.230, drag 0.021 (`fine1992` Table C.2). *Gate F2:* 2 % for K and lift, 0.001 for drag (the last digit).
+3. **Test, NACA 4412,** in the channel: 4 deg at K 0.407, 0.345, 0.260; 8 deg at K 0.510, 0.358, 0.218 (`kermeen1956` Table IC; the cavity ends behind the foil below K 0.53 and 0.79).
+   *Gate F3:* the limits of the CFD trial: lift part of wet 0.05; change of drag 20 % or 0.005; change of moment 0.015. A point with a computed length below 1.33 chord is reported and not counted.
+4. **Test, NACA 66(1)-012** (`kermeen1956a` Fig. 7): the points with a full cavity in its Fig. 5. The values and the rule are read and committed **before** the first run of the tool on this foil. Same limits.
+5. **Cavity on the foil:** section 7, steps 3 and 4. If gate 3 misses, the boundary layer of XFOIL is the first improvement to propose.
+
+A miss stays a miss. The measured miss of steps 3 and 4 is the error that the table shows.
+If gate F3 misses, the simulator gets the margin and the text only.
+
+### 11.6 Effect for the boats
+
+The POC main foil at 30 to 35 kt is at K 0.86 to 0.63 (0.5 m deep, section 9). A section that cavitates there can have a cavity on the foil or a cavity that is not steady. **The full cavity alone does not give the forces of the POC at 35 kt.**
+It gives the lower end of the lift range there. It gives forces for deeper cavitation: more speed, more flap or more incidence.
