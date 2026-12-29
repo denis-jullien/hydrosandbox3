@@ -2,6 +2,10 @@
 section 18), and a check of `K_start` and `K_fall` with the test of Baloga.
 
     pixi run -e tables python scripts/cavitation_rule.py [--rows]
+    pixi run -e tables python scripts/cavitation_rule.py --curves
+
+`--curves` prints the mean curves of the 64A309 and of the 16-309 over `K / K_fall`, for the
+"what if" loss of lift of the simulator (`hydrosandbox.sim.cavitation_loss`).
 
 `x = K / K_ref`, with three choices of `K_ref`: the wet lift (L), `K_fall` (F), `K_start` (S). The
 curve of a quantity over `x` is the mean of the other sections; the section that is left out is then
@@ -249,10 +253,46 @@ def fall_test(tests: list[Case]) -> None:
           f"{e.mean():+.2f}, lowest {e.min():+.2f}, highest {e.max():+.2f}")
 
 
+def section_curve(tests: Sequence[Case], section: str, quantity: str, x: NDArray[np.float64]
+                  ) -> NDArray[np.float64]:
+    """The mean of the cases of `section` over `x = K / K_fall`, only where K is above `K_fall` of
+    the lower side."""
+    rows = []
+    for case in (c for c in tests if c.section == section):
+        y = SHAPES[quantity](case)
+        known = np.isfinite(y)
+        found = np.interp(x, case.k[known][::-1] / case.ref["F"], y[known][::-1], left=np.nan)
+        rows.append(np.where(x * case.ref["F"] > case.low_k, found, np.nan))
+    return _mean(rows)
+
+
+def print_curves(tests: Sequence[Case]) -> None:
+    x = np.arange(4, 13) / 10.0
+    print("x", x.tolist())
+    for section, quantity in (("64A309", "lift"), ("16-309", "lift"), ("64A309", "drag D1"),
+                              ("64A309", "moment")):
+        values = np.round(section_curve(tests, section, quantity, x), 3)
+        print(section, quantity, values.tolist())
+
+
 def main() -> None:
     parser = argparse.ArgumentParser(description=(__doc__ or "").split("\n\n")[0])
     parser.add_argument("--rows", action="store_true", help="print each point")
+    parser.add_argument("--curves", action="store_true",
+                        help="print the mean curves of the two flapped sections only")
     args = parser.parse_args()
+    flows, ready = filled_cases()
+    if args.curves:
+        print_curves(ready)
+        return
+    rule_test(ready, args.rows)
+    start_test(flows)
+    fall_test(ready)
+
+
+def filled_cases() -> tuple[dict[tuple[str, float, float], Wet], list[Case]]:
+    """The wet flows of XFOIL by section, flap angle and Reynolds number, and the cases with their
+    limits."""
     xfoil_hinge.programs()
     env = {k: v for k, v in os.environ.items() if k not in ("DISPLAY", "WAYLAND_DISPLAY")}
     env["LD_PRELOAD"] = str(xfoil_hinge.preload_library())
@@ -273,9 +313,7 @@ def main() -> None:
         points = np.asarray(flap_shape(shapes[case.section], HINGES.get(case.section),
                                        np.radians(case.flap)).coordinates, float)
         ready.append(filled(case, flow, points))
-    rule_test(ready, args.rows)
-    start_test(flows)
-    fall_test(ready)
+    return flows, ready
 
 
 if __name__ == "__main__":

@@ -15,6 +15,7 @@ from hydrosandbox.sim.water import Calm
 from hydrosandbox.solver import ventilation
 from hydrosandbox.solver.device.compare import RUN_BAND
 from hydrosandbox.solver.device.step import DeviceStepOutput
+from hydrosandbox.solver.lift_tables import read_factors
 from hydrosandbox.solver.sea_step import fit_points, sea_steps
 from hydrosandbox.solver.surface import depth, pose_of
 from hydrosandbox.solver.ventilation import AirInput, strip_faces
@@ -177,3 +178,39 @@ def test_air_needs_a_lift_record(gpu):
     device = _engine()
     with pytest.raises(ValueError, match="lift"):
         device.start(device.new_state(), _nu(), {}, pose=_pose(), air=_air((1.0,)))
+
+
+@pytest.mark.gpu
+@pytest.mark.parametrize("lift", ["factors", "coupled"])
+def test_twin_of_strips_that_keep_a_part_of_the_wet_lift(gpu, lift):
+    """`AirInput.keep`: the two engines agree, a strip gets its part of the wet lift, `keep` is not
+    read on a strip with air, and a last step with `keep` 1 puts the corrections back to 0."""
+    device, engine = _engine(lift=lift), _reference(lift=lift)
+    mine, his = engine.new_state(), device.new_state()
+    lay = craft("minipoc")[2]
+    parts = len(lay.part_names)
+    air = _air((1.0,) + (0.0,) * (parts - 1))
+    keep = np.where(lay.strip_part % 2 == 0, 0.6, 1.0)
+    pose, nu = _pose(), _nu(sway_ms=0.5)
+    held = replace(air, keep=keep)
+    for given in (*[held] * STEPS, _air((0.0,) * parts), None):
+        expected = engine.finish(engine.start(mine, nu, {}, Calm(pose), air=given))
+        found = device.finish(device.start(his, nu, {}, pose=pose, air=given))
+        assert isinstance(found, DeviceStepOutput) and expected.part_wrench is not None
+        assert max(_errors(found.part_wrench, expected.part_wrench)) <= RUN_BAND
+        if given is None:
+            continue
+        assert found.lift_incidence is not None and expected.lift_incidence is not None
+        assert _strips(found.lift_incidence, expected.lift_incidence) <= CL_BAND
+        if given is held:
+            last = expected
+    if lift == "factors":
+        assert expected.lift_incidence is not None and not expected.lift_incidence.any()
+        # The wet lift of the line: the lattice lift with no correction at the same incidence.
+        assert last.drag is not None and last.lift_incidence is not None
+        factors = read_factors(_reference(lift=lift)._settings.lift, last.drag.strip_speed_ms,
+                               lay.strip_chord_m)
+        wet = last.drag.strip_cl - 2.0 * np.pi * factors.f_s * last.lift_incidence
+        at = (keep < 1.0) & (air.air == 0.0) & (last.strip_wet > 0.0)
+        assert at.sum() > 5
+        assert np.abs(last.drag.strip_cl - keep * wet)[at].max() <= 0.02 * np.abs(wet[at]).max()

@@ -685,7 +685,8 @@ def test_with_ventilation_of_a_simulator_builds_with_the_same_arguments(monkeypa
     solve = boat_solve(free_surface="image", ventilation="on",
                        tables=hs.read_section_tables(TABLES / "boat"))
     own = SimpleNamespace(_solve=solve, _craft=object(), _mesh=object(), _device=object(),
-                          _store=object(), _sensors=object(), _with_hulls=False, _with_cavitation=True)
+                          _store=object(), _sensors=object(), _with_hulls=False,
+                          _with_cavitation=True, _loss_name="64A309")
     real = hs.Simulator.with_ventilation
     calls: list[tuple[tuple[Any, ...], dict[str, Any]]] = []
     built = object()
@@ -700,7 +701,8 @@ def test_with_ventilation_of_a_simulator_builds_with_the_same_arguments(monkeypa
     [(args, kwargs)] = calls
     assert args[0] is own._craft and args[1] is own._mesh
     assert args[2:] == (solve.with_(ventilation="off"),)
-    assert kwargs.keys() == {"device", "store", "sensors", "hulls", "cavitation"}
+    assert kwargs.keys() == {"device", "store", "sensors", "hulls", "cavitation",
+                             "cavitation_loss"}
     assert kwargs["device"] is own._device and kwargs["store"] is own._store
     assert kwargs["sensors"] is own._sensors and kwargs["hulls"] is False
     assert kwargs["cavitation"] is True

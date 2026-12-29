@@ -1224,7 +1224,7 @@ def step(
                 air_margin[strip_dry] = 0.0
             if count == AIR_PASSES:
                 # The residual of part B is that of the wet strips.
-                known = air.air == 0.0
+                known = air.free
                 if strip_dry is not None:
                     known = known & ~strip_dry
                 residual = float(np.max(np.abs(made_pass.difference[known]), initial=0.0))

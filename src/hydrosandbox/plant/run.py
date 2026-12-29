@@ -23,7 +23,7 @@ is in the traceback).
 
 `with_ventilation(run, setting)` gives a run with another `Solve.ventilation`: the start of a plant
 can set it, and the run file does not change. `with_cavitation(run, on)` does the same for the
-cavitation warning (`hs.build(..., cavitation=)`).
+cavitation warning and its "what if" loss of lift (`hs.build(..., cavitation=, cavitation_loss=)`).
 """
 
 from __future__ import annotations
@@ -247,11 +247,23 @@ def with_ventilation(run: Run, setting: str) -> Run:
     return replace(run, simulator=simulator, trim=trim)
 
 
-def with_cavitation(run: Run, on: bool) -> Run:
-    """`run` with the cavitation warning (`sim.cavitation`) when `on` is True, else without it:
-    `run` itself when it is so, else a run on `Simulator.with_cavitation(on)`. The warning
-    changes no id, so the trim and the other fields of the run stay."""
-    simulator = run.simulator.with_cavitation(on)
+def with_cavitation(run: Run, on: bool | None = None, loss: str = "") -> Run:
+    """`run` with the cavitation warning (`sim.cavitation`) when `on` is True, without it when it is
+    False. None: as the run, or True when `loss` is a curve.
+
+    `loss`: the "what if" loss of lift (`sim.cavitation_loss`): the name of a curve, `"off"`, or
+    `""` (as the run). A curve with `on` False is refused by the build.
+
+    It gives `run` itself when it is so, else a run on `Simulator.with_cavitation`. The two change
+    no id, so the trim and the other fields of the run stay."""
+    simulator, curve = run.simulator, loss not in ("", "off")
+    if on is None:
+        on = curve or simulator.has_cavitation
+    if not curve:
+        loss_name = simulator.cavitation_loss if on and loss == "" else None
+    else:
+        loss_name = loss
+    simulator = simulator.with_cavitation(on, loss_name)
     return run if simulator is run.simulator else replace(run, simulator=simulator)
 
 

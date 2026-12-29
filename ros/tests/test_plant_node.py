@@ -1258,16 +1258,23 @@ def test_a_refusal_with_ventilation_off_names_the_launch_argument(boat):
 
 
 def test_the_parameter_cavitation_turns_the_warning_on_and_off(boat, monkeypatch):
-    calls: list[bool] = []
+    calls: list[tuple[bool | None, str]] = []
 
-    def spy(run: Any, on: bool) -> Any:
-        calls.append(on)
+    def spy(run: Any, on: bool | None, loss: str) -> Any:
+        calls.append((on, loss))
         return run
 
     monkeypatch.setattr("hs_plant.plant_node.with_cavitation", spy)
     for value in (None, "", "on", True, "off", False):
         boat(**({} if value is None else {"cavitation": value})).close()
-    assert calls == [True, True, False, False]
+    assert calls == [(True, ""), (True, ""), (False, ""), (False, "")]
+    calls.clear()
+    for given in ({"cavitation_loss": "64A309"}, {"cavitation_loss": False},
+                  {"cavitation": "on", "cavitation_loss": "16-309"}):
+        boat(**given).close()
+    assert calls == [(None, "64A309"), (None, "off"), (True, "16-309")]
+    with pytest.raises(StartFailure, match="cavitation_loss='4412'; give off, 64A309 or 16-309"):
+        boat(cavitation_loss="4412")
     with pytest.raises(StartFailure, match="cavitation='maybe'; give on or off"):
         boat(cavitation="maybe")
 

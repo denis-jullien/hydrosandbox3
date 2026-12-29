@@ -158,6 +158,7 @@ from hydrosandbox.sensors.suite import SuiteState, sample_lines
 from hydrosandbox.sensors.trajectory import StepEnd, trajectory_of
 from hydrosandbox.sim import body, statics
 from hydrosandbox.sim.actuators import Command, actuator_step
+from hydrosandbox.sim.cavitation_loss import LossState
 from hydrosandbox.sim.engines import EngineStep
 from hydrosandbox.sim.hulls import FlightHulls, HullContact, HullStep
 from hydrosandbox.sim.linearize import VELOCITIES, velocity_steps
@@ -629,6 +630,8 @@ class State:
         # The ventilation (`sim.ventilation`); None with no rule.
         self._air: AirState | None = None if context.air is None else context.air.start()
         self._wet_flow: Any = None  # the wet flow beside a ventilated one
+        # The "what if" loss of lift by cavitation (`sim.cavitation_loss`); None with no loss.
+        self._loss: LossState | None = None if context.loss is None else context.loss.start()
         self._straight = False  # the last step had the straight wake (`sim.low_speed`)
 
     @property
@@ -746,7 +749,7 @@ class State:
         out._k, out._ma = self._k, self._ma
         out._sensors = None if self._sensors is None else self._sensors.copy()
         out._hulls, out._hull_step = self._hulls, self._hull_step
-        out._straight, out._air = self._straight, self._air
+        out._straight, out._air, out._loss = self._straight, self._air, self._loss
         if self._wet_flow is not None:
             out._wet_flow = self._context.engine.copy_state(self._wet_flow)
         return out
@@ -832,7 +835,8 @@ class Outputs:
     - `health_lines`: the health lines of the call (`hydrosandbox.health.HealthLine`): the lines
       of the actuators, of the engine, of the section tables of the step (stall, Reynolds
       number, flap angle: `DragCheck`), of the hinge value (`HingeCheck`), of the cavitation
-      (`sim.cavitation`, with `hs.build(..., cavitation=True)`), of the struts at the
+      (`sim.cavitation`, with `hs.build(..., cavitation=True)`), of the "what if" loss of lift
+      (`sim.cavitation_loss`), of the struts at the
       waterline, of the propellers (`propeller_loads`), of the fit points above the sea, of a
       speed outside the speed range of the solve (`speed_line`) and of a fault, each a line of
       the step `step`; then the build notes of the simulator as they are (`Result.health` has
@@ -1542,6 +1546,9 @@ def advance(
     can_ventilate = state._context.air is not None and not straight
     if straight and air_state is not None and state._context.air is not None:
         air_state, air_lines = state._context.air.stop(air_state)
+    loss, loss_state = state._context.loss, state._loss
+    if straight and loss is not None:
+        loss_state = loss.start()
     sea_step: SeaStep | None = None
     if sea is None:
         began = time.perf_counter()
@@ -1552,7 +1559,10 @@ def advance(
                     air_state, state._nu, wired, pose, None, start_air)
                 if air is not None and wet_flow is None:
                     wet_flow = engine.copy_state(state._flow)
-            pending = engine.start(state._flow, state._nu, wired, Calm(pose), air=air)
+            given = air
+            if loss is not None and loss_state is not None and pose is not None:
+                loss_state, given = loss.step(loss_state, wired, pose, air)
+            pending = engine.start(state._flow, state._nu, wired, Calm(pose), air=given)
     else:
         # One sea step (module docstring, "A step in a sea"): the frame at the start of the
         # step and the time `n dt`, as `march_frames` of a march. The fit is host work before
@@ -1574,7 +1584,10 @@ def advance(
                     air_state, state._nu, wired, pose, sea_step, start_air)
                 if air is not None and wet_flow is None:
                     wet_flow = engine.copy_state(state._flow)
-            pending = engine.start(state._flow, state._nu, wired, sea_step, air=air)
+            given = air
+            if loss is not None and loss_state is not None and pose is not None:
+                loss_state, given = loss.step(loss_state, wired, pose, air)
+            pending = engine.start(state._flow, state._nu, wired, sea_step, air=given)
     flow_s = time.perf_counter() - began
     sea_out: SeaStepRecord | None = None
     sea_line: HealthLine | None = None
@@ -1667,18 +1680,22 @@ def advance(
         # Design 19.36, "Where the terms enter": the section drag of the engine step, then the
         # terms of `terms_of` above.
         if flow.drag is not None:
+            at_wet, loss_lines = flow.drag, ()
+            if loss is not None and loss_state is not None and not straight:
+                loss_state, flow, at_wet, loss_lines = loss.loaded(loss_state, flow, wired)
+            assert flow.drag is not None  # for the type checker: `loaded` keeps it
             drag_wrench = np.asarray(flow.drag.part_wrench, dtype=np.float64)
             flow_wrench = flow_wrench + drag_wrench.sum(axis=0)
             strip_drag = np.asarray(flow.drag.strip_drag_n, dtype=np.float64)
             viscous = drag_wrench.copy()
             table_lines = state._context.drag_lines(
                 flow.drag, angles, flow.lift_incidence, flow.lift_stall)
-            flap_section_nm, hinge_lines = state._context.flap_section(flow.drag, angles,
+            flap_section_nm, hinge_lines = state._context.flap_section(at_wet, angles,
                                                                        flow.strip_wet)
-            table_lines = (*table_lines, *hinge_lines)
+            table_lines = (*table_lines, *hinge_lines, *loss_lines)
             if state._context.cavitation is not None and pose is not None:
                 table_lines = (*table_lines, *state._context.cavitation.lines(
-                    flow.drag, angles, pose, flow.strip_wet, air))
+                    at_wet, angles, pose, flow.strip_wet, air, loses=loss is not None))
         flow_wrench = terms.add_to(flow_wrench)
         if terms.appendages is not None and viscous is not None:
             np.add.at(viscous, table.junction_parts, terms.appendages.junction_wrench)
@@ -1744,7 +1761,7 @@ def advance(
     state._hull_step = hull_step
     if air_state is not None and not straight:
         air_state = replace(air_state, last=flow, wet=wet_step)
-    state._air, state._wet_flow = air_state, wet_flow
+    state._air, state._wet_flow, state._loss = air_state, wet_flow, loss_state
     return Outputs(
         time_s=state._time_s,
         step=at,

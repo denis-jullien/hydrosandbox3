@@ -1,6 +1,6 @@
 # A "what if" loss of lift by cavitation (short design)
 
-Date: 2026-12-29. State: **draft, waits for the approval of Denis.** No code is written.
+Date: 2026-12-29. State: **approved by Denis on 2026-12-29**, with the exception of section 7. Build on the local branch `cavitation-what-if`, no merge and no push.
 
 ## 1. Purpose
 

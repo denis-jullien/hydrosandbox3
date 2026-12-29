@@ -8,12 +8,14 @@ Parameters: `run` (the path of the run file; necessary), `mode` (`"realtime"` or
 `realtime_factor` (1.0), `command_timeout_s` (0.2) and `sea_fade_s` (5.0) of `Plant`,
 `ventilation` (`""`, the default: the run file decides; `"on"` or `"off"`:
 `plant.with_ventilation`; a bool is taken as `"on"` or `"off"`, because `-p ventilation:=on` of
-a command line is a bool), and `cavitation` (the same values: `plant.with_cavitation`, the
-cavitation warning on `/diagnostics`). The run file is loaded in the constructor: a run file or a
-parameter that is not valid stops the node at start with the reason (`main` writes it and gives the
-exit code 1). At the end of the start the node makes the warm step of the core (`Plant.warm`, ruling
-P19): one throwaway step, so that the first real step of the process is in time; its wall time goes
-to the log.
+a command line is a bool), `cavitation` (the same values: `plant.with_cavitation`, the
+cavitation warning on `/diagnostics`), and `cavitation_loss` (`""`: the run file decides; `"off"`,
+`"64A309"` or `"16-309"`: the "what if" loss of lift of `sim.cavitation_loss`, which also turns the
+warning on when `cavitation` has no value). The run file is loaded in the constructor: a run file
+or a parameter that is not valid stops the node at start with the reason (`main` writes it and
+gives the exit code 1). At the end of the start the node makes the warm step of the core
+(`Plant.warm`, ruling P19): one throwaway step, so that the first real step of the process is in
+time; its wall time goes to the log.
 
 Pacing:
 
@@ -124,6 +126,7 @@ from hs_plant.diagnostics import DiagnosticsPace
 from hs_plant.entry import run_node
 from hydrosandbox.errors import HsError
 from hydrosandbox.plant import Plant, StepRecord, load_run, with_cavitation, with_ventilation
+from hydrosandbox.sim.cavitation_loss import CURVES
 from hydrosandbox.sim.ventilation import VENTILATION_ENDED_KIND
 
 __all__ = [
@@ -210,11 +213,17 @@ class PlantNode(Node):
             raise StartFailure(f"realtime_factor={factor!r}; give a finite value above 0")
         ventilation = self._switch("ventilation")
         cavitation = self._switch("cavitation")
+        loss = self.declare_parameter(
+            "cavitation_loss", "", ParameterDescriptor(dynamic_typing=True)).value
+        loss = "off" if loss is False else loss
+        if loss not in ("", "off", *CURVES):
+            raise StartFailure(f"cavitation_loss={loss!r}; give off, {' or '.join(CURVES)}, or no "
+                               "value (the run file decides)")
         run = load_run(path)
         if ventilation:
             run = with_ventilation(run, ventilation)
-        if cavitation:
-            run = with_cavitation(run, cavitation == "on")
+        if cavitation or loss:
+            run = with_cavitation(run, cavitation == "on" if cavitation else None, str(loss))
         self._run = run
         self._run_file = Path(path).expanduser().resolve()  # the file that load_run loads
         self._mode = mode

@@ -205,11 +205,22 @@ def ventilated_cl(
 
 @dataclass(frozen=True, eq=False)
 class AirInput:
-    """What a solve needs of the ventilated strips: `air` (S,), the state of `ventilated_cl`, and
-    the wet faces `faces`."""
+    """What a solve needs of the strips that do not have their wet lift: `air` (S,), the state of
+    `ventilated_cl`, and the wet faces `faces`.
+
+    `keep` (S,), above 0 to 1: on a strip with `air` 0 the lift is this part of the wet lift at the
+    effective incidence (`sim.cavitation_loss`); it is not read on a strip with air. None: 1 on
+    each strip."""
 
     air: NDArray[np.float64]
     faces: StripFaces
+    keep: NDArray[np.float64] | None = None
+
+    @property
+    def free(self) -> NDArray[np.bool_]:
+        """The strips that have their wet lift (S,)."""
+        free = self.air == 0.0
+        return free if self.keep is None else free & (self.keep == 1.0)
 
 
 @dataclass(frozen=True, eq=False)
@@ -272,10 +283,12 @@ def air_pass(
         wet = table_target(coupled, alpha_e, speed_ms, chord_m, flap_rad, factors)
     target, margin = ventilated_cl(wet, alpha_e, flap_rad, cavity_number(depth_m, speed_ms),
                                    given.air, given.faces)
+    if given.keep is not None:
+        target = np.where(given.air == 0.0, given.keep * wet, target)
     difference = target - cl_l
     d_alpha = difference / slope
     if coupled is None:
-        free = given.air == 0.0
+        free = given.free
         d_alpha = np.where(free, -incidence_rad, d_alpha)
         difference = np.where(free, 0.0, difference)
     return AirPass(d_alpha, difference, margin)

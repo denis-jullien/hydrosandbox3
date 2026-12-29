@@ -332,6 +332,9 @@ class ReferenceEngine:
         """The platform (`platform_of`): the numpy version."""
         self._pending: PendingStep | None = None
 
+    def capture_air(self) -> None:
+        """Nothing to make: this engine has no graph (`WarpEngine.capture_air`)."""
+
     def captive(self, nu: NDArray[np.float64], angles: Mapping[Signal, float], *,
                 pose: Pose | None) -> EngineRun:
         """The steady solve of the body velocities `nu` (6,) at `angles`
@@ -579,6 +582,10 @@ class WarpEngine:
                 FP32_LINE.format(value=difference),
                 number=math.inf if math.isnan(difference) else difference - KERNEL_BAND),))
         )
+
+    def capture_air(self) -> None:
+        """Make the graphs of a step with an `AirInput` now (`DeviceEngine.capture_air`)."""
+        self._engine.capture_air()
 
     def captive(self, nu: NDArray[np.float64], angles: Mapping[Signal, float], *,
                 pose: Pose | None) -> EngineRun:

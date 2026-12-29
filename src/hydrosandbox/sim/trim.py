@@ -129,6 +129,7 @@ if TYPE_CHECKING:
     from hydrosandbox.mesh.solve import Solve
     from hydrosandbox.sim.appendages import Appendages, WaterlineItem
     from hydrosandbox.sim.cavitation import CavitationCheck
+    from hydrosandbox.sim.cavitation_loss import CavitationLoss
     from hydrosandbox.sim.engines import Engine
     from hydrosandbox.sim.ventilation import FlightAir
     from hydrosandbox.solver.drag_tables import StripDrag
@@ -599,6 +600,8 @@ class TrimContext:
     - `air`: the ventilation rule of the flights (`sim.ventilation`), or None (a trim does not read
       it).
     - `cavitation`: the cavitation warning of the flights (`sim.cavitation`), or None.
+    - `loss`: the "what if" loss of lift of the flights (`sim.cavitation_loss`), or None (a trim
+      does not read it).
     - `owner`: the simulator that made the context. A simulator adopts a trim whose context has
       another owner (`kept.adopted`). A copy of a context with another engine (a test seam) keeps
       its owner.
@@ -637,6 +640,7 @@ class TrimContext:
     straight_wake_below_ms: float | None = None
     air: FlightAir | None = field(default=None, repr=False, compare=False)
     cavitation: CavitationCheck | None = field(default=None, repr=False, compare=False)
+    loss: CavitationLoss | None = field(default=None, repr=False, compare=False)
 
 
 class TrimProblem:

@@ -3180,6 +3180,16 @@ the tip vortex, the junctions, the pods, the propellers and the gap of a flap. T
 launch argument `cavitation:=on`. The design and the checks are in
 `docs/superpowers/specs/2026-12-28-steady-cavitation-design.md`, section 17.
 
+**A "what if" loss of lift by cavitation.** `hs.build(..., cavitation=True, cavitation_loss="64A309")`
+(or `"16-309"`) makes each strip lose the part of its lift that the foil of that test lost at the
+same `K / K_fall`. **It is not a prediction**: no source supports the curve on another section, and
+twelve rules that tried it are a miss. Use the two curves to see if the boat and its controller are
+sensitive to a loss of lift. It acts only in the steps of a flight: a trim, a captive case and a
+linear model stay wet. The hinge moment of a flap does not have the change. The line
+`cavitation_loss_what_if` gives the lift that a part loses. The ROS plant has the launch argument
+`cavitation_loss:=64A309`. The design and the checks are in
+`docs/superpowers/specs/2026-12-29-cavitation-what-if-design.md`.
+
 `hs.reference.distances(craft, mesh, tolerance_m=...)` measures each foil, strut and pod of the
 mesh against the references of the craft. With a craft, a foil or a strut that `match` does not
 name is measured against each group whose name is the name of an element of the part, when the

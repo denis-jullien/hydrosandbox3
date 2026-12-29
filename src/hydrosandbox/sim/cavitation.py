@@ -107,9 +107,11 @@ class CavitationCheck:
         return k, found[:_ZONES].max(axis=0), fall, (cl < low) | (cl > high)
 
     def lines(self, drag: StripDrag, angles: Mapping[Signal, float], pose: Pose,
-              wet: Array | None, air: AirInput | None = None) -> tuple[HealthLine, ...]:
+              wet: Array | None, air: AirInput | None = None, *, loses: bool = False
+              ) -> tuple[HealthLine, ...]:
         """The lines of one step (module docstring). `wet` (S,): the wet part of each strip (None:
-        all is wet). `air`: the strips with air, which are not checked."""
+        all is wet). `air`: the strips with air, which are not checked. `loses`: the flight has the
+        loss of `sim.cavitation_loss`."""
         k, start, fall, outside = self.limits(drag, angles, pose)
         area = self._area if wet is None else self._area * wet
         checked = area > 0.0
@@ -119,13 +121,14 @@ class CavitationCheck:
         unknown = checked & outside & ~starts & np.isfinite(k)
         if not (starts.any() or falls.any() or unknown.any()):
             return ()
+        what_falls = "the lift may fall by cavitation (estimate" + (
+            ")" if loses else ", the forces do not change)")
         lines = []
         for name, strips in zip(self._lay.part_names, self._parts, strict=True):
             total = float(area[strips].sum())
             for kind, found, limit, what in (
                     (CAVITATION_STARTS_KIND, starts, start, "cavitation starts"),
-                    (CAVITATION_LIFT_KIND, falls, fall,
-                     "the lift may fall by cavitation (estimate, the forces do not change)")):
+                    (CAVITATION_LIFT_KIND, falls, fall, what_falls)):
                 hit = strips[found[strips]]
                 if hit.size:
                     worst = hit[int(np.argmax(limit[hit] - k[hit]))]

@@ -137,6 +137,7 @@ from hydrosandbox.sim.appendages import (
 )
 from hydrosandbox.sim.body import cg_of, mass_matrix, pose_step, quaternion, rotation
 from hydrosandbox.sim.cavitation import cavitation_check
+from hydrosandbox.sim.cavitation_loss import cavitation_loss as loss_of
 from hydrosandbox.sim.hulls import HULL_NOT_IN_FLIGHT_KIND, flight_hulls
 from hydrosandbox.sim.propulsion import PropellerItem, carried_notes, propeller_items
 from hydrosandbox.sim.sea_report import foil_fit_points, points_above_sea, sea_record
@@ -834,7 +835,8 @@ class _ViscousLoads(NamedTuple):
 
 def build(craft: Craft, mesh: Mesh, solve: Solve, *, device: str | None = None,
           store: Store | None = None, sensors: SensorSuite | None = None,
-          hulls: bool = True, cavitation: bool = False) -> Simulator:
+          hulls: bool = True, cavitation: bool = False, cavitation_loss: str | None = None
+          ) -> Simulator:
     """The simulator of `craft` with `mesh` and `solve` on the engine `solve.engine` (design
     19.27, decision 1; design 6.8): `"warp"` (the default) runs the cases on the GPU in fp32, on
     the CUDA device `device` of Warp (None: `"cuda:0"`); `"reference"` runs them with the fp64
@@ -884,9 +886,15 @@ def build(craft: Craft, mesh: Mesh, solve: Solve, *, device: str | None = None,
     sections: the refusal (`MissingKeys`) gives the command that makes them. Refused
     (`InvalidDefinition`): a value that is not a bool, a solve with no section tables or with
     `free_surface="none"`, and a store with no folder.
+
+    `cavitation_loss`: `"64A309"` or `"16-309"` takes lift away from each strip where the second
+    line comes, by the curve of a test of that section (`sim.cavitation_loss`). **It is a "what if",
+    not a prediction**: no source supports the curve on another section. It acts only in the steps
+    of a flight; a trim and a linear model stay wet. It needs `cavitation=True` and a solve with a
+    `lift` that is not `"lattice"`, and it changes no id. None (the default): no loss.
     """
     return Simulator(craft, mesh, solve, device=device, store=store, sensors=sensors,
-                     hulls=hulls, cavitation=cavitation)
+                     hulls=hulls, cavitation=cavitation, cavitation_loss=cavitation_loss)
 
 
 def _cg_of(
@@ -925,7 +933,7 @@ class Simulator:
     def __init__(self, craft: Craft, mesh: Mesh, solve: Solve, *,
                  device: str | None = None, store: Store | None = None,
                  sensors: SensorSuite | None = None, hulls: bool = True,
-                 cavitation: bool = False) -> None:
+                 cavitation: bool = False, cavitation_loss: str | None = None) -> None:
         site = caller_site()
         check_type("build", "hulls", hulls, bool, site)
         check_type("build", "cavitation", cavitation, bool, site)
@@ -951,6 +959,7 @@ class Simulator:
         self._sensors = sensors
         # For `with_ventilation` and `with_cavitation`.
         self._device, self._with_hulls, self._with_cavitation = device, hulls, cavitation
+        self._loss_name = cavitation_loss
         engine = solve.engine
         if device is not None and not isinstance(device, str):
             raise refused(
@@ -1105,6 +1114,10 @@ class Simulator:
         # The cavitation warning of a flight: only `advance` reads it.
         self._cavitation, self._cavitation_notes = (
             cavitation_check(craft, self._layout, solve, store, site) if cavitation else (None, ()))
+        self._loss = loss_of(self._layout, solve, self._cavitation, cavitation_loss, site)
+        if self._loss is not None:
+            self._cavitation_notes += self._loss.notes
+            self._engine.capture_air()
         self._id = _identity(self.document())
         # The ids of a trim and of a state or a command of this simulator (`TRIM_IDS`,
         # `STATE_IDS`): made one time, so that the check of `advance` is one comparison.
@@ -1143,17 +1156,28 @@ class Simulator:
             return self
         return Simulator(self._craft, self._mesh, solve, device=self._device, store=self._store,
                          sensors=self._sensors, hulls=self._with_hulls,
-                         cavitation=self._with_cavitation)
+                         cavitation=self._with_cavitation, cavitation_loss=self._loss_name)
 
-    def with_cavitation(self, on: bool) -> Simulator:
-        """This simulator when its choice of the cavitation warning is `on`, else a new build with
-        that choice and the same other arguments. The ids are the same, so the new simulator can fly
+    @property
+    def has_cavitation(self) -> bool:
+        """The `cavitation` of the build."""
+        return self._with_cavitation
+
+    @property
+    def cavitation_loss(self) -> str | None:
+        """The `cavitation_loss` of the build."""
+        return self._loss_name
+
+    def with_cavitation(self, on: bool, loss: str | None = None) -> Simulator:
+        """This simulator when its choice of the cavitation warning is `on` and its
+        `cavitation_loss` is `loss`, else a new build with these choices and the same other
+        arguments. The ids are the same, so the new simulator can fly
         a trim of this one."""
-        if on == self._with_cavitation:
+        if (on, loss) == (self._with_cavitation, self._loss_name):
             return self
         return Simulator(self._craft, self._mesh, self._solve, device=self._device,
                          store=self._store, sensors=self._sensors, hulls=self._with_hulls,
-                         cavitation=on)
+                         cavitation=on, cavitation_loss=loss)
 
     @property
     def craft(self) -> Craft:
@@ -1324,6 +1348,7 @@ class Simulator:
             straight_wake_below_ms=self._solve.straight_wake_below_ms,
             air=self._air,
             cavitation=self._cavitation,
+            loss=self._loss,
         )
 
     def linearize(self, trim: Trim) -> Jacobian:

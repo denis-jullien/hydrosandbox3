@@ -41,8 +41,8 @@ from hydrosandbox.solver.wave_table import G_MS2
 class AirArrays:
     """The arrays of the ventilated strips, fp32. S strips.
 
-    - `air`, `lower`, `upper`, `flap`, `thick` (S,): the inputs of the step (`AirInput`,
-      `StripFaces`); `thick` is int32, 1 for True.
+    - `air`, `lower`, `upper`, `flap`, `thick`, `keep` (S,): the inputs of the step (`AirInput`,
+      `StripFaces`); `thick` is int32, 1 for True; `keep` is 1 with no `AirInput.keep`.
     - `margin`, `d_alpha` (S,): the margin and the correction of the last pass; `incidence` (S,):
       the summed corrections `D`; `difference` (S,): `cl_t - cl_l` of part B. With part B the last
       two are the arrays of `CouplingArrays`.
@@ -54,6 +54,7 @@ class AirArrays:
     upper: wp.array
     flap: wp.array
     thick: wp.array
+    keep: wp.array
     margin: wp.array
     d_alpha: wp.array
     incidence: wp.array
@@ -75,19 +76,21 @@ def air_arrays(dl: DeviceLayout, coupling: CouplingArrays | None, wet: wp.array,
 
     return AirArrays(
         air=values(), lower=values(), upper=values(), flap=values(),
-        thick=wp.zeros(dl.strips, dtype=wp.int32, device=device), margin=values(),
+        thick=wp.zeros(dl.strips, dtype=wp.int32, device=device), keep=values(), margin=values(),
         d_alpha=values(),
         incidence=values() if coupling is None else coupling.incidence,
         difference=values() if coupling is None else coupling.difference, wet=wet)
 
 
 def write_air(arrays: AirArrays, given: AirInput) -> None:
-    """The inputs of a ventilated step (five copies to the device)."""
+    """The inputs of a ventilated step (six copies to the device)."""
     for target, source in ((arrays.air, given.air), (arrays.lower, given.faces.lower_rad),
                            (arrays.upper, given.faces.upper_rad),
                            (arrays.flap, given.faces.flap)):
         target.assign(np.asarray(source, dtype=np.float32))
     arrays.thick.assign(np.asarray(given.faces.thick, dtype=np.int32))
+    keep = np.ones(len(given.air)) if given.keep is None else given.keep
+    arrays.keep.assign(np.asarray(keep, dtype=np.float32))
 
 
 def launch_air_start(dl: DeviceLayout, state_incidence: wp.array, lift: RingLiftArrays,
@@ -117,7 +120,7 @@ def launch_air_pass(dl: DeviceLayout, inputs: StepInputs, lift_dev: LiftTables,
                 lift.strip_scale, lift.strip_flap_factor, lift.strip_incidence_rad,
                 lift.strip_speed_ms, lift_dev.alpha_0p, lift_dev.tau_p, lift_dev.strip_flapped,
                 arrays.wet, arrays.air, arrays.lower, arrays.upper, arrays.flap,
-                arrays.thick, G_MS2,
+                arrays.thick, arrays.keep, G_MS2,
                 int(coupling is not None), int(apply)],
         outputs=[arrays.difference, arrays.incidence, arrays.d_alpha, arrays.margin])
     if apply:

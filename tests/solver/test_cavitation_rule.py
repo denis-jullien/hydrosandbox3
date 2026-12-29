@@ -1,5 +1,5 @@
 """The test of one rule for the forces in cavitation `scripts/cavitation_rule.py` (mark `tables`).
-No run of XFOIL here.
+Only the last test runs XFOIL (4 s with 8 processes).
 
 Run: `pixi run -e tables pytest -q -m tables tests/solver/test_cavitation_rule.py`.
 """
@@ -10,6 +10,8 @@ from pathlib import Path
 
 import numpy as np
 import pytest
+
+from hydrosandbox.sim.cavitation_loss import CURVES, X
 
 pytestmark = pytest.mark.tables
 
@@ -71,3 +73,17 @@ def test_the_fall_is_the_last_crossing(script):
     found = script.fall_k(k, cl)
     assert found == (pytest.approx(0.75), 0.5, 1.0)
     assert script.fall_k(k, np.array([1.0, 1.1, 1.0])) is None
+
+
+def test_the_curves_of_the_what_if_loss_are_the_means_of_the_tests(script):
+    """`sim.cavitation_loss.CURVES`: 0.001 at each `x` (check 3 of design
+    2026-12-29-cavitation-what-if). The lift is not above 1, and the last `x` is not of a test."""
+    ready = script.filled_cases()[1]
+    x = np.array(X[:-1])
+    for section, curve in CURVES.items():
+        lift = np.minimum(script.section_curve(ready, section, "lift", x), 1.0)
+        assert curve.lift[:-1] == pytest.approx(lift, abs=1e-3)
+        for values, quantity in ((curve.drag, "drag D1"), (curve.moment, "moment")):
+            assert values[:-1] == pytest.approx(
+                script.section_curve(ready, "64A309", quantity, x), abs=1e-3)
+            assert values[-1] == 0.0

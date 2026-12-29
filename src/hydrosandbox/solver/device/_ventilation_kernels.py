@@ -35,6 +35,7 @@ def air_pass(
     upper: wp.array(dtype=wp.float32),
     face_flap: wp.array(dtype=wp.float32),
     thick: wp.array(dtype=wp.int32),
+    keep: wp.array(dtype=wp.float32),
     gravity: float,
     coupled: int,
     apply: int,
@@ -45,7 +46,8 @@ def air_pass(
 ):
     """One thread for each strip, after `strip_factors`: `solver.ventilation.air_pass`. With
     `coupled` 1 `difference` has `cl_t - cl_l` of the tables on entry (`coupling_pass`), and gets
-    0 on a strip with air: the residual of part B is that of the wet strips. With `apply` 1 the
+    0 on a strip with air or with `keep` below 1: the residual of part B is that of the strips with
+    their wet lift. With `apply` 1 the
     correction goes into `incidence`. A dry strip has no load: its step puts `incidence` back to
     0."""
     s = wp.tid()
@@ -83,16 +85,19 @@ def air_pass(
         cavity = wp.max(cavity, 0.0)
     target = side * wp.min(side * wet, cavity)
     change = wet + wp.abs(amount) * (target - wet) - cl_l
+    free = amount == 0.0 and keep[s] == 1.0
+    if amount == 0.0 and not free:
+        change = keep[s] * wet - cl_l
     step = change / slope
     past = side * wet - cavity
-    if amount == 0.0 and coupled == 0:
+    if free and coupled == 0:
         step = -correction
     if strip_wet[s] == 0.0:
         change = wp.float32(0.0)
         step = -correction
         past = wp.float32(0.0)
     if coupled != 0:
-        if amount != 0.0:
+        if not free:
             change = wp.float32(0.0)
         difference[s] = change
     margin[s] = past

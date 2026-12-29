@@ -97,7 +97,8 @@ pixi run -e ros ros2 run hs_plant plant --ros-args -p run:=vessels/minipoc/plant
 
 The parameters are `run` (the path of a run file; necessary), `mode` (`realtime` or `lockstep`),
 `realtime_factor` (1.0), `command_timeout_s` (0.2), `sea_fade_s` (5.0), `ventilation` and
-`cavitation` (`""`, `on` or `off`; "The ventilation" and "The cavitation warning" below). A run file that is not valid stops the node at start with
+`cavitation` (`""`, `on` or `off`; "The ventilation" and "The cavitation warning" below) and
+`cavitation_loss` (`""`, `off`, `64A309` or `16-309`; "The cavitation warning"). A run file that is not valid stops the node at start with
 the reason. The docstring of `hs_plant/plant_node.py` gives the topics, the services and the pacing
 rules. The run file of the MiniPOC needs `HS_STORE`
 (`vessels/minipoc/plant.py`). The controller period of a run file is 20 ms when the file gives
@@ -247,6 +248,10 @@ the reason gives the command that makes the tables.
 pixi run -e ros ros2 launch hs_plant loop.launch.py run:=vessels/minipoc/plant.py cavitation:=on
 ```
 
+The parameter and the launch argument `cavitation_loss`: `64A309` or `16-309` takes lift away where
+the lift may fall, by the curve of a test of that section. **It is a "what if", not a prediction.** It
+turns the warning on. Each step with a loss has a line on `/diagnostics` with the lift that is lost.
+
 ## The closed loop
 
 ```sh
@@ -259,7 +264,8 @@ file of the SiFly (`vessels/sifly/plant.py`, SiFly design 5.11) gives the contro
 (10 steps of 5 ms).
 
 The launch file starts the plant node only, in its own process. The arguments are `run`, `mode`
-(`realtime` or `lockstep`), `realtime_factor`, `ventilation` and `cavitation` (above). The launch file starts no zenoh router: start one before it (above).
+(`realtime` or `lockstep`), `realtime_factor`, `ventilation`, `cavitation` and
+`cavitation_loss` (above). The launch file starts no zenoh router: start one before it (above).
 
 The controller is a node of its own process. It reads `/fcs/plant/truth` and `/fcs/actuators/state`
 (the two messages of a step have the same `epoch` and `stamp`) and writes one `hs_interfaces/ActuatorCommand` to `/fcs/actuators/command` for each controller instant:
