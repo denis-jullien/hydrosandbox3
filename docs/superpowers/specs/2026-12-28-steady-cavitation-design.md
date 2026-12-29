@@ -412,3 +412,61 @@ The same limits on the NACA 4412 at the same angle (after the fact, thus no test
 - By section 11.5 the simulator gets the margin and the text only. A change of this rule is a decision for Denis.
 - The NACA 66 has its start fixed at the nose, and there the tool is good. On the NACA 4412 the start is free, and there it misses most. The boundary layer of section 12 gives the start point (laminar separation).
   **So the same step can improve the full cavity and gives the cavity on the foil, which is the state of the POC at 30 to 35 kt (section 11.6).**
+
+## 14. The cavity on the foil with a boundary layer: what was built, and gate B (2026-12-29)
+
+The code is `partial.py` (cavity in potential flow), `layer.py` (boundary layer) and `scripts/partial_cavity.py` (gates).
+
+### 14.1 Method, as built
+
+1. **Cavity in potential flow** (`kinnas1993`, section 2). Input: start and length. Output: K and the shape. End law: eq. 11, lambda 0.1.
+2. **Boundary layer** on the foil, the cavity and the wake: `drela1989` eq. 21 to 29 with the closure relations of `drela1987`. The cavity has no friction (`brewer1995` 3.1.2).
+   Growth of the waves before transition: `zhang2022` eq. B.5 to B.9. All equations are solved together with Newton's method.
+3. **Kutta condition as a separate equation:** equal speed on the two sides of the trailing edge (`drela1989` eq. 8). Without it the method found a second solution
+   (NACA 4412, 3.25 deg: lift 1.18, XFOIL 0.81): Green's formula is true for each circulation.
+4. **K** is the mean of `-Cp` over the cavity in front of its closing part. With a boundary layer the pressure is only about constant (`krishnaswamy2000` 5.4).
+5. **Drag** = cavity drag in potential flow + 2 times the momentum thickness 5 chords behind the foil (`brewer1995` eq. 3.41 to 3.43).
+   Cavity drag: the foil below the closing part has the pressure of the cavity, not the higher one on the outer side.
+
+Point 4 and the last line of point 5 are definitions of this design. They were written down after the first look at the numbers of gate B.
+
+### 14.2 Checks of the parts
+
+| Check | Result |
+|---|---|
+| Laminar layer on a flat plate and at a stagnation point | Within 1 % and 2 % of the exact solutions |
+| Seven wet cases (NACA 0012, 4412, section of Brewer) against XFOIL with its finest panels | Lift within 1.5 %, drag within 5 % |
+| Wet foil of Brewer, 3.25 deg | Lift 0.361 (test 0.362, his code 0.368). Drag 0.0103 (test 0.0119, his code 0.0102) |
+| Cavity, gate 2, NACA 16006, 3 deg, length 0.4 | K 0.730 (source 0.731): good |
+| Cavity, gate 2, first pass at 4 deg | K 1.018 (source 1.097): **MISS**, 7 %. Cause not known. The first pass is 1.04 times the last one here and in Fig. 3 of the source |
+| Cavity, lift against `krishnaswamy2000` | Within 2.5 % |
+| Cavity drag against `krishnaswamy2000` | About 10 times his value. His formula, on a closed body in potential flow, gives 0. Not used as a check |
+
+XFOIL with its default panels gives up to 7 % less lift for these sections. The reason is the size of its panels at the trailing edge.
+
+**Limit:** a thin nose at a high incidence (section of Brewer, 6 deg) has no solution in this method.
+
+### 14.3 Gate B
+
+Lift limit 5 %, drag limit 15 %, K not more than 0.05 outside the three measures.
+
+| Length | Lift (test; his code) | Drag (test; his code) | K (range of the test) |
+|---|---|---|---|
+| 0 | 0.361 (0.362; 0.368) good | 0.0103 (0.0119; 0.0102) good | |
+| 0.1 | 0.404 (0.406; 0.393) good | 0.0100 (0.0164; 0.0172) **MISS** | 1.12 (1.02 to 1.20) good |
+| 0.2 | 0.426 (0.404; 0.407) **MISS**, +5.7 % | 0.0110 (0.0190; 0.0182) **MISS** | 0.98 (0.91 to 1.01) good |
+| 0.3 | 0.452 (0.423; 0.409) **MISS**, +6.9 % | 0.0114 (0.0208; 0.0184) **MISS** | 0.92 (0.84 to 0.93) good |
+| 0.4, not counted | 0.482 (0.462; 0.425), +4.2 % | 0.0117 (0.0261; 0.0183) | 0.88 (0.81 to 0.88) |
+
+- The boundary layer is necessary: without it the lift is 0.50 to 0.52, which is 13 to 25 % too high.
+- The number of panels changes K and lift by less than 1 %.
+- **The drag is 39 to 45 % too low.** The method has no momentum loss at the end of the cavity. `brewer1995` (5.2.3, 6.3) names the same gap in his code.
+  We found no source with a law for this loss.
+
+### 14.4 Rules for gate 3, written before its first run
+
+- NACA 4412 in the channel of `kermeen1956`, at the six points of section 7, step 4, with its limits. Input is K. The length is the longest one up to 0.75 chord that gives this K.
+- Counted: the incidence at which the wet lift of this method is the measured one (the rule of section 10). For information: the angle of the test.
+- Start of the cavity: where a laminar layer separates on the wet foil (`brewer1995` 3.6), or before it, where the wet pressure falls to the vapour pressure.
+  Without the second part, water in front of the cavity would have a pressure below vapour. His code finds the start again with the cavity in place; this method does not.
+- Amplification at transition 9, no trip: `kermeen1956` gives no turbulence of the tunnel. This is a choice.

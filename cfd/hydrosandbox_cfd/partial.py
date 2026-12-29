@@ -7,6 +7,7 @@ the foil. Each next pass moves them by the height that the flow through them giv
 """
 
 from dataclasses import dataclass
+from itertools import pairwise
 from typing import Any
 
 import numpy as np
@@ -28,6 +29,10 @@ CLOSED = 1e-7
 """The passes stop when no panel end moves more than this."""
 ORDER = 4
 """The wet panels before the start that give the potential there (`kinnas1993` 2.2)."""
+
+
+class NoCavity(RuntimeError):
+    """The passes find no cavity of this length."""
 
 
 @dataclass(frozen=True)
@@ -69,16 +74,16 @@ def partial_cavity(points: NDArray[np.floating[Any]], alpha_deg: float, *, lengt
     falls = np.zeros(len(foil) - 1)
     falls[first:last] = FALL * np.clip((part - 1.0 + end) / end, 0.0, None)
     line = foil.copy()
-    for _ in range(passes):
-        p, total, through, speed = _solve(line, first, last, falls, height)
+    p, total, through, speed = _solve(line, first, last, falls, height)
+    for _ in range(passes - 1):
         moved = np.concatenate([[0.0], np.cumsum(
             through * p.size[first:last] / (speed * (1.0 - falls[first:last])))])
-        normal = _node_normals(line)[first: last + 1]
-        if passes == 1:
-            break
-        line[first: last + 1] += moved * normal
+        if not np.isfinite(moved).all():
+            raise NoCavity("the passes grow: no steady cavity of this length")
         if float(np.abs(moved).max()) < CLOSED:
             break
+        line[first: last + 1] += moved * _node_normals(line)[first: last + 1]
+        p, total, through, speed = _solve(line, first, last, falls, height)
     along = np.gradient(total, p.way, edge_order=2)
     along[first:last] = speed * (1.0 - falls[first:last])
     vapour = np.zeros(len(foil) - 1, dtype=bool)
@@ -100,7 +105,7 @@ def _foil(points: Real, start: float, length: float) -> tuple[Plane, int, int]:
     places = [float(np.interp(x, section[nose:].real, way[nose:])) for x in (start, length)]
     ends = [way[nose], *places, way[-1]]
     parts, joints = [lower(way[nose] * panels.both_ends(N))], [N]
-    for a, b in zip(ends[:-1], ends[1:], strict=True):
+    for a, b in pairwise(ends):
         n = max(FEWEST, round(N * np.sqrt((b - a) / way[nose]))) if b > a else 0
         parts.append(upper(a + (b - a) * panels.both_ends(n))[1:] if n else np.empty(0, complex))
         joints.append(joints[-1] + n)
