@@ -370,7 +370,7 @@ Values in brackets are the test. "Part" is the lift divided by the wet lift.
 At equal lift, three points have a cavity shorter than 4/3 chord (4 deg at K 0.407 and 0.345; 8 deg at K 0.510). At the same angle this is so for 4 deg, K 0.407.
 
 - **The rule "equal lift" is wrong for a full cavity.** It takes the effect of the boundary layer on the wet lift away. A full cavity does not have this effect (`kinnas2003` 2.2.5). The same angle is nearer in lift at all three points.
-- **At the same angle** the lift is 0.03 to 0.07 too low, the drag 13 to 22 % too high.
+- **At the same angle** the lift is 0.03 to 0.07 too low, the drag 15 to 22 % too high.
 - **The start point has a large effect.** 8 deg, K 0.358: start at 0.02 (smooth), 0.10 and 0.20 chord gives lift 0.294, 0.317 and 0.413, and drag 0.079, 0.077 and 0.069. The test has 0.326 and 0.066.
   A real cavity starts behind the laminar separation of the boundary layer (`brewer1995` 3.6), thus aft of the smooth point. This moves lift, drag and moment to the test.
 - **The channel is almost choked** at 8 deg: a cavity of 9 chords has K 0.214 to 0.217, and the test point is at 0.218. The test at low K is thus also a test of the channel.
