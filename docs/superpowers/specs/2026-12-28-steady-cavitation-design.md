@@ -621,6 +621,8 @@ The numbers of all points look better than the rules are, because each rule is r
 and have flaps with open gaps, and no test here is like that. The 64A309 is an approximation (its shape is not checked): 0.9 of the thickness of the 64A010 on 0.75 of the camber of the 64A410, because the source has no ordinates.
 The simulator does not change.
 
+**Later on 2026-12-29:** the full report of the 64A309 is found. The lifts read by eye are replaced by its table: 16 cases with a fall, not 6. R3 is then 26 of 35 in 0.15, and the results of R1, R2 and B do not change (miss). The numbers above are those of the first run.
+
 ## 16. Where the lift may start to fall on the two boats (method written on 2026-12-29, before the calculation)
 
 Approved by Denis on 2026-12-29. It is an estimate for a warning, not a test: R3 did not pass its limit (15.5), and no test has a section as thick as ours or an open flap gap.
@@ -775,3 +777,54 @@ Baloga gives the K where cavitation starts, and enough rows for the start of the
 - `K_start`: the row "inception" of the source. Good: in 0.15. A value that is too high is a warning that comes early; one that is too low is a warning that comes late. The text gives both numbers.
 
 A miss stays a miss.
+
+### 18.5 Result (2026-12-29): a miss for all forms
+
+`pixi run -e tables python scripts/cavitation_rule.py --rows`. Test data in `cfd/hydrosandbox_cfd/baloga.py`: 286 rows, 37 cases, typed from the scan of Table III. The lift and the drag of each row agree with the column L/D of the source.
+
+**Decisions on the data, taken before the first run:**
+
+- 8 numbers of Table III are misprints. They are corrected with the column L/D or with the listing of Table II, and the printed values are kept in `CORRECTED`.
+- Flap 7.5 deg at -5, -4 and -2 deg: the drag at K 2 is between -0.0009 and 0.0009. That is not possible. The wet drag there is the one at K 0.90, and the drag above K 0.90 is not used. If this is wrong, the drag change of these cases is wrong by up to 0.007.
+- Rows with rising pressure ("suppressed") are not in the test of the forces. The five runs at 2 deg with no flap are one case (their mean).
+- The K of one row with rising pressure (card 61) is from Table II, read after the first run. The five runs at K 2.03 to 2.06 were two points in the first run, by a mistake, and are one now. The first run also used the drag at K 1.26 as the wet one for flap 7.5 deg, against the decision above. These three corrections change no result.
+
+**The forces.** Part of the counted rows in the limit for "useful" (90 % is necessary in each column):
+
+| Quantity | `K_ref` | 4412 | 66(1)-012 | 16-309 | 64A309 | Result |
+|---|---|---|---|---|---|---|
+| Lift | L | 14 % | 0 % | 30 % | 24 % | **Miss** |
+| Lift | F | 10 % | 0 % | 49 % | 37 % | **Miss** |
+| Lift | S | 53 % | 33 % | 42 % | 42 % | **Miss** |
+| Drag D1 | L | 38 % | 50 % | - | 10 % | **Miss** |
+| Drag D1 | F | 33 % | 67 % | - | 11 % | **Miss** |
+| Drag D1 | S | 47 % | 67 % | - | 46 % | **Miss** |
+| Drag D2 | L | 52 % | 67 % | - | 43 % | **Miss** |
+| Drag D2 | F | 38 % | 83 % | - | 48 % | **Miss** |
+| Drag D2 | S | 84 % | 50 % | - | 72 % | **Miss** |
+| Moment | L | 71 % | 83 % | - | 77 % | **Miss** |
+| Moment | F | 62 % | 33 % | - | 77 % | **Miss** |
+| Moment | S | 63 % | 17 % | - | 67 % | **Miss** |
+
+- The typical error of the lift (root mean square) is 12 to 28 % of the wet lift. For the drag on the 64A309 it is 0.014 to 0.030.
+- **No form can go into the simulator.** The forces of one section do not give the forces of another one with these three values of `K_ref`.
+
+**Seen after the result. This is not a test.** The same curves, but from the other cases of the **same** section, 64A309, with `K_fall`: lift 81 %, drag D1 94 %, moment 90 % of the rows in the limit for "useful". For the lift of the 16-309 it is 55 %. So the shape of the section makes much of the error, and `K_fall` puts the cases of one section together better than the wet lift does.
+
+**The two messages of the simulator (18.4).**
+
+`K_fall`: **13 of 16 in 0.15.** The three others are +0.15 to +0.16: a little early. The largest error to the late side is -0.09. In 9 more cases the lift does not fall by 5 % in the range of the test. For most cases the two rows of the test are 0.15 to 0.4 in K from each other, so the test value itself is not exact.
+
+`K_start`: **11 of 32 in 0.15.** The value is almost always too high, so the message comes early. It is never late by more than 0.02.
+
+| Where the cavity starts | Cases | Difference in K, mean | Range |
+|---|---|---|---|
+| Hinge line | 11 | +0.13 | -0.02 to +0.29 |
+| Mid-chord, upper side | 4 | +0.12 | +0.06 to +0.21 |
+| Leading edge, lower side | 10 | +0.38 | +0.22 to +0.77 |
+| Leading edge, upper side | 7 | +0.71 | +0.24 to +1.11 |
+
+- At the leading edge the cavity of the test starts at a lower K than the highest `-Cp` of XFOIL says. The source also finds that the cavity stays when the pressure rises: at the hinge it goes at a K 0.04 below the value of XFOIL in the mean.
+- XFOIL has a transition at 5 % chord and our shape of the 64A309 is an approximation (15.5). Both act on the leading edge.
+
+**What this gives.** The warning of section 17 is confirmed on a second flapped section: "lift may fall" is good, "cavitation starts" is on the safe side. For forces, a table of the section itself is necessary: from a test, or from a CFD method that first repeats this table. The simulator does not change.

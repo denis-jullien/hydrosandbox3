@@ -109,7 +109,7 @@ What can logs of a boat at 30 to 35 kt give, and which sensors are necessary?
 
 | Source | Reason | State |
 |---|---|---|
-| Baloga, P. (1979). *Flapped hydrofoil tests: water tunnel tests of the NACA 64A-309 foil section fitted with an adjustable flap in fully-wetted and cavitating flows.* Caltech, GALCIT report HSWT 1131. NASA STAR number N79-33439, from its ADS code | Q1: lift, drag and moment with a flap. **The most important one** | Record only. Not in the record search of Caltech or of NASA. Try NTIS, DTIC, the Caltech library |
+| Baloga, P. (1979). *Flapped hydrofoil tests: water tunnel tests of the NACA 64A-309 foil section fitted with an adjustable flap in fully-wetted and cavitating flows.* Caltech, GALCIT report HSWT 1131. NASA STAR number N79-33439, from its ADS code. **AD-A075969** | Q1: lift, drag and moment with a flap. **The most important one** | **Found and read, 2026-12-29:** archive.org, 84 pages, with tables. In our corpus as `baloga1979`. See section 12 |
 | Jones, E. A. and MacKay, M. (1979). *Water tunnel tests on a NACA 16-309 section equipped with a simple, sealed flap.* DREA Technical Memorandum 79/C, AD-A080617 | Q1. **Found and read, 2026-12-29.** Lift and moment in cavitating flow. This brief said before that its forces are for flow with no cavitation only: that was wrong. See section 11 | archive.org, 66 pages |
 | Grumman, *Hydrofoil Design Criteria and Specifications*, Volume IIA, **pages 3.3.8-89 to the end** | Q1. The contents list names lift, moment and drag of the flapped 64A309 (3.3.8.6), six "Cavitation Effects" plots at fixed incidence and flap (Fig. 3.3.8.6-26 to -31) and flap drag (3.3.9.4). **As important as Baloga 1979, and it uses his data** | Our file (foils.org number 71193, 316 pages) stops at page 3.3.8-88. The rest is not in the files 71186 (Volume III, control), 71190 (Volume IIB, first half) or 71191 (Volume I, general). The site refuses programs: a person must look |
 | The same work, **Volume IIB, from Fig. 3.5.8 on** (1984) | Its contents list names foil cavitation (3.8), ventilation of struts and foils (3.9) and a figure "Cavitation Drag" (4.1.1.1-2). The text of 3.5.8 says that the front foil of the boat SHIMRIT had "substantial" cavitation above a lift coefficient of 0.35: lift measured at full scale, Fig. 3.5.8-16 | Our file (71190, 98 pages) stops at page 3.5-50, before the figures of 3.5.8 |
@@ -180,3 +180,10 @@ It would explain why camber and flap help and a symmetric section is worse. We s
 It says nothing about drag.
 
 **Not checked by us:** all other sources of the report. Many are abstracts or second-hand (marked A and S there). Its explanation of our CFD error (loss of energy in the mixture model, Suzuki and Kato 2013) comes from an abstract.
+
+## 12. Baloga 1979 is found and tested (2026-12-29)
+
+The research report said that it is not online. That is wrong: it is AD-A075969 on archive.org. Its Table III has lift, drag, moment and the place of the cavity for 37 pairs of incidence and flap. We typed it (`cfd/hydrosandbox_cfd/baloga.py`).
+
+We then did the first step of section 10. **One rule for the four sections is a miss**, for lift, drag and moment (design, section 18.5). In one section the curves come together much better, but we saw that after the result.
+So Q3 stays open, and Q2 (thick sections) and Q6 (a proved CFD method) are now the most important ones. Q6 has a test case with a flap now.

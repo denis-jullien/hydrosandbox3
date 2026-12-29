@@ -29,7 +29,7 @@ from numpy.typing import NDArray
 
 sys.path.insert(0, str(Path(__file__).resolve().parent))  # the runner of XFOIL is beside this file
 import xfoil_hinge
-from hydrosandbox_cfd import flap_tests, kermeen  # pyright: ignore[reportMissingImports]
+from hydrosandbox_cfd import baloga, flap_tests, kermeen  # pyright: ignore[reportMissingImports]
 from section_pressure import Wet, wet_flow
 
 import hydrosandbox as hs
@@ -43,7 +43,7 @@ FALL = 0.05
 FALL_LIMIT = 0.15
 """Limit of R3, in K."""
 ALPHA = np.arange(-9.0, 12.25, 0.5)
-HINGES = {"16-309": flap_tests.HINGE, "64A309": flap_tests.HINGE}
+HINGES = {"16-309": flap_tests.HINGE, "64A309": baloga.HINGE}
 OLDEST_K = 1.3
 """The rows of the two flap tests above this K are not in the test (section 15.3)."""
 
@@ -87,7 +87,7 @@ def cases() -> list[Case]:
             out.append(Case(name, alpha, 0.0, re, rows[0].cl, rows[0].k,
                             tuple((row.k, row.cl) for row in rows[1:])))
     for name, re, lifts in (("16-309", flap_tests.RE_16, flap_tests.LIFT_16),
-                            ("64A309", flap_tests.RE_64A, flap_tests.LIFT_64A)):
+                            ("64A309", baloga.RE, baloga.lift_rows())):
         for (alpha, flap), rows in lifts.items():
             kept = tuple(row for row in rows[1:] if row[0] < OLDEST_K)
             out.append(Case(name, alpha, flap, re, rows[0][1], rows[0][0], kept))

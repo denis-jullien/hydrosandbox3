@@ -1,12 +1,9 @@
-"""Two water tunnel tests of a section with a sealed flap (25 % chord) in cavitating flow: lift.
+"""The water tunnel test of the NACA 16-309 with a sealed flap (25 % chord), in cavitating flow: the
+lift. The test of the NACA 64A-309 is in `baloga`.
 
 `LIFT_16` is read from the scan of `jones1979` (NACA 16-309, Re 2.49e6), Fig. A13 to A19: the centre
 of each marker, found by a program and checked by eye. Reading error about 0.005 in lift and in K;
 0.015 where markers cover each other. The source has no table of these values.
-
-`LIFT_64A` is read by eye from Fig. 3.3.5-1 and -2 of `grumman1965` (NACA 64A309, Re 2.425e6, test
-of Baloga 1979). Reading error about 0.01. The values at 2 deg and K 0.33 scatter from 0.29 to 0.36:
-the row has their mean.
 
 The lifts are not corrected for the walls. Only rows with a wet lift of 0.2 or more are here. The
 first row of each case is the one of the highest K: the wet lift.
@@ -16,7 +13,7 @@ import numpy as np
 from numpy.typing import NDArray
 from scipy.interpolate import CubicSpline
 
-RE_16, RE_64A = 2.49e6, 2.425e6
+RE_16 = 2.49e6
 HINGE = 0.75
 
 type Lift = dict[tuple[float, float], tuple[tuple[float, float], ...]]
@@ -62,17 +59,6 @@ LIFT_16: Lift = {
     (-4.0, 10.0): ((2.04, 0.339), (1.26, 0.326), (1.12, 0.314), (0.90, 0.375)),
 }
 """(Incidence, flap angle), deg -> (K, lift). `jones1979` Fig. 11 is the case of 0 deg."""
-
-LIFT_64A: Lift = {
-    (0.0, 0.0): ((2.04, 0.235), (0.90, 0.235), (0.53, 0.235), (0.33, 0.235), (0.22, 0.120)),
-    (1.0, 0.0): ((2.04, 0.345), (0.90, 0.345), (0.53, 0.345), (0.22, 0.105)),
-    (2.0, 0.0): ((2.04, 0.445), (0.90, 0.460), (0.53, 0.490), (0.33, 0.320), (0.22, 0.150)),
-    (4.0, 0.0): ((2.04, 0.680), (1.28, 0.680), (0.89, 0.740)),
-    (0.0, 2.5): ((2.04, 0.375), (0.90, 0.375), (0.53, 0.375), (0.33, 0.328), (0.22, 0.115)),
-    (0.0, 7.5): ((2.04, 0.685), (0.90, 0.700), (0.53, 0.680), (0.33, 0.355), (0.22, 0.183)),
-    (0.0, 10.0): ((2.04, 0.830), (1.26, 0.845), (0.90, 0.860), (0.53, 0.720), (0.33, 0.395),
-                  (0.22, 0.213)),
-}
 
 ORDINATES_16 = (
     (0.0, 0.00301, 0.00301), (0.001, 0.00987, -0.00385), (0.002, 0.01260, -0.00658),
