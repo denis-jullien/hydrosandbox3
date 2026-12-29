@@ -374,8 +374,9 @@ def _block(alpha: float, moment: str, *, failed: bool = False, march: bool = Fal
 
 
 def _read(text: str, alphas: list[float]):
+    """`ch` and `cl` of the text."""
     marks = list(range(len(alphas)))
-    return xfoil_hinge._assign(marks, np.array(alphas), xfoil_hinge._points(text))
+    return xfoil_hinge._assign(marks, np.array(alphas), xfoil_hinge._points(text))[:2]
 
 
 def test_a_cut_text_gives_a_hole_not_a_number():
@@ -409,3 +410,36 @@ def test_a_point_with_a_march_warning_keeps_its_value():
     text = _block(0.0, "0.000010", march=True) + _block(2.0, "0.000020", march=True, failed=True)
     ch, _ = _read(text, [0.0, 2.0])
     assert -ch[0] == pytest.approx(0.00001) and np.isnan(ch[1])
+
+
+def _pressure(cp: str, x: str) -> str:
+    """The text that XFOIL prints for `CPMN`."""
+    return (".OPERv   c>    Minimum Inviscid Cp = -1.2890   at x =  0.0476\n"
+            f"  Minimum Viscous  Cp = {cp}   at x =  {x}\n")
+
+
+def test_the_lowest_pressure_belongs_to_its_point():
+    lift = "       a =  {:.3f}      CL =  0.2096\n"
+    moment = " Hinge moment/span = 0.000010  x  1/2 rho V  c \n\n"
+    text = (lift.format(0.0) + _pressure("-0.7497", "0.2696") + moment
+            + lift.format(2.0) + _pressure("-0.9000", "0.1000")
+            + " VISCAL:  Convergence failed\n" + moment
+            + lift.format(4.0) + _pressure("********", "0.1252") + moment
+            + lift.format(6.0) + moment)
+    points = xfoil_hinge._points(text)
+    ch, _, cp, x = xfoil_hinge._assign([0, 1, 2, 3], np.array([0.0, 2.0, 4.0, 6.0]), points)
+    assert cp[0] == -0.7497 and x[0] == 0.2696
+    assert np.isnan(cp[1]) and np.isnan(x[1]) and np.isnan(ch[1])  # the point failed
+    assert np.isnan(cp[2]) and np.isfinite(ch[2])  # a number that does not fit its field
+    assert np.isnan(cp[3]) and np.isfinite(ch[3])  # no print: no value from the point before
+
+
+def test_the_sweep_gives_the_lowest_pressure():
+    """The NACA 4412 at Re 8e5, tripped. The values are of the points of the NACA formula (120 a
+    side, thickness normal to the camber line, open edge) in the probe of 2026-12-29. The command
+    `NACA 4412` of XFOIL adds the thickness in the vertical direction: another nose, 6 % less
+    at 8 deg."""
+    xy, hinge = section("naca4412", 0.75, 0.0)
+    got = xfoil_hinge.hinge_sweep(xy, hinge, np.array([0.0, 4.0, 8.0]), 8e5, *TRIPPED)
+    assert got.cp_min == pytest.approx([-0.7384, -1.2155, -2.9913], rel=0.005)
+    assert got.x_cp_min == pytest.approx([0.2659, 0.0528, 0.0044], abs=0.01)

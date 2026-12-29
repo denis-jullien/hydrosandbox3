@@ -28,3 +28,19 @@ def test_the_test_itself_passes_and_a_shift_of_k_is_found():
 def test_a_k_outside_the_table_is_refused():
     with pytest.raises(ValueError, match="outside"):
         kermeen.at(4.0, 0.1)
+
+
+def test_the_start_values_are_those_of_the_scan():
+    counts = {a: len(rows) for a, rows in kermeen.START.items()}
+    assert counts == {0.0: 26, 2.0: 15, 4.0: 15, 8.0: 12}
+    assert kermeen.START[0.0][0] == (33.09, 0.439)
+    assert kermeen.START[4.0][-1] == (55.71, 0.991)
+    assert kermeen.START[8.0][-1] == (48.24, 2.391)
+
+
+def test_the_start_values_go_into_groups_of_one_speed():
+    groups = kermeen.start_groups(4.0)
+    assert [g.n for g in groups] == [1, 2, 2, 2, 2, 2, 2, 2]
+    assert groups[1].speed == pytest.approx((28.05 + 28.22) / 2 * 0.3048)
+    assert groups[1].k == pytest.approx((0.726 + 0.748) / 2)
+    assert groups[1].re == pytest.approx(8e5 * (28.05 + 28.22) / 2 / 30.0)

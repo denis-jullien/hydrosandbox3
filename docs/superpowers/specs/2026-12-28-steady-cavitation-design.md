@@ -1,6 +1,6 @@
 # Steady cavitation for the section tables: margin, cavity panel method, warning
 
-Status: design proposal of 2026-12-28, for a decision by Denis. No code is written.
+Status: part 1 (margin) is approved and built on 2026-12-29, results in section 9. Parts 2 and 3 wait for the CFD runs without surface tension and for a decision by Denis.
 Base: branch `cavitation-trial`. The CFD trial (`2026-12-27-cavitation-trial-design.md`) stays as the check.
 
 ## 1. Goal
@@ -111,7 +111,8 @@ The simulator must do something with a strip that has no force value. That is a 
 A miss is a miss. For each miss we also give the change of K that removes it. Results: good for lift, moment and drag; good for lift and moment only (then the table
 has no cavitating drag, and says so); or not good (then only the margin goes to the simulator).
 
-The code goes in the package `cfd/`, as a tool that makes tables. It has no new dependency and does not change the simulator.
+The code of part 2 goes in the package `cfd/`, as a tool that makes tables. Part 1 is `scripts/cavitation_margin.py`, beside the XFOIL runner that it uses.
+There is no new dependency and no change of the simulator.
 
 ## 8. Decisions for Denis
 
@@ -120,3 +121,48 @@ The code goes in the package `cfd/`, as a tool that makes tables. It has no new 
 | Cavities longer than the chord | Later, only if gate 3 passes | No forces for the POC in deep cavitation until then |
 | Drag misses, lift passes | Use lift and moment, no cavitating drag | Drag too low in cavitation, with a text that says so |
 | Limits of gate 3 | The same as for the CFD | None; a softer limit would hide a miss |
+
+## 9. Results of part 1 (2026-12-29)
+
+Tool: `scripts/cavitation_margin.py` (`check`, `table`). `scripts/xfoil_hinge.py` now reads the lowest pressure too. Its hinge values are equal bit for bit
+to those of the version before, in 16 sweeps (887 points) of the POC and MiniPOC flap sections.
+
+**Rule of the check.** Test value: K where cavitation goes away (the measure that the source uses), as the mean of each group of one speed. XFOIL has the Reynolds
+number of the group. The section is that of the CFD trial. This rule was written after a first look at three XFOIL points; the limit (0.15) is the one of section 4.
+
+**Gate 1: miss.** At the same incidence, 3 of 23 groups at 0 to 4 deg are in the limit. XFOIL always gives the higher K there, so the margin warns too early.
+
+| Incidence | Speed, m/s | Test K | XFOIL, same incidence | XFOIL, same lift |
+|---|---|---|---|---|
+| 0 | 10.0 / 14.9 / 19.2 | 0.45 / 0.55 / 0.57 | 0.73 / 0.73 / 0.73 | 0.69 / 0.69 / 0.69 |
+| 2 | 10.2 / 14.7 / 19.0 | 0.60 / 0.71 / 0.78 | 0.91 / 0.92 / 0.92 | 0.83 / 0.83 / 0.83 |
+| 4 | 10.1 / 14.6 / 17.0 | 0.75 / 0.90 / 1.01 | 1.18 / 1.19 / 1.19 | 1.01 / 1.01 / 1.00 |
+| 8 | 10.0 / 12.0 / 14.7 | 1.85 / 2.06 / 2.38 | 2.91 / 2.94 / 2.97 | 1.83 / 1.82 / 1.81 |
+
+- **At the same lift** (test lift with the channel correction, Table IA, Re 0.8e6) 11 of 23 groups are in the limit, and 10 of the 11 groups at 14.6 m/s and above
+  (the other one is at 0.155). A strip of the simulator knows its lift, so this is how it would read the table. It is not the rule of gate 1.
+- **Below about 13 m/s** the test starts later than the lowest pressure says: the margin warns up to 0.27 in K too early. XFOIL has no effect of speed that explains this.
+- **At 8 deg** and the same lift the margin is right at 9 to 10 m/s and warns too late above: 0.57 in K at 14.7 m/s. The peak at the nose is narrow there.
+- **Trailing edge:** a closed edge in place of the open one (0.25 % chord) lowers K_start by 0.02 at 0 deg, 0.09 at 4 deg and 0.41 at 8 deg. The edge of the model of the test is not known.
+
+**The sections of the boats** (transition forced, middle Reynolds number). Lift coefficients with no cavitation:
+
+| POC main foil, 0.5 m deep | 25 kt (K 1.23) | 30 kt (K 0.86) | 35 kt (K 0.63) |
+|---|---|---|---|
+| Flap 0.6 deg | -0.03 to 0.84 | 0.05 to 0.71 | 0.11 to 0.48 |
+| Flap 5.4 deg | 0.15 to 0.66 | none | none |
+| Flap 10.2 deg | none | none | none |
+
+| MiniPOC front foil, 0.3 m deep | 8 m/s (K 3.13) | 10 m/s (K 2.00) | 12 m/s (K 1.39) |
+|---|---|---|---|
+| Flap 1.8 deg | -0.60 to 1.24 | -0.34 to 1.04 | -0.16 to 0.88 |
+| Flap 10.6 deg | -0.28 to 1.40 | -0.01 to 1.23 | none |
+
+**The flap hinge starts it.** With flap down, the lowest pressure is on the upper side at the hinge (0.65 chord on the POC, 0.61 on the MiniPOC). It is a corner in the model:
+the value changes by up to 5 % with the count of panels, and it depends on the real shape there. The gaps of the real flaps are open; the model has no gap.
+Cavitation at a hinge is real: a water tunnel test of a NACA 16-309 with a sealed flap found it, at the pressure of a wind tunnel test with
+forced transition (`grumman1965` 3.3.8.5). We have not compared our hinge values with a test.
+
+**A second source for the rule.** `mohammedarab2022` uses the same rule, the same tool and the same settings (XFOIL, `Ncrit` 9, transition at 0.05) on the NACA 0012 at Re 1e6, with
+no flap and with a 5 deg flap at 0.70 chord. It compares at the same lift, and reports good agreement with its tunnel, mainly at low lift. Our margin gives its XFOIL curves (read by eye
+from its Fig. 15). In that case the lowest pressure is near the nose and not at the hinge.

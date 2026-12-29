@@ -182,7 +182,7 @@ def _fake_sweeps(make_tables, monkeypatch, converged,
         values = np.full(alpha.size, np.nan)
         values[:count] = 0.1
         text = version(re) if callable(version) else version
-        return make_tables.xfoil_hinge.HingeSweep(values, values.copy(), text)
+        return make_tables.xfoil_hinge.HingeSweep(*[values.copy() for _ in range(4)], text)
 
     monkeypatch.setattr(make_tables.xfoil_hinge, "hinge_sweep", sweep)
     monkeypatch.setattr(make_tables.xfoil_hinge, "preload_library",
