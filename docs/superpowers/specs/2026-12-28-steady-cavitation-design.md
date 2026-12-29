@@ -528,3 +528,52 @@ More panels do not change it. We cannot get his value again and do not know why.
 
 **A rule that failed.** In the test of Brewer the extra drag is 0.034 to 0.042 times K times the length. We wrote the rule `0.038 K l` down and then read the NACA 66(1)-012 (`kermeen1956a` Fig. 5 and 8, by eye)
 at 4 to 8 deg and lengths of 0.25, 0.50 and 0.75 chord. Limit: 0.005 or 20 %. **Miss: 3 of 15 points are good.** The factor goes from 0.00 at 4 deg to 0.11 at 8 deg. The extra drag depends on the incidence also.
+
+## 15. A ceiling for the lift (rule written on 2026-12-29, before the first calculation)
+
+Approved by Denis on 2026-12-29. It needs no cavity shape and no CFD. It gives lift only.
+
+### 15.1 What we knew when we wrote this
+
+We saw the pattern first, by eye: in the lift curves of `Jones and MacKay 1979` (Fig. 11), the curves of all flap angles come together where the lift falls. We also knew the ratio lift / K for all
+four sections (brief, section 11), and we made rough estimates by hand for rules R1 and R2. We expect R1 to be too high at low K, because the lower side loses pressure too. Thus this is not a blind test.
+There is no factor to fit in any rule.
+
+### 15.2 Rules
+
+`Cp_low` is the pressure on the lower side in wet flow, from the viscous solution of XFOIL (transition forced at 0.05, `Ncrit` 9), at the flap angle of the test. `P` is its mean over the chord.
+
+| Rule | Lift coefficient | Reason |
+|---|---|---|
+| R1 (the one that Denis approved) | `min(wet lift, K + P)`, with `P` at the wet lift of the test | The pressure on the upper side is not below the vapour pressure, so its part of the lift is at most K |
+| R2 | `min(wet lift, L)`, where `L = K + P(L)`: `P` at the reduced lift | The same, and the lower side has the pressure that goes with the lift that stays |
+| B, for comparison only | `min(wet lift, K)` | The simplest rule. No source |
+
+The bound itself is only the definition of the lift and of K. That the lift is **at** the bound is the hypothesis. No source in the corpus gives it.
+
+**Where the lift starts to fall:** R3, the rule of the Navy, Volume II, 3.3.8 and 3.8 (foils.org 71213): `K_fall` is the highest of `-Cp` of the upper side at these places.
+No flap: 15 % chord and the worst place at mid-chord. Flap: 5 % chord in front of the hinge, and the worst place at mid-chord. We take mid-chord as 0.30 to 0.70 chord (choice; the source does not say it).
+
+XFOIL is read at the lift of the test (section 4), not at its incidence.
+
+### 15.3 Test data
+
+| Section | Source | Points |
+|---|---|---|
+| NACA 4412 | `kermeen1956` Table IC, 4 and 8 deg | All rows below the wet row |
+| NACA 66(1)-012 | `kermeen1956a`, 6 and 8 deg | K 0.5, 0.4, 0.3 |
+| NACA 16-309, sealed flap 25 % | Jones and MacKay 1979, Fig. A13 to A19 | All flap angles and incidences with a wet lift of 0.2 or more, and K 1.26 and below |
+| NACA 64A309, sealed flap 25 % | Baloga 1979 in `grumman1965` Fig. 3.3.5-1 and -2 | The same |
+
+Below a wet lift of 0.2 the lower side can cavitate first. The rules do not apply there. The wet lift is the lift at the highest K of the test.
+
+### 15.4 Limits
+
+The error is the calculated lift minus the test, divided by the wet lift.
+
+- **Good:** each point of each section is in 0.05 (section 5; 0.02 in the lift coefficient where that is larger, for the reading error).
+- **Useful, with a known error:** for each of the four sections, 9 of 10 points are in 0.10. The largest error goes in the text.
+- **Miss:** all other results. One section that fails is a miss: we could not know which of the two our sections are.
+- **R3:** the test value of `K_fall` is the K at which the lift is 5 % below the wet lift. Good: each value is in 0.15 in K.
+
+A miss stays a miss. We do not change a rule after the result and call it a test. A change needs a section that is not in this table.
