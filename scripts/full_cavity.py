@@ -98,11 +98,13 @@ def point(job: tuple[str, float, float, bool]) -> str:
         assert short.k is not None
         if short.k < k:
             return f"{head}  NOT COUNTED: longer than 4/3 chord only below K {short.k:.3f}"
-        very_long = flow_at(length=VERY_LONG, start=short.start or 0.0)
-        assert very_long.k is not None
-        if very_long.k > k + NEAR:
-            return f"{head}  NO RESULT: the channel is choked at K {very_long.k:.3f}"
-        flow = very_long if very_long.k > k - NEAR else flow_at(k=k)
+        try:
+            flow = flow_at(k=k)
+        except cavity.NoSolution:
+            flow = flow_at(length=VERY_LONG, start=short.start)
+            assert flow.k is not None
+            if abs(flow.k - k) > NEAR:
+                return f"{head}  NO RESULT: the lowest K in the channel is {flow.k:.3f}"
     except cavity.NoSolution as error:
         return f"{head}  NO RESULT: {error}"
     assert flow.length is not None and flow.lowest is not None

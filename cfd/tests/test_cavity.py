@@ -2,7 +2,7 @@
 
 import numpy as np
 import pytest
-from hydrosandbox_cfd import cavity
+from hydrosandbox_cfd import cavity, kermeen
 
 import hydrosandbox as hs
 
@@ -111,6 +111,13 @@ def test_the_smooth_start_has_no_pressure_below_vapour_and_no_cut_of_the_section
     assert forward.clearance < flow.clearance
     back = cavity.full_cavity(section, 8.0, k=0.4, start=flow.start + 0.05)
     assert back.lowest_before_start < -0.02
+
+
+def test_the_smooth_start_can_be_very_near_the_nose():
+    flow = cavity.full_cavity(kermeen.points_66(), 8.0, k=0.3)
+    assert flow.start is not None and flow.lowest_before_start is not None
+    assert 0.0005 < flow.start < 0.005
+    assert flow.lowest_before_start > -0.02
 
 
 def test_the_friction_is_the_ittc_line_on_the_wet_length():

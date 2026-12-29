@@ -54,7 +54,7 @@ MOST = 2
 ORDER = 4
 """The panels of the extrapolation to the ends of the wet part (`_to_zero`)."""
 TOLERANCE = 1e-8
-STARTS = (0.1, 0.002, 0.005, 0.01, 0.02, 0.05, 0.2, 0.3, 0.4, 0.5, 0.65, 0.8)
+STARTS = (0.1, 0.0005, 0.001, 0.002, 0.005, 0.01, 0.02, 0.05, 0.2, 0.3, 0.4, 0.5, 0.65, 0.8)
 """x of the start points of the search for the smooth start; the first is its begin."""
 
 

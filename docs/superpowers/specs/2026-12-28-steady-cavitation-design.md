@@ -339,7 +339,7 @@ After that, the points of section 7, step 4, with the limits there.
 
 ## 13. Results of the full cavity (2026-12-29)
 
-Tool: `cfd/hydrosandbox_cfd/cavity.py`. Checks: `scripts/full_cavity.py`. One point needs 10 to 60 s on one core.
+Tool: `cfd/hydrosandbox_cfd/cavity.py`. Checks: `scripts/full_cavity.py`. One point needs 20 to 150 s on one core; a point near the choked channel needs more.
 
 | Gate | Result |
 |---|---|
@@ -347,6 +347,8 @@ Tool: `cfd/hydrosandbox_cfd/cavity.py`. Checks: `scripts/full_cavity.py`. One po
 | Plate at K 0 | **Good.** 1.7 % (5 deg) and 2.1 % (20 deg) from the exact force at 20 chords. More panels: 2.9 % and 2.1 % |
 | F2, source case | **Miss.** K 0.217 (source 0.205), lift 0.251 (0.230). Drag 0.0204 (0.021) is good |
 | F3, NACA 4412 | **Miss.** No point that counts is in the limits |
+| F4, NACA 66(1)-012 | **Miss.** One point counts: lift part and moment are good, drag misses |
+| Finding of F3 on the foil of F4: same angle | **Good.** 3 of 3 points in lift 0.05 and drag 20 % |
 
 F2: the source picks the end plate by hand, and its two end models give K 0.130 and 0.205. Our joint condition gives one value. The plate has an exact answer, so F1 and the check at K 0 say more about our tool than F2.
 
@@ -381,3 +383,32 @@ NACA 66(1)-012, 6 and 8 deg, K 0.5, 0.4 and 0.3, channel 4.24 chords. The values
 
 - *Gate F4* is as approved: equal lift, the limits of F3. After F3 we expect a miss.
 - **Test of the finding above.** At the same angle we compare the forces and not their change: lift 0.05 and drag 20 % of the test (choices). It passes with all points longer than 4/3 chord in the limits. It does not replace gate F4.
+
+### 13.3 Gate F4: result
+
+At equal lift (4.23 deg and 5.54 deg) five of the six points have a cavity shorter than 4/3 chord. One point counts:
+
+| Test angle, K | Incidence in the tool | Length | Lift part | Change of drag | Change of moment |
+|---|---|---|---|---|---|
+| 8 deg, 0.3 | 5.54 | 1.35 | 0.140 (0.149) good | 0.036 (0.022) miss | 0.016 (0.011) good |
+
+**Test of the finding, same angle.** Three points are longer than 4/3 chord. All are in the limits:
+
+| Angle, K | Length | Start | Lift | Drag | Moment |
+|---|---|---|---|---|---|
+| 6 deg, 0.3 | 1.41 | 0.003 | 0.097 (0.096) | 0.048 (0.045) | 0.004 (0.014) |
+| 8 deg, 0.3 | 1.78 | 0.002 | 0.112 (0.101) | 0.057 (0.052) | 0.009 (0.022) |
+| 8 deg, 0.4 | 1.43 | 0.002 | 0.228 (0.197) | 0.075 (0.064) | -0.014 (0.004) |
+
+After the first run we changed the tool once: the search for the start began at 0.002 chord, and at 8 deg the smooth start is nearer to the nose. It now begins at 0.0005. The rule is the same. At 8 deg a start between 0.0003 and 0.002 changes the lift by 0.005.
+
+The same limits on the NACA 4412 at the same angle (after the fact, thus no test): 4 of 5 points are good. 4 deg, K 0.345 misses (lift 0.068 too low, drag 22 % too high).
+
+### 13.4 What it means
+
+- With the same angle, the tool gives the lift of a full cavity with an error up to 0.07, on both sides, and a drag that is 5 to 22 % too high. The moment is 0.006 to 0.018 too much nose down.
+  In these flows the lift is only 0.1 to 0.5, so 0.05 is up to half of the lift.
+- The test foils are in a channel that is almost choked. Our boats have no channel. The tool without walls has only the plate as a check.
+- By section 11.5 the simulator gets the margin and the text only. A change of this rule is a decision for Denis.
+- The NACA 66 has its start fixed at the nose, and there the tool is good. On the NACA 4412 the start is free, and there it misses most. The boundary layer of section 12 gives the start point (laminar separation).
+  **So the same step can improve the full cavity and gives the cavity on the foil, which is the state of the POC at 30 to 35 kt (section 11.6).**
