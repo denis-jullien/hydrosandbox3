@@ -336,3 +336,48 @@ After that, the points of section 7, step 4, with the limits there.
 | 0.75 to 1.33 chord | Section 11.4: not steady |
 
 **Gap:** Brewer gives the length and finds K. The simulator gives K. The error in K moves the length, so the error at a given K is larger than the table above shows. The points of step 4 measure it.
+
+## 13. Results of the full cavity (2026-12-29)
+
+Tool: `cfd/hydrosandbox_cfd/cavity.py`. Checks: `scripts/full_cavity.py`. One point needs 10 to 60 s on one core.
+
+| Gate | Result |
+|---|---|
+| F1, plate at 1 deg, 1.5, 2 and 4 chords | **Good.** K and lift within 5 % of the linear solution |
+| Plate at K 0 | **Good.** 1.7 % (5 deg) and 2.1 % (20 deg) from the exact force at 20 chords. More panels: 2.9 % and 2.1 % |
+| F2, source case | **Miss.** K 0.217 (source 0.205), lift 0.251 (0.230). Drag 0.0204 (0.021) is good |
+| F3, NACA 4412 | **Miss.** No point that counts is in the limits |
+
+F2: the source picks the end plate by hand, and its two end models give K 0.130 and 0.205. Our joint condition gives one value. The plate has an exact answer, so F1 and the check at K 0 say more about our tool than F2.
+
+### 13.1 Gate F3
+
+Values in brackets are the test. "Part" is the lift divided by the wet lift.
+
+| Test angle, K | Incidence in the tool | Length | Lift part | Lift | Drag | Moment |
+|---|---|---|---|---|---|---|
+| 4 deg, 0.260 | 2.14, equal lift | 1.47 | 0.02 (0.16) | 0.019 (0.126) | 0.039 (0.038) | -0.053 (-0.035) |
+| 8 deg, 0.358 | 4.71, equal lift | 1.45 | 0.20 (0.30) | 0.222 (0.326) | 0.060 (0.066) | -0.064 (-0.047) |
+| 8 deg, 0.218 | 4.71, equal lift | 2.42 | 0.05 (0.17) | 0.051 (0.187) | 0.042 (0.048) | -0.038 (-0.028) |
+| 4 deg, 0.345 | 4, not counted | 1.41 | 0.19 (0.32) | 0.188 (0.256) | 0.055 (0.045) | -0.064 (-0.055) |
+| 4 deg, 0.260 | 4, not counted | 1.77 | 0.08 (0.16) | 0.077 (0.126) | 0.045 (0.038) | -0.046 (-0.035) |
+| 8 deg, 0.510 | 8, not counted | 1.42 | 0.32 (0.47) | 0.474 (0.519) | 0.104 (0.087) | -0.088 (-0.081) |
+| 8 deg, 0.358 | 8, not counted | 1.93 | 0.20 (0.30) | 0.294 (0.326) | 0.079 (0.066) | -0.056 (-0.047) |
+| 8 deg, 0.218 | 8, not counted | 6 to 9 | 0.10 (0.17) | 0.159 (0.187) | 0.055 (0.048) | -0.034 (-0.028) |
+
+At equal lift, three points have a cavity shorter than 4/3 chord (4 deg at K 0.407 and 0.345; 8 deg at K 0.510). At the same angle this is so for 4 deg, K 0.407.
+
+- **The rule "equal lift" is wrong for a full cavity.** It takes the effect of the boundary layer on the wet lift away. A full cavity does not have this effect (`kinnas2003` 2.2.5). The same angle is nearer in lift at all three points.
+- **At the same angle** the lift is 0.03 to 0.07 too low, the drag 13 to 22 % too high.
+- **The start point has a large effect.** 8 deg, K 0.358: start at 0.02 (smooth), 0.10 and 0.20 chord gives lift 0.294, 0.317 and 0.413, and drag 0.079, 0.077 and 0.069. The test has 0.326 and 0.066.
+  A real cavity starts behind the laminar separation of the boundary layer (`brewer1995` 3.6), thus aft of the smooth point. This moves lift, drag and moment to the test.
+- **The channel is almost choked** at 8 deg: a cavity of 9 chords has K 0.214 to 0.217, and the test point is at 0.218. The test at low K is thus also a test of the channel.
+- 45 panels in place of 30 behind the foil change the lift by 0.0002. With 60 panels on the wet side the tool finds no solution at 8 deg: a limit of the tool.
+
+### 13.2 Gate F4: rule, written before the first run on this foil
+
+NACA 66(1)-012, 6 and 8 deg, K 0.5, 0.4 and 0.3, channel 4.24 chords. The values are `TABLE_66` in `cfd/hydrosandbox_cfd/kermeen.py`, read from the scan of `kermeen1956a` (Fig. 4, 7, 8, 10).
+4 deg is not used: the start of the cavity was not stable there.
+
+- *Gate F4* is as approved: equal lift, the limits of F3. After F3 we expect a miss.
+- **Test of the finding above.** At the same angle we compare the forces and not their change: lift 0.05 and drag 20 % of the test (choices). It passes with all points longer than 4/3 chord in the limits. It does not replace gate F4.

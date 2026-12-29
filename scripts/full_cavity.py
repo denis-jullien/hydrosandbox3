@@ -1,11 +1,12 @@
-"""The panel method for a full cavity against its source and against a water tunnel test (design of
-2026-12-28, section 11.5: gates F2 and F3).
+"""The panel method for a full cavity against its source and against water tunnel tests (design of
+2026-12-28, section 11.5: gates F2, F3 and F4).
 
-    pixi run -e cfd python scripts/full_cavity.py [--jobs 8]
+    pixi run -e cfd python scripts/full_cavity.py {F2,F3,F4} [--jobs 8]
 
 F2: NACA 16005 on an a = 0.8 mean line, camber 0.03, 4 deg, length 1.5, start 0.01, against
 `fine1992` Table C.2. F3: NACA 4412 in the channel of `kermeen1956`, at the incidence where the wet
 potential lift is the measured wet lift (this counts), and at the same angle (for information).
+F4: the same for the NACA 66(1)-012 of `kermeen1956a`.
 
 The changes of drag and moment are from the wet flow of the same method, as for the CFD. Each point
 runs in its own process.
@@ -15,7 +16,7 @@ from __future__ import annotations
 
 import argparse
 import os
-from concurrent.futures import ProcessPoolExecutor
+from concurrent.futures import ProcessPoolExecutor, as_completed
 
 for name in ("OMP_NUM_THREADS", "OPENBLAS_NUM_THREADS"):
     os.environ.setdefault(name, "1")
@@ -26,9 +27,17 @@ from numpy.typing import NDArray
 
 import hydrosandbox as hs
 
-POINTS = ((4.0, 0.407), (4.0, 0.345), (4.0, 0.260), (8.0, 0.510), (8.0, 0.358), (8.0, 0.218))
+POINTS = {
+    "F3": ((4.0, 0.407), (4.0, 0.345), (4.0, 0.260), (8.0, 0.510), (8.0, 0.358), (8.0, 0.218)),
+    "F4": ((6.0, 0.5), (6.0, 0.4), (6.0, 0.3), (8.0, 0.5), (8.0, 0.4), (8.0, 0.3)),
+}
 SHORTEST_STEADY = 4.0 / 3.0
 """A shorter cavity is not steady (`brennen2014` 8.8): the point is shown and not counted."""
+VERY_LONG = 9.0
+"""A cavity of this length has almost the lowest K that is possible in the channel."""
+NEAR = 0.005
+"""With K so near to the lowest one the length has almost no effect: the very long cavity is
+used."""
 
 
 def naca_16005(n: int = 200) -> NDArray[np.float64]:
@@ -70,25 +79,40 @@ def source() -> str:
     return "\n".join(lines)
 
 
-def point(job: tuple[float, float, bool]) -> str:
-    alpha, k, same_lift = job
-    section, first = naca_4412(), kermeen.TABLE[alpha][0]
-    angle = cavity.incidence(section, first.cl, height=kermeen.HEIGHT) if same_lift else alpha
+def point(job: tuple[str, float, float, bool]) -> str:
+    gate, alpha, k, same_lift = job
+    section, table, height, re = (
+        (naca_4412(), kermeen.TABLE, kermeen.HEIGHT, kermeen.RE) if gate == "F3" else
+        (kermeen.points_66(), kermeen.TABLE_66, kermeen.HEIGHT_66, kermeen.RE_66))
+    first = table[alpha][0]
+    angle = cavity.incidence(section, first.cl, height=height) if same_lift else alpha
     head = f"  {alpha:g} deg  K {k:.3f}  {'same lift' if same_lift else 'same angle'} {angle:5.2f}"
-    wet = cavity.wet(section, angle, height=kermeen.HEIGHT, re=kermeen.RE)
+    wet = cavity.wet(section, angle, height=height, re=re)
+    def flow_at(k: float | None = None, length: float | None = None,
+                start: float | None = None) -> cavity.Flow:
+        return cavity.full_cavity(section, angle, k=k, length=length, start=start,
+                                  height=height, re=re)
+
     try:
-        flow = cavity.full_cavity(section, angle, k=k, height=kermeen.HEIGHT, re=kermeen.RE)
+        short = flow_at(length=SHORTEST_STEADY)
+        assert short.k is not None
+        if short.k < k:
+            return f"{head}  NOT COUNTED: longer than 4/3 chord only below K {short.k:.3f}"
+        very_long = flow_at(length=VERY_LONG, start=short.start or 0.0)
+        assert very_long.k is not None
+        if very_long.k > k + NEAR:
+            return f"{head}  NO RESULT: the channel is choked at K {very_long.k:.3f}"
+        flow = very_long if very_long.k > k - NEAR else flow_at(k=k)
     except cavity.NoSolution as error:
         return f"{head}  NO RESULT: {error}"
     assert flow.length is not None and flow.lowest is not None
     result = kermeen.compare(alpha, {"cl": wet.cl, "cd": wet.cd, "cm": wet.cm},
-                             {"k": k, "cl": flow.cl, "cd": flow.cd, "cm": flow.cm})
+                             {"k": k, "cl": flow.cl, "cd": flow.cd, "cm": flow.cm}, table)
     text = "  ".join(f"{q} {result[q]['cfd']:+.4f} ({result[q]['test']:+.4f}) "
                      f"{'good' if result[q]['good'] else 'MISS'}"
                      for q in ("lift part", "drag change", "moment change"))
-    row = kermeen.at(alpha, k)
-    notes = ("" if flow.length >= SHORTEST_STEADY else "  NOT COUNTED: short") + (
-        "  lower side cavitates" if flow.lowest < -0.01 else "")
+    row = kermeen.at(alpha, k, table)
+    notes = "  lower side cavitates" if flow.lowest < -0.01 else ""
     return (f"{head}  length {flow.length:.2f}  start {flow.start:.3f}  {text}  | lift "
             f"{flow.cl:.3f} ({row.cl:.3f})  drag {flow.cd:.4f} ({row.cd:.4f})  moment "
             f"{flow.cm:+.3f} ({row.cm:+.3f}){notes}")
@@ -96,13 +120,17 @@ def point(job: tuple[float, float, bool]) -> str:
 
 def main() -> None:
     parser = argparse.ArgumentParser(description=(__doc__ or "").splitlines()[0])
+    parser.add_argument("gate", choices=("F2", *POINTS))
     parser.add_argument("--jobs", type=int, default=8)
-    jobs = [(a, k, same) for same in (True, False) for a, k in POINTS]
-    with ProcessPoolExecutor(parser.parse_args().jobs) as pool:
-        first, rows = pool.submit(source), pool.map(point, jobs)
-        print(first.result(), "\nF3, NACA 4412 in the channel: value (test)", flush=True)
-        for row in rows:
-            print(row, flush=True)
+    args = parser.parse_args()
+    if args.gate == "F2":
+        print(source())
+        return
+    jobs = [(args.gate, a, k, same) for same in (True, False) for a, k in POINTS[args.gate]]
+    print(f"{args.gate}: value (test)", flush=True)
+    with ProcessPoolExecutor(args.jobs) as pool:
+        for done in as_completed([pool.submit(point, job) for job in jobs]):
+            print(done.result(), flush=True)
 
 
 if __name__ == "__main__":

@@ -36,7 +36,8 @@ class Row(NamedTuple):
     cm: float
 
 
-TABLE: dict[float, tuple[Row, ...]] = {
+type Table = dict[float, tuple[Row, ...]]
+TABLE: Table = {
     4.0: (
         Row(5.033, 0.788, 0.0179, -0.096), Row(1.135, 0.773, 0.0179, -0.096),
         Row(0.850, 0.772, 0.0208, -0.098), Row(0.736, 0.756, 0.0241, -0.096),
@@ -137,6 +138,20 @@ is read from the drawn line of Fig. 5 (scan, 300 dpi); the scatter of the readin
 The report gives no error of its own for the line."""
 
 
+TABLE_66: Table = {
+    6.0: (Row(2.0, 0.520, 0.0168, 0.008), Row(0.5, 0.313, 0.0630, -0.032),
+          Row(0.4, 0.192, 0.0539, -0.010), Row(0.3, 0.096, 0.0453, 0.014)),
+    8.0: (Row(2.7, 0.680, 0.0300, 0.011), Row(0.5, 0.313, 0.0806, -0.020),
+          Row(0.4, 0.197, 0.0644, 0.004), Row(0.3, 0.101, 0.0520, 0.022)),
+}
+"""The NACA 66(1)-012, read from the scan of `kermeen1956a`: lift from Fig. 4 (wet: Fig. 7), drag
+from Fig. 8, moment from Fig. 10. The first row is the wet flow. Reading error about 0.005 in lift,
+0.001 in drag and 0.001 in moment. Fig. 5: the cavity ends behind the foil below K 0.60 at 6 deg
+and 0.64 at 8 deg, and it starts at the nose. Not corrected for the channel."""
+HEIGHT_66 = 14.0 / 3.30
+"""The height of the channel in chords of this foil."""
+
+
 def points_66(n: int = 120) -> NDArray[np.float64]:
     """The section from the trailing edge over the upper side and back, with `2 n + 1` points.
     Between the ordinates `y / sqrt(x)` is a cubic spline over `sqrt(x)`; at the nose it has the
@@ -167,19 +182,20 @@ def start_groups(alpha_deg: float) -> tuple[Start, ...]:
     return tuple(out)
 
 
-def at(alpha_deg: float, k: float) -> Row:
+def at(alpha_deg: float, k: float, table: Table = TABLE) -> Row:
     """The test at `k`, on a straight line between two rows."""
-    rows = np.array(TABLE[alpha_deg][::-1])
+    rows = np.array(table[alpha_deg][::-1])
     if not rows[0, 0] <= k <= rows[-1, 0]:
         raise ValueError(f"K {k:g} is outside the table at {alpha_deg:g} deg")
     return Row(k, *(float(np.interp(k, rows[:, 0], rows[:, j])) for j in (1, 2, 3)))
 
 
-def compare(alpha_deg: float, wet: dict[str, float], value: dict[str, float]) -> dict[str, Any]:
+def compare(alpha_deg: float, wet: dict[str, float], value: dict[str, float],
+            table: Table = TABLE) -> dict[str, Any]:
     """The CFD against the test, at the K that the CFD has at its inlet. For each quantity: the
     CFD, the test, the limit and if it passes. `k_shift` is the change of K, from the K of the CFD,
     at which the test has the lift part of the CFD (`None`: nowhere in the table)."""
-    first, test = TABLE[alpha_deg][0], at(alpha_deg, value["k"])
+    first, test = table[alpha_deg][0], at(alpha_deg, value["k"], table)
     part, test_part = value["cl"] / wet["cl"], test.cl / first.cl
     drag, test_drag = value["cd"] - wet["cd"], test.cd - first.cd
     moment, test_moment = value["cm"] - wet["cm"], test.cm - first.cm
@@ -195,12 +211,12 @@ def compare(alpha_deg: float, wet: dict[str, float], value: dict[str, float]) ->
         "drag change": line(drag, test_drag,
                             max(DRAG_CHANGE * abs(test_drag), DRAG_CHANGE_FLOOR)),
         "moment change": line(moment, test_moment, MOMENT_CHANGE),
-        "k_shift": _shift(alpha_deg, part, value["k"]),
+        "k_shift": _shift(table[alpha_deg], part, value["k"]),
     }
 
 
-def _shift(alpha_deg: float, part: float, k: float) -> float | None:
-    rows = np.array(TABLE[alpha_deg])
+def _shift(table: tuple[Row, ...], part: float, k: float) -> float | None:
+    rows = np.array(table)
     parts = rows[:, 1] / rows[0, 1] - part
     places = [float(rows[i, 0] + (rows[i + 1, 0] - rows[i, 0]) * parts[i]
                     / (parts[i] - parts[i + 1]))

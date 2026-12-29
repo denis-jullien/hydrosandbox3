@@ -49,10 +49,12 @@ N_FIRST, N_BEHIND = 20, 30
 """Panels on each side of the cavity behind the trailing edge: of the first solution, and of all
 others. On the upper side there are `N_WET` more: they are opposite the wet panels, because the two
 sides of a thin cavity are closer together than the size of a panel."""
+MOST = 2
+"""A step from one solution to the next that needs new slopes more often is halved."""
 ORDER = 4
 """The panels of the extrapolation to the ends of the wet part (`_to_zero`)."""
 TOLERANCE = 1e-8
-STARTS = (0.02, 0.002, 0.005, 0.01, 0.04, 0.08, 0.15, 0.25, 0.35, 0.5, 0.65, 0.8)
+STARTS = (0.1, 0.002, 0.005, 0.01, 0.02, 0.05, 0.2, 0.3, 0.4, 0.5, 0.65, 0.8)
 """x of the start points of the search for the smooth start; the first is its begin."""
 
 
@@ -108,7 +110,7 @@ def _influence(at: Plane, z1: Plane, z2: Plane, height: float | None) -> tuple[R
     if height is None:
         return source, dipole
     a, normal = 0.5 * np.pi / height, 1j * along
-    for g, w in zip(*np.polynomial.legendre.leggauss(4), strict=True):
+    for g, w in zip(*np.polynomial.legendre.leggauss(2), strict=True):
         point, weight = z1 + 0.5 * (1.0 + g) * size * along, 0.5 * w * size
         u = a * (at[:, None] - point)
         near = np.abs(u) < 1e-3
@@ -378,19 +380,25 @@ class _Cavity:
         return rest, {"p": p, "z": z, "total": total, "wet": wetted, "up": up,
                       "ends": at_start}
 
-    def newton(self, w: Real, hold: int, slopes: Real | None = None) -> tuple[Real, Real | None]:
+    def newton(self, w: Real, hold: int, slopes: Real | None = None,
+               most: int = 20) -> tuple[Real, Real | None]:
         """The solution near `w`, with the speed (`hold` -2) or the length (`hold` -1) as it is,
         and its slopes. `slopes` are those of a solution near it. They are found again only when a
-        step with the old ones is not good."""
+        step with the old ones is not good, and `most` times."""
         free = np.delete(np.arange(len(w)), hold)
-        now, fresh = self.solve(w)[0], False
+        now, fresh = self._rest(w), False
         for _ in range(60):
             size = float(np.linalg.norm(now))
+            if not np.isfinite(size):
+                raise NoSolution("the first shape is not possible")
             if size < TOLERANCE:
                 if not self.is_open(w):
                     raise NoSolution("the two sides of the cavity cross")
                 return w, slopes
             if slopes is None:
+                most -= 1
+                if most < 0:
+                    raise NoSolution("Newton's method needs too many steps")
                 slopes, fresh = np.empty((len(free), len(free))), True
                 for column, j in enumerate(free):
                     moved = w.copy()
@@ -423,7 +431,10 @@ class _Cavity:
         raise NoSolution("Newton's method did not finish")
 
     def _rest(self, w: Real) -> Real:
-        """The rest, or infinity for a shape that is not possible."""
+        """The rest, or infinity for a shape that is not possible: also one with its joints in front
+        of the trailing edge."""
+        if self.front + (1.0 - max(self.end)) * w[-1] <= self.line[0].real:
+            return np.full(len(w) - 1, np.inf)
         with np.errstate(all="ignore"):
             try:
                 rest = self.solve(w)[0]
@@ -433,11 +444,11 @@ class _Cavity:
 
 
 def _follow(at: Callable[[float], _Cavity], w: Real, hold: int, begin: float, to: float,
-            held: bool = False) -> Real:
+            held: bool = False, slopes: Real | None = None) -> tuple[Real, Real | None]:
     """The state at `to` from the state `w` at `begin`: in steps, each from the straight line
     through the last two states. A step without a solution is halved. With `held` the value that
-    changes is the held part of the state itself."""
-    done, step, before, slopes = 0.0, 1.0, None, None
+    changes is the held part of the state itself. The second value has the slopes there."""
+    done, step, before = 0.0, 1.0 if slopes is not None else 0.5, None
     while done < 1.0:
         part = min(1.0, done + step)
         guess = w if before is None else w + (part - done) / (done - before[0]) * (w - before[1])
@@ -445,15 +456,16 @@ def _follow(at: Callable[[float], _Cavity], w: Real, hold: int, begin: float, to
         if held:
             guess[hold] = begin + part * (to - begin)
         try:
-            found, slopes = at(begin + part * (to - begin)).newton(guess, hold, slopes)
+            found, slopes = at(begin + part * (to - begin)).newton(guess, hold, slopes,
+                                                                       MOST)
         except NoSolution:
-            step *= 0.5
+            step, slopes = 0.5 * step, None
             if step < 0.01:
                 raise NoSolution(f"no cavity between {begin:.4g} and {to:.4g}") from None
             continue
         before, w, done = (done, w), found, part
         step *= 1.5
-    return w
+    return w, slopes
 
 
 def _plate(first: complex, slope: float, end: complex) -> Plane:
@@ -495,7 +507,7 @@ class _Problem:
         self.nose = float(self.way[nose])
         self.parts = (_curve(self.way[: nose + 1], self.section[: nose + 1]),
                       _curve(self.way[nose:], self.section[nose:]))
-        self.last: tuple[float, Real] | None = None
+        self.last: tuple[float, Real, Real | None] | None = None
 
     def _line(self, start: float) -> Plane:
         """The panel ends on the wet part, in the frame of the chord: close together at the trailing
@@ -517,14 +529,15 @@ class _Problem:
         hold = -1 if self.k is None else -2
         cavity = self._cavity(start, self.alpha)
         if self.last is None:
-            w = self._first(start)
+            w, slopes = self._first(start), None
             if self.k is not None:
-                w = _follow(lambda _: cavity, w, hold, float(w[-2]), float(np.sqrt(1.0 + self.k)),
-                            held=True)
+                w, slopes = _follow(lambda _: cavity, w, hold, float(w[-2]),
+                                    float(np.sqrt(1.0 + self.k)), held=True)
         else:
-            w = _follow(lambda x: self._cavity(x, self.alpha), self.last[1], hold, self.last[0],
-                        start)
-        self.last = start, w
+            before, w, slopes = self.last
+            w, slopes = _follow(lambda x: self._cavity(x, self.alpha), w, hold, before, start,
+                                slopes=slopes)
+        self.last = start, w, slopes
         return self._flow(cavity, start, w)
 
     def _first(self, start: float) -> Real:
@@ -542,7 +555,7 @@ class _Problem:
         else:
             raise NoSolution(f"no first cavity from x = {start:g}")
         return w if begin == self.alpha else _follow(
-            lambda a: self._cavity(start, a), w, -1, begin, self.alpha)
+            lambda a: self._cavity(start, a), w, -1, begin, self.alpha)[0]
 
     def _flow(self, cavity: _Cavity, start: float, w: Real) -> Flow:
         k, length = float(w[-2] ** 2 - 1.0), float(w[-1])
