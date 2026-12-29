@@ -110,10 +110,10 @@ What can logs of a boat at 30 to 35 kt give, and which sensors are necessary?
 | Source | Reason | State |
 |---|---|---|
 | Baloga, P. (1979). *Flapped hydrofoil tests: water tunnel tests of the NACA 64A-309 foil section fitted with an adjustable flap in fully-wetted and cavitating flows.* Caltech, GALCIT report HSWT 1131. NASA STAR number N79-33439, from its ADS code | Q1: lift, drag and moment with a flap. **The most important one** | Record only. Not in the record search of Caltech or of NASA. Try NTIS, DTIC, the Caltech library |
-| Jones, E. A. and MacKay, M. *Water tunnel tests on a NACA 16-309 section equipped with a simple, sealed flap.* Defence Research Establishment (Canada), about 1979 | Q1. The handbook says that its forces are for flow with no cavitation only | Not searched well. Try the DRDC publications |
+| Jones, E. A. and MacKay, M. (1979). *Water tunnel tests on a NACA 16-309 section equipped with a simple, sealed flap.* DREA Technical Memorandum 79/C, AD-A080617 | Q1. **Found and read, 2026-12-29.** Lift and moment in cavitating flow. This brief said before that its forces are for flow with no cavitation only: that was wrong. See section 11 | archive.org, 66 pages |
 | Grumman, *Hydrofoil Design Criteria and Specifications*, Volume IIA, **pages 3.3.8-89 to the end** | Q1. The contents list names lift, moment and drag of the flapped 64A309 (3.3.8.6), six "Cavitation Effects" plots at fixed incidence and flap (Fig. 3.3.8.6-26 to -31) and flap drag (3.3.9.4). **As important as Baloga 1979, and it uses his data** | Our file (foils.org number 71193, 316 pages) stops at page 3.3.8-88. The rest is not in the files 71186 (Volume III, control), 71190 (Volume IIB, first half) or 71191 (Volume I, general). The site refuses programs: a person must look |
 | The same work, **Volume IIB, from Fig. 3.5.8 on** (1984) | Its contents list names foil cavitation (3.8), ventilation of struts and foils (3.9) and a figure "Cavitation Drag" (4.1.1.1-2). The text of 3.5.8 says that the front foil of the boat SHIMRIT had "substantial" cavitation above a lift coefficient of 0.35: lift measured at full scale, Fig. 3.5.8-16 | Our file (71190, 98 pages) stops at page 3.5-50, before the figures of 3.5.8 |
-| The same work, **Volume II** (the rules that IIA and IIB support; foils.org 71213, 93 pages) | **Read, 2026-12-29. No forces in cavitating flow and no test data.** It gives rules for where the lift curve stops being straight (3.3.5, 3.8): not the first vapour, but the vapour pressure at a fixed place on the chord. Foil with incidence control: upper surface at 15 % chord, lower surface at 0.5 % chord, and the worst place at mid-chord. Foil with a flap: upper surface 5 % chord in front of the hinge, in place of the 15 % station. IIA 3.3.5.1 says that this boundary is found by test and "is not predictable"; the reason for 15 % must be in IIB 3.8, which we do not have. It asks for no cavitation test of a flap. Its drag equation (3.3.9-1) is for wet flow, and it says that no water data support it | Not tested by us. The lift curves of `kermeen1956` and `kermeen1956a` can test the 15 % rule; no data that we have can test the hinge rule |
+| The same work, **Volume II** (the rules that IIA and IIB support; foils.org 71213, 93 pages) | **Read, 2026-12-29. No forces in cavitating flow and no test data.** It gives rules for where the lift curve stops being straight (3.3.5, 3.8): not the first vapour, but the vapour pressure at a fixed place on the chord. Foil with incidence control: upper surface at 15 % chord, lower surface at 0.5 % chord, and the worst place at mid-chord. Foil with a flap: upper surface 5 % chord in front of the hinge, in place of the 15 % station. IIA 3.3.5.1 says that this boundary is found by test and "is not predictable"; the reason for 15 % must be in IIB 3.8, which we do not have. It asks for no cavitation test of a flap. Its drag equation (3.3.9-1) is for wet flow, and it says that no water data support it | Not tested by us. The lift curves of `kermeen1956` and `kermeen1956a` can test the 15 % rule; Jones and MacKay 1979 and the two plots of the 64A309 can test the hinge rule |
 
 **Open, found on 2026-12-29, not yet evaluated:**
 
@@ -154,3 +154,29 @@ Pellone 2000, Vaz 2005, Shen and Dimotakis 1989, Srivastava 2024, Ji 2013, Verne
 | Q4 and Q5 give laws | Add them to our panel method. Repeat the same gates, with the same limits |
 | Q6 gives a proved CFD method | Repeat its case first, then our section with its flap |
 | Nothing for Q1 to Q6 | Q7: test our own section. Until then the simulator shows the margin and a warning, and no force |
+
+## 11. Answer received, and our first check (2026-12-29)
+
+Denis supplied a research report. Its short answer: no published rule moves the forces from one section to another; no test has a flap with an open gap; Baloga 1979 is not available online; one new test with a flap is open, Jones and MacKay 1979.
+
+**We read Jones and MacKay 1979 ourselves. The report describes it correctly:**
+
+- NACA 16-309, 9 % thick, sealed flap of 25 % chord, chord 6 in, Reynolds number 2.49e6. K 2.04, 1.26, 0.90, 0.53, 0.33, 0.22. Flap -10 to 10 deg, incidence about -4 to 4 deg. Plots only, no tables.
+- Lift +/-0.0035 and moment +/-0.0051 (estimate of the tunnel). No wall correction. **The authors do not trust the drag** (section 5 and 7 of the source).
+- The large loss of lift comes when the cavity from the hinge or mid-chord goes past the trailing edge, not at the start of cavitation (sections 6.2 and 7).
+- With the cavity past mid-chord, peaks of force were 2 to 4 times the steady value (section 4). A table of means does not show this.
+
+**Seen in Fig. 11 (0 deg incidence), not in the report:** where the lift falls, the curves for flap 2.5 to 10 deg come together. The lift then depends on K and very little on the flap. Lift coefficient divided by K there, values read by eye:
+
+| Section | K 0.22 | K 0.33 | K 0.53 |
+|---|---|---|---|
+| NACA 16-309, flap 5 to 10 deg | 0.64 to 0.82 | 0.85 to 1.03 | 1.08 to 1.19 |
+| NACA 64A309, flap 7.5 and 10 deg | 0.82, 0.95 | 1.08, 1.20 | 1.36 (10 deg only) |
+
+From the table of 4.1 the same number is 0.88 to 1.04 for the NACA 4412 and 0.42 to 0.60 for the symmetric NACA 66(1)-012. For the 64A309 at K 0.22 with flap 0 and 2.5 deg it is 0.55 and 0.52.
+
+**Hypothesis, not tested:** a ceiling for the lift. The upper side cannot have a pressure below the vapour pressure, so the lift coefficient is at most about K plus the mean pressure coefficient of the lower side. That side stays wet, and a wet calculation can give its pressure.
+It would explain why camber and flap help and a symmetric section is worse. We saw it after we looked at the data. Thus the rule and its limits must be written down before the test, and all four sections must be in the test.
+It says nothing about drag.
+
+**Not checked by us:** all other sources of the report. Many are abstracts or second-hand (marked A and S there). Its explanation of our CFD error (loss of energy in the mixture model, Suzuki and Kato 2013) comes from an abstract.
