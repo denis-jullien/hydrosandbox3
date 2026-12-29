@@ -14,12 +14,15 @@ Cavitation starts where the lowest pressure of the wet flow is the vapour pressu
 when its K is below `K_start`. There is no factor and no smooth step.
 
 `check` compares `K_start` with the water tunnel test of `kermeen1956` on the NACA 4412, at the same
-incidence and at the same lift. `table` reads a jobs file of `hydrosandbox.solver.table_jobs.
-write_jobs` and writes `<folder>/<airfoil>.npz` for each job, with the axes and the rules for
-holes of `scripts/make_tables.py`. The simulator does not read these files.
+incidence and at the same lift, and then with that of `kermeen1956a` on the NACA 66(1)-012 at the
+same lift, which is how the margin is read. `table` reads a jobs file of
+`hydrosandbox.solver.table_jobs.write_jobs` and writes `<folder>/<airfoil>.npz` for each job, with
+the axes and the rules for holes of `scripts/make_tables.py`. The simulator does not read these
+files.
 
 Limits: the flow of XFOIL is 2-D, with no waves and no walls. The test starts later than the lowest
-pressure says at low speed, and earlier between 5 and 10 deg (`kermeen1956`).
+pressure says at low speed, and earlier between 5 and 10 deg (`kermeen1956`). On a smooth model a
+narrow peak at the nose starts later too; with a rough nose it agrees (`shen1989`).
 """
 
 from __future__ import annotations
@@ -160,6 +163,24 @@ def check() -> bool:
     return good
 
 
+def check_66() -> bool:
+    """Print `K_start` against the test of `kermeen1956a`, at the lift of the test (design, section
+    10). True when each point at 0 to 4 deg is in the limit. The other points have no limit."""
+    airfoil = hs.Airfoil.from_points("naca66-012", kermeen.points_66())
+    cl, k, x = sweep(airfoil, None, 0.0, kermeen.RE_66, np.arange(-2.0, 10.25, 0.5))
+    good = True
+    print("\n| Incidence | Lift | Test K | XFOIL, same lift | Difference | Lowest pressure, x / c |"
+          "\n|---|---|---|---|---|---|")
+    for a, start in kermeen.START_66.items():
+        got, place = (float(np.interp(start.cl, cl, row)) for row in (k, x))
+        passed = abs(got - start.k) <= kermeen.START_LIMIT
+        good = good and (passed or a > 4.0)
+        mark = "" if a > 4.0 else " good" if passed else " miss"
+        print(f"| {a:g} | {start.cl:.3f} | {start.k:.3f} | {got:.3f} | {got - start.k:+.3f}{mark} "
+              f"| {place:.2f} |")
+    return good
+
+
 def show(name: str, table: Margin, speeds: list[float], depth_m: float, density: float) -> None:
     """Print the lift range with no cavitation, at the middle Reynolds number."""
     r = table.re.size // 2
@@ -183,7 +204,7 @@ def show(name: str, table: Margin, speeds: list[float], depth_m: float, density:
 def main() -> None:
     parser = argparse.ArgumentParser(description=(__doc__ or "").split("\n\n")[0])
     commands = parser.add_subparsers(dest="command", required=True)
-    commands.add_parser("check", help="compare with the water tunnel test of kermeen1956")
+    commands.add_parser("check", help="compare with two water tunnel tests")
     make = commands.add_parser("table", help="make the margin of each section of a jobs file")
     make.add_argument("jobs", type=Path, help="the jobs file (table_jobs.write_jobs)")
     make.add_argument("folder", type=Path, help="the folder of the npz files")
@@ -192,7 +213,8 @@ def main() -> None:
     make.add_argument("--density", type=float, default=1025.0, help="kg / m3")
     args = parser.parse_args()
     if args.command == "check":
-        raise SystemExit(0 if check() else 1)
+        passed = [check(), check_66()]
+        raise SystemExit(0 if all(passed) else 1)
     args.folder.mkdir(parents=True, exist_ok=True)
     for job in read_jobs(args.jobs)[1]:
         table = margin_table(job)

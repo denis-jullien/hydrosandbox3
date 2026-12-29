@@ -179,3 +179,25 @@ so it needs a test that we did not see.
 - **Lift:** the measured wet lift of the same incidence at 41.2 ft/s (Re 1.185e6), corrected for the channel.
 - **Margin:** XFOIL at Re 1.185e6 with our settings (transition forced at 0.05, `Ncrit` 9), read at the lift of the test.
 - **Limit:** 0.15 in K at 0 to 4 deg (5 points). At 5 to 7 deg we report the difference and set no limit. The check passes when all 5 points are in the limit.
+
+**Result: miss.** 2 of 5 points are in the limit.
+
+| Incidence | Lift | Test K | XFOIL, same lift | Difference | Lowest pressure, x / c |
+|---|---|---|---|---|---|
+| 0 | -0.002 | 0.346 | 0.334 | -0.012 good | 0.59 |
+| 1 | 0.091 | 0.374 | 0.394 | +0.020 good | 0.19 |
+| 2 | 0.184 | 0.450 | 0.683 | +0.233 miss | 0.01 |
+| 3 | 0.247 | 0.609 | 0.947 | +0.338 miss | 0.01 |
+| 4 | 0.331 | 0.953 | 1.370 | +0.417 miss | 0.01 |
+| 5 | 0.416 | 1.432 | 1.878 | +0.446 | 0.00 |
+| 6 | 0.503 | 2.032 | 2.505 | +0.473 | 0.00 |
+| 7 | 0.582 | 2.724 | 3.159 | +0.435 | 0.00 |
+
+- With the lowest pressure away from the nose the margin is right. With a narrow peak at the nose it warns too early, by 0.23 to 0.47 in K.
+- The reason is not our section or our settings: nose radius 10 % smaller or larger, 161 to 401 points, `Ncrit` 4 and transition at 0.01 change K_start by 0.08 or less.
+- **A source for the reason:** `shen1989`, NACA 66 (MOD) at 3 deg, computed -Cp_min 1.135. Smooth model: start at 0.58 (9.15 m/s) and 0.74 (18.3 m/s).
+  With roughness at the nose: 1.130 and 1.236. The water holds tension on the smooth model; rough spots start the cavity at the lowest pressure.
+  `hydrofoilhandbook1954vol2` chapter 12.2 shows the same delay at narrow peaks, and says that the lowest pressure cannot predict the start reliably there.
+- Whether the noses of our boats act as smooth or as rough is not known. For a rough nose the margin is right by `shen1989`; for a smooth one it is on the safe side here.
+  The NACA 4412 at 8 deg stays the opposite case: the margin warns too late above 10 m/s (section 9).
+- We add no correction. The Handbook has a statistical one for this delay (its eq. 12.11). It would remove the safe side, and `shen1989` shows no delay with a rough nose.

@@ -61,3 +61,11 @@ def test_the_lift_range_free_of_cavitation(margin):
     assert margin.free_lift(cl, k, 0.3) is None  # it cavitates at each lift
     low, high = margin.free_lift(cl, k, 2.0)  # the end of the table, not of the free range
     assert np.isnan(low) and np.isnan(high)
+
+
+def test_the_margin_of_the_second_section_with_no_lift(margin):
+    from hydrosandbox_cfd import kermeen  # pyright: ignore[reportMissingImports]
+
+    airfoil = hs.Airfoil.from_points("naca66-012", kermeen.points_66())
+    cl, k_start, _ = margin.sweep(airfoil, None, 0.0, kermeen.RE_66, np.arange(-2.0, 2.5, 0.5))
+    assert np.interp(0.0, cl, k_start) == pytest.approx(kermeen.START_66[0.0].k, abs=0.03)
