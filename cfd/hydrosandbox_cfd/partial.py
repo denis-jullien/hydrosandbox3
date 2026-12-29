@@ -25,6 +25,10 @@ panels on the two sides of each joint have the same size. At the trailing edge t
 the Kutta condition compares the middles of the two last panels."""
 FEWEST = 8
 PASSES = 30
+LARGEST = 1.0
+"""A pass that moves a panel end by more than one chord does not go to a solution."""
+LOWEST = 1e-4
+"""The surface may be this far in the foil, in chords, in front of the closing part."""
 CLOSED = 1e-7
 """The passes stop when no panel end moves more than this."""
 ORDER = 4
@@ -78,12 +82,15 @@ def partial_cavity(points: NDArray[np.floating[Any]], alpha_deg: float, *, lengt
     for _ in range(passes - 1):
         moved = np.concatenate([[0.0], np.cumsum(
             through * p.size[first:last] / (speed * (1.0 - falls[first:last])))])
-        if not np.isfinite(moved).all():
+        if not float(np.abs(moved).max()) < LARGEST:
             raise NoCavity("the passes grow: no steady cavity of this length")
         if float(np.abs(moved).max()) < CLOSED:
             break
         line[first: last + 1] += moved * _node_normals(line)[first: last + 1]
         p, total, through, speed = _solve(line, first, last, falls, height)
+    lift = ((line - foil) * _node_normals(foil).conj()).real[first:last][falls[first:last] == 0.0]
+    if len(lift) and float(lift.min()) < -LOWEST:
+        raise NoCavity("the surface of the cavity would be in the foil")
     along = np.gradient(total, p.way, edge_order=2)
     along[first:last] = speed * (1.0 - falls[first:last])
     vapour = np.zeros(len(foil) - 1, dtype=bool)

@@ -3,7 +3,9 @@
 import numpy as np
 import pytest
 from hydrosandbox_cfd import brewer, cavity, partial
-from hydrosandbox_cfd.shape import naca_16
+from hydrosandbox_cfd.shape import naca_16, selig
+
+import hydrosandbox as hs
 
 
 def test_the_first_pass_is_4_percent_above_the_converged_k():
@@ -61,3 +63,9 @@ def test_a_cavity_must_end_on_the_foil_behind_its_start():
     for start, length in ((0.0, 1.0), (0.3, 0.3)):
         with pytest.raises(ValueError, match="on the foil"):
             partial.partial_cavity(naca_16(0.06), 3.0, length=length, start=start)
+
+
+def test_a_cavity_with_its_surface_in_the_foil_is_refused():
+    """NACA 4412 at a low incidence has no low pressure at the nose for a cavity from there."""
+    with pytest.raises(partial.NoCavity, match="in the foil"):
+        partial.partial_cavity(selig(hs.Airfoil.naca4("4412", n=161)), 2.8, length=0.4, start=0.01)

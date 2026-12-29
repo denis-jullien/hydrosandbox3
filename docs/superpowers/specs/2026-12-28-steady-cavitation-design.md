@@ -470,3 +470,31 @@ Lift limit 5 %, drag limit 15 %, K not more than 0.05 outside the three measures
 - Start of the cavity: where a laminar layer separates on the wet foil (`brewer1995` 3.6), or before it, where the wet pressure falls to the vapour pressure.
   Without the second part, water in front of the cavity would have a pressure below vapour. His code finds the start again with the cavity in place; this method does not.
 - Amplification at transition 9, no trip: `kermeen1956` gives no turbulence of the tunnel. This is a choice.
+
+### 14.5 Gate 3: result
+
+**No result at the six points.** The method gives no forces when K is the input. All points are a **MISS**.
+
+| Points | Incidence | Start by the rule | Why there is no result (8 lengths each) |
+|---|---|---|---|
+| 4 deg, K 0.736, 0.705, 0.661 | 2.80 | x 0.009 to 0.013 | The surface of the cavity would be in the foil, at each length |
+| 8 deg, K 1.684, 1.506 | 5.95 | x 0.001 to 0.002 | The boundary layer has no solution (13 of 16), in the foil (1), the passes grow (2) |
+| 8 deg, K 1.331 | 5.95 | x 0.000 | In the foil (7), the passes grow (1) |
+
+With the angle of the test (4 and 8 deg) there is also no result.
+
+Two changes after the first run, with no effect on the rules: a start in front of x = 0 is put at the nose, and a cavity with its surface in the foil is refused.
+Before the second change the potential flow gave a K for such a shape.
+
+**One other start, for information (after the result, not counted):** start only at the laminar separation (x 0.43 at 2.80 deg, 0.36 at 5.95 deg), layer turbulent 0.02 behind it.
+Two of the six points then have a result: 4 deg, K 0.736 (lift part 0.999, test 0.959: good) and K 0.705 (1.009, test 0.932: miss).
+The change of drag is almost 0 there; the test has +0.006 and +0.012: miss. At 5.95 deg the largest K is 1.02, far below the 1.33 to 1.68 of the test: that cavity starts at the nose.
+
+### 14.6 What it means
+
+- The boundary layer removes the lift error of the potential flow. With the start and the length of the cavity from a test, lift is within 7 % and K within the measured range.
+- The drag is too low in each case, by about 40 % or more. The loss at the end of the cavity is not in the method, and we have no source for it.
+- The simulator knows K, not the start and the length. The start decides the result, and we have no rule for it that works on the NACA 4412.
+- So this method does not make a table for the simulator. By section 7 only the margin and the warning go there.
+- Without a law for the loss at the end of the cavity and a rule for its start, more numerical work on this method does not change this.
+

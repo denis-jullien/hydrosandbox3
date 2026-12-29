@@ -14,6 +14,7 @@ from __future__ import annotations
 
 import argparse
 import os
+from collections import Counter
 from concurrent.futures import ProcessPoolExecutor, as_completed
 from itertools import pairwise
 from typing import Any
@@ -83,7 +84,7 @@ def point(job: tuple[float, float, bool]) -> str:
     nose = int(np.argmax(wet.speed > 0.0))
     below = np.flatnonzero(-wet.cp[nose:] >= k)
     if len(below):
-        place = float(wet.x[nose + below[0]])
+        place = max(float(wet.x[nose + below[0]]), 0.0)
         start = place if start is None else min(start, place)
     if start is None:
         return f"{head}  NO RESULT: no laminar separation, and no pressure below vapour"
@@ -92,17 +93,19 @@ def point(job: tuple[float, float, bool]) -> str:
         return layer.with_cavity(points, angle, length=length, start=start, **settings)
 
     found: list[tuple[float, float]] = []
+    failed: Counter[str] = Counter()
     for length in np.linspace(start + SHORTEST, LONGEST_STEADY, LENGTHS):
         try:
             found.append((float(length), at(float(length)).k))
-        except (layer.NoLayer, partial.NoCavity):
-            continue
+        except (layer.NoLayer, partial.NoCavity) as error:
+            failed[f"{type(error).__name__}, {error}"] += 1
     head += f"  start {start:.3f}"
     pairs = [(a, b) for (a, ka), (b, kb) in pairwise(found)
              if (ka - k) * (kb - k) <= 0.0]
     if not pairs:
-        text = ", ".join(f"{a:.2f}: {b:.3f}" for a, b in found)
-        return f"{head}  NO RESULT: no steady cavity has this K (length: K {text})"
+        text = ", ".join(f"{b:.3f} at {a:.2f}" for a, b in found) or "none"
+        why = "; ".join(f"{n} x {reason}" for reason, n in failed.items()) or "none"
+        return f"{head}  NO RESULT. K found: {text}. Lengths with no flow: {why}"
     try:
         flow = at(root(lambda a: at(a).k - k, *pairs[-1]))
     except (layer.NoLayer, partial.NoCavity) as error:
