@@ -29,6 +29,7 @@ Choices with no source:
   their drag.
 - The table drag is read at the lift after the loss, and the hinge moment at the wet lift.
 - For a lift down the curves are turned over, with `K_fall` of the lower side.
+- The rules of the ventilation read the lift after the loss.
 - No time delay. The peaks of force of an unsteady cavity are not here.
 
 A trim, a captive case, a prescribed march, a linear model and a step with the straight wake have
@@ -39,6 +40,7 @@ from __future__ import annotations
 
 from collections.abc import Mapping
 from dataclasses import dataclass, replace
+from types import MappingProxyType
 from typing import TYPE_CHECKING, Final, NamedTuple
 
 import numpy as np
@@ -84,10 +86,10 @@ class Curve(NamedTuple):
 X: Final = (0.4, 0.5, 0.6, 0.7, 0.8, 0.9, 1.0, 1.1)
 _DRAG: Final = (0.044, 0.046, 0.034, 0.024, 0.016, 0.010, 0.005, 0.0)
 _MOMENT: Final = (0.090, 0.088, 0.036, 0.007, 0.000, -0.002, -0.002, 0.0)
-CURVES: Final[Mapping[str, Curve]] = {
+CURVES: Final[Mapping[str, Curve]] = MappingProxyType({
     "64A309": Curve((0.353, 0.448, 0.673, 0.839, 0.933, 0.988, 1.0, 1.0), _DRAG, _MOMENT),
     "16-309": Curve((0.292, 0.334, 0.442, 0.600, 0.742, 0.863, 0.943, 1.0), _DRAG, _MOMENT),
-}
+})
 """The settings of `cavitation_loss` (module docstring): NACA 64A309, `baloga1979`; NACA 16-309,
 `jones1979`."""
 
@@ -153,8 +155,8 @@ class CavitationLoss:
     def step(self, state: LossState, air: AirInput | None
              ) -> tuple[LossState, AirInput | None]:
         """The loss of the next flow step, and the `AirInput` of that step: `air`, the one of the
-        ventilation, with `keep` where a strip has no air. One step
-        after the last loss it has `keep` 1: the solver then puts its corrections back to 0."""
+        ventilation, with `keep` where a strip has no air. One step after the last loss it has
+        `keep` 1: the solver then puts its corrections back to 0."""
         keep = self._no_loss.keep
         if state.seen is None:
             return state, air

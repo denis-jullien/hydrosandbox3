@@ -268,11 +268,11 @@ def stated_kinds() -> tuple[Any, ...]:
     `HULL_NOT_IN_FLIGHT_KIND`, `CAVITATION_TABLE_HOLES_KIND`, `CAVITATION_LOSS_ON_KIND` and
     `FP32_DIFFERS_KIND` (ruling H19).
 
-    These four kinds have the origin "build", but they are stated limits of a run, not notes of
+    These five kinds have the origin "build", but they are stated limits of a run, not notes of
     the build of the tables: the steady wave part in unsteady motion (the wave model in a march
     or a flight step with "wave"), the hulls that a flight does not put in the water, the empty
-    cells of the cavitation tables of a flight with the cavitation warning, and the fp32
-    test solve of the Warp engine outside its band.
+    cells of the cavitation tables of a flight with the cavitation warning, the "what if" loss of
+    lift by cavitation, and the fp32 test solve of the Warp engine outside its band.
     They are the only lines of origin "build" that are not in `Simulator._build_notes`, so the
     selection of `run_lines` is that of the old set difference with the build notes.
     `tests/test_health.py` fails when the package makes another such kind and this tuple does

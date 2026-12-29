@@ -304,11 +304,13 @@ and `hs.write_params`).
   - `def flap_hinge(self, shape: Shape, eta: tuple[float, float]) -> float`
   - `def flap_range(self, shape: Shape, span_m: tuple[tuple[str, tuple[float, float]], ...]) -> tuple[float, float]`
 - `class Signal(part: str, name: str, unit: str | None = None)`
-- `class Simulator(craft: Craft, mesh: Mesh, solve: Solve, *, device: str | None = None, store: Store | None = None, sensors: SensorSuite | None = None, hulls: bool = True, cavitation: bool = False)`
+- `class Simulator(craft: Craft, mesh: Mesh, solve: Solve, *, device: str | None = None, store: Store | None = None, sensors: SensorSuite | None = None, hulls: bool = True, cavitation: bool = False, cavitation_loss: str | None = None)`
   - `property id: str`
   - `property sensors: SensorSuite | None`
   - `def with_ventilation(self, setting: str) -> Simulator`
-  - `def with_cavitation(self, on: bool) -> Simulator`
+  - `property has_cavitation: bool`
+  - `property cavitation_loss: str | None`
+  - `def with_cavitation(self, on: bool, loss: str | None = None) -> Simulator`
   - `property craft: Craft`
   - `property mesh: Mesh`
   - `property solve: Solve`
@@ -459,7 +461,7 @@ and `hs.write_params`).
 - `class WrenchMatrix(rows: tuple[Quantity, ...], columns: tuple[Handle, ...], matrix: NDArray[np.float64])`
   - `def of(self, row: Quantity, column: Handle) -> float`
 - `__version__`: str, `'0.1.0'`
-- `def build(craft: Craft, mesh: Mesh, solve: Solve, *, device: str | None = None, store: Store | None = None, sensors: SensorSuite | None = None, hulls: bool = True, cavitation: bool = False) -> Simulator`
+- `def build(craft: Craft, mesh: Mesh, solve: Solve, *, device: str | None = None, store: Store | None = None, sensors: SensorSuite | None = None, hulls: bool = True, cavitation: bool = False, cavitation_loss: str | None = None) -> Simulator`
 - `cad`: module, `hydrosandbox.cad`
 - `def code_id() -> str`
 - `def compare(old: object, new: object) -> list[str]`
@@ -625,7 +627,7 @@ and `hs.write_params`).
 - `def joined(parts: Sequence[tuple[Sea | None, float]]) -> Sea | None`
 - `def load_run(path: str | os.PathLike[str]) -> Run`
 - `def loads_of(craft: Craft, things: Sequence[str], out: Outputs) -> dict[str, float]`
-- `def with_cavitation(run: Run, on: bool) -> Run`
+- `def with_cavitation(run: Run, on: bool | None = None, loss: str = '') -> Run`
 - `def with_ventilation(run: Run, setting: str) -> Run`
 
 ## `hydrosandbox.reference`
