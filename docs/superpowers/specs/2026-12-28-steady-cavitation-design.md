@@ -365,7 +365,7 @@ Values in brackets are the test. "Part" is the lift divided by the wet lift.
 | 4 deg, 0.260 | 4, not counted | 1.77 | 0.08 (0.16) | 0.077 (0.126) | 0.045 (0.038) | -0.046 (-0.035) |
 | 8 deg, 0.510 | 8, not counted | 1.42 | 0.32 (0.47) | 0.474 (0.519) | 0.104 (0.087) | -0.088 (-0.081) |
 | 8 deg, 0.358 | 8, not counted | 1.93 | 0.20 (0.30) | 0.294 (0.326) | 0.079 (0.066) | -0.056 (-0.047) |
-| 8 deg, 0.218 | 8, not counted | 6 to 9 | 0.10 (0.17) | 0.159 (0.187) | 0.055 (0.048) | -0.034 (-0.028) |
+| 8 deg, 0.218 | 8, not counted | 8.0 | 0.10 (0.17) | 0.150 (0.187) | 0.057 (0.048) | -0.034 (-0.028) |
 
 At equal lift, three points have a cavity shorter than 4/3 chord (4 deg at K 0.407 and 0.345; 8 deg at K 0.510). At the same angle this is so for 4 deg, K 0.407.
 
