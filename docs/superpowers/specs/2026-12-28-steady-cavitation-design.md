@@ -664,3 +664,33 @@ R3 is for the upper side. With the flap up the hinge has its low pressure on the
 **Limits.** The flap gaps are open on the boats and sealed here. With an open gap the flap gives less lift, so it needs a larger angle for the same load; the effect on the pressure at the hinge is not known.
 The flap sweep is the steady load; the load of a fast flap is lower at first. Calm water, pitch 0, no turn. The elevators, struts and rudders are not in the table. Two dimensions for the pressure, with the lift of the strip.
 The kept section tables of the MiniPOC end at 8 m/s in Reynolds number and at the flap angles of its band; above that the simulator uses the end values.
+
+## 17. The warning in the simulator (design and limits written on 2026-12-29, before the code)
+
+Approved by Denis on 2026-12-29: a warning with two messages for each foil, no change of a force, on the local branch. It takes the place of section 6.
+
+| Item | Rule |
+|---|---|
+| Where | Each step of a flight (`advance`), as the ventilation and the hulls. Not in a trim, a captive case, a prescribed march or a linear model: the first step of a flight from a trim gives the message |
+| Switch | `hs.build(..., cavitation=True)`; off by default. It is not a field of `Solve`: no result changes, so no id and no kept trim changes. Plant: `cavitation:=on` |
+| Table | One for each section table of the craft: `K_start` (highest `-Cp` of the two sides) and `K_fall` (R3 of section 15.2) of the upper side and of the lower side, over flap, Reynolds number and lift. XFOIL, transition forced at 0.05, `Ncrit` 9. Kept in the store, made by `make-tables` |
+| Read | At the lift coefficient, the flap angle and the Reynolds number of the strip, by the reader of the section drag (section 4: at the lift, not at the incidence) |
+| `K` of a strip | `(p_atm - p_v + rho g d) / (1/2 rho V^2)`, `d` the depth of the strip below the plane of the step (0 or more), `V` the speed of the water at the strip |
+| Message 1 | "cavitation starts": `K < K_start` on a strip |
+| Message 2 | "the lift may fall": `K < K_fall` on a strip, on the side that has the low pressure: the upper side for lift up, the lower side for lift down |
+| One line | For each part and message: `K` and the limit of the worst strip, and the part of the wet area. Number of the line: limit minus `K` |
+| No answer | A strip with a lift outside the table and no message 1 gives a line "not known". An empty cell of the table takes the nearest flap angle, with a build note |
+| Not read | Dry strips, and strips with air: the pressure in the air is that of the atmosphere |
+
+**Choices with no source.** Message 2 on the lower side is the rule of the Navy turned over: the source has it for the upper side only. With a hinge the place 5 % chord in front of it counts at each flap angle, also at 0, so that the limit has no jump.
+There is no time delay and no factor.
+
+**Limits before the first run:**
+
+1. Table against a direct run of XFOIL halfway between its flap and Reynolds nodes, at lift coefficients in the range of a flight (-0.2 to 1.0): largest error of `K_start` and `K_fall` 0.05 where the limit is below 1.5, 5 % above that. A miss needs a finer axis.
+2. The flap angles of section 16.1 (POC 30 and 35 kt, first strip) from the check of the simulator on the same loads: in 0.5 deg.
+3. Host time for each step: below 0.25 ms on the POC.
+4. A flight with the warning gives the same numbers, bit for bit, as one without it.
+
+**Known limits.** Those of section 16: sealed gaps, sections thicker than the tests, two dimensions for the pressure, a rule that did not pass its limit. The depth of a strut strip is that of its place at rest: near the surface the error of `K` is a few per cent.
+The tip vortex, the junctions, the pods and the propellers can cavitate first. The warning does not see them.
