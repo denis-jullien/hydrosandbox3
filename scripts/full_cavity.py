@@ -23,6 +23,7 @@ for name in ("OMP_NUM_THREADS", "OPENBLAS_NUM_THREADS"):
 
 import numpy as np
 from hydrosandbox_cfd import cavity, kermeen
+from hydrosandbox_cfd.shape import naca_16
 from numpy.typing import NDArray
 
 import hydrosandbox as hs
@@ -40,35 +41,13 @@ NEAR = 0.005
 used."""
 
 
-def naca_16005(n: int = 200) -> NDArray[np.float64]:
-    """The section of `fine1992` Table C.2, with a closed trailing edge (its Kutta condition)."""
-    x = 0.5 * (1.0 - np.cos(np.linspace(0.0, np.pi, n + 1)))
-    front = 0.989665 * np.sqrt(x) - 0.23925 * x - 0.041 * x**2 - 0.5594 * x**3
-    b = 1.0 - x
-    thick = 0.05 * np.where(x < 0.5, front, 0.01 + 2.325 * b - 3.42 * b**2 + 1.46 * b**3)
-    thick -= x * thick[-1]
-    a, s = 0.8, np.clip(x, 1e-12, 1.0 - 1e-12)
-    g = -(a**2 * (0.5 * np.log(a) - 0.25) + 0.25) / (1.0 - a)
-    h = (0.5 * (1.0 - a) ** 2 * np.log(1.0 - a) - 0.25 * (1.0 - a) ** 2) / (1.0 - a) + g
-    d = np.abs(a - s) + 1e-12
-    mean = ((0.5 * d**2 * np.log(d) - 0.5 * (1.0 - s) ** 2 * np.log(1.0 - s)
-             + 0.25 * (1.0 - s) ** 2 - 0.25 * d**2) / (1.0 - a) - s * np.log(s) + g - h * s)
-    mean *= 0.03 / mean.max()
-    slope = np.gradient(mean, x, edge_order=2)
-    slope[0] = slope[1]
-    normal = np.stack([-slope, np.ones_like(x)], axis=1) / np.hypot(1.0, slope)[:, None]
-    line = np.stack([x, mean], axis=1)
-    upper, lower = line + thick[:, None] * normal, line - thick[:, None] * normal
-    return np.concatenate([upper[::-1], lower[1:]])
-
-
 def naca_4412() -> NDArray[np.float64]:
     airfoil = hs.Airfoil.naca4("4412", n=161)
     return np.concatenate([np.asarray(airfoil.upper)[::-1], np.asarray(airfoil.lower)[1:]])
 
 
 def source() -> str:
-    flow = cavity.full_cavity(naca_16005(), 4.0, length=1.5, start=0.01)
+    flow = cavity.full_cavity(naca_16(0.05, 0.03), 4.0, length=1.5, start=0.01)
     assert flow.k is not None
     lines = ["F2, NACA 16005, 4 deg, length 1.5 (`fine1992` Table C.2)"]
     for name, value, ref, limit in (("K", flow.k, 0.205, 0.02 * 0.205),
