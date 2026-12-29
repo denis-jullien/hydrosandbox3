@@ -26,7 +26,7 @@ pods and the propellers are not checked.
 from __future__ import annotations
 
 from collections.abc import Mapping
-from typing import TYPE_CHECKING, Final
+from typing import TYPE_CHECKING, Final, NamedTuple
 
 import numpy as np
 from numpy.typing import NDArray
@@ -72,6 +72,16 @@ _ZONES: Final = 4
 """The first rows of `LIMITS`: `K_start` is the highest of them."""
 
 
+class CavitationLimits(NamedTuple):
+    """`K`, `K_start`, `K_fall` (toward the low-pressure side) and True for a lift outside the
+    table, each (S,), of one step (`CavitationCheck.limits`)."""
+
+    k: Array
+    start: Array
+    fall: Array
+    outside: NDArray[np.bool_]
+
+
 class CavitationCheck:
     """The cavitation warning of the flights of a craft (module docstring). Make it with
     `cavitation_check`."""
@@ -86,10 +96,9 @@ class CavitationCheck:
         self._parts = [np.flatnonzero(lay.strip_part == p) for p in range(len(lay.part_names))]
 
     def limits(self, drag: StripDrag, angles: Mapping[Signal, float], pose: Pose
-               ) -> tuple[Array, Array, Array, NDArray[np.bool_]]:
-        """`K`, `K_start`, `K_fall` (toward the low-pressure side) and True for a lift outside the
-        table, each (S,), for the loads `drag` at the joint and flap `angles` and the plane `pose`.
-        A strip with no flow has a K of `inf`."""
+               ) -> CavitationLimits:
+        """The limits of the strips for the loads `drag` at the joint and flap `angles` and the
+        plane `pose`. A strip with no flow has a K of `inf`."""
         lay = self._lay
         rotation, position = self._frames.at(angles)
         down = pose.down @ rotation
@@ -104,15 +113,14 @@ class CavitationCheck:
         found, low, high = read_limits(self._limits, cl, speed, lay.strip_chord_m,
                                        flap[lay.strip_flap])
         fall = np.where(cl >= 0.0, found[LIMITS.index("fall_up")], found[LIMITS.index("fall_low")])
-        return k, found[:_ZONES].max(axis=0), fall, (cl < low) | (cl > high)
+        return CavitationLimits(k, found[:_ZONES].max(axis=0), fall, (cl < low) | (cl > high))
 
-    def lines(self, drag: StripDrag, angles: Mapping[Signal, float], pose: Pose,
-              wet: Array | None, air: AirInput | None = None, *, loses: bool = False
-              ) -> tuple[HealthLine, ...]:
-        """The lines of one step (module docstring). `wet` (S,): the wet part of each strip (None:
-        all is wet). `air`: the strips with air, which are not checked. `loses`: the flight has the
-        loss of `sim.cavitation_loss`."""
-        k, start, fall, outside = self.limits(drag, angles, pose)
+    def lines(self, limits: CavitationLimits, wet: Array | None, air: AirInput | None = None, *,
+              loses: bool = False) -> tuple[HealthLine, ...]:
+        """The lines of one step (module docstring) with the limits `limits`. `wet` (S,): the wet
+        part of each strip (None: all is wet). `air`: the strips with air, which are not checked.
+        `loses`: the flight has the loss of `sim.cavitation_loss`."""
+        k, start, fall, outside = limits
         area = self._area if wet is None else self._area * wet
         checked = area > 0.0
         if air is not None:

@@ -1560,8 +1560,8 @@ def advance(
                 if air is not None and wet_flow is None:
                     wet_flow = engine.copy_state(state._flow)
             given = air
-            if loss is not None and loss_state is not None and pose is not None:
-                loss_state, given = loss.step(loss_state, wired, pose, air)
+            if loss is not None and loss_state is not None:
+                loss_state, given = loss.step(loss_state, air)
             pending = engine.start(state._flow, state._nu, wired, Calm(pose), air=given)
     else:
         # One sea step (module docstring, "A step in a sea"): the frame at the start of the
@@ -1585,8 +1585,8 @@ def advance(
                 if air is not None and wet_flow is None:
                     wet_flow = engine.copy_state(state._flow)
             given = air
-            if loss is not None and loss_state is not None and pose is not None:
-                loss_state, given = loss.step(loss_state, wired, pose, air)
+            if loss is not None and loss_state is not None:
+                loss_state, given = loss.step(loss_state, air)
             pending = engine.start(state._flow, state._nu, wired, sea_step, air=given)
     flow_s = time.perf_counter() - began
     sea_out: SeaStepRecord | None = None
@@ -1680,9 +1680,10 @@ def advance(
         # Design 19.36, "Where the terms enter": the section drag of the engine step, then the
         # terms of `terms_of` above.
         if flow.drag is not None:
-            at_wet, loss_lines = flow.drag, ()
-            if loss is not None and loss_state is not None and not straight:
-                loss_state, flow, at_wet, loss_lines = loss.loaded(loss_state, flow, wired)
+            at_wet, limits, loss_lines = flow.drag, None, ()
+            if loss is not None and loss_state is not None and pose is not None and not straight:
+                loss_state, flow, at_wet, limits, loss_lines = loss.loaded(
+                    loss_state, flow, wired, pose)
             assert flow.drag is not None  # for the type checker: `loaded` keeps it
             drag_wrench = np.asarray(flow.drag.part_wrench, dtype=np.float64)
             flow_wrench = flow_wrench + drag_wrench.sum(axis=0)
@@ -1694,8 +1695,11 @@ def advance(
                                                                        flow.strip_wet)
             table_lines = (*table_lines, *hinge_lines, *loss_lines)
             if state._context.cavitation is not None and pose is not None:
-                table_lines = (*table_lines, *state._context.cavitation.lines(
-                    at_wet, angles, pose, flow.strip_wet, air, loses=loss is not None))
+                check = state._context.cavitation
+                if limits is None:
+                    limits = check.limits(flow.drag, angles, pose)
+                table_lines = (*table_lines, *check.lines(limits, flow.strip_wet, air,
+                                                          loses=loss is not None))
         flow_wrench = terms.add_to(flow_wrench)
         if terms.appendages is not None and viscous is not None:
             np.add.at(viscous, table.junction_parts, terms.appendages.junction_wrench)

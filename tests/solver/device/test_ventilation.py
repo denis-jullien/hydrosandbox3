@@ -193,6 +193,7 @@ def test_twin_of_strips_that_keep_a_part_of_the_wet_lift(gpu, lift):
     keep = np.where(lay.strip_part % 2 == 0, 0.6, 1.0)
     pose, nu = _pose(), _nu(sway_ms=0.5)
     held = replace(air, keep=keep)
+    last = expected = None
     for given in (*[held] * STEPS, _air((0.0,) * parts), None):
         expected = engine.finish(engine.start(mine, nu, {}, Calm(pose), air=given))
         found = device.finish(device.start(his, nu, {}, pose=pose, air=given))
@@ -205,10 +206,13 @@ def test_twin_of_strips_that_keep_a_part_of_the_wet_lift(gpu, lift):
         if given is held:
             last = expected
     if lift == "factors":
+        assert expected is not None and last is not None and last.strip_wet is not None
         assert expected.lift_incidence is not None and not expected.lift_incidence.any()
         # The wet lift of the line: the lattice lift with no correction at the same incidence.
         assert last.drag is not None and last.lift_incidence is not None
-        factors = read_factors(_reference(lift=lift)._settings.lift, last.drag.strip_speed_ms,
+        record = engine._settings.lift
+        assert record is not None
+        factors = read_factors(record, last.drag.strip_speed_ms,
                                lay.strip_chord_m)
         wet = last.drag.strip_cl - 2.0 * np.pi * factors.f_s * last.lift_incidence
         at = (keep < 1.0) & (air.air == 0.0) & (last.strip_wet > 0.0)

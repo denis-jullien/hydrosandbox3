@@ -66,8 +66,8 @@ def _lines(foil: Any, speed: float, cl: float, *, pose: Any = None, wet: Any = N
     lift = np.where(foil.lay.strip_part == foil.lay.part_names.index("foil"), cl, 0.0)
     drag: Any = SimpleNamespace(strip_cl=lift, strip_speed_ms=np.where(lift != 0.0, speed, 0.0))
     given: Any = None if air is None else SimpleNamespace(air=np.full(strips, air))
-    return list(foil.check.lines(drag, {}, pose_of(0.0, 0.0, 0.0) if pose is None else pose, wet,
-                                 given))
+    limits = foil.check.limits(drag, {}, pose_of(0.0, 0.0, 0.0) if pose is None else pose)
+    return list(foil.check.lines(limits, wet, given))
 
 
 def test_the_two_lines_come_at_their_k(foil):

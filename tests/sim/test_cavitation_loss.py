@@ -88,8 +88,8 @@ def _next(foil: Any, flow: EngineStep, air: AirInput | None = None, loss: Any = 
           ) -> tuple[Any, AirInput | None]:
     """The loss of the step after `flow`."""
     rule = loss or foil.loss
-    state = rule.loaded(rule.start(), flow, {})[0]
-    return rule.step(state, {}, LEVEL, air)
+    state = rule.loaded(rule.start(), flow, {}, LEVEL)[0]
+    return rule.step(state, air)
 
 
 @pytest.mark.parametrize("name", CURVES)
@@ -135,20 +135,20 @@ def test_a_dry_strip_and_a_strip_with_air_have_no_loss(foil):
 def test_the_step_after_the_last_loss_puts_the_corrections_back(foil):
     state, given = _next(foil, _flow(foil, 0.6 * FALL_UP, 0.4))
     assert given is not None
-    after = foil.loss.loaded(state, _flow(foil, 2.0, 0.4), {})[0]
-    after, last = foil.loss.step(after, {}, LEVEL, None)
+    after = foil.loss.loaded(state, _flow(foil, 2.0, 0.4), {}, LEVEL)[0]
+    after, last = foil.loss.step(after, None)
     assert last is not None and last.free.all()
-    after = foil.loss.loaded(after, _flow(foil, 2.0, 0.4), {})[0]
-    assert foil.loss.step(after, {}, LEVEL, None)[1] is None
+    after = foil.loss.loaded(after, _flow(foil, 2.0, 0.4), {}, LEVEL)[0]
+    assert foil.loss.step(after, None)[1] is None
 
 
 def test_the_wet_lift_goes_to_the_next_step(foil):
     """A strip that has its part of the lift gives the same loss again, not a larger one."""
     k, part = 0.6 * FALL_UP, CURVES["64A309"].lift[2]
     state, _ = _next(foil, _flow(foil, k, 0.4))
-    after, _, at_wet, _ = foil.loss.loaded(state, _flow(foil, k, 0.4 * part), {})
+    after, _, at_wet, limits, _ = foil.loss.loaded(state, _flow(foil, k, 0.4 * part), {}, LEVEL)
     assert at_wet.strip_cl[foil.strips] == pytest.approx(0.4)
-    assert after.seen is at_wet
+    assert after.seen is limits
 
 
 @pytest.mark.parametrize("sign", [1.0, -1.0])
@@ -159,7 +159,7 @@ def test_the_drag_and_the_moment_of_the_loss(foil, sign):
     k, curve = 0.5 * fall, CURVES["64A309"]
     state, _ = _next(foil, _flow(foil, k, sign * 0.4))
     flow = _flow(foil, k, sign * 0.4 * curve.lift[1], wet=0.5)
-    _, found, _, lines = foil.loss.loaded(state, flow, {})
+    _, found, _, _, lines = foil.loss.loaded(state, flow, {}, LEVEL)
     assert found.drag is not None and flow.drag is not None
     head = 0.5 * foil.density * _speed_at(foil, k) ** 2
     area = 0.1 * foil.lay.strip_width_m[foil.strips].sum() * 0.5
@@ -185,19 +185,19 @@ def test_the_drag_and_the_moment_of_the_loss(foil, sign):
 def test_the_lines_of_the_first_loss_and_of_a_k_below_the_test(foil):
     k = 0.3 * FALL_UP
     state, _ = _next(foil, _flow(foil, k, 0.4))
-    after, _, _, lines = foil.loss.loaded(state, _flow(foil, k, 0.1), {})
+    after, _, _, _, lines = foil.loss.loaded(state, _flow(foil, k, 0.1), {}, LEVEL)
     assert [line.kind for line in lines] == [CAVITATION_LOSS_KIND, CAVITATION_LOSS_TRIM_KIND]
     assert "K is below the range of the test" in lines[0].text
-    state, _ = foil.loss.step(after, {}, LEVEL, None)
-    lines = foil.loss.loaded(state, _flow(foil, k, 0.1), {})[3]
+    state, _ = foil.loss.step(after, None)
+    lines = foil.loss.loaded(state, _flow(foil, k, 0.1), {}, LEVEL).lines
     assert [line.kind for line in lines] == [CAVITATION_LOSS_KIND]
 
 
 def test_no_change_with_no_loss(foil):
     flow = _flow(foil, 2.0, 0.4)
     state, given = _next(foil, flow)
-    found = foil.loss.loaded(state, flow, {})
-    assert given is None and found[1] is flow and found[3] == ()
+    found = foil.loss.loaded(state, flow, {}, LEVEL)
+    assert given is None and found.flow is flow and found.lines == ()
 
 
 def test_a_build_that_cannot_have_the_loss_is_refused(foil):

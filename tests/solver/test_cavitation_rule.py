@@ -77,13 +77,14 @@ def test_the_fall_is_the_last_crossing(script):
 
 def test_the_curves_of_the_what_if_loss_are_the_means_of_the_tests(script):
     """`sim.cavitation_loss.CURVES`: 0.001 at each `x` (check 3 of design
-    2026-12-29-cavitation-what-if). The lift is not above 1, and the last `x` is not of a test."""
+    2026-12-29-cavitation-what-if). The lift is not above 1. The drag and the moment are 0 at the
+    last `x`, where the test has a small rest: a choice (`sim.cavitation_loss`)."""
     ready = script.filled_cases()[1]
-    x = np.array(X[:-1])
+    x = np.array(X)
     for section, curve in CURVES.items():
         lift = np.minimum(script.section_curve(ready, section, "lift", x), 1.0)
-        assert curve.lift[:-1] == pytest.approx(lift, abs=1e-3)
+        assert curve.lift == pytest.approx(lift, abs=1e-3)
         for values, quantity in ((curve.drag, "drag D1"), (curve.moment, "moment")):
             assert values[:-1] == pytest.approx(
-                script.section_curve(ready, "64A309", quantity, x), abs=1e-3)
+                script.section_curve(ready, "64A309", quantity, x[:-1]), abs=1e-3)
             assert values[-1] == 0.0

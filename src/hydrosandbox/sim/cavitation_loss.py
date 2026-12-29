@@ -6,8 +6,8 @@ of a published test lost at the same `x = K / K_fall`? The test foils are 9 % th
 sealed flap. No source supports the use of their curves on another section: twelve rules that do so
 are a miss (design 2026-12-28, section 18.5).
 
-For each strip in the water with no air on it, from the loads of the last step (one step of lag, as
-`sim.ventilation`):
+For each strip in the water with no air on it, from the loads, the flap angles and the depth of the
+last step (one step of lag, as `sim.ventilation`):
 
     x = K / K_fall        K, K_fall: `sim.cavitation`, K_fall at the wet lift of the strip
     cl = f(x) cl_wet      in the passes of the solver (`solver.ventilation.AirInput.keep`)
@@ -21,7 +21,9 @@ Choices with no source:
 
 - The curves are used on our sections. The error is not known.
 - `f` is not above 1: the test has 2 to 3 % more lift just before the fall.
-- The drag and the moment go to 0 from `x` 1.2 to 1.3. From 1.3 up nothing changes.
+- The drag and the moment go to 0 from `x` 1.0 to 1.1, and from 1.1 up nothing changes. The test
+  has a small rest there (`g` 0.004 at 1.1 and 1.2, 0 from 1.6 up). With it a steady flight with no
+  loss of lift would have more drag (the POC at 35 kt: `x` 1.15).
 - Below `x` 0.4 the curves keep their last value. The tests have few or no points there.
 - The drag and the moment of the 64A309 for the two curves: the authors of the 16-309 do not trust
   their drag.
@@ -46,7 +48,7 @@ from hydrosandbox._checks import refused
 from hydrosandbox.handles import Signal
 from hydrosandbox.health import HealthLine, Kind, build_notes
 from hydrosandbox.mesh.solve import Solve
-from hydrosandbox.sim.cavitation import CavitationCheck
+from hydrosandbox.sim.cavitation import CavitationCheck, CavitationLimits
 from hydrosandbox.sim.group_frames import GroupFrames
 from hydrosandbox.solver.drag_tables import StripDrag
 from hydrosandbox.solver.layout import Layout
@@ -79,14 +81,12 @@ class Curve(NamedTuple):
     moment: tuple[float, ...]
 
 
-X: Final = (0.4, 0.5, 0.6, 0.7, 0.8, 0.9, 1.0, 1.1, 1.2, 1.3)
-_DRAG: Final = (0.044, 0.046, 0.034, 0.024, 0.016, 0.010, 0.005, 0.004, 0.004, 0.0)
-_MOMENT: Final = (0.090, 0.088, 0.036, 0.007, 0.000, -0.002, -0.002, -0.002, -0.002, 0.0)
+X: Final = (0.4, 0.5, 0.6, 0.7, 0.8, 0.9, 1.0, 1.1)
+_DRAG: Final = (0.044, 0.046, 0.034, 0.024, 0.016, 0.010, 0.005, 0.0)
+_MOMENT: Final = (0.090, 0.088, 0.036, 0.007, 0.000, -0.002, -0.002, 0.0)
 CURVES: Final[Mapping[str, Curve]] = {
-    "64A309": Curve((0.353, 0.448, 0.673, 0.839, 0.933, 0.988, 1.0, 1.0, 1.0, 1.0),
-                    _DRAG, _MOMENT),
-    "16-309": Curve((0.292, 0.334, 0.442, 0.600, 0.742, 0.863, 0.943, 1.0, 1.0, 1.0),
-                    _DRAG, _MOMENT),
+    "64A309": Curve((0.353, 0.448, 0.673, 0.839, 0.933, 0.988, 1.0, 1.0), _DRAG, _MOMENT),
+    "16-309": Curve((0.292, 0.334, 0.442, 0.600, 0.742, 0.863, 0.943, 1.0), _DRAG, _MOMENT),
 }
 """The settings of `cavitation_loss` (module docstring): NACA 64A309, `baloga1979`; NACA 16-309,
 `jones1979`."""
@@ -96,17 +96,29 @@ CURVES: Final[Mapping[str, Curve]] = {
 class LossState:
     """The loss of a flight between two steps. `keep` (S,): the part of the wet lift that stays in
     the last step; `x` and `k` (S,): its `K / K_fall` (`inf` for a strip with no change) and `K`.
-    `seen`: the section loads of the last step at its wet lift, and `wet` its wet part of each strip
+    `seen`: the limits of the last step at its wet lift, and `wet` its wet part of each strip
     (None: no step). `given`: the last step had an `AirInput` of this rule. `trim`: `seen` is the
     first step."""
 
     keep: Array
     x: Array
     k: Array
-    seen: StripDrag | None = None
+    seen: CavitationLimits | None = None
     wet: Array | None = None
     given: bool = False
     trim: bool = False
+
+
+class LossStep(NamedTuple):
+    """What `CavitationLoss.loaded` gives: the state for the next step; the flow step with the drag
+    and the moment of the loss in its section drag; the section loads and the cavitation limits at
+    the wet lift (for the hinge moment and the warning); and the lines."""
+
+    state: LossState
+    flow: EngineStep
+    at_wet: StripDrag
+    limits: CavitationLimits
+    lines: tuple[HealthLine, ...]
 
 
 class CavitationLoss:
@@ -138,15 +150,15 @@ class CavitationLoss:
         """The state of a flight before its first step, and of a step with the straight wake."""
         return self._no_loss
 
-    def step(self, state: LossState, angles: Mapping[Signal, float], pose: Pose,
-             air: AirInput | None) -> tuple[LossState, AirInput | None]:
-        """The loss of the next flow step at `angles` and the plane `pose`, and the `AirInput` of
-        that step: `air`, the one of the ventilation, with `keep` where a strip has no air. One step
+    def step(self, state: LossState, air: AirInput | None
+             ) -> tuple[LossState, AirInput | None]:
+        """The loss of the next flow step, and the `AirInput` of that step: `air`, the one of the
+        ventilation, with `keep` where a strip has no air. One step
         after the last loss it has `keep` 1: the solver then puts its corrections back to 0."""
         keep = self._no_loss.keep
         if state.seen is None:
             return state, air
-        k, _, fall, _ = self._check.limits(state.seen, angles, pose)
+        k, fall = state.seen.k, state.seen.fall
         with np.errstate(divide="ignore", invalid="ignore"):
             x = np.where((fall > 0.0) & np.isfinite(k), k / fall, np.inf)
         loses = x < X[-1]
@@ -166,11 +178,9 @@ class CavitationLoss:
             return made, AirInput(np.zeros(len(keep)), self._no_faces, keep)
         return made, AirInput(air.air, air.faces, keep)
 
-    def loaded(self, state: LossState, flow: EngineStep, angles: Mapping[Signal, float]
-               ) -> tuple[LossState, EngineStep, StripDrag, tuple[HealthLine, ...]]:
-        """After the flow step `flow` with the loss `state`: the state for the next step, `flow`
-        with the drag and the moment of the loss in its section drag, the section loads at the wet
-        lift (for the checks and the hinge moment), and the lines."""
+    def loaded(self, state: LossState, flow: EngineStep, angles: Mapping[Signal, float], pose: Pose
+               ) -> LossStep:
+        """After the flow step `flow` with the loss `state`, at `angles` and the plane `pose`."""
         drag = flow.drag
         if drag is None:
             raise ValueError("CavitationLoss.loaded: the step has no section drag (a fault of the "
@@ -178,10 +188,11 @@ class CavitationLoss:
         first = state.seen is None
         cl_wet = np.asarray(drag.strip_cl) / state.keep
         at_wet = drag._replace(strip_cl=cl_wet)
-        after = replace(state, seen=at_wet, wet=flow.strip_wet, trim=first)
+        limits = self._check.limits(at_wet, angles, pose)
+        after = replace(state, seen=limits, wet=flow.strip_wet, trim=first)
         loses = np.isfinite(state.x)
         if not loses.any():
-            return after, flow, at_wet, ()
+            return LossStep(after, flow, at_wet, limits, ())
         wet = 1.0 if flow.strip_wet is None else np.asarray(flow.strip_wet)
         load = 0.5 * self._density * np.asarray(drag.strip_speed_ms) ** 2 * self._area * wet
         x = np.where(loses, state.x, X[-1])
@@ -201,7 +212,7 @@ class CavitationLoss:
         flow = flow._replace(
             drag=drag._replace(strip_drag_n=old + force, part_wrench=parts),
             strip_drag_moment_nm=moments + moment)
-        return after, flow, at_wet, self._lines(state, load * np.abs(cl_wet))
+        return LossStep(after, flow, at_wet, limits, self._lines(state, load * np.abs(cl_wet)))
 
     def _lines(self, state: LossState, lift: Array) -> tuple[HealthLine, ...]:
         """The lines of the parts that lose lift. A part with more drag only has none."""
@@ -213,7 +224,8 @@ class CavitationLoss:
         lines = []
         for p in np.flatnonzero(lost > 0.0).tolist():
             share = float(lost[p] / whole[p])
-            text = (f"{self._names[p]}: what if, not a prediction: {100.0 * share:.0f} % less lift "
+            size = "less than 1" if share < 0.01 else f"{100.0 * share:.0f}"
+            text = (f"{self._names[p]}: what if, not a prediction: {size} % less lift "
                     f"by cavitation (curve of the NACA {self.name})")
             if low[p] < X[0]:
                 text += "; K is below the range of the test"
