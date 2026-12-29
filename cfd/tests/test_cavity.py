@@ -2,7 +2,7 @@
 
 import numpy as np
 import pytest
-from hydrosandbox_cfd import cavity, kermeen
+from hydrosandbox_cfd import cavity, kermeen, panels
 
 import hydrosandbox as hs
 
@@ -46,7 +46,7 @@ def test_the_walls_of_the_channel_are_streamlines_and_far_walls_have_no_effect()
     z1, z2 = np.array([0.1 + 1.0j]), np.array([0.3 + 1.1j])
     for wall in (0.0, 2.0):
         x = np.array([-0.7, 0.2, 1.5]) + 1j * wall
-        up, down = (cavity._influence(x + 1j * s, z1, z2, 2.0) for s in (1e-5, -1e-5))
+        up, down = (panels.influence(x + 1j * s, z1, z2, 2.0) for s in (1e-5, -1e-5))
         for a, b in zip(up, down, strict=True):
             assert (a - b) / 2e-5 == pytest.approx(np.zeros((3, 1)), abs=1e-4)
 

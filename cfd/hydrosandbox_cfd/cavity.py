@@ -23,11 +23,10 @@ from typing import Any
 
 import numpy as np
 from numpy.typing import NDArray
-from scipy.interpolate import CubicSpline
 from scipy.optimize import brentq
 
-type Real = NDArray[np.float64]
-type Plane = NDArray[np.complex128]
+from hydrosandbox_cfd import panels
+from hydrosandbox_cfd.panels import Plane, Real
 
 END = (0.11 / 1.5, 0.15 / 1.5)
 """The lengths of the lower and the upper end plate, in parts of the length of the cavity: the
@@ -52,7 +51,7 @@ sides of a thin cavity are closer together than the size of a panel."""
 MOST = 2
 """A step from one solution to the next that needs new slopes more often is halved."""
 ORDER = 4
-"""The panels of the extrapolation to the ends of the wet part (`_to_zero`)."""
+"""The panels of the extrapolation to the ends of the wet part (`panels.to_zero`)."""
 TOLERANCE = 1e-8
 STARTS = (0.1, 0.0005, 0.001, 0.002, 0.005, 0.01, 0.02, 0.05, 0.2, 0.3, 0.4, 0.5, 0.65, 0.8)
 """x of the start points of the search for the smooth start; the first is its begin."""
@@ -93,119 +92,23 @@ class NoSolution(RuntimeError):
     """Newton's method finds no cavity."""
 
 
-def _influence(at: Plane, z1: Plane, z2: Plane, height: float | None) -> tuple[Real, Real]:
-    """The integrals of `ln R` and of `d ln R / dn` over each panel (columns) at each point (rows).
-    The normal is on the left side of the way from `z1` to `z2`. The channel has walls at y = 0 and
-    `height`: its images are a closed form."""
-    size = np.abs(z2 - z1)
-    along = (z2 - z1) / size
-    first: Plane = np.asarray((at[:, None] - z1) / along, dtype=np.complex128)
-    last: Plane = np.asarray(first - size, dtype=np.complex128)
-    # A point on its own panel is on the line: the dipole integral has no value of its own there.
-    first = np.where(np.abs(first.imag) < 1e-14, first.real, first)
-    last = np.where(np.abs(last.imag) < 1e-14, last.real, last)
-    source = (first * np.log(first) - last * np.log(last)).real - size
-    dipole = -np.angle(last / first)
-    dipole = np.where((first.imag == 0.0) & (first.real > 0.0) & (last.real < 0.0), 0.0, dipole)
-    if height is None:
-        return source, dipole
-    a, normal = 0.5 * np.pi / height, 1j * along
-    for g, w in zip(*np.polynomial.legendre.leggauss(2), strict=True):
-        point, weight = z1 + 0.5 * (1.0 + g) * size * along, 0.5 * w * size
-        u = a * (at[:, None] - point)
-        near = np.abs(u) < 1e-3
-        safe = np.where(near, 1.0, u)
-        source = source + weight * np.log(np.abs(2.0 * a * np.where(near, 1.0 + u**2 / 6.0,
-                                                                    np.sinh(safe) / safe)))
-        slope = a * np.where(near, u / 3.0, 1.0 / np.tanh(safe) - 1.0 / safe)
-        dipole = dipole - weight * (normal * slope).real
-        v = a * (at[:, None] - point.conj())
-        source = source + weight * np.log(np.abs(2.0 * np.sinh(v)))
-        dipole = dipole - weight * (normal.conj() * a / np.tanh(v)).real
-    return source, dipole
-
-
-def _wake(at: Plane, end: complex, height: float | None) -> Real:
-    """The integral of `d ln R / dn` over the straight wake from `end` to infinity."""
-    if height is None:
-        return np.angle(end - at)
-    a = np.pi / height
-    return (np.angle(1.0 - np.exp(a * (at - end)))
-            - np.angle(1.0 - np.exp(a * (at - np.conj(end)))))
-
-
-@dataclass(frozen=True)
-class _Panels:
-    middle: Plane
-    size: Real
-    normal: Plane
-    ends: Real
-    """The length of the way at the panel ends."""
-    way: Real
-    """The length of the way at the panel middles."""
-    dipole: Real
-    source: Real
-
-
-def _panels(z: Plane, height: float | None) -> _Panels:
-    """The equation `dipole @ phi = source @ dphi/dn` for a closed line with its wake."""
-    step = np.diff(z)
-    size, middle = np.abs(step), 0.5 * (z[1:] + z[:-1])
-    source, dipole = _influence(middle, z[:-1], z[1:], height)
-    dipole[np.diag_indices(len(size))] += np.pi
-    wake = _wake(middle, z[0], height)
-    dipole[:, -1] += wake
-    dipole[:, 0] -= wake
-    ends = np.concatenate([[0.0], np.cumsum(size)])
-    return _Panels(middle, size, 1j * step / size, ends, 0.5 * (ends[1:] + ends[:-1]),
-                   dipole, source)
-
-
-def _to_zero(distance: Real) -> Real:
-    """The weights that extrapolate the potential to the start of a cavity, after the part with the
-    speed of the cavity is taken away. The rest goes with the powers 0, 3/2, 2 and 5/2 of the
-    distance: at a free streamline the angle of the flow goes with the root of the distance."""
-    d = np.abs(distance) / np.abs(distance).max()
-    return np.linalg.inv(d[:, None] ** np.array([0.0, 1.5, 2.0, 2.5])[: len(d)])[0]
-
-
 def _spaced(n: int, first: float) -> Real:
     """`n + 1` values from 0 to 1, close together at 0. The first step is near `first`."""
     even = 1.0 - np.cos(np.linspace(0.0, 0.5 * np.pi, n + 1))
     return even ** float(np.clip(np.log(first) / np.log(even[1]), 0.7, 2.5))
 
 
-def _both(n: int, power: float = 1.0) -> Real:
-    """`n + 1` values from 0 to 1, close together at both ends; at 1 more with `power`."""
-    return 1.0 - np.cos(np.linspace(0.0, 0.5 * np.pi, n + 1)) ** (2.0 * power)
-
-
 def _loop(points: NDArray[np.floating[Any]], alpha_deg: float, height: float | None) -> Plane:
     """The section in the frame of the flow, from the lower trailing edge. It turns about its
     quarter chord, which is in the middle of the channel."""
     p = np.asarray(points, dtype=np.float64)
-    return _turned((p[:, 0] + 1j * p[:, 1])[::-1], alpha_deg, height)
-
-
-def _turned(z: Plane, alpha_deg: float, height: float | None) -> Plane:
-    """From the frame of the chord to the frame of the flow."""
-    middle = 0.0 if height is None else 0.5j * height
-    return (z - 0.25) * np.exp(-1j * np.radians(alpha_deg)) + middle
+    return panels.turned((p[:, 0] + 1j * p[:, 1])[::-1], alpha_deg, height)
 
 
 def _friction(re: float | None) -> float:
     """The ITTC 57 line. `kinnas2003` 5.1 puts a friction coefficient for the Reynolds number on
     the wet part and does not name the line; the simulator uses this one (`walree1999` 2.7)."""
     return 0.0 if re is None else 0.075 / (np.log10(re) - 2.0) ** 2
-
-
-def _loads(pressure: Real, p: _Panels, which: NDArray[np.intp],
-           height: float | None) -> tuple[float, float, float]:
-    """Lift, drag and moment of a pressure on some panels."""
-    force = -pressure * p.normal[which] * p.size[which]
-    arm = p.middle[which] - (0.0 if height is None else 0.5j * height)
-    return (float(force.imag.sum()), float(force.real.sum()),
-            float(-(arm.conj() * force).imag.sum()))
 
 
 def wet(points: NDArray[np.floating[Any]], alpha_deg: float, *, height: float | None = None,
@@ -216,28 +119,15 @@ def wet(points: NDArray[np.floating[Any]], alpha_deg: float, *, height: float | 
         raise ValueError("the wet flow needs a closed trailing edge")
     way = np.concatenate([[0.0], np.cumsum(np.abs(np.diff(z)))])
     nose = int(np.argmax(np.abs(z - z[0])))
-    curves = (_curve(way[: nose + 1], z[: nose + 1]), _curve(way[nose:], z[nose:]))
-    line = np.concatenate([curves[0](way[nose] * _both(n)),
-                           curves[1](way[nose] + (way[-1] - way[nose]) * _both(n))[1:]])
-    p = _panels(line, height)
+    curves = (panels.curve(way[: nose + 1], z[: nose + 1]), panels.curve(way[nose:], z[nose:]))
+    line = np.concatenate([curves[0](way[nose] * panels.both_ends(n)),
+                           curves[1](way[nose] + (way[-1] - way[nose]) * panels.both_ends(n))[1:]])
+    p = panels.closed_line(line, height)
     phi = np.linalg.solve(p.dipole, -p.source @ p.normal.real)
     speed = np.gradient(phi + p.middle.real, p.way, edge_order=2)
-    cl, cd, cm = _loads(1.0 - speed**2, p, np.arange(2 * n), height)
-    x = _chord(p.middle, alpha_deg, height)
+    cl, cd, cm = panels.loads(1.0 - speed**2, p, np.arange(2 * n), height)
+    x = panels.chord(p.middle, alpha_deg, height)
     return Flow(None, cl, cd, _friction(re) * float(p.size.sum()), cm, x, 1.0 - speed**2)
-
-
-def _curve(way: Real, z: Plane) -> Any:
-    """A smooth curve through the points; a straight line for two of them."""
-    if len(z) < 4:
-        return lambda s: np.interp(s, way, z.real) + 1j * np.interp(s, way, z.imag)
-    return CubicSpline(way, z)
-
-
-def _chord(z: Plane, alpha_deg: float, height: float | None) -> Real:
-    """x along the chord."""
-    centre = 0.0 if height is None else 0.5j * height
-    return ((z - centre) * np.exp(1j * np.radians(alpha_deg))).real + 0.25
 
 
 def incidence(points: NDArray[np.floating[Any]], cl: float, *,
@@ -330,7 +220,7 @@ class _Cavity:
             behind = x - plate * length - tail.real
             step = behind * np.diff(_spaced(self.n, abs(self.line[1] - tail) / behind))
             if len(t) > self.n:
-                over = np.diff(_both(N_WET, 1.5)) * (tail.real - first.real)
+                over = np.diff(panels.both_ends(N_WET, 1.5)) * (tail.real - first.real)
                 step = np.concatenate([over[::-1], step])
             scale = (x - plate * length - first.real) / float((step * np.cos(t)).sum())
             side = first + scale * np.concatenate([[0.0], np.cumsum(step * np.exp(1j * t))])
@@ -342,7 +232,7 @@ class _Cavity:
         """What is left of the equations: the flow through the cavity panels, and the jump of the
         potential at the two joints. The second value has the flow."""
         z, speed = self.shape(w), float(w[-2])
-        p = _panels(z, self.height)
+        p = panels.closed_line(z, self.height)
         n, n_wet = len(p.size), len(self.line) - 1
         low = np.arange(N_END, N_END + self.n)
         wetted = np.arange(low[-1] + 1, low[-1] + 1 + n_wet)
@@ -358,7 +248,7 @@ class _Cavity:
             ("up", up, wetted[-ORDER:], p.ends[up[0]], 1.0),
             ("low", low, wetted[:ORDER], p.ends[wetted[0]], -1.0),
         ):
-            weights = _to_zero(p.way[near] - begin)
+            weights = panels.to_zero(p.way[near] - begin)
             b[side, side] = 1.0
             a[np.ix_(side, near)] = weights
             shift = weights @ (x[near] - speed * sign * (p.way[near] - begin))
@@ -375,7 +265,7 @@ class _Cavity:
                                    ("low", np.arange(N_END - ORDER, N_END), p.ends[N_END])):
             sign, begin = potential[name][3], potential[name][2]
             rise = total[plate] - speed * sign * (p.way[plate] - begin)
-            jump.append(_to_zero(p.way[plate] - joint) @ rise - at_start[name])
+            jump.append(panels.to_zero(p.way[plate] - joint) @ rise - at_start[name])
         rest = np.concatenate([through[up], through[low[::-1]], 20.0 * np.array(jump)])
         return rest, {"p": p, "z": z, "total": total, "wet": wetted, "up": up,
                       "ends": at_start}
@@ -505,24 +395,24 @@ class _Problem:
         self.way = np.concatenate([[0.0], np.cumsum(np.abs(np.diff(self.section)))])
         nose = int(np.argmin(self.section.real))
         self.nose = float(self.way[nose])
-        self.parts = (_curve(self.way[: nose + 1], self.section[: nose + 1]),
-                      _curve(self.way[nose:], self.section[nose:]))
+        self.parts = (panels.curve(self.way[: nose + 1], self.section[: nose + 1]),
+                      panels.curve(self.way[nose:], self.section[nose:]))
         self.last: tuple[float, Real, Real | None] | None = None
 
     def _line(self, start: float) -> Plane:
         """The panel ends on the wet part, in the frame of the chord: close together at the trailing
         edge, the nose and the start."""
         if start <= 0.0:
-            return self.parts[0](self.nose * _both(N_WET, 1.5))
-        front = self.parts[0](self.nose * _both(N_WET))
+            return self.parts[0](self.nose * panels.both_ends(N_WET, 1.5))
+        front = self.parts[0](self.nose * panels.both_ends(N_WET))
         after = self.way >= self.nose
         to = float(np.interp(start, self.section.real[after], self.way[after]))
         n = max(8, round(N_WET * np.sqrt((to - self.nose) / self.nose) / 1.2))
-        return np.concatenate([front,
-                               self.parts[1](self.nose + (to - self.nose) * _both(n))[1:]])
+        behind = self.parts[1](self.nose + (to - self.nose) * panels.both_ends(n))
+        return np.concatenate([front, behind[1:]])
 
     def _cavity(self, start: float, alpha: float, n: int | None = None) -> _Cavity:
-        return _Cavity(_turned(self._line(start), alpha, self.height), self.end, self.height,
+        return _Cavity(panels.turned(self._line(start), alpha, self.height), self.end, self.height,
                        n or N_BEHIND)
 
     def at(self, start: float) -> Flow:
@@ -565,8 +455,8 @@ class _Problem:
         way = np.concatenate([[p.ends[wetted[0]]], p.way[wetted], [p.ends[wetted[-1] + 1]]])
         total = np.concatenate([[f["ends"]["low"]], f["total"][wetted], [f["ends"]["up"]]])
         cp = 1.0 - np.gradient(total, way)[1:-1] ** 2
-        cl, cd, cm = _loads(cp + k, p, wetted, self.height)
-        x = _chord(p.middle[wetted], self.alpha, self.height)
+        cl, cd, cm = panels.loads(cp + k, p, wetted, self.height)
+        x = panels.chord(p.middle[wetted], self.alpha, self.height)
         upper = np.arange(len(wetted)) >= N_WET
         return Flow(
             k, cl, cd, _friction(self.re) * float(p.size[wetted].sum()), cm, x, cp, start,
