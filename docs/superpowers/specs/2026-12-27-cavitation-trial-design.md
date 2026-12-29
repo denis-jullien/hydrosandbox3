@@ -255,3 +255,27 @@ Model A, f = 2, the same settings as gate 1, so **with the surface tension error
 - The change of K is not constant (0.06 to 0.37), and larger at high K. One error of the K in the test cannot explain it: the test uncertainty is about 0.15.
 
 Result of the trial with this setup: **not good** (section 5). The setup error must be removed before the method itself is judged.
+
+### Runs without surface tension (2026-12-29)
+
+Model A, 4 deg, `sigma` = 0, all other settings as in gate 1. All four runs reached 50 c/U. Each cell with "/" gives CFD / test, at the mean K of the run.
+
+| Point, mesh | Lift, part of wet, with `sigma` 0.07 | Lift, part of wet, with `sigma` 0 | Change of drag | Change of moment | Change of K that removes the lift miss |
+|---|---|---|---|---|---|
+| 0.850, f 2 | 0.815 | 0.878 / 0.978 | 0.037 / 0.003 | -0.033 / -0.002 | -0.19 |
+| 0.661, f 2 | 0.605 | 0.688 / 0.865 | 0.049 / 0.025 | -0.024 / -0.012 (good) | -0.11 |
+| 0.661, f 1.41 | 0.600 | 0.702 / 0.872 | 0.048 / 0.025 | -0.025 / -0.012 (good) | -0.10 |
+| 0.345, f 2 | 0.208 | 0.257 / 0.330 | 0.041 / 0.028 | 0.024 / 0.040 | -0.04 |
+
+- **The false layer is gone.** In 12 saved times of each of three runs, 35 of 3982 wall cells below vapour are liquid (all 35 at K 0.345), and the lift lost by a pressure jump there is 0.000.
+- **Lift is still too low at all points.** The correction removes 32 to 40 % of the miss. At K 0.661 the lift is still about 20 % below the test.
+- **Drag still misses,** and is a little higher than before.
+- **The mesh is not the reason.** Between f 2 and f 1.41 the lift part changes by 0.014, and the miss is 0.17.
+
+**Result: not good, also without the setup error.** Only 2 of 12 results are in the limits, both for the moment.
+
+Other work has misses of the same type: `srivastava2024` gets too little lift at low K and too much drag with the same cavitation model.
+A part of our miss can come from the test: a smooth nose can start to cavitate late (`shen1989`). This is not proved, and it does not explain the miss with a full cavity at K 0.345.
+
+**Not done:** 8 deg and model B without surface tension. Gate 1 compared models A and B with the error in both, so that comparison is not clean.
+**Recommendation:** stop the work on this CFD setup and do not rent computers for it. The next step is the cavity panel method (`2026-12-28-steady-cavitation-design.md`, section 11).
