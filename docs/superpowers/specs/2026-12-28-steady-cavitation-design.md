@@ -717,3 +717,61 @@ At the trim of 40 kt (outside the speed band) the front foil, the struts, the el
 **Memory.** The first version of the pressure reader took 6 GB on one section and the limit of the job stopped it: XFOIL printed `NaN` without end. The reader now uses the guarded runner of the hinge moment: 0.3 s for a sweep in place of 22 s, and the test of section 15 gives the same output, line for line.
 
 **Tests.** The whole core tier: 5206 passed, 3 failed; the three are corrected and their files passed again (556 passed). CFD tier 224 passed, the tests with XFOIL 9 passed, the ROS tests of the changed parts 16 passed (not the whole ROS tier).
+
+## 18. One rule for the forces after the start of cavitation? (method and limits written on 2026-12-29, before the values were read)
+
+Approved by Denis on 2026-12-29. The full text of Baloga 1979 is open: AD-A075969, 84 pages, on archive.org. It has tables of lift, drag and moment of the flapped NACA 64A-309, and the place of the cavity.
+
+### 18.1 What we knew when we wrote this
+
+- The lift plots of the handbook for 7 of the 37 cases (section 15.3), and one page of Table III (flap -5 deg, 0 deg).
+- All rows of the NACA 4412, the NACA 66(1)-012 and the NACA 16-309. We used them to choose the forms below. So for these three sections the check is not blind. For the drag and the moment of the 64A309 it is.
+
+### 18.2 The rules
+
+**These are fits, not physics.** No source gives them. They are for a test only. The simulator does not read them.
+
+The wet lift, drag and moment are the row of the highest K of the test. `x = K / K_ref`. Three choices of `K_ref`:
+
+| Name | `K_ref` | Reason |
+|---|---|---|
+| L | The wet lift coefficient | The scaling of the brief, 4.1. No XFOIL |
+| F | `K_fall`, rule R3 (15.2) | Where the lift starts to fall |
+| S | `K_start`, the highest `-Cp` | Where cavitation starts |
+
+XFOIL is read at the wet lift of the test, as in section 15.
+
+| Force | Form |
+|---|---|
+| Lift | `CL = CL_wet f(x)` |
+| Drag D1 | `CD = CD_wet + K g(x)` |
+| Drag D2 | `CD = CD_wet + K h g(x)`. `h` is the height, across the flow, from the trailing edge to the highest point of the foil, in chords. Reason: the pressure in the cavity acts on the part of the foil that looks to the rear |
+| Moment | `CM = CM_wet + CL_wet m(x)`, about 0.25 chord |
+
+`f`, `g` and `m` have no formula and no factor to tune: they are the mean curve of the **other** sections. Each case is a straight line between its rows. A section is the mean of its cases that have a value at `x`; the curve is the mean of the sections.
+Above the highest `x` of a case its value is that of its wet row. Below its lowest `x` it has no value.
+
+### 18.3 The check: one section is left out
+
+Each section in turn is left out of the curve and then predicted. The 16-309 has lift only: its authors do not trust the drag, and we did not read the moment.
+
+- Cases: wet lift 0.2 or more. Rows: K 1.3 and below for the two flapped sections (as in 15.3).
+- A row counts only where the lower side does not cavitate much: K above `K_fall` of the lower side, from XFOIL. The others are shown and not counted.
+- **Only rows with an effect count:** the test or the rule has a lift change of more than 5 % of the wet lift, or the test has a drag change of more than 0.0025. So the rows that are still wet do not make the result better.
+
+| Quantity | Good: each row in | Useful, with a known error: 9 of 10 rows of **each** section in |
+|---|---|---|
+| Lift, as a part of the wet lift | 0.05 | 0.10 |
+| Change of drag | 20 %, or 0.005 | 40 %, or 0.010 |
+| Change of moment | 0.015 | 0.030 |
+
+The limits for "good" are those of the brief, section 3. **Miss:** all other results. A row with no result (no curve at this `x`) counts as not in the limit.
+
+### 18.4 A check of the two messages of the simulator (section 17)
+
+Baloga gives the K where cavitation starts, and enough rows for the start of the fall. This is a new test of `K_start` and `K_fall` (R3) at 6 flap angles.
+
+- `K_fall`: as in 15.4, the K at which the lift is 5 % below the wet lift. Good: in 0.15.
+- `K_start`: the row "inception" of the source. Good: in 0.15. A value that is too high is a warning that comes early; one that is too low is a warning that comes late. The text gives both numbers.
+
+A miss stays a miss.
