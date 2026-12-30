@@ -8,6 +8,7 @@ from trim_craft import solve as solved_trim
 
 import hydrosandbox as hs
 from hydrosandbox.hull.forces import Fluid, HullStrips, Pose
+from hydrosandbox.hull.radiation import radiation_tables
 from hydrosandbox.hull.tables import station_tables
 from hydrosandbox.project.document import from_document, to_document
 from hydrosandbox.sim import body
@@ -93,6 +94,35 @@ def test_a_dry_step_then_a_wet_step(hulls: FlightHulls):
     assert [line.kind for line in lines] == [HULL_IN_WATER_KIND] * 2
     slow = hulls.lines(_step(hulls, 0.05, [1.0, 0, 0, 0, 0, 0]))
     assert HULL_OUTSIDE_SOURCE_KIND in [line.kind for line in slow]
+
+
+def test_the_two_hulls_of_a_pair_keep_their_waves_until_both_are_dry(hulls: FlightHulls):
+    tables = station_tables(_box(), stations=6, heel_rad=np.radians([-10.0, 0.0, 10.0]),
+                            immersions=8)
+    made = radiation_tables(_box(), tables, apart_m=0.4)
+    fluid = Fluid(1025.0, 1.2e-6, 9.80665)
+    pair = FlightHulls({name: HullStrips(tables, (-1.0, y, 0.0), fluid, radiation=made)
+                        for name, y in (("stbd", 0.4), ("port", -0.4))})
+    down = [6.0, 0, 0.5, 0, 0, 0]
+    first = _step(pair, 0.05, down)
+    (waves,) = first.waves
+    assert waves is not None and waves.momentum.shape[0] == 2
+    kept = waves.height.copy()
+    second = _step(pair, 0.0525, down, last=first)
+    np.testing.assert_array_equal(waves.height, kept)  # a step can run again
+    plain = _step(hulls, 0.0525, down, last=_step(hulls, 0.05, down))
+    extra = second.wrench - plain.wrench
+    assert np.isfinite(extra).all() and abs(extra[2]) > 1.0
+    np.testing.assert_allclose(second.added, plain.added)
+    loads = [load.wrench for load in second.loads if load is not None]
+    np.testing.assert_allclose(sum(loads), second.wrench)
+    np.testing.assert_allclose(loads[0], loads[1] * [1, -1, 1, -1, 1, -1], rtol=1e-6, atol=1e-6)
+    ahead = _step(pair, 0.05, [6.0, 0, 0, 0, 0, 0])
+    np.testing.assert_allclose(ahead.wrench, _step(hulls, 0.05, [6.0, 0, 0, 0, 0, 0]).wrench)
+    dry = _step(pair, -0.05, down, last=second)
+    assert not dry.wet and not any(dry.waves)
+    again = _step(pair, 0.05, down, last=dry)
+    np.testing.assert_array_equal(again.wrench, first.wrench)
 
 
 def test_a_crest_of_the_sea_touches_a_dry_hull(hulls: FlightHulls):

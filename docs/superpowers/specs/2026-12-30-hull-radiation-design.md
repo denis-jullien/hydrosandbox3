@@ -160,3 +160,13 @@ loads of today. That form is a choice with no source, so I would ask first.
 
 1. Section tables with waves, R1. 2. The slices on a hull alone, R2 to R4. 3. In the step with the drag
 table, R5, R6 and R8. 4. Flights, R7, and the record in `docs/validation/hull.md`.
+
+## Note of 2026-12-30, after the build
+
+- R5 failed with the full form (MiniPOC lift 5.6 to 7.8 %). Denis chose the form of section 6: only the
+  motion of the hull makes waves.
+- The tables are read at the immersion with **no** pile-up, not as proposed in section 5: with it the
+  damping of the half circle is up to 65 % too low.
+- New, with no source: the waves keep the last section with a water line when the deck goes under water.
+- R1 added mass and the pitch part of R2 at Fn 0.89 did not pass. R3 was not done.
+- The record: `docs/validation/hull.md`, section 13.

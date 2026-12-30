@@ -16,11 +16,14 @@ and at the end of the step. The velocity is that at the surface (a choice: the h
 deep than a wave is long). The end of the step is read first: when it is dry and the step before
 was dry, nothing more is read.
 
+The waves that the hulls make (`hydrosandbox.hull.radiation`) go on from step to step. The two hulls
+of a pair share them, so this module has them, not the load of one hull.
+
 The lattice, the trim and `linearize` do not see the hulls. The foils do not see the water that a
 hull moves.
 """
 
-from collections.abc import Mapping
+from collections.abc import Mapping, Sequence
 from dataclasses import dataclass
 from types import MappingProxyType
 
@@ -30,7 +33,8 @@ from numpy.typing import NDArray
 from hydrosandbox.definition.craft import Craft
 from hydrosandbox.health import HealthLine, Kind
 from hydrosandbox.hull.forces import Fluid, HullLoad, HullStrips, Pose, Water
-from hydrosandbox.hull.kept import kept_strips
+from hydrosandbox.hull.kept import apart_m, kept_strips
+from hydrosandbox.hull.radiation import HullWaves, WaveState
 from hydrosandbox.mesh.solve import Solve
 from hydrosandbox.sea.sea import Sea
 from hydrosandbox.sim import body
@@ -82,13 +86,15 @@ class HullContact:
 @dataclass(frozen=True, eq=False)
 class HullStep:
     """The load of all the hulls over one step. `wet`: False when each hull is dry; `added` and
-    `wrench` are then zero and the body update must not read them."""
+    `wrench` are then zero and the body update must not read them. `waves`: the waves of each group
+    of hulls after the step (None: its hulls are dry, or it has no such waves)."""
 
     wet: bool
     added: Array
     wrench: Array
     loads: tuple[HullLoad | None, ...]
     clearance_m: tuple[float, ...]
+    waves: tuple[WaveState | None, ...] = ()
 
 
 class FlightHulls:
@@ -97,6 +103,7 @@ class FlightHulls:
     def __init__(self, strips: Mapping[str, HullStrips]) -> None:
         self.names = tuple(strips)
         self._strips = tuple(strips.values())
+        self._groups = _groups(self._strips)
 
     def step(self, position_m: Array, attitude: Array, nu: Array, dt_s: float, time_s: float,
              sea: Sea | None, last: HullStep | None) -> HullStep:
@@ -126,9 +133,29 @@ class FlightHulls:
                 load = strips.load(start=start, end=end, nu=nu, dt_s=dt_s, water_start=water,
                                    water_end=ends[i], last=was[i])
                 loads[i], wet = load, True
+        waves = self._waves(loads, float(nu[0]), start.rotation[2], dt_s, last) if wet else ()
+        for load in loads:
+            if load is not None:
                 added += load.added
                 wrench += load.wrench
-        return HullStep(wet, added, wrench, tuple(loads), clearance)
+        return HullStep(wet, added, wrench, tuple(loads), clearance, waves)
+
+    def _waves(self, loads: list[HullLoad | None], speed_ms: float, down: Array, dt_s: float,
+               last: HullStep | None) -> tuple[WaveState | None, ...]:
+        """The waves of each group after the step; their force goes into `loads`."""
+        before = last.waves if last is not None and last.waves else (None,) * len(self._groups)
+        after: list[WaveState | None] = []
+        for (members, waves), was in zip(self._groups, before, strict=True):
+            wet = [loads[i] for i in members]
+            if not any(load is not None for load in wet):
+                after.append(None)
+                continue
+            state, force = waves.step(was, wet, speed_ms, dt_s)
+            after.append(state)
+            for i, load, push in zip(members, wet, force, strict=True):
+                if load is not None:
+                    loads[i] = load.with_waves(push, self._strips[i].tables.length_m, down)
+        return tuple(after)
 
     def warm(self, sea: Sea) -> None:
         """One throwaway load of each hull, level and 1 cm in the water of `sea`, so that the
@@ -184,6 +211,24 @@ class FlightHulls:
         return MappingProxyType(found)
 
 
+def _groups(strips: Sequence[HullStrips]) -> tuple[tuple[tuple[int, ...], HullWaves], ...]:
+    """The hulls that make waves: each pair and each other hull, with its waves."""
+    found: list[tuple[tuple[int, ...], HullWaves]] = []
+    taken: set[int] = set()
+    for i, each in enumerate(strips):
+        tables = each.radiation
+        if tables is None or i in taken:
+            continue
+        members = (i,)
+        if tables.apart_m:
+            members = (i, next(j for j, other in enumerate(strips) if other.radiation is not None
+                               and other.at_m == (each.at_m[0], -each.at_m[1], each.at_m[2])))
+        taken.update(members)
+        found.append((members, HullWaves(tables, len(members), each.fluid.density_kgm3,
+                                         each.fluid.gravity_ms2)))
+    return tuple(found)
+
+
 @dataclass(frozen=True, eq=False)
 class HullsOfFlight:
     """What `flight_hulls` finds. `hulls`: the hulls, or None. `note`: why the water touches no hull
@@ -208,8 +253,8 @@ def flight_hulls(craft: Craft, solve: Solve, store: Store | None, wanted: bool =
         return HullsOfFlight(
             note=f"the water does not touch the hulls {names} in this flight: {why}")
     fluid = Fluid(solve.density_kgm3, solve.viscosity_m2s, G_MS2)
-    strips = {hull.name: None if store is None else kept_strips(hull, store, fluid)
-              for hull in craft.hulls}
+    strips = {hull.name: None if store is None else
+              kept_strips(hull, store, fluid, apart_m(hull, craft.hulls)) for hull in craft.hulls}
     missing = tuple(name for name, found in strips.items() if found is None)
     if missing:
         return HullsOfFlight(missing=missing)

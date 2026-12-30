@@ -55,16 +55,20 @@ depth of the side. `C_D` is that of a circular cylinder that starts from rest (2
 at `s = |v| x / (U R)`, `x` from the first wet station. The hull is not a circular cylinder.
 `R = D` (the wet section and its image) and the constant value above `s = 25` are choices of HS.
 
-Not in the model: the waves that heave and pitch make, the slope of the sea across a station, the
+**The waves that the hull makes** in heave and pitch: with `Hull.wave_drag`
+only, `hydrosandbox.hull.radiation`.
+
+Not in the model: the waves of sway, roll and yaw, the slope of the sea across a station, the
 measured downward force at exit (`tveitnes2001` eq. 7-25).
 """
 
-from dataclasses import dataclass
+from dataclasses import dataclass, replace
 from typing import Any, NamedTuple
 
 import numpy as np
 from numpy.typing import ArrayLike, NDArray
 
+from hydrosandbox.hull.radiation import RadiationTables
 from hydrosandbox.hull.tables import StationTables
 from hydrosandbox.hull.wave import WaveTables
 
@@ -120,7 +124,11 @@ class HullLoad:
       density. The next step starts from it (`last`).
     - `place` (S, 4), `lift_n` (S), `lifted` (S, 6): the centroid of the wet area (m, body axes)
       and the water line beam (m) of each station, and its upward force less the weight of the water
-      that it displaces, `lift_n - lifted @ a` (N): for the waves of the desk."""
+      that it displaces, `lift_n - lifted @ a` (N): for the waves of the desk.
+    - `heave` (S, 6), `down_ms`, `depth_m`, `weight_m` (S): for the waves that the hull makes
+      (`hydrosandbox.hull.radiation`, `with_waves`): the row of a force down on each station, its
+      velocity down against the water at the start of the step without the part of a level motion,
+      its immersion at the end (0: dry) and its length times the transom factor."""
 
     added: Array
     wrench: Array
@@ -131,6 +139,17 @@ class HullLoad:
     place: Array
     lift_n: Array
     lifted: Array
+    heave: Array
+    down_ms: Array
+    depth_m: Array
+    weight_m: Array
+
+    def with_waves(self, force_n: Array, length_m: float, down: Array) -> HullLoad:
+        """This load with the force down `force_n` (S,) of the waves on each station, times the
+        transom factor. `length_m`: that of a station; `down` (3,): the vertical in body axes."""
+        push = force_n * self.weight_m / length_m
+        return replace(self, wrench=self.wrench + push @ self.heave,
+                       lift_n=self.lift_n - push * (self.heave[:, :3] @ down))
 
 
 def pile_up(immersion_m: ArrayLike, beam_m: ArrayLike) -> Array:
@@ -153,14 +172,18 @@ class HullStrips:
     """One hull that is ready to give its load: its tables, packed for one read a step, and
     `at_m`, the origin of its mesh in body axes. `sharp_stern`: the tables end at a stern edge
     that the water leaves (module docstring, "The static pressure on a dry stern"). `wave`: the
-    tables of the wave drag, or None for a hull without it."""
+    tables of the wave drag, or None for a hull without it. `radiation`: the tables of the waves
+    that it makes (`hydrosandbox.hull.radiation`), or None. `load` does not have the force of those
+    waves: two hulls can share them, so `hydrosandbox.sim.hulls` adds it."""
 
     def __init__(self, tables: StationTables, at_m: ArrayLike, fluid: Fluid, *,
-                 sharp_stern: bool = False, wave: WaveTables | None = None) -> None:
+                 sharp_stern: bool = False, wave: WaveTables | None = None,
+                 radiation: RadiationTables | None = None) -> None:
         t, shape = tables, tables.area_m2.shape
         self.tables, self.fluid = tables, fluid
-        self.wave, self.has_wave = wave, wave is not None
+        self.wave, self.has_wave, self.radiation = wave, wave is not None, radiation
         self.x_m = t.x_m
+        self.at_m = tuple(float(v) for v in np.asarray(at_m, float))
         self._axis = np.asarray(at_m, float) + t.x_m[:, None] * np.array([1.0, 0.0, 0.0])
         self._heels, self._lowest = _plain(t.heel_rad), _plain(t.lowest_m)
         # The columns of `kernels.hull_load`, in the order of `kernels.HULL_AREA` and the others.
@@ -216,16 +239,17 @@ class HullStrips:
         added, wrench, rubbed = np.empty((6, 6)), np.empty(6), np.empty(6)
         immersion, after = np.empty(count), np.empty((count, 9))
         place, lift, lifted = np.empty((count, 4)), np.empty(count), np.empty((count, 6))
+        heave, (going, deep, weight) = np.empty((count, 6)), np.empty((3, count))
         before = np.empty((count, 9)) if last is None else last.end_added.reshape(count, 9)
         step: tuple[Any, ...] = (
             _plain(start.rotation), float(start.position_m[2]), _plain(end.rotation),
             float(end.position_m[2]), _plain(nu), float(dt_s), _plain(water0.height_m),
             _plain(water0.velocity_ms), _plain(water1.height_m), _plain(water1.velocity_ms),
             last is not None, before, added, wrench, rubbed, immersion, after,
-            place, lift, lifted)
+            place, lift, lifted, heave, going, deep, weight)
         froude, out = hull_load(*self._fixed, *step)
         return (HullLoad(added, wrench, immersion, froude, out, after.reshape(count, 3, 3),
-                         place, lift, lifted), rubbed)
+                         place, lift, lifted, heave, going, deep, weight), rubbed)
 
     def steady_pressure_drag(self, speed_ms: float, slope: float, deepest_m: float) -> float:
         """The backward pressure force (N, level) of the strips of an upright hull in steady motion

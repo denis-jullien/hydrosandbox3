@@ -24,13 +24,13 @@ from collections.abc import Sequence
 import numpy as np
 from numpy.typing import ArrayLike, NDArray
 
-__all__ = ["PANELS_PER_RUN", "added_mass_m2"]
+__all__ = ["PANELS_PER_RUN", "added_mass_m2", "influence", "panels"]
 
 PANELS_PER_RUN = 24
 CORNER_DEG = 15.0  # two edges that turn more than this make a corner (numbers only)
 
 
-def _panels(line: NDArray[np.float64], per_run: int) -> NDArray[np.float64]:
+def panels(line: NDArray[np.float64], per_run: int) -> NDArray[np.float64]:
     """The panel points of `line` (P, 2): `per_run` cosine-spaced panels in arc length on each
     smooth run between two corners (`CORNER_DEG`). All points are on `line`."""
     edge = np.diff(line, axis=0)
@@ -45,8 +45,8 @@ def _panels(line: NDArray[np.float64], per_run: int) -> NDArray[np.float64]:
     return np.column_stack([np.interp(arc, at, line[:, 0]), np.interp(arc, at, line[:, 1])])
 
 
-def _influence(points: NDArray[np.float64], a: NDArray[np.float64], b: NDArray[np.float64]
-               ) -> tuple[NDArray[np.float64], NDArray[np.float64]]:
+def influence(points: NDArray[np.float64], a: NDArray[np.float64], b: NDArray[np.float64]
+              ) -> tuple[NDArray[np.float64], NDArray[np.float64]]:
     """The potential (P, N) and the velocity (P, N, 2) at `points` of straight source panels
     a -> b of unit strength: the integral of ln(r) / (2 pi) along each panel."""
     d = b - a
@@ -82,7 +82,7 @@ def added_mass_m2(lines: Sequence[ArrayLike], *, per_run: int = PANELS_PER_RUN
 
 def _solved(lines: Sequence[NDArray[np.float64]], per_run: int) -> NDArray[np.float64]:
     """`added_mass_m2` with one panel count."""
-    pieces = [_panels(line, per_run) for line in lines]
+    pieces = [panels(line, per_run) for line in lines]
     a = np.concatenate([p[:-1] for p in pieces])
     b = np.concatenate([p[1:] for p in pieces])
     d = b - a
@@ -90,8 +90,8 @@ def _solved(lines: Sequence[NDArray[np.float64]], per_run: int) -> NDArray[np.fl
     normal = np.stack([-d[:, 1], d[:, 0]], axis=1) / length[:, None]
     middle = 0.5 * (a + b)
     mirror = np.array([1.0, -1.0])
-    potential, velocity = _influence(middle, a, b)
-    image_potential, image_velocity = _influence(middle, a * mirror, b * mirror)
+    potential, velocity = influence(middle, a, b)
+    image_potential, image_velocity = influence(middle, a * mirror, b * mirror)
     modes = np.column_stack([normal, middle[:, 0] * normal[:, 1] - middle[:, 1] * normal[:, 0]])
     flow = velocity - image_velocity
     matrix = np.einsum("pnk,pk->pn", flow, normal)

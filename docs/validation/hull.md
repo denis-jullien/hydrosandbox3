@@ -1,7 +1,8 @@
 # The hull contact against measurements and CFD
 
 Date: 2026-12-23; 2026-12-25 for the wave drag, take-off and landing (sections 3, 4, 7.2, 7.3 and 8
-to 12). Designs: `docs/superpowers/specs/2026-12-23-hull-contact-design.md` and
+to 12); 2026-12-30 for the waves that a hull makes in heave and pitch (section 13). **The tables of
+sections 3, 5, 7.3, 7.4, 10 and 11 are from before section 13**, which has the changes. Designs: `docs/superpowers/specs/2026-12-23-hull-contact-design.md` and
 `2026-12-25-hull-take-off-landing-design.md`. The model: `hydrosandbox.hull.forces` (one hull, one
 step), `hydrosandbox.hull.wave` (the wave drag) and `hydrosandbox.sim.hulls` (a flight). Each
 table comes from `scripts/validate_hull.py`, which names its commands. The craft is the MiniPOC:
@@ -16,8 +17,10 @@ two hulls at 0.400 m to each side, 55.54 kg, each hull 124.3 l.
 - **Fair:** the drag outside this range. Below 0.6 it is about 16 % high, above 1 about 25 % low.
 - **Not good:** how deep a hull goes in a landing on a flat path (up to 51 % too deep, section 9),
   and a crash that puts the deck in the water (section 11).
-- **Not in the model:** the waves that a hull makes (a floating boat has too little damping), the
-  measured downward force on a hull that leaves the water, a hull that sinks its deck.
+- **Fair:** the damping of heave and pitch by the waves of the hulls (section 13): the median error is
+  6 to 25 % on a catamaran, and 38 to 70 % for heave before.
+- **Not in the model:** the waves of sway, roll and yaw (a floating boat has too little roll damping),
+  the measured downward force on a hull that leaves the water, a hull that sinks its deck.
 - **One step is not a result** at the first touch. Use the mean over 20 ms.
 
 ## 1. The entry of a wedge
@@ -526,7 +529,107 @@ POC:
   shaft limit). Below that the coefficients keep their end value, so the thrust is probably too small.
 - **No limit of the motor.** The shafts follow their command at any torque. The POC would take about
   700 kW for each shaft at 8 m/s and 29.17 rev/s. If its motors give less, the take-off is slower.
-- **Not in the model:** spray, green water, the suction on a hull that leaves the water, the waves of
-  one hull on the other hull, and the waves of a hull on the foils.
+- **Not in the model:** spray, green water, the suction on a hull that leaves the water, and the waves
+  of a hull on the foils. Section 13 has the waves of one hull on the other in heave and pitch.
 - **Time of a step** (check D3): the wave drag adds 0.16 ms to 9.6 ms with two wet hulls, 1.7 %. The
   limit is 5 %: **pass**. Section 5 was made again with the wave drag, with the same results.
+
+## 13. The waves that a hull makes in heave and pitch
+
+Date: 2026-12-30. Design: `docs/superpowers/specs/2026-12-30-hull-radiation-design.md`. Model:
+`hydrosandbox.hull.radiation`, for a hull with `wave_drag=True` (MiniPOC, POC). The hull goes through
+20 slices of water that keep their waves (`navalhydro1990`, Ohkusu and Faltinsen). The two hulls act on
+the same waves. Command: `scripts/validate_hull.py waves`.
+
+**Only the motion makes waves** (Denis, 2026-12-30; no source). The full theory has the part
+`speed x slope` too. With it the median lift error of the 54 MiniPOC cases of section 4 goes from 5.6
+to 7.8 % (limit 6.6 %), and the drag of one case by 17 %. Without it sections 4 and 7.2 do not change:
+the command `cfd` prints the same values.
+
+### 13.1 A half circle at rest (R1)
+
+Heave, against `vugts1968` (`hull_waves_vugts.csv`). x = omega sqrt(B / 2 g).
+
+| x | Added mass, test | No waves | HS | Damping, test | No waves | HS |
+|---|---|---|---|---|---|---|
+| 0.3 | 1.240 | 1.107 | 1.631 | 0.441 | 0.001 | 0.534 |
+| 0.5 | 0.871 | 1.107 | 1.033 | 0.583 | 0.001 | 0.597 |
+| 0.6 | 0.754 | 1.107 | 0.881 | 0.572 | 0.002 | 0.573 |
+| 0.75 | 0.648 | 1.107 | 0.770 | 0.525 | 0.002 | 0.518 |
+| 1.0 | 0.617 | 1.107 | 0.747 | 0.384 | 0.003 | 0.374 |
+| 1.25 | 0.702 | 1.107 | 0.808 | 0.247 | 0.004 | 0.236 |
+| 1.47 | 0.804 | 1.107 | 0.872 | 0.162 | 0.004 | 0.149 |
+
+- **Damping: pass** from x = 0.5 (8 % at most, limit 10 %). Vugts does not trust his points below that.
+- **Added mass: not passed.** It is 8 to 21 % too high from x = 0.5. Most of this is the pile-up of
+  the slamming law, which is in the added mass at rest too (1.107 in place of 1.0).
+
+### 13.2 A catamaran with speed (R2)
+
+Forced heave and pitch, against `navalhydro1990` figures 10 to 13 (`hull_waves_catamaran.csv`; hull
+lines `hull_waves_catamaran_lines.csv`). The median error at the points that the authors trust, size
+(with sign), %.
+
+| Value | Fn | Points | No waves | HS |
+|---|---|---|---|---|
+| Added mass, heave | 0.5 | 9 | 66 (+66) | 3 (-1) |
+| Added mass, heave | 0.89 | 9 | 25 (+25) | 9 (-9) |
+| Damping, heave | 0.5 | 6 | 70 (-70) | 6 (+1) |
+| Damping, heave | 0.89 | 9 | 38 (-38) | 25 (+25) |
+| Inertia, pitch | 0.5 | 9 | 22 (+22) | 13 (+3) |
+| Inertia, pitch | 0.89 | 9 | 6 (+6) | 11 (+1) |
+| Damping, pitch | 0.5 | 9 | 31 (-31) | 7 (+1) |
+| Damping, pitch | 0.89 | 9 | 5 (-2) | 18 (+18) |
+
+All values are within 25 %: pass. The second part of the check, a smaller error than before at each
+speed, is **not passed** for pitch at Fn 0.89.
+
+### 13.3 A boat with a push, and the energy (R4)
+
+The hulls alone, no foils. The range of the height in the first and the last sixth of the time:
+
+| Boat | Push down, forward, m/s | Time, s | No waves, mm | HS, mm |
+|---|---|---|---|---|
+| MiniPOC | 0.3, 0 | 24 | 124 to 21 | 71 to 0.2 |
+| POC | 0.6, 0 | 60 | 583 to 191 | 327 to 2.3 |
+| MiniPOC | 0.3, 4 | 12 | 74 to 0.2 | 62 to 0.3 |
+| POC | 0.3, 6 | 30 | 246 to 4.8 | 147 to 1.6 |
+
+The waves take energy in each case; the POC at 6 m/s gets 0.05 % back for a short time. In the crashes
+of section 11 they take 1 to 7 % of the energy at the start. **Pass.**
+
+### 13.4 Landings, crashes and flights (R6, R7)
+
+- **Landings on a fixed trim** (section 9, a trial with the waves of one hull): peak load median 1.02,
+  0.82 to 1.18, 27 of 27 within 20 %: **pass**. The draught is as before: up to 51 % too deep.
+- **Crash with no foils** (section 11): the hulls go 7 to 15 % less deep and the bow goes up less.
+  With 15 deg bow down: MiniPOC 0.229 m in place of 0.251 m, POC 1.79 m in place of 2.05 m, largest
+  pitch 6.0 deg in place of 8.3 deg. The largest load changes by about 0.5 g at most.
+- **The length of the step** (sections 3, 7.3 and 11): the mean error of the peak load is 8.2 % at most,
+  as before. In the crashes the change of the depth is 2 % at most, of the pitch range 5 %.
+- **Take-off, landing, loss of thrust and crash with the FS2 controller** (section 10, calm and sea):
+  all finite, the same handover, the same depth of the hulls within 2 mm.
+
+| Value | MiniPOC before | HS | POC before | HS |
+|---|---|---|---|---|
+| Last wet step of the take-off, s | 4.36 | 4.38 | 7.96 | 8.06 |
+| Pitch in the take-off, calm, deg | -3.1 to 7.5 | -3.0 to 6.4 | -0.2 to 3.0 | -0.2 to 3.0 |
+| Pitch in the take-off, sea, deg | -4.2 to 7.5 | -4.1 to 6.8 | -2.0 to 4.9 | -1.6 to 3.8 |
+| Up, crash, g | 0.50 | 0.64 | 0.48 | 0.56 |
+| Up, loss of thrust, g | 0.12 | 0.18 | 0.24 | 0.24 |
+
+### 13.5 Time (R8)
+
+Both boats afloat at rest, median of 500 steps: MiniPOC 0.90 to 1.04 ms, POC 0.93 to 1.05 ms. The limit
+is 0.3 ms more: **pass**. A dry step does not call the waves.
+
+### 13.6 Limits
+
+- **Choices with no source:** only the motion makes waves; the tables are read at the immersion with no
+  pile-up; the waves change the force in both directions at an exit; when the deck goes under water the
+  waves keep the section of that moment. With the section under water the waves gave up to 5 % of the
+  energy at the start back to the POC in a crash.
+- **Numbers:** a finite set of waves can grow in the water inside a section. A lid, a faster decay of
+  the short waves and a check of each table entry stop this.
+- **No source for a speed between rest and Fn 0.4.**
+- **Not done:** the check R3 of the design (the forces on seven segments of a 2 m hull, `sun2012`).

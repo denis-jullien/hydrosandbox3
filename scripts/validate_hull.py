@@ -10,6 +10,7 @@ section 7, `2026-12-24-poc-hull-contact-design.md`, section 6, and
     pixi run python scripts/validate_hull.py plate
     pixi run python scripts/validate_hull.py ferry
     pixi run python scripts/validate_hull.py landing
+    pixi run python scripts/validate_hull.py waves
     HS_STORE=<folder> pixi run python scripts/validate_hull.py flight
 
 Each check prints its table and ends in about 1 minute (`flight`: 2 minutes, a GPU). `<folder>` is
@@ -23,6 +24,7 @@ import csv
 import os
 from concurrent.futures import ProcessPoolExecutor
 from dataclasses import dataclass, replace
+from itertools import pairwise
 from multiprocessing import get_context
 from pathlib import Path
 from typing import Any
@@ -31,11 +33,13 @@ import numpy as np
 
 import hydrosandbox as hs
 from hydrosandbox.hull.forces import Fluid, HullStrips, Pose, pile_up
-from hydrosandbox.hull.kept import kept_strips, triangles
+from hydrosandbox.hull.kept import apart_m, kept_strips, triangles
+from hydrosandbox.hull.radiation import radiation_tables
 from hydrosandbox.hull.section import added_mass_m2
 from hydrosandbox.hull.tables import StationTables, one_blas_thread, station_tables
 from hydrosandbox.hull.wave import wave_drag, with_hollow
 from hydrosandbox.sim import body
+from hydrosandbox.sim.hulls import FlightHulls
 from hydrosandbox.sim.statics import G_MS2
 from hydrosandbox.store import Store
 
@@ -124,7 +128,7 @@ class Boat:
         self.craft = hs.load(vessel.craft).craft
         self.strips = []
         for hull in self.craft.hulls:
-            strips = kept_strips(hull, Store(store), WATER)
+            strips = kept_strips(hull, Store(store), WATER, apart_m(hull, self.craft.hulls))
             if strips is None:
                 raise SystemExit(f"{store} has no tables of {hull.name}: run hs hull "
                                  f"{vessel.craft}")
@@ -167,24 +171,24 @@ class Boat:
         r = body.rotation(q)
         nu = np.r_[r.T @ [forward, side, down], 0.0, 0.0, 0.0]
         p = np.array([0.0, 0.0, -self.lowest_m(r) - gap_m])
-        last: list[Any] = [None] * len(self.strips)
-        rows = []
+        hulls = FlightHulls({str(i): each for i, each in enumerate(self.strips)})
+        last, rows = None, []
         for _ in range(round(end_s / dt)):
             r = body.rotation(q)
-            q1, p1 = body.pose_step(q, p, nu, dt)
-            last = [s.load(start=Pose(r, p), end=Pose(body.rotation(q1), p1), nu=nu, dt_s=dt,
-                           last=was) for s, was in zip(self.strips, last, strict=True)]
+            last = hulls.step(p, q, nu, dt, 0.0, None, last)
             out = body.body_update(
-                mass=self.matrix, inertia=sum(x.added for x in last),
+                mass=self.matrix, inertia=last.added,
                 momentum_before=self.matrix @ nu, relative_now=np.zeros(6), nu=nu,
                 accel_before=np.zeros(6), held=(), dt_s=dt,
-                wrench=sum(x.wrench for x in last) + self.weight(r) * (not self.vessel.carried))
+                wrench=last.wrench + self.weight(r) * (not self.vessel.carried))
             nu, a = out.nu, out.accel
             q, p = body.pose_step(q, p, nu, dt)
             r = body.rotation(q)
             g = r @ (a[:3] + np.cross(a[3:], self.cg) + np.cross(nu[3:], nu[:3])) / G_MS2
             rows.append((-g[2], -g[0], *np.degrees(body.roll_pitch(q)), p[2],
-                         max(float(x.immersion_m.max()) for x in last), float(r[0] @ nu[:3])))
+                         max((float(x.immersion_m.max()) for x in last.loads if x is not None),
+                             default=0.0),
+                         float(r[0] @ nu[:3])))
         return np.array(rows)
 
     def drop(self, contact: tuple[float, ...], dt: float,
@@ -666,10 +670,137 @@ def flight() -> None:
                   f"{r[:, 3].max():.3f} | {mean.min():.2f} to {mean.max():.2f} |")
 
 
+def _rows(path: Path) -> list[dict[str, str]]:
+    with path.open(newline="") as file:
+        return list(csv.DictReader(line for line in file if not line.startswith("#")))
+
+
+def _loft(x: np.ndarray, rings: np.ndarray) -> np.ndarray:
+    """The closed mesh through the rings (N, P, 2) of (y, z) at `x` (N,)."""
+    at = np.array([np.column_stack([np.full(len(r), a), r]) for a, r in zip(x, rings, strict=True)])
+    tri, count = [], at.shape[1]
+    for a, b in pairwise(at):
+        for i in range(count):
+            j = (i + 1) % count
+            tri += [[a[i], a[j], b[j]], [a[i], b[j], b[i]]]
+    for ring, turn in ((at[0], 1), (at[-1], -1)):
+        middle = ring.mean(axis=0)
+        tri += [[middle, ring[(i + 1) % count], ring[i]][::turn] for i in range(count)]
+    mesh = np.array(tri)
+    volume = np.einsum("ij,ij->", mesh[:, 0], np.cross(mesh[:, 1], mesh[:, 2]))
+    return mesh if volume > 0 else mesh[:, ::-1]
+
+
+def _catamaran() -> np.ndarray:
+    """One hull of the catamaran of `navalhydro1990`: 1 m long, B / 2 = the draught = 0.043 m."""
+    lines = _rows(ROOT / "docs/validation" / "hull_waves_catamaran_lines.csv")
+    levels = [k for k in lines[0] if k.startswith("z")]
+    station = np.array([float(row["station"]) for row in lines])
+    width = np.array([[float(row[k]) for k in levels] for row in lines])
+    x = np.linspace(0.0, 1.0, 61)
+    half = np.stack([np.interp(10 * x, station[::-1], width[::-1, i])
+                     for i in range(len(levels))], axis=1) * 0.043
+    # The bow has no width there; the sides go straight up above the water.
+    half = np.maximum(np.column_stack([half[:, 0], half]), 1e-4)
+    z = np.r_[-0.02, 0.0, (1 - np.array([float(k[1:]) for k in levels[1:]])) * 0.043]
+    return _loft(x, np.array([np.r_[np.c_[h, z], np.c_[-h[::-1], z[::-1]]] for h in half]))
+
+
+def _shaken(args: tuple[Any, ...]) -> tuple[float, float]:
+    """The added mass (or inertia) and the damping of forced heave (`mode` 2) or pitch (4) about
+    `middle`, from the last two periods. `strips`: the hulls; without `radiation` they have no
+    waves."""
+    strips, speed, omega, mode, size, periods, step, middle = args
+    count = round(2 * np.pi / omega / step)
+    dt = 2 * np.pi / omega / count
+    hulls = FlightHulls({str(i): each for i, each in enumerate(strips)})
+    arm, last, rows = np.array([middle, 0.0, 0.0]), None, []
+    for i in range(periods * count):
+        phase = omega * i * dt
+        move, rate = size * np.sin(phase), size * omega * np.cos(phase)
+        accel = -size * omega**2 * np.sin(phase + 0.5 * omega * dt)  # at the middle of the step
+        heave, pitch = (move, 0.0) if mode == 2 else (0.0, move)
+        q = body.quaternion(0.0, pitch)
+        r = body.rotation(q)
+        spin = np.array([0.0, rate if mode == 4 else 0.0, 0.0])
+        slow = r.T @ [speed, 0.0, rate if mode == 2 else 0.0]
+        nu = np.r_[slow - np.cross(spin, arm), spin]
+        place = np.array([middle, 0.0, heave]) - r @ arm
+        last = hulls.step(place, q, nu, dt, 0.0, None, last)
+        turn = np.array([0.0, accel if mode == 4 else 0.0, 0.0])
+        gain = (r.T @ [0.0, 0.0, accel if mode == 2 else 0.0] - np.cross(turn, arm)
+                - np.cross(spin, slow))
+        pose = Pose(r, place)
+        w = last.wrench - last.added @ np.r_[gain, turn] - sum(
+            s.load(start=pose, end=pose, nu=np.zeros(6), dt_s=dt).wrench for s in strips)
+        force = r @ w[:3]
+        rows.append((phase + 0.5 * omega * dt,
+                     force[2] if mode == 2 else (w[3:] - np.cross(arm, w[:3]))[1]))
+    phase, force = np.array(rows[-2 * count:]).T
+    fit = np.linalg.lstsq(np.c_[np.sin(phase), np.cos(phase), np.ones(len(phase))], force,
+                          rcond=None)[0]
+    return fit[0] / (size * omega**2), -fit[1] / (size * omega)
+
+
+def waves() -> None:
+    """The waves of a hull in forced heave and pitch, with them and without: R1 and R2 of the
+    design `2026-12-30-hull-radiation-design.md`."""
+    water, heel = Fluid(1000.0, 1e-6, G_MS2), np.radians([-5.0, 0.0, 5.0])
+    radius, long = 0.15, 3.0
+    t = np.linspace(0.0, np.pi, 61)
+    ring = np.r_[np.c_[radius * np.cos(t), radius * np.sin(t)], [[-radius, -0.1], [radius, -0.1]]]
+    mesh = _loft(np.array([0.0, long]), np.array([ring, ring]))
+    tables = station_tables(mesh, stations=6, heel_rad=heel, immersions=32)
+    made = radiation_tables(mesh, tables)
+    mass = water.density_kgm3 * np.pi * radius**2 / 2 * long
+    root = np.sqrt(radius / G_MS2)
+    circle = [HullStrips(tables, (0.0, 0.0, 0.0), water, radiation=r) for r in (None, made)]
+    at = (0.3, 0.5, 0.6, 0.75, 1.0, 1.25, 1.47)
+    boat = _catamaran()
+    tables = station_tables(boat, stations=60, heel_rad=heel, immersions=32)
+    made = radiation_tables(boat, tables, apart_m=0.15)
+    pairs = [[HullStrips(tables, (0.0, y, 0.0), water, radiation=r) for y in (-0.15, 0.15)]
+             for r in (None, made)]
+    grid = (5.0, 6.5, 8.0, 10.0, 12.5, 14.6)
+    keys = [(fn, mode, x) for fn in (0.5, 0.89) for mode in (2, 4) for x in grid]
+    tasks = [([each], 0.0, x / root, 2, 0.003, 8, 0.004, 1.5) for each in circle for x in at]
+    tasks += [(pair, fn * np.sqrt(G_MS2), np.sqrt(x * G_MS2), mode, 0.002 if mode == 2 else 0.008,
+               3, 0.002, 0.5) for pair in pairs for fn, mode, x in keys]
+    with one_blas_thread(), ProcessPoolExecutor(8, mp_context=get_context("spawn")) as pool:
+        found = np.array(list(pool.map(_shaken, tasks)))
+    print("Half circle at rest, heave, against `vugts1968`. x = omega sqrt(B / 2 g).\n\n"
+          "| x | Added mass, test | No waves | HS | Damping, test | No waves | HS |\n" + "|---" * 7
+          + "|")
+    rows = _rows(ROOT / "docs/validation" / "hull_waves_vugts.csv")
+    test = [np.interp(at, *np.array(sorted((float(r["x"]), float(r["value"])) for r in rows
+                                           if r["quantity"] == name)).T)
+            for name in ("added", "damping")]
+    old, new = found[:len(at)] / mass, found[len(at):2 * len(at)] / mass
+    for i, x in enumerate(at):
+        print(f"| {x} | {test[0][i]:.3f} | {old[i, 0]:.3f} | {new[i, 0]:.3f} | {test[1][i]:.3f} | "
+              f"{old[i, 1] * root:.3f} | {new[i, 1] * root:.3f} |")
+    scale = water.density_kgm3 * 0.086**2
+    old, new = np.split(found[2 * len(at):] / (scale, scale * np.sqrt(G_MS2)), 2)
+    rows = [r for r in _rows(ROOT / "docs/validation" / "hull_waves_catamaran.csv")
+            if r["doubt"] == "0"]
+    print("\nCatamaran, against `navalhydro1990`: median of the errors at the points of the tests, "
+          "size (with sign), %.\n\n| Value | Fn | Points | No waves | HS |\n|---|---|---|---|---|")
+    for name, mode, column in (("A33", 2, 0), ("B33", 2, 1), ("A55", 4, 0), ("B55", 4, 1)):
+        for fn in (0.5, 0.89):
+            x, value = np.array([(float(r["x"]), float(r["value"])) for r in rows
+                                 if r["quantity"] == name and float(r["froude"]) == fn]).T
+            pick = [i for i, key in enumerate(keys) if key[:2] == (fn, mode)]
+            cells = []
+            for part in (old, new):
+                error = 100 * (np.interp(x, grid, part[pick, column]) / value - 1)
+                cells.append(f"{np.median(abs(error)):.0f} ({np.median(error):+.0f})")
+            print(f"| {name} | {fn} | {len(x)} | {cells[0]} | {cells[1]} |")
+
+
 def main() -> None:
     parser = argparse.ArgumentParser(description=__doc__.split("\n\n")[0])
     parser.add_argument("check", choices=("wedges", "float", "steps", "cfd", "flight", "plate",
-                                          "ferry", "landing", "tow", "crash"))
+                                          "ferry", "landing", "tow", "crash", "waves"))
     parser.add_argument("--vessel", choices=tuple(VESSELS), default="minipoc")
     parser.add_argument("--store", type=Path, default=os.environ.get("HS_STORE"))
     args = parser.parse_args()
@@ -681,6 +812,8 @@ def main() -> None:
         return ferry()
     if args.check == "landing":
         return landing()
+    if args.check == "waves":
+        return waves()
     if args.store is None:
         parser.error("give --store or HS_STORE")
     if args.check == "flight":

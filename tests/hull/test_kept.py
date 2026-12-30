@@ -78,10 +78,31 @@ def test_a_hull_with_wave_drag_is_ready_only_with_its_wave_tables(tmp_path, monk
     assert kept.tables_key(hull) == kept.tables_key(hs.Hull("b", tmp_path / "box.stl", place))
     assert kept.kept_strips(hull, store, fluid) is None
     made = kept.make_wave(hull, tables, store)
+    assert kept.kept_strips(hull, store, fluid) is None
+    waves = kept.make_radiation(hull, 0.0, tables, store)
     ready = kept.kept_strips(hull, Store(tmp_path / "kept"), fluid)
-    assert ready is not None and ready.has_wave
+    assert ready is not None and ready.has_wave and ready.radiation is not None
+    np.testing.assert_array_equal(ready.radiation.felt_m2, waves.felt_m2)
+    assert ready.radiation.beam_m == waves.beam_m
     read = kept.kept_wave(hull, Store(tmp_path / "kept"))
     assert read is not None and read.added(2.0, 0.0, 0.1) == made.added(2.0, 0.0, 0.1)
+
+
+def test_a_hull_is_one_of_a_pair_only_with_its_mirror(tmp_path):
+    _box(tmp_path / "box.stl")
+
+    def hull(y: float, x: float = 0.0, wave_drag: bool = True) -> hs.Hull:
+        place = hs.Placement((x, y, 0.0), hs.Axes("+x", "-y", "-z"), "mm")
+        return hs.Hull("a", tmp_path / "box.stl", place, wave_drag=wave_drag)
+
+    right = hull(0.4)
+    assert kept.apart_m(right, (right, hull(-0.4))) == 0.4
+    assert kept.apart_m(hull(-0.4), (right, hull(-0.4))) == 0.4
+    for other in (hull(-0.5), hull(-0.4, x=0.1), hull(-0.4, wave_drag=False)):
+        assert kept.apart_m(right, (right, other)) == 0.0
+    middle = hull(0.0)
+    assert kept.apart_m(middle, (middle,)) == 0.0
+    assert kept.radiation_key(right, 0.4) != kept.radiation_key(right, 0.0)
 
 
 def test_a_stern_edge_has_its_own_tables(tmp_path):

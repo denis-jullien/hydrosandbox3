@@ -12,9 +12,12 @@ the water density are not in it.
 
 A hull with `wave_drag` has the tables of its wave drag too (`hydrosandbox.hull.wave`): `make_wave`
 and `kept_wave`, with a key of their own. They are divided by the density and hold the standard
-gravity. `kept_strips` reads all that a hull needs and gives it ready for a load.
+gravity. It has the tables of the waves that it makes by its motion (`hydrosandbox.hull.radiation`)
+too: `make_radiation` and `kept_radiation`; they read the distance to the other hull of a pair
+(`apart_m`). `kept_strips` reads all that a hull needs and gives it ready for a load.
 """
 
+from collections.abc import Iterable
 from dataclasses import fields
 
 import numpy as np
@@ -23,21 +26,24 @@ from numpy.typing import NDArray
 from hydrosandbox._site import files_from_hint
 from hydrosandbox.definition.hull import Hull
 from hydrosandbox.errors import InvalidDefinition
-from hydrosandbox.hull import wave
+from hydrosandbox.hull import radiation, wave
 from hydrosandbox.hull.forces import Fluid, HullStrips
 from hydrosandbox.hull.tables import PANELS, StationTables, station_tables
 from hydrosandbox.sea.spectrum import G_MS2
 from hydrosandbox.stl import read as read_stl
 from hydrosandbox.store import Store, file_hash, key_of
 
-__all__ = ["BUDGET", "HEEL_DEG", "IMMERSIONS", "KIND", "STATIONS", "VERSION", "WAVE_KIND",
-           "WAVE_VERSION", "kept_strips", "kept_tables", "kept_wave", "make_tables", "make_wave",
-           "tables_key", "triangles", "wave_key"]
+__all__ = ["BUDGET", "HEEL_DEG", "IMMERSIONS", "KIND", "RADIATION_KIND", "RADIATION_VERSION",
+           "STATIONS", "VERSION", "WAVE_KIND", "WAVE_VERSION", "apart_m", "kept_radiation",
+           "kept_strips", "kept_tables", "kept_wave", "make_radiation", "make_tables", "make_wave",
+           "radiation_key", "tables_key", "triangles", "wave_key"]
 
 KIND = "hull_tables"
 VERSION = 1  # raise it when a change of the code changes a table
 WAVE_KIND = "hull_wave_tables"
 WAVE_VERSION = 1  # as VERSION, for the wave tables: also for a change of the strip method
+RADIATION_KIND = "hull_radiation_tables"
+RADIATION_VERSION = 1  # as VERSION, for the tables of the waves that the hull makes by its motion
 STATIONS = 60
 HEEL_DEG = tuple(float(h) for h in range(-30, 31, 5))
 IMMERSIONS = 32
@@ -55,6 +61,22 @@ def wave_key(hull: Hull) -> str:
     """The key of the wave tables of `hull` in a store: the key of its tables and the grids."""
     return key_of(WAVE_VERSION, tables_key(hull), list(wave.FROUDE), list(wave.SLOPE), wave.DEPTHS,
                   wave.PLACES, wave.LEVELS, wave.ANGLES, G_MS2)
+
+
+def apart_m(hull: Hull, hulls: Iterable[Hull]) -> float:
+    """The distance of `hull` to the middle plane when one of `hulls` makes a pair with it: the same
+    file at the same place on the other side, with `wave_drag` too. Else 0: the hull is alone."""
+    x, y, z = hull.placement.at_m
+    paired = y != 0.0 and any(
+        other.wave_drag and other.placement.at_m == (x, -y, z)
+        and tables_key(other) == tables_key(hull) for other in hulls)
+    return abs(y) if paired else 0.0
+
+
+def radiation_key(hull: Hull, apart: float) -> str:
+    """The key of the tables of the waves that `hull` makes in a store. `apart`: `apart_m`."""
+    return key_of(RADIATION_VERSION, tables_key(hull), apart, radiation.WAVES, radiation.REACH,
+                  radiation.RANK, radiation.DECAY, radiation.LID, radiation.BEACH)
 
 
 def triangles(hull: Hull) -> NDArray[np.float64]:
@@ -133,11 +155,36 @@ def make_wave(hull: Hull, tables: StationTables, store: Store | None = None) -> 
     return made
 
 
-def kept_strips(hull: Hull, store: Store, fluid: Fluid) -> HullStrips | None:
-    """`hull` ready for its load, from the tables in `store`; None when one of them is not there."""
+def kept_radiation(hull: Hull, apart: float, store: Store) -> radiation.RadiationTables | None:
+    """The tables of the waves that `hull` makes in `store`, or None. `apart`: `apart_m`."""
+    found = store.get(RADIATION_KIND, radiation_key(hull, apart))
+    return None if found is None else radiation.RadiationTables(
+        beam_m=float(found.record["beam_m"]), apart_m=apart, **found.arrays)
+
+
+def make_radiation(hull: Hull, apart: float, tables: StationTables, store: Store | None = None, *,
+                   workers: int = 1) -> radiation.RadiationTables:
+    """The tables of the waves that `hull` makes, with its station `tables`: those that `store`
+    keeps, else new ones, kept in `store`. `apart`: `apart_m`; `workers`: `make_tables`."""
+    found = None if store is None else kept_radiation(hull, apart, store)
+    if found is not None:
+        return found
+    made = radiation.radiation_tables(triangles(hull), tables, apart_m=apart, workers=workers)
+    if store is not None:
+        store.put(RADIATION_KIND, radiation_key(hull, apart),
+                  {each.name: getattr(made, each.name) for each in fields(made)
+                   if each.name not in ("beam_m", "apart_m")},
+                  {"beam_m": made.beam_m, "hull": hull.name, "file": hull.path})
+    return made
+
+
+def kept_strips(hull: Hull, store: Store, fluid: Fluid, apart: float = 0.0) -> HullStrips | None:
+    """`hull` ready for its load, from the tables in `store`; None when one of them is not there.
+    `apart`: `apart_m`."""
     tables = kept_tables(hull, store)
     waves = kept_wave(hull, store) if hull.wave_drag else None
-    if tables is None or (hull.wave_drag and waves is None):
+    made = kept_radiation(hull, apart, store) if hull.wave_drag else None
+    if tables is None or (hull.wave_drag and (waves is None or made is None)):
         return None
     return HullStrips(tables, hull.placement.at_m, fluid,
-                      sharp_stern=hull.stern_edge_x_m is not None, wave=waves)
+                      sharp_stern=hull.stern_edge_x_m is not None, wave=waves, radiation=made)

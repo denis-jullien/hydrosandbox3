@@ -7,6 +7,7 @@ file could keep old machine code of it.
   water velocity of a sea (`sea.sea.Sea`), and the water that is nearest to a point (the A212
   radar).
 - `clip_volume`: the volume of a loft below a plane (`mesh.loft.LoftClip.wet`).
+- `hull_waves`: the waves that the hulls make (`hull.radiation`);
 - `hull_load`, `hull_immersion`: the load of one hull over one step (`hull.forces`), with its
   factors `pile_up` and `side_drag_coefficient`.
 - `hinge_moments`: the moment of each flap from the section tables
@@ -65,6 +66,7 @@ from numba import njit, types
 from numba.extending import intrinsic
 
 __all__ = ["clip_volume", "echo_set", "hinge_moments", "hull_immersion", "hull_load",
+           "hull_waves",
            "imu_errors_into", "nearest_water", "pile_up", "point_motion", "quaternion_xyzw",
            "radar_frame", "radar_measure", "sea_heights", "sea_surface", "sea_velocities",
            "side_drag_coefficient", "track", "vn300_step", "wave_read"]
@@ -970,7 +972,8 @@ def wave_read(speeds, slopes, depths, net, speed, slope, deepest):
 def hull_load(heels, depths, table, lowest, slopes, x, axis, ends, length, beam, transom,
               sharp_stern, wave_speeds, wave_slopes, wave_depths, wave_net, density, viscosity,
               gravity, turn0, z0, turn1, z1, nu, dt, height0, water0, height1, water1, has_last,
-              before, added, wrench, rubbed, immersion, after, place, lift, lifted):
+              before, added, wrench, rubbed, immersion, after, place, lift, lifted, heave, going,
+              deep, weight):
     """The load of one hull over one step (`hull.forces`, which has the model and its sources).
 
     The tables: `heels` (H,), `depths` (K,), `table` (S, H, K, 15) with the columns `HULL_AREA` to
@@ -988,13 +991,16 @@ def hull_load(heels, depths, table, lowest, slopes, x, axis, ends, length, beam,
     `immersion` (S,) at the start (0 when dry), `after` (S, 9) the added mass at the end. For the
     waves of the desk: `place` (S, 4) the centroid of the wet area in body axes (the axis of a dry
     station) and the water line beam, and the upward force of each station less the weight of the
-    water that it displaces, `lift - lifted @ a`, (S,) and (S, 6). Returns
-    the beam Froude number and True for a heel outside the tables. A state with a
-    value that is not a number gives results that are not numbers; no state reads a value outside an
-    array."""
+    water that it displaces, `lift - lifted @ a`, (S,) and (S, 6). For `hull_waves`: the row `heave`
+    (S, 6) that a force down on a station acts with, its velocity down against the water at the
+    start without the part of a level motion `going` (S,), its immersion at the end `deep` (S,), and
+    `weight` (S,), its length times the transom factor; all 0 for a dry hull. Returns the beam
+    Froude number and True for a heel outside the tables. A state with a value that is not a number
+    gives results that are not numbers; no state reads a value outside an array."""
     count = x.shape[0]
     added[:], wrench[:], rubbed[:], after[:] = 0.0, 0.0, 0.0, 0.0
     lift[:], lifted[:], place[:, :3], place[:, 3] = 0.0, 0.0, axis, 0.0
+    heave[:], going[:], deep[:], weight[:] = 0.0, 0.0, 0.0, 0.0
     down, speed = turn0[2], nu[0]
     h, f, out = _heel_place(heels, down)
     h1, f1, _ = _heel_place(heels, turn1[2])
@@ -1028,13 +1034,19 @@ def hull_load(heels, depths, table, lowest, slopes, x, axis, ends, length, beam,
         for r in range(3):
             v0[i, r] = _dot6(e[i, r], nu) - (e[i, r, 0] * body0[i, 0] + e[i, r, 1] * body0[i, 1]
                                              + e[i, r, 2] * body0[i, 2])
+        heave[i] = e[i, 1]
+        sink = down[0] * (nu[0] - body0[i, 0]) + down[1] * (nu[1] - body0[i, 1]) + down[2] * (
+            nu[2] - body0[i, 2])
+        going[i] = (_down3(e[i, 1], down) * sink + e[i, 1, 3] * nu[3] + e[i, 1, 4] * nu[4]
+                    + e[i, 1, 5] * nu[5])
 
     # The plane of water that is at x at the end of the step was at x + U dt at its start.
     if not has_last:
         _added_into(table, depths, h, f, immersion, before)
     _added_into(table, depths, h1, f1, imm1, after)
+    for i in range(count):
+        deep[i] = max(imm1[i], 0.0)
     reach = 0.34 * beam * froude if speed > 0.0 else 0.0
-    weight = np.empty(count)
     was, start, change, moved = np.empty(9), np.empty(3), np.empty(3), np.empty((3, 6))
     k = 0
     for i in range(count):
@@ -1157,6 +1169,106 @@ def _still_load(depths, table, h, f, x, axis, length, sharp_stern, wave_speeds, 
                                     slope, deepest)
         _row_into(ax, ay, az, mx / area, my / area, mz / area, row)
         _add6(wrench, -drag, row)
+
+
+@_jit
+def hull_waves(x, depths, dk, omega, felt, sent, give, take, lid, stern, bow, spacing, decay, damp,
+               density, gravity, speed, dt, down, depth, aft, height, rate, momentum, force):
+    """The waves of the slices of water under one hull or a pair over one step (`hull.radiation`,
+    which has the model and its source).
+
+    The tables: `x` (S,), `depths` (D,), `dk`, `omega` (K,) the share and the frequency of each
+    wave, `felt`, `sent` (S, D, K), `give`, `take`, `lid` (S, D, R, K). The hull goes from `stern`
+    to `bow`, the slices are `spacing` apart, `decay` (K,) and `damp` are the rates of the decay of
+    each wave and of the lid (1/s). The step: `speed`, `dt`, and for each hull (H, S) the velocity
+    `down` of the stations at its start and their `depth` at its end (0: dry).
+
+    Changed: `height`, `rate` (N, K) and `momentum` (H, N), from the start to the end of the step.
+    Returned: the x of the first slice at the end, from `aft` at the start. `force` (H, S): the mean
+    force down on each station, N."""
+    hulls, count, waves, last = down.shape[0], height.shape[0], dk.shape[0], x.shape[0] - 1
+    ranks, end = give.shape[2], depths.shape[0] - 1
+    if not math.isfinite(speed * dt + aft + np.sum(depth)):
+        force[:], height[:] = math.nan, math.nan
+        return math.nan
+    aft -= speed * dt
+    # A slice behind the hull goes out and a still one comes in at the bow (or the opposite).
+    away = min(max(math.floor((aft - stern) / spacing) + 1, -count), count)
+    if away != 0:
+        aft -= away * spacing
+        for step in range(count):
+            n = step if away < 0 else count - 1 - step
+            old = n - away
+            if 0 <= old < count:
+                height[n], rate[n] = height[old], rate[old]
+                for h in range(hulls):
+                    momentum[h, n] = momentum[h, old]
+            else:
+                height[n], rate[n] = 0.0, 0.0
+                for h in range(hulls):
+                    momentum[h, n] = 0.0
+    # Each wave moves freely for half a step, gets the push of the step, and moves for the other
+    # half: this splitting keeps the energy, so a long step does not make the waves grow.
+    turn, swing, left = np.empty(waves), np.empty(waves), np.empty(waves)
+    for k in range(waves):
+        turn[k], swing[k] = math.cos(0.5 * omega[k] * dt), math.sin(0.5 * omega[k] * dt)
+        left[k] = math.exp(-0.5 * decay[k] * dt)
+    force[:] = 0.0
+    push, feel = np.empty(waves), np.empty((hulls, waves))
+    for n in range(count):
+        at = aft + n * spacing
+        inside = (min(at + 0.5 * spacing, bow) - max(at - 0.5 * spacing, stern)) / spacing
+        place = min(max((at - x[0]) / (x[1] - x[0]), 0.0), float(last))
+        i = min(int(place), last - 1)
+        across = place - i
+        near = i + 1 if across > 0.5 else i
+        push[:], feel[:] = 0.0, 0.0
+        for k in range(waves):
+            was = height[n, k]
+            height[n, k] = left[k] * (was * turn[k] + rate[n, k] / omega[k] * swing[k])
+            rate[n, k] = left[k] * (rate[n, k] * turn[k] - was * omega[k] * swing[k])
+        if inside > 0.0:
+            for h in range(hulls):
+                deep = (1 - across) * depth[h, i] + across * depth[h, i + 1]
+                deep = min(max(deep, 0.0), depths[end])
+                if deep == 0.0:
+                    continue
+                v = (1 - across) * down[h, i] + across * down[h, i + 1]
+                d = min(int(math.sqrt(deep / depths[end]) * end), end - 1)
+                share = (deep - depths[d]) / (depths[d + 1] - depths[d])
+                for s, e, part in ((i, d, (1 - across) * (1 - share)),
+                                   (i, d + 1, (1 - across) * share),
+                                   (i + 1, d, across * (1 - share)),
+                                   (i + 1, d + 1, across * share)):
+                    for k in range(waves):
+                        feel[h, k] += part * felt[s, e, k]
+                        push[k] += part * v * sent[s, e, k]
+                for e, part in ((d, 1 - share), (d + 1, share)):
+                    if e == 0:
+                        continue
+                    for r in range(ranks):
+                        own, inner = 0.0, 0.0
+                        for k in range(waves):
+                            own += take[near, e, r, k] * height[n, k]
+                            inner += lid[near, e, r, k] * rate[n, k]
+                        own, inner = part * own, part * inner * damp / gravity
+                        for k in range(waves):
+                            push[k] += inner * lid[near, e, r, k] - own * give[near, e, r, k]
+        for k in range(waves):
+            was, going = height[n, k], rate[n, k] - gravity * dk[k] / math.pi * push[k] * dt
+            height[n, k] = left[k] * (was * turn[k] + going / omega[k] * swing[k])
+            rate[n, k] = left[k] * (going * turn[k] - was * omega[k] * swing[k])
+        for h in range(hulls):
+            now = 0.0
+            for k in range(waves):
+                now += feel[h, k] * height[n, k]
+            if inside > 0.0:
+                # The momentum of the slice is `A V - felt . a`.
+                pushed = density * inside * spacing * (now - momentum[h, n]) / dt
+                force[h, i] += (1 - across) * pushed
+                force[h, i + 1] += across * pushed
+            momentum[h, n] = now
+    return aft
 
 
 @_jit
