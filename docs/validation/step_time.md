@@ -901,6 +901,25 @@ held, `Sea.jonswap` 0.3 m, 2.7 s, seed 1. The difference is that of the height f
 
 At 8.33 and 10 ms the gate `step_ratio` of the elevators fails at 8 m/s (2.63 and 3.16, limit 2).
 
+**The time step of the POC (measured on the record machine, no change of the craft file).** Denis,
+2026-12-30: the main problem on the laptop is the POC. 1.5 s of flight at 25 kt with the command of
+the trim held, `Sea.jonswap` 1.0 m, 5 s, seed 1. The counts are the chordwise rings of the front foil,
+front struts, elevators and rudders. The difference is that from the flight at 6.25 ms, the largest at
+each 0.25 s. "Full" is `plant_sensors.py` (hydraulics and six radars).
+
+| Time step, ms | Counts | Rings | Step, ms | Share of real time | Height, mm | Pitch, deg | Full: step, ms / share |
+|---|---|---|---|---|---|---|---|
+| 6.25 | 9-9-4-6 | 584 | 7.82 | 1.25 | - | - | |
+| 12.5 (now) | 6-6-3-4 | 364 | 2.71 | 0.217 | 4.8 | 0.047 | 4.57 / 0.365 |
+| 12.5 | 5-5-3-3 | 314 | 2.52 | 0.201 | 5.1 | 0.045 | |
+| 16.67 | 6-6-3-4 | 364 | 2.31 | 0.139 | 5.0 | 0.065 | 5.05 / 0.303 |
+| 16.67 | 5-5-2-3 | 282 | 1.98 | 0.119 | 5.2 | 0.059 | 4.54 / 0.272 |
+| 25 | 5-5-2-3 | 282 | 1.88 | 0.075 | 7.7 | 0.087 | |
+
+At 16.67 ms with 5-5-2-3 one gate fails: `step_ratio` of the front foil at 35 kt, 2.067 (limit 2).
+With 4 rings the ring behind the hinge is too long at 15 kt (0.446, limit 0.5). These flights had
+wider limits. Not measured: 15 and 35 kt in flight, turns, a flight with a controller.
+
 The GPU time of a step by kernel, us (`nsys.sh`): MiniPOC 1410, of it the wake sums 654 (the two
 that move the free wake 398); POC 2510, of it 1174 (644).
 
