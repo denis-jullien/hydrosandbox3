@@ -723,9 +723,9 @@ item 3: at most 0.29 of the limit of its row. 1152 are below `sim/warp`. The oth
 the CPU engine of `reference_boat`: 2e-15 at most, from the other order of the sum in `clip_volume`.
 A height of the sea is now not the same bits as the formula in NumPy, but the same to 1e-12 m.
 
-**One test fails, and waits for a decision of Denis:**
+**One guard was sensitive to a round-off (accepted by Denis on 2026-12-30):**
 `test_the_free_far_end_distances_stay_near_their_measured_values` (`free_wake_m=math.inf`, a setting
-that is not the default; the stated limit of design 19.35). Its guard is 3 times the measured
+that is not the default; the stated limit of design 19.35). It read one sweep; its guard is 3 times the measured
 distance from a cubic: 0.0199 N. The branch gives 0.0586 N, from one speed (6.10 m/s). The same
 sweep with all the speeds moved by some millionths of a m/s, distance of the vertical force in N:
 
@@ -736,7 +736,8 @@ sweep with all the speeds moved by some millionths of a m/s, distance of the ver
 
 Bold: above the guard. So `main` is also above it with a change of the size of a round-off, at two of
 the eight shifts, as the branch is; the largest value is on the branch. The other tests of that file
-pass, and with `free_wake_m=None` the two agree (0.00029 and 0.00027 N). The guard is not changed.
+pass, and with `free_wake_m=None` the two agree (0.00029 and 0.00027 N). The guard keeps its value;
+the test now reads the median of five sweeps (shifts 0, 1 and 2 millionths to each side).
 Script: `far2.py`.
 
 ### The prototype of another engine (option E)

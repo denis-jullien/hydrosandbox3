@@ -199,6 +199,11 @@ from the cubic, on the GPU engine."""
 FAR_GUARD_FACTOR = 3.0
 """The guard of the passing twin: each distance is at most this factor times its measured value.
 No source; a guard against a silent change, not a band of the design."""
+FAR_SHIFTS_MS = (0.0, 1e-6, -1e-6, 2e-6, -2e-6)
+"""The shifts of all the speeds of the far sweep. One sweep is sensitive to a round-off: a shift of
+some 1e-6 m/s puts it above the guard now and then, on each version of the engine that was measured
+(docs/validation/step_time.md, 2026-12-30; accepted by Denis that day). So the tests take the median
+of the sweeps."""
 FAR_REASON = (
     "a stated limit, accepted by Denis on 2026-11-27 (design 19.35; measured in 19.33, results): "
     "band 0.002 N and 0.002 N m not met: "
@@ -211,8 +216,14 @@ FAR_REASON = (
 
 @functools.cache
 def far_distances() -> tuple[float, float]:
-    """The distances of the sweep with a free far end from the cubic (one sweep for two tests)."""
-    return distance_from_fit(SPEEDS_MS, speed_sweep(math.inf), 3)
+    """The distances of the sweep with a free far end from the cubic, each the median over
+    `FAR_SHIFTS_MS` (one calculation for two tests)."""
+    each = []
+    for shift in FAR_SHIFTS_MS:
+        speeds = tuple(speed + shift for speed in SPEEDS_MS)
+        each.append(distance_from_fit(speeds, speed_sweep(math.inf, speeds), 3))
+    force, moment = np.median(each, axis=0)
+    return float(force), float(moment)
 
 
 @pytest.mark.xfail(strict=True, raises=AssertionError, reason=FAR_REASON)
