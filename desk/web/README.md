@@ -149,7 +149,8 @@ a typed value, a bar only for a declared range; each write shows the node's conf
 label (✓, ! when it holds another value, ? without a reply — tap it to send again); a filter at the
 top, groups collapse. Arm manual input from the Flight card's chip (green while armed), with M or a gamepad's Start,
 then ↑/↓ (W/S, left stick, RT/LT) step or ramp the speed, which holds on release, ←/→ (Q/E, right
-stick) turn while held, Space / B set speed 0. The water and the Sea card follow
+stick) turn while held, Space / B set speed 0. The card `hs_sea` of the sidebar sets the sea
+(calm, one wave, or a wind sea with a swell; `ros/README.md`, "The sea node"). The water and the Sea card follow
 `/fcs/plant/sea`: all components of the sea in which the plant flies, with its fade; the waves of the
 foils come from the strip forces of the solver (`/fcs/view/loads`). The viewer needs WebGPU (Chrome/Edge ≥ 121; on Linux, if chrome://gpu shows it disabled, enable
 `chrome://flags/#ignore-gpu-blocklist` or `#enable-unsafe-webgpu`). The Graphics panel (V)

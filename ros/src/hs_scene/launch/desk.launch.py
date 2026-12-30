@@ -1,5 +1,5 @@
-"""The live desk on the ROS side (live desk design 6.1 and 6.4): the scene node and
-`foxglove_bridge`, each in its own process.
+"""The live desk on the ROS side (live desk design 6.1, 6.4 and 7.4): the scene node, the sea node
+and `foxglove_bridge`, each in its own process.
 
     ros2 launch hs_scene desk.launch.py craft:=<craft file> [params:=<set name>]
         [bridge_port:=8865] [bridge_address:=127.0.0.1] [assets:=<file URI>,<file URI>]
@@ -23,7 +23,8 @@ Arguments:
 
 When the scene node or the bridge ends, the launch ends (`OnProcessExit` -> `Shutdown`, ruling
 R-T12a): so `hs desk` sees its child end and gives one line with the reason, and it does not
-serve a page that waits for a node that is gone.
+serve a page that waits for a node that is gone. When the sea node ends, the desk stays: the page
+then has no controls for the sea.
 
 The other parameters of the bridge keep their defaults (the capabilities of the default include
 client publish, parameters, services and assets: design 6.4). The launch file starts no zenoh
@@ -68,7 +69,8 @@ def _nodes(context: LaunchContext) -> list[Node | RegisterEventHandler]:
                       "address": LaunchConfiguration("bridge_address").perform(context),
                       "asset_uri_allowlist": _assets(context, craft, params),
                   }])
-    return [scene, bridge, *(_end_with(node, name) for node, name in
+    sea = Node(package="hs_scene", executable="sea", name="hs_sea", output="screen")
+    return [scene, bridge, sea, *(_end_with(node, name) for node, name in
                              ((scene, "the scene node hs_scene"), (bridge, "foxglove_bridge")))]
 
 

@@ -31,7 +31,9 @@ The files of `src/hs_scene` (live desk design 6.1):
 - `thin.py`: the pose gate by sim time and wall time, the batches of the plot channels and the
   count of lost steps.
 - `scene_node.py`: the scene node `hs_scene`, entry point `scene`.
-- `launch/desk.launch.py`: the scene node and `foxglove_bridge`.
+- `sea.py`: the parameters of the sea node and the sea that they make (no ROS package).
+- `sea_node.py`: the sea node `hs_sea`, entry point `sea`.
+- `launch/desk.launch.py`: the scene node, the sea node and `foxglove_bridge`.
 
 ## Build and test
 
@@ -355,6 +357,31 @@ trim holds the code id (all `.py` files of `src/hydrosandbox`) and the Warp vers
 at the first start in the environment `ros` and after each change of the source of the package. The
 plant then solves the trim (1.5 s for one process alone). With no kernel in the Warp kernel cache of
 that Warp version, it also compiles the kernels.
+
+## The sea node
+
+The sea node `hs_sea` (live desk design 7.4) starts with the desk (`desk.launch.py`). Its parameters are
+the sea that the desk asks for; the side bar of the desk shows them as the card `hs_sea`.
+
+| Parameter | Default | Meaning |
+| --- | --- | --- |
+| `sea` | `unchanged` | `unchanged`: the plant keeps the sea of its run file. `calm`. `regular`: one wave (group `waves`). `spectrum`: a wind sea (`waves`) and a swell (`swell`) |
+| `seed` | 1 | the same number gives the same sea |
+| `waves.height`, `swell.height` | 0.3 m, 0 m | the significant height (`regular`: the height); 0: none |
+| `waves.period`, `swell.period` | 2.5 s, 6 s | the peak period (`regular`: the period) |
+| `waves.from`, `swell.from` | 0, 40 deg | the compass direction that the waves come from |
+| `waves.s_max`, `swell.s_max` | 10, 25 | the spread of the directions (Goda); 0: one direction |
+
+- A change goes out on `/fcs/sea` 0.5 s after the last change of a parameter. The plant then fades to the
+  new sea in 5 s (`sea_fade_s`).
+- The plant takes at most 1024 waves in a fade. One system has 225 waves, two have 450. When a new sea
+  does not fit, the node waits for the end of the fade in progress and then sends the newest one.
+- The new sea has the water depth of the sea in use.
+- The status `hs_sea` on `/diagnostics` says if the sea is in use. It is WARN when the sea is
+  steeper than the limit of `dnv2010`, or not in deep water.
+- `unchanged` after another choice does not bring the sea of the run file back. Start the plant and the
+  desk again for that sea.
+- A test or a gate can still publish `/fcs/sea`. The node does not send its own sea again after that.
 
 ## The scene node
 

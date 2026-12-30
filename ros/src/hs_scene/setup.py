@@ -17,5 +17,6 @@ setup(
     maintainer="Denis", maintainer_email="7610482+denis-jullien@users.noreply.github.com",
     description="The scene of a craft for the web desk of hydrosandbox3",
     license="Not stated",
-    entry_points={"console_scripts": ["scene = hs_scene.scene_node:main"]},
+    entry_points={"console_scripts": ["scene = hs_scene.scene_node:main",
+                                      "sea = hs_scene.sea_node:main"]},
 )

@@ -1346,3 +1346,24 @@ pressure of the hull, so it does not give the slope of the full wave.
 POC crash: less white water along the hull after the impact, because the load is then below the static pressure
 (47 kN at most). The foils brake a fall: the MiniPOC touches at 0.2 to 0.5 m/s without a forced fall.
 The POC with the page on the RTX 5060 Ti: 57 frames/s, a step of 3.8 ms (mean; limit 12.5).
+
+### 8.7 The sea controls (2026-12-30)
+
+The node `hs_sea` (design 7.4; `ros/README.md`, "The sea node") starts with the desk. Its card in the side
+bar sets the sea. A MiniPOC flew at its trim for 50 s with no controller, and a script used the card in the
+real page:
+
+| Action in the card | Result |
+| --- | --- |
+| nothing | nothing goes out: the plant keeps the sea of its run file |
+| `regular`, 0.15 m | sent after 0.5 s, in use 0.15 s later |
+| `spectrum`, 0.2 m, and a swell of 0.1 m (450 waves) | sent after 0.6 s, in use 0.15 s later |
+| another direction 2 s later | sent after 0.5 s: 901 waves in the fade |
+| another period 1.2 s later | waits 3.9 s for the end of the fade, then sent |
+| `calm` | sent after 0.5 s |
+
+The plant refused no sea and the page gave no error.
+
+**Time.** The node does not change the late steps. The MiniPOC with the page at medium quality, 30 s in the sea
+`gate450`, one run each: 426 late steps of about 6000 with the node and 440 without it. These late steps
+are from the sea and the page. The plant step has 5 ms.

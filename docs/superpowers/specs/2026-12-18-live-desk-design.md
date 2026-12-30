@@ -365,6 +365,8 @@ The Sea card of WG changes the parameters of the node `fcs_waves`. HS has no sea
 gates publish the sea). For parity, a small node `hs_sea` holds the sea parameters (the fields
 of the sea design: spectrum, height, period, direction, spread, seed) and publishes `/fcs/sea`
 when one changes. The Sea card reads these parameters; a `SeaTable` has no such fields.
+Note 2026-12-30: built (`ros/src/hs_scene/hs_scene/sea_node.py`). The parameters are in the side bar. The
+Sea card shows the sea in use, from its waves, and not the parameters.
 
 ### 7.5 The hull
 

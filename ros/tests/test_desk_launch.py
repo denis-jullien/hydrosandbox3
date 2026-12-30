@@ -45,8 +45,9 @@ def test_the_launch_ends_when_the_scene_node_or_the_bridge_ends():
     actions = _actions()
     nodes = [a for a in actions if isinstance(a, Node)]
     handlers = [a for a in actions if isinstance(a, RegisterEventHandler)]
-    assert len(nodes) == 2 and len(handlers) == 2
-    for node, handler in zip(nodes, handlers, strict=True):
+    assert [n.node_executable for n in nodes] == ["scene", "foxglove_bridge", "sea"]
+    assert len(handlers) == 2  # the desk stays when the sea node ends
+    for node, handler in zip(nodes[:2], handlers, strict=True):
         event = handler.event_handler
         assert isinstance(event, OnProcessExit)
         assert event.matches(_Exited(node))
