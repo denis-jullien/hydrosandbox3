@@ -35,8 +35,8 @@ from hydrosandbox.sim import body, linear, statics
 from hydrosandbox.sim.appendages import appendage_loads, appendages
 from hydrosandbox.sim.engines import EngineStep
 from hydrosandbox.sim.propulsion import (
-    PROPELLER_OVER_POWER_KIND,
-    PROPELLER_POWER_LIMITED_KIND,
+    PROPELLER_MOTOR_LIMITED_KIND,
+    PROPELLER_OVER_MOTOR_KIND,
     propeller_items,
     propeller_loads,
 )
@@ -556,10 +556,10 @@ def test_a_trim_past_the_power_limit_is_the_free_trim_and_the_flight_is_limited(
     trim = _solve(weak).trim
     motor = weak.craft.part("prop", hs.Propeller)
     assert trim[motor.command] == pytest.approx(free[prop.command], rel=1e-9)
-    (line,) = [each for each in trim.health_lines if each.kind == PROPELLER_OVER_POWER_KIND]
-    assert line.number == pytest.approx(limit, rel=1e-6)
+    (line,) = [each for each in trim.health_lines if each.kind == PROPELLER_OVER_MOTOR_KIND]
     out = weak.sim.advance(weak.sim.state(trim), weak.sim.command(trim))
     load = out.loads.of(motor)
     assert load.power_w == pytest.approx(limit, rel=1e-9)
+    assert line.number == pytest.approx(trim[motor.command] - load.speed_revps, rel=1e-6)
     assert load.speed_revps < out[motor.speed] == trim[motor.command]
-    assert PROPELLER_POWER_LIMITED_KIND in {each.kind for each in out.health_lines}
+    assert PROPELLER_MOTOR_LIMITED_KIND in {each.kind for each in out.health_lines}

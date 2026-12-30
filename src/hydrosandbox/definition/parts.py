@@ -1592,13 +1592,14 @@ class OpenWater:
         return record
 
 
-def _power_rises(record: OpenWater) -> bool:
-    """True when the power `P ~ n^3 K_Q(U_a / (n D))` rises with the speed `n` at each `J` of
-    `j_range` where `K_Q > 0`: `dP/dn ~ n^2 (3 K_Q - J K_Q')`. It is read at 1001 points."""
+def _rises(record: OpenWater, power: int) -> bool:
+    """True when `n^power K_Q(U_a / (n D))` rises with the speed `n` at each `J` of `j_range` where
+    `K_Q > 0`: the torque for `power` 2, the shaft power for 3. The slope has the sign of
+    `power K_Q - J K_Q'`, a cubic. It is read at 1001 points."""
     j = np.linspace(*record.j_range, 1001)
-    a0, a1, a2, a3 = record.kq
-    kq = a0 + j * (a1 + j * (a2 + j * a3))
-    return bool(np.all((3.0 * a0 + j * (2.0 * a1 + j * a2) > 0.0) | (kq <= 0.0)))
+    kq = sum(a * j**k for k, a in enumerate(record.kq))
+    slope = sum((power - k) * a * j**k for k, a in enumerate(record.kq))
+    return bool(np.all((slope > 0.0) | (kq <= 0.0)))
 
 
 @dataclass(frozen=True)
@@ -1606,17 +1607,18 @@ class Propeller:
     """A propeller: a part and a thing that spins. `axis` is the thrust direction.
 
     `Propeller(name, position_m, diameter_m, *, limits_revps, axis=(1, 0, 0), on=None,
-    open_water=None, power_limit_w=None)`. `limits_revps` is the travel of its speed (rev/s),
-    low < high. The propeller owns its signal `speed` (rev/s) and its command `<name>_cmd`. With no
-    `axis` the thrust is along body +x (forward) in each craft file (`FORWARD`); a given `axis` is
-    in the axes of the craft file.
+    open_water=None, power_limit_w=None, torque_limit_nm=None)`. `limits_revps` is the travel of
+    its speed (rev/s), low < high. The propeller owns its signal `speed` (rev/s) and its command
+    `<name>_cmd`. With no `axis` the thrust is along body +x (forward) in each craft file
+    (`FORWARD`); a given `axis` is in the axes of the craft file.
 
     `open_water` is the record of its thrust curve (`OpenWater`). With None the propeller has no
     thrust and no torque in the simulator.
 
-    `power_limit_w` is the largest power that the motor gives at the shaft, W (None: no limit).
-    It needs `open_water`: the propeller turns at the speed where its power is the limit when
-    the speed of its actuator asks for more (`hydrosandbox.sim.propulsion`).
+    `power_limit_w` and `torque_limit_nm` are the largest power (W) and the largest torque (N m)
+    that the motor gives at the shaft (None: no limit). They need `open_water`: when the speed of
+    its actuator asks for more, the propeller turns at the speed where the first of the two is at
+    its limit (`hydrosandbox.sim.propulsion`).
 
     Coordinates: the axes of the craft file at zero joint angles; `on` moves the part (module
     docstring).
@@ -1631,6 +1633,7 @@ class Propeller:
     on: Joint | Mount | None = None
     open_water: OpenWater | None = None
     power_limit_w: float | None = None
+    torque_limit_nm: float | None = None
     declared_at: str = field(default_factory=caller_site, compare=False, repr=False)
 
     def __post_init__(self) -> None:
@@ -1651,19 +1654,21 @@ class Propeller:
         check_on(owner, self.on, site)
         if self.open_water is not None:
             check_type(owner, "open_water", self.open_water, OpenWater, site)
-        if self.power_limit_w is not None:
-            _set(self, "power_limit_w",
-                 check_positive(owner, "power_limit_w", self.power_limit_w, site))
+        for label, what, power in (("power_limit_w", "power", 3), ("torque_limit_nm", "torque", 2)):
+            value = getattr(self, label)
+            if value is None:
+                continue
+            _set(self, label, check_positive(owner, label, value, site))
             if self.open_water is None:
-                raise refused(owner, "power_limit_w needs the torque curve of open_water", site,
-                              field="power_limit_w")
-            if not _power_rises(self.open_water):
+                raise refused(owner, f"{label} needs the torque curve of open_water", site,
+                              field=label)
+            if not _rises(self.open_water, power):
                 raise refused(
                     owner,
-                    "the power of the kq of open_water does not rise with the speed at each J of "
-                    "j_range, so more than one speed can have the power power_limit_w",
+                    f"the {what} of the kq of open_water does not rise with the speed at each J of "
+                    f"j_range, so more than one speed can have the {what} {label}",
                     site,
-                    field="power_limit_w",
+                    field=label,
                 )
 
     @property

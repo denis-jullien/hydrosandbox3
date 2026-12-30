@@ -19,9 +19,9 @@ from hydrosandbox.sea.frame import SeaFrame
 from hydrosandbox.sim import body
 from hydrosandbox.sim.propulsion import (
     PROPELLER_ADVANCE_RATIO_KIND,
+    PROPELLER_MOTOR_LIMITED_KIND,
     PROPELLER_ON_JOINT_FRAME_KIND,
-    PROPELLER_OVER_POWER_KIND,
-    PROPELLER_POWER_LIMITED_KIND,
+    PROPELLER_OVER_MOTOR_KIND,
     PROPELLER_REVERSED_KIND,
     PROPELLER_STOPPED_KIND,
     carried_notes,
@@ -298,7 +298,7 @@ def test_the_motor_limit_lowers_the_speed_to_the_power_limit():
     assert load.advance_ratio == pytest.approx(6.0 / (n * 0.1))
     assert load.thrust_n == pytest.approx(RHO * n**2 * 1e-4 * _cubic(KT, load.advance_ratio))
     (line,) = lines
-    assert line.kind == PROPELLER_POWER_LIMITED_KIND and line.subject == ("prop",)
+    assert line.kind == PROPELLER_MOTOR_LIMITED_KIND and line.subject == ("prop",)
     assert line.number == pytest.approx(90.0 - n)
 
 
@@ -324,7 +324,7 @@ def test_a_power_limit_needs_a_torque_curve_and_one_crossing():
         _prop(power_limit_w=0.0)
     steep = hs.OpenWater(kt=KT, kq=(0.01, 0.0, 0.0, 0.05), j_range=(0.2, 1.6))
     _prop(open_water=steep, power_limit_w=1000.0)  # 3 KQ - J KQ' = 0.03: rises
-    with pytest.raises(InvalidDefinition, match="more than one"):
+    with pytest.raises(InvalidDefinition, match="does not rise"):
         _prop(open_water=hs.OpenWater(kt=KT, kq=(-0.01, 0.0, 0.0, 0.05), j_range=(0.2, 1.6)),
               power_limit_w=1000.0)
 
@@ -332,12 +332,12 @@ def test_a_power_limit_needs_a_torque_curve_and_one_crossing():
 def test_a_document_keeps_the_limits_and_leaves_them_out_when_there_are_none():
     plain = _vessel(_prop())
     text = str(to_document(plain))
-    assert "power_limit_w" not in text and "rate_limit" not in text
-    prop = _prop(power_limit_w=1000.0)
+    assert "power_limit_w" not in text and "torque_limit_nm" not in text and "rate_limit" not in text
+    prop = _prop(power_limit_w=1000.0, torque_limit_nm=2.5)
     vessel = hs.Craft("craft", [prop], body=BODY,
                       actuators=[hs.FirstOrder("motor", prop, 0.1, rate_limit=50.0)])
     back = from_document(to_document(vessel))
-    assert back.part("prop").power_limit_w == 1000.0 and back.actuators[0].rate_limit == 50.0
+    assert back.part("prop") == prop and back.actuators[0].rate_limit == 50.0
     assert identity(to_document(back)) == identity(to_document(vessel))
     assert identity(to_document(vessel)) != identity(to_document(plain))
 
@@ -351,8 +351,41 @@ def test_with_no_limit_applied_the_load_is_free_and_a_line_gives_the_power():
                                      {SPEED: 90.0}, RHO, limited=False)
     assert load[:5] == free[:5] and load.speed_revps == 90.0
     (line,) = lines
-    assert line.kind == PROPELLER_OVER_POWER_KIND and line.subject == ("prop",)
-    assert line.number == pytest.approx(free.power_w - 1000.0)
+    assert line.kind == PROPELLER_OVER_MOTOR_KIND and line.subject == ("prop",)
+    (held,), _ = _loads(_prop(power_limit_w=1000.0), nu, 90.0)
+    assert line.number == pytest.approx(90.0 - held.speed_revps)
     _, none = propeller_loads(propeller_items(vessel), frame_tree_of(vessel), nu, {},
                               {SPEED: 60.0}, RHO, limited=False)
     assert none == ()
+
+
+def test_the_torque_limit_acts_at_low_speed_and_the_power_limit_at_high_speed():
+    """The motor has the two limits; the lower speed of the two is used, and the line names the
+    limit that acts. They meet at `P / (2 pi Q)`: 1000 W and 2.5 N m at 63.7 rev/s."""
+    prop = _prop(power_limit_w=1000.0, torque_limit_nm=2.5)
+    names = []
+    for u in (0.0, 3.0, 6.0, 9.0):
+        (load,), (line, *_) = _loads(prop, (u, 0, 0, 0, 0, 0), 100.0)
+        (power,), _ = _loads(_prop(power_limit_w=1000.0), (u, 0, 0, 0, 0, 0), 100.0)
+        (torque,), _ = _loads(_prop(torque_limit_nm=2.5), (u, 0, 0, 0, 0, 0), 100.0)
+        assert torque.torque_nm == pytest.approx(2.5, rel=1e-9) or torque.speed_revps == 100.0
+        assert load.speed_revps == pytest.approx(min(power.speed_revps, torque.speed_revps))
+        assert load.power_w <= 1000.0 * (1 + 1e-9) and load.torque_nm <= 2.5 * (1 + 1e-9)
+        assert line.kind == PROPELLER_MOTOR_LIMITED_KIND
+        first = "torque" if load.speed_revps < 1000.0 / (2 * np.pi * 2.5) else "power"
+        assert f"its {first} limit" in line.text
+        names.append(first)
+    assert names[0] == "torque" and names[-1] == "power"
+
+
+def test_a_torque_limit_is_checked_as_the_power_limit():
+    with pytest.raises(InvalidDefinition, match="open_water"):
+        _prop(open_water=None, torque_limit_nm=2.5)
+    with pytest.raises(InvalidDefinition, match="torque_limit_nm"):
+        _prop(torque_limit_nm=-1.0)
+    # 2 KQ - J KQ' = 0.02 - 0.05 J^3 < 0 above J 0.74, 3 KQ - J KQ' = 0.03: the power rises, the
+    # torque does not.
+    steep = hs.OpenWater(kt=KT, kq=(0.01, 0.0, 0.0, 0.05), j_range=(0.2, 1.6))
+    _prop(open_water=steep, power_limit_w=1000.0)
+    with pytest.raises(InvalidDefinition, match="does not rise"):
+        _prop(open_water=steep, torque_limit_nm=2.5)

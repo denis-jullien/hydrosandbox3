@@ -10274,6 +10274,7 @@
     0.7682
    ],
    "power_limit_w": 5000.0,
+   "torque_limit_nm": 11.592,
    "type": "Propeller"
   },
   {

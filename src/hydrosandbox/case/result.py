@@ -209,7 +209,7 @@ class PropellerLoad(NamedTuple):
     `advance_ratio` is the `J` that the curve used (clipped to the range), or `nan` for a stopped
     propeller. `wrench_body` (6,) is the force and the moment about the body origin; it is zero
     for a stopped or a reversed propeller. `speed_revps` is the speed that the propeller turns at:
-    that of its actuator, or less when the motor is at its power limit."""
+    that of its actuator, or less when the motor is at a limit."""
 
     propeller: str
     thrust_n: float

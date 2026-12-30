@@ -20,13 +20,14 @@ record, with the constants of its hub and axis. `propeller_loads` gives their lo
   `J` gives a health line. With `n = 0` there is no force, `J` is `nan`, and the line says that
   the drag of a stopped propeller is not modelled. With `n < 0` there is no force and a line:
   a reversed propeller is outside the range.
-- Power limit (`Propeller.power_limit_w`): when the speed `n` of the actuator needs more power
-  than the limit, the propeller turns at the speed where `2 pi n Q` is the limit, and there is a
-  health line. This is the shaft balance of `lewandowski2004` eq. 3.96 (engine torque against
-  propeller torque) in its steady form, with a constant engine power at the limit (his section
-  7.3, "for turbines, the power is essentially constant"). Not modelled: the inertia of the
-  shaft, the friction, the torque limit of the motor. The speed state of the actuator stays the
-  reference of the drive: it is not lowered.
+- Motor limits (`Propeller.power_limit_w`, `Propeller.torque_limit_nm`): when the speed `n` of the
+  actuator needs more power or more torque than its limit, the propeller turns at the highest speed
+  where `2 pi n Q` and `Q` are within the limits, and there is a health line. This is the shaft
+  balance of `lewandowski2004` eq. 3.96 (engine torque against propeller torque) in its steady
+  form, with a constant engine power or a constant engine torque at the limit (his section 7.3
+  gives the two: turbines and diesel engines). Not modelled: the inertia of the shaft, the
+  friction, a change of the torque limit with the speed. The speed state of the actuator stays
+  the reference of the drive: it is not lowered.
 - The torque is not applied to the craft: the definition has no direction of rotation.
 - The thrust is not in the load of a joint that carries the propeller (`advance.JointLoad`; a
   limit of this build, ruling F13 of the plan `2026-11-27-force-balance`).
@@ -37,6 +38,7 @@ Body axes: a thrust has `force_x > 0` for a propeller with the axis `(1, 0, 0)`.
 
 from __future__ import annotations
 
+import math
 from collections.abc import Mapping
 from dataclasses import dataclass
 
@@ -124,21 +126,25 @@ def _curve_at(prop: Propeller, record: OpenWater, advance_speed: float, n: float
 
 
 _HALVINGS = 60
-"""The steps of the bisection of `_speed_at_power`: 2^-60 of the speed is below its last digit."""
+"""The steps of the bisection of `_speed_at_limit`: 2^-60 of the speed is below its last digit."""
 
 
-def _speed_at_power(prop: Propeller, record: OpenWater, advance_speed: float, n: float,
+def _speed_at_limit(prop: Propeller, record: OpenWater, advance_speed: float, n: float,
                     density_kgm3: float) -> float:
-    """The speed that the propeller turns at: `n`, or the speed below `n` where the shaft power is
-    `prop.power_limit_w`. There is one such speed: the definition refuses a curve with more
-    (`Propeller`)."""
-    if prop.power_limit_w is None:
+    """The speed that the propeller turns at: `n`, or the highest speed below `n` where the shaft
+    power and the torque are within the limits of the motor. The two rise with the speed: the
+    definition refuses another curve (`Propeller`)."""
+    if prop.power_limit_w is None and prop.torque_limit_nm is None:
         return n
-    limit = prop.power_limit_w / (2.0 * np.pi * density_kgm3 * prop.diameter_m**5)
+    scale = density_kgm3 * prop.diameter_m**5
+    torque = math.inf if prop.torque_limit_nm is None else prop.torque_limit_nm / scale
+    power = (math.inf if prop.power_limit_w is None
+             else prop.power_limit_w / (2.0 * np.pi * scale))
 
     def above(speed: float) -> bool:
         _, j = _curve_at(prop, record, advance_speed, speed)
-        return speed**3 * _cubic(record.kq, j) > limit
+        q = speed**2 * _cubic(record.kq, j)
+        return q > torque or speed * q > power
 
     if not above(n):
         return n
@@ -150,6 +156,15 @@ def _speed_at_power(prop: Propeller, record: OpenWater, advance_speed: float, n:
         else:
             low = middle
     return high
+
+
+def _limit_text(prop: Propeller, speed: float) -> str:
+    """The limit of the motor of `prop` that acts at the limited `speed`: below `P / (2 pi Q)` the
+    torque limit comes first, above it the power limit."""
+    power, torque = prop.power_limit_w, prop.torque_limit_nm
+    if torque is not None and (power is None or 2.0 * np.pi * speed * torque < power):
+        return f"its torque limit {torque:.4g} N m"
+    return f"its power limit {power:g} W"
 
 
 def _stopped(name: str, advance_ratio: float) -> PropellerLoad:
@@ -179,12 +194,14 @@ propeller. No number."""
 PROPELLER_REVERSED_KIND = Kind("propeller_reversed")
 """The kind of the line of a propeller at a negative speed (`propeller_loads`). Its subject: the
 propeller. Its number: the distance of the speed below 0, in rev/s."""
-PROPELLER_POWER_LIMITED_KIND = Kind("propeller_power_limited")
-"""The kind of the line of a motor at its power limit (`propeller_loads`). Its subject: the
-propeller. Its number: how far the speed of the propeller is below that of its actuator, rev/s."""
-PROPELLER_OVER_POWER_KIND = Kind("propeller_over_power")
-"""The kind of the line of a trim that needs more power than the motor gives (`propeller_loads` with
-`limited` False). Its subject: the propeller. Its number: the power past the limit, W."""
+PROPELLER_MOTOR_LIMITED_KIND = Kind("propeller_motor_limited")
+"""The kind of the line of a motor at its power or torque limit (`propeller_loads`). Its subject:
+the propeller. Its number: how far the speed of the propeller is below that of its actuator,
+rev/s."""
+PROPELLER_OVER_MOTOR_KIND = Kind("propeller_over_motor")
+"""The kind of the line of a trim that needs more than the motor gives (`propeller_loads` with
+`limited` False). Its subject: the propeller. Its number: how far its speed is above the speed
+that the motor can hold, rev/s."""
 PROPELLER_ADVANCE_RATIO_KIND = Kind("propeller_advance_ratio")
 """The kind of the line of an advance ratio outside the range of the open-water record
 (`propeller_loads`). Its subject: the propeller. Its number: the distance of `J` past the end of
@@ -204,8 +221,8 @@ def propeller_loads(
     limited: bool = True,
 ) -> tuple[tuple[PropellerLoad, ...], tuple[HealthLine, ...]]:
     """The loads of the propellers `items` (`propeller_items`), in their order, and the health
-    lines (`PROPELLER_STOPPED_KIND`, `PROPELLER_REVERSED_KIND`, `PROPELLER_POWER_LIMITED_KIND`,
-    `PROPELLER_OVER_POWER_KIND`, `PROPELLER_ADVANCE_RATIO_KIND`).
+    lines (`PROPELLER_STOPPED_KIND`, `PROPELLER_REVERSED_KIND`, `PROPELLER_MOTOR_LIMITED_KIND`,
+    `PROPELLER_OVER_MOTOR_KIND`, `PROPELLER_ADVANCE_RATIO_KIND`).
 
     `nu` (6,) is the body velocity, `angles` the joint angles, `speeds` the speed in rev/s
     of each propeller, by `propeller.speed`. A missing speed raises `KeyError`. `poses`: the
@@ -216,8 +233,8 @@ def propeller_loads(
     the advance speed, and the thrust is not in the joint load (`carried_notes`). Each
     `wrench_body` is read-only, and each stopped propeller has an array of its own.
 
-    `limited`: True (a flight) applies `Propeller.power_limit_w`. False (the trim and `linearize`)
-    gives the loads at the speeds as they are, and a line when a power is more than the limit: a
+    `limited`: True (a flight) applies the limits of the motor. False (the trim and `linearize`)
+    gives the loads at the speeds as they are, and a line when the motor cannot hold a speed: a
     trim finds the speed that the craft needs, and past the limit the thrust does not change with
     the command, so the trim would have no solution.
 
@@ -266,13 +283,12 @@ def propeller_loads(
             velocity = velocity - water[index]
         advance_speed = (1.0 - record.wake_fraction) * float(velocity @ axis)
         asked = n
-        turned = _speed_at_power(prop, record, advance_speed, asked, density_kgm3)
+        turned = _speed_at_limit(prop, record, advance_speed, asked, density_kgm3)
         n = turned if limited else asked
         if n < asked:
-            lines.append(PROPELLER_POWER_LIMITED_KIND.line(
-                f"propeller {prop.name}: the motor is at its power limit "
-                f"{prop.power_limit_w:g} W, so the propeller turns at {n:.3g} rev/s, not at "
-                f"{asked:.3g} rev/s",
+            lines.append(PROPELLER_MOTOR_LIMITED_KIND.line(
+                f"propeller {prop.name}: the motor is at {_limit_text(prop, turned)}, so the "
+                f"propeller turns at {n:.3g} rev/s, not at {asked:.3g} rev/s",
                 subject=(prop.name,), number=asked - n,
             ))
         low, high = record.j_range
@@ -286,11 +302,12 @@ def propeller_loads(
         thrust = density_kgm3 * n**2 * prop.diameter_m**4 * _cubic(record.kt, j)
         torque = density_kgm3 * n**2 * prop.diameter_m**5 * _cubic(record.kq, j)
         power = 2.0 * np.pi * n * torque
-        if prop.power_limit_w is not None and turned < n:
-            lines.append(PROPELLER_OVER_POWER_KIND.line(
-                f"propeller {prop.name}: this point needs {power:.4g} W at the shaft, more than "
-                f"the power limit {prop.power_limit_w:g} W of the motor; a flight does not hold it",
-                subject=(prop.name,), number=power - prop.power_limit_w,
+        if turned < n:
+            lines.append(PROPELLER_OVER_MOTOR_KIND.line(
+                f"propeller {prop.name}: this point needs {power:.4g} W and {torque:.4g} N m at "
+                f"{n:.3g} rev/s, but the motor is at {_limit_text(prop, turned)} from "
+                f"{turned:.3g} rev/s; a flight does not hold this point",
+                subject=(prop.name,), number=n - turned,
             ))
         wrench = Wrench._at(thrust * axis, hub).as_array()
         wrench.flags.writeable = False

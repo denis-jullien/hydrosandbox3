@@ -108,11 +108,16 @@ ELEVATOR_CENTRE_Y = 0.1435  # way A: the ends of the centre and the joints, P/de
 PANEL_LIMITS_DEG = (-20.0, 20.0)  # assumed: P/definition.py:65 ("mechanical travel")
 SERVO_TAU_S = 0.02  # assumed: P/definition.py:67 (the servo lag of fcs-sandbox)
 
+# The motor and its drive (P/definition.py:104-121). The ramp is that of the MiniPOC there.
+MOTOR_POWER_W = 5000.0  # the owner, 2026-11-05; assumed: taken at the shaft
+# The largest torque: 1.5 x pole pairs x flux linkage (Wb) x largest motor current (A), 11.6 N m
+# (P/definition.py:104-110: 3 pole pairs measured, 160 A the limit of the drive). Calculated, not
+# measured.
+MOTOR_TORQUE_NM = 1.5 * 3 * 0.0161 * 160.0
+SHAFT_RAMP_REVPS2 = 100.0  # assumed: P/definition.py:121
+
 # The propeller, measured on the scan (P/definition.py:93) and by the owner (D, Z:
 # P/definition.py:96, 103).
-# The motor and its drive (P/definition.py:115-121). The ramp is that of the MiniPOC there.
-MOTOR_POWER_W = 5000.0  # the owner, 2026-11-05; assumed: taken at the shaft
-SHAFT_RAMP_REVPS2 = 100.0  # assumed: P/definition.py:121
 SHAFT_AT_M = (-0.6587, 0.0, 0.7682)
 SHAFT_DIAMETER_M = 0.140
 BLADES = 3
@@ -203,7 +208,8 @@ def shaft() -> hs.Propeller:
     """The propeller, with the B-series open-water record."""
     record = hs.OpenWater(kt=KT, kq=KQ, j_range=J_RANGE, wake_fraction=WAKE_FRACTION)
     return hs.Propeller("shaft", SHAFT_AT_M, SHAFT_DIAMETER_M, limits_revps=SHAFT_LIMITS_REVPS,
-                        open_water=record, power_limit_w=MOTOR_POWER_W)
+                        open_water=record, power_limit_w=MOTOR_POWER_W,
+                        torque_limit_nm=MOTOR_TORQUE_NM)
 
 
 def craft(p: hs.Params) -> hs.Craft:

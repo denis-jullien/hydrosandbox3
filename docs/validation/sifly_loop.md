@@ -273,7 +273,8 @@ Correction to design 8.1 (found in plan Task 7): design 8.1 says that the reduce
 ramp of 100 rev/s^2 and a 5 kW limit". The reduced model has the ramp (`Shaft.ramp`) but no
 power limit: the 5 kW limit `MOTOR_POWER_W` is in the FS2 plant only (`sifly.cad.definition`,
 `power_limit_w`). So: the ramp is in the reduced model, the power limit in the FS2 plant, and
-neither is in HS.
+neither is in HS. Note 2026-12-30: HS has the two limits and a torque limit now (`sifly.md`, "The motor
+limits").
 
 ## 4. The trim check (design 8.1, plan Task 8)
 

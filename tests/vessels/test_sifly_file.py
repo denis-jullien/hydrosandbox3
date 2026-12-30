@@ -153,6 +153,7 @@ def test_the_names(loaded):
     assert [a.rate_limit for a in craft.actuators] == [None, None, 100.0]
     shaft = craft.part("shaft", hs.Propeller)
     assert shaft.limits_revps == (0.0, 90.0) and shaft.power_limit_w == 5000.0
+    assert shaft.torque_limit_nm == pytest.approx(11.592)
     assert {str(control) for control in craft.controls()} == {
         "elevator_p_cmd", "elevator_s_cmd", "shaft_cmd"}
     assert craft.part("a121_left", hs.HeightRadar).position_m == (0.0, -0.15, 0.0)

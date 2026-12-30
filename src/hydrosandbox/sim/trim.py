@@ -457,7 +457,7 @@ def terms_of(
     `pose`: the pose against calm water, or in a sea the plane of the sea step (None with
     `free_surface` `"none"`): with a pose and the section tables the strut drag at the
     waterline is in `struts` (free-surface design 5.6). `sea`: the sea of the step or None
-    (calm water): it goes to the three load functions. `limited`: apply the power limits of the
+    (calm water): it goes to the three load functions. `limited`: apply the limits of the
     motors (`propeller_loads`): True for a flight, False for the trim and `linearize`. Internal.
     """
     joints = _joints_of(context, angles)
@@ -486,7 +486,7 @@ def with_terms(
     pose: Pose | None = None,
 ) -> NDArray[np.float64]:
     """`wrench` (6,) plus the terms of `terms_of` at `nu`, `angles`, `speeds` and the pose
-    against calm water `pose` (None with `"none"`) (`Terms.add_to`), with no power limit.
+    against calm water `pose` (None with `"none"`) (`Terms.add_to`), with no motor limit.
     With no record no term is added and `wrench` is given back with the same values. The health
     lines of `propeller_loads` are not kept: those of the trim point are in `Trim.health_lines`.
     Internal: for `TrimProblem.residual` and `linearize`."""

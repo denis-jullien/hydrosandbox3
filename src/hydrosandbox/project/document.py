@@ -181,7 +181,7 @@ identity keeps `"limits": null`. A field that came later with a default (`rate_l
 so that no saved identity moves."""
 
 _LEFT_OUT: Mapping[type, frozenset[str]] = MappingProxyType({
-    Propeller: frozenset({"open_water", "power_limit_w"}),
+    Propeller: frozenset({"open_water", "power_limit_w", "torque_limit_nm"}),
     Foil: frozenset({"sections", "source", "panels", "end_gap_m"}),
     Strut: frozenset({"sections", "source", "end_gap_m", "faired_ends"}),
     Flap: frozenset({"span_m", "elements"}),
@@ -193,7 +193,7 @@ _LEFT_OUT: Mapping[type, frozenset[str]] = MappingProxyType({
 })
 """The fields that `to_document` leaves out at their default value (for a field of `_ABSENT`: at
 the value of that table; the document rule): a
-propeller with no open-water record or no power limit, a typed part (no `source`), a part with
+propeller with no open-water record or no motor limit, a typed part (no `source`), a part with
 a source (no `sections`), a foil with no moving panel, a foil or a strut with no `end_gap_m`,
 a strut with no `faired_ends`, a flap with no
 `span_m` and no `elements`, a solve with the default sampling, lift and free-surface settings,
@@ -1019,6 +1019,7 @@ _PART_LAYERS: Mapping[str, Mapping[str, tuple[str, ...]]] = MappingProxyType({
         "on": (_MECHANISM, _PROPULSION),
         "open_water": (_PROPULSION,),
         "power_limit_w": (_PROPULSION,),
+        "torque_limit_nm": (_PROPULSION,),
     }),
     "PointMass": MappingProxyType({
         "name": (_MECHANISM, _MASS),

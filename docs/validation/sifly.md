@@ -409,7 +409,7 @@ there.
 | L3 | No wing-body interference at the pod | none |
 | L4 | Tip loss at the mast foot (to the pod axis, no source) | R-6 |
 | L5 | No pod lift or moment | none |
-| L6 | The shaft ramp and the power limit are in the model ("The motor limits" below). Not modelled: the torque limit of the motor (about 11.6 N m, `definition.py:104-110`), the inertia of the shaft, the torque reaction in roll | R-5 |
+| L6 | The shaft ramp, the power limit and the torque limit are in the model ("The motor limits" below). Not modelled: the inertia of the shaft, the torque reaction in roll | R-5 |
 | L7 | Wake fraction 0 (no source) | none |
 | L8 | Trim in straight flight only | none |
 | L9 | Servo: first order, tau 0.02 s, no rate limit; a step above about 9.2 deg gives a first rate above 462 deg/s | R-5 |
@@ -441,6 +441,7 @@ in design section 10.
 | ESC tau | 0.1 s | `definition.py:120` | assumed |
 | Shaft ramp | 100 rev/s2 | `definition.py:121` | assumed |
 | Motor power, taken at the shaft | 5 kW | `definition.py:117` | assumed |
+| Motor torque | 11.6 N m | `definition.py:104-110` | calculated from the motor current, not measured |
 | Platform mass | 30 kg | `definition.py:22` | assumed |
 | Platform inertia | diag(2.461, 7.331, 6.164) kg m2 | `definition.py:26` | no origin |
 | Ballast | 7 kg at (0.7, 0, -0.1471) m | `definition.py:30-31` | assumed |
@@ -545,25 +546,25 @@ long enough for 1 m/s, so it has more rows. This solve is not for real time belo
 
 ## The motor limits
 
-Date: 2026-12-30. The propeller has `power_limit_w=5000` and the actuator `esc` has `rate_limit=100`
-(rev/s2). The runs use the plant of `plant_take_off.py`.
+Date: 2026-12-30. The propeller has `power_limit_w=5000` and `torque_limit_nm=11.592`, and the
+actuator `esc` has `rate_limit=100` (rev/s2). The runs use the plant of `plant_take_off.py`.
 
 - **The take-off does not change.** The cases `calm` and `sea1` of the section above give the same
-  tables with and without the limits. The shaft asks for 2.2 kW at most, and its command goes up slower than
-  the ramp.
+  tables with and without the ramp and the power limit. The shaft asks for 2.2 kW and 7.5 N m at most, so
+  the torque limit does not act. The command goes up slower than the ramp.
 - **Full throttle changes much.** From the level trim at 6 m/s, the shaft command goes to 90 rev/s and the
   elevators stay:
 
-| Time, s | Speed without, m/s | Power without, kW | Speed with, m/s | Power with, kW | Thrust with, N |
-| --- | --- | --- | --- | --- | --- |
-| 0.10 | 6.82 | 8.5 | 6.16 | 1.9 | 201 |
-| 0.30 | 9.94 | 12.9 | 7.32 | 5.0 | 407 |
-| 0.50 | 11.76 | 8.9 | 8.45 | 5.0 | 381 |
+| Time, s | No limits: speed, m/s | Power, kW | Ramp and power: speed, m/s | Torque, N m | All limits: speed, m/s | Power, kW | Torque, N m |
+| --- | --- | --- | --- | --- | --- | --- | --- |
+| 0.10 | 6.82 | 8.5 | 6.16 | 6.3 | 6.16 | 1.9 | 6.3 |
+| 0.30 | 9.94 | 12.9 | 7.32 | 12.5 | 7.26 | 4.5 | 11.6 |
+| 0.50 | 11.76 | 8.9 | 8.45 | 12.0 | 8.30 | 4.7 | 11.6 |
 
+- **The torque limit acts first, then the power limit.** They meet at 68.6 rev/s, here near 9 m/s.
 - **The trims do not change** (10 and 11 m/s compared, same shaft speed). The trim and `linearize` do not
-  apply the limit. A trim that needs more than 5 kW gets a health line, and a flight does not hold it.
-- **The torque is still too high at low speed.** With the limits, full throttle gives up to 13.3 N m. The
-  motor current gives about 11.6 N m (FS2 `definition.py:104-110`; a calculated value, not measured).
+  apply the limits. A trim that needs more than the motor gives gets a health line, and a flight does not
+  hold it.
 
 ## What has no source
 

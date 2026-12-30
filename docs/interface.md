@@ -226,7 +226,7 @@ and `hs.write_params`).
   - `classmethod load(folder: str | Path, *, files_from: str | Path | None = None) -> Project`
   - `def save(self, folder: str | Path) -> None`
   - `property id: str`
-- `class Propeller(name: str, position_m: Vec3, diameter_m: float, *, limits_revps: tuple[float, float], axis: Vec3 = (1.0, 0.0, 0.0), on: Joint | Mount | None = None, open_water: OpenWater | None = None, power_limit_w: float | None = None, declared_at: str = <factory>)`
+- `class Propeller(name: str, position_m: Vec3, diameter_m: float, *, limits_revps: tuple[float, float], axis: Vec3 = (1.0, 0.0, 0.0), on: Joint | Mount | None = None, open_water: OpenWater | None = None, power_limit_w: float | None = None, torque_limit_nm: float | None = None, declared_at: str = <factory>)`
   - `property speed: Signal`
   - `property command: Control`
 - `class Quantity(name: str, size: int = 1, unit: str | None = None)`

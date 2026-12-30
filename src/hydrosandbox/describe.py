@@ -234,8 +234,9 @@ def describe(craft: Craft, solve: Solve | None = None, *, store: Store | None = 
 
 def _part_row(part: Part) -> dict[str, Any]:
     """The row of a part. A foil with moving panels has `panels`, a strut with a fairing has
-    `faired_ends` and a propeller with a motor limit has `power_limit_w`; another
-    part has no such key, so the row of a craft with none does not change."""
+    `faired_ends` and a propeller with a motor limit has `power_limit_w` or
+    `torque_limit_nm`; another part has no such key, so the row of a craft with none does not
+    change."""
     row: dict[str, Any] = {
         "name": part.name,
         "type": type(part).__name__,
@@ -253,6 +254,8 @@ def _part_row(part: Part) -> dict[str, Any]:
         row["faired_ends"] = list(part.faired_ends)
     if isinstance(part, Propeller) and part.power_limit_w is not None:
         row["power_limit_w"] = part.power_limit_w
+    if isinstance(part, Propeller) and part.torque_limit_nm is not None:
+        row["torque_limit_nm"] = part.torque_limit_nm
     return row
 
 

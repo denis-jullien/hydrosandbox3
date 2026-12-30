@@ -58,7 +58,8 @@ def full(*, chord_m=0.1, rake_limits=(-0.2, 0.2), battery_kg=4.0, kt=(0.5, -0.3,
     battery = hs.PointMass("battery", mass_kg=battery_kg, position_m=(-0.8, 0.0, 0.3), on=rake)
     prop = hs.Propeller("prop", (-0.3, 0.0, 0.62), 0.1, limits_revps=(0.0, 50.0), on=fuselage,
                         open_water=hs.OpenWater(kt=kt, kq=(0.05, -0.03, 0.0, 0.0),
-                                                j_range=(0.2, 1.2)), power_limit_w=900.0)
+                                                j_range=(0.2, 1.2)), power_limit_w=900.0,
+                        torque_limit_nm=5.0)
     parts = [foil, mast, elevator, pod, battery, prop]
     if radar:
         parts.append(hs.HeightRadar("radar", (0.5, 0.0, radar_z_m), on=fuselage))
@@ -316,6 +317,7 @@ _FIELD_LAYERS: dict[str, frozenset[str]] = {
     "Propeller.axis": frozenset({"propulsion"}),
     "Propeller.open_water.*": frozenset({"propulsion"}),
     "Propeller.power_limit_w": frozenset({"propulsion"}),
+    "Propeller.torque_limit_nm": frozenset({"propulsion"}),
     # Mass: the body (above), the point masses.
     "PointMass.name": frozenset({"mass", _ON_FRAME}),
     "PointMass.mass_kg": frozenset({"mass"}),
