@@ -649,6 +649,29 @@ def _made_steps(outs: list[DeviceStepOutput | DeviceStepFault]) -> list[int]:
             and PRECONDITIONER_MADE_AGAIN_KIND not in _kinds(out)]
 
 
+@pytest.mark.gpu
+def test_blocks_made_early_leave_no_step_that_runs_again(gpu, monkeypatch):
+    # The same march as `test_a_crossing_march_up_and_down_stays_in_the_band` (there steps 10 and
+    # 32 run again): the residual of the step before is above EARLY_BAND, so these steps make each
+    # block before their solve. A state read back after the step before has the same bits.
+    poses, nus = _crossing_back()
+    outs = _recorded(monkeypatch)
+    engine = _engine()
+    device = engine.march(nus, [{}] * len(poses), poses=poses)
+    assert _rebuilt_steps(device.health_lines) == []
+    assert np.all(device.residual <= RESIDUAL_BAND), device.residual
+    assert outs[10].blocks_made == len(_lay().group_frames)
+    state = engine.new_state()
+    engine.march(nus[:10], [{}] * 10, state=state, poses=poses[:10])
+    other = _engine()
+    back = other.state_from_host(*engine.host_state(state))
+    a = engine.step(state, nus[10], {}, pose=poses[10])
+    b = other.step(back, nus[10], {}, pose=poses[10])
+    assert isinstance(a, DeviceStepOutput) and isinstance(b, DeviceStepOutput)
+    assert a.blocks_made == b.blocks_made == len(_lay().group_frames)
+    assert a.part_wrench.tobytes() == b.part_wrench.tobytes()
+
+
 CROSS_REBUILDS = [10]
 """The steps of the crossing march that run again (the solve missed the band; the second run
 makes each block of the preconditioner from the device matrix of the step). Measured with the
@@ -663,7 +686,7 @@ preconditioner (2026-12-13): 1, 2 and 2 blocks; step 10 made the 3 blocks in its
 
 
 @pytest.mark.gpu
-def test_a_crossing_march_makes_the_preconditioner_again(gpu, monkeypatch):
+def test_a_crossing_march_makes_the_preconditioner_again(gpu, monkeypatch, no_early_blocks):
     # Design of the device preconditioner, section 3: a step whose dry set changed makes the
     # blocks of the changed groups again before its solve (no second run); a step whose solve
     # misses RESIDUAL_BAND runs again and makes each block from the device matrix of the step.
@@ -717,7 +740,7 @@ def _crossing_back() -> tuple[list[Pose], np.ndarray]:
 
 
 @pytest.mark.gpu
-def test_a_crossing_march_up_and_down_stays_in_the_band(gpu, monkeypatch):
+def test_a_crossing_march_up_and_down_stays_in_the_band(gpu, monkeypatch, no_early_blocks):
     # Final review of stage 5 decisions, item 2: the crossing march of
     # `test_a_crossing_march_makes_the_preconditioner_again` only rises. Here it goes down again
     # through the plane: each step is in RESIDUAL_BAND with no residual line, and steps run again
@@ -801,7 +824,7 @@ def test_a_miss_that_the_rebuild_cannot_fix_runs_again_one_time(gpu, monkeypatch
 
 
 @pytest.mark.gpu
-def test_a_step_that_ran_again_gives_the_bits_of_one_run_with_its_preconditioner(gpu):
+def test_a_step_that_ran_again_gives_the_bits_of_one_run_with_its_preconditioner(gpu, no_early_blocks):
     # The step that runs again (hold, the blocks made again from the device matrix, second run)
     # gives the bits of one run of the same step with the preconditioner, the dry set and the
     # place that the repair left in the state: the first run leaves no trace.
@@ -835,7 +858,7 @@ def test_a_step_that_ran_again_gives_the_bits_of_one_run_with_its_preconditioner
 
 
 @pytest.mark.gpu
-def test_a_state_read_back_keeps_the_place_of_its_preconditioner(gpu, monkeypatch):
+def test_a_state_read_back_keeps_the_place_of_its_preconditioner(gpu, monkeypatch, no_early_blocks):
     # The host form keeps `preconditioned_at`: a state read back at the pose of its
     # preconditioner does not run a missed step again, as the live state (each step misses here:
     # a block that cannot be inverted, as in
@@ -905,7 +928,7 @@ def test_the_hold_takes_a_finite_residual_above_the_band_only(gpu):
 
 
 @pytest.mark.gpu
-def test_a_state_read_back_after_a_rebuild_steps_to_the_same_bits(gpu):
+def test_a_state_read_back_after_a_rebuild_steps_to_the_same_bits(gpu, no_early_blocks):
     # The host form keeps the preconditioner and the dry set made in the second run of a step
     # (plan ruling P8, ruling I1) and in a step that made a block again: the state read back
     # steps to the same bits, also at a step that runs again.
@@ -1112,7 +1135,7 @@ class _Broken(Exception):
 
 @pytest.mark.gpu
 @pytest.mark.parametrize("run", ["first", "second"])
-def test_a_step_that_raises_leaves_no_preconditioner_of_its_own(gpu, monkeypatch, run):
+def test_a_step_that_raises_leaves_no_preconditioner_of_its_own(gpu, monkeypatch, run, no_early_blocks):
     # Fix round 1 of task 2 (review, Important 1). A step that raises after its graph made
     # blocks: "first", the wait after the first run of the step CROSS_MADE[0] (a block made by
     # a dry-set change); "second", the second run of the step CROSS_REBUILDS[0] (each block
@@ -1407,7 +1430,7 @@ def _new_engine() -> DeviceEngine:
 
 
 @pytest.mark.gpu
-def test_a_captive_case_does_not_depend_on_the_cases_before_it(gpu, monkeypatch):
+def test_a_captive_case_does_not_depend_on_the_cases_before_it(gpu, monkeypatch, no_early_blocks):
     lay = _lay()
     rest = lay.geometry({})
     foil = lay.ring_part == lay.part_names.index("front_foil")

@@ -639,7 +639,7 @@ def _crossing(steps: int) -> tuple[list[Pose], NDArray[np.float64], tuple[SeaSte
 
 
 @pytest.mark.gpu
-def test_a_step_with_a_sea_that_ran_again_ran_the_sea_graph(gpu):
+def test_a_step_with_a_sea_that_ran_again_ran_the_sea_graph(gpu, no_early_blocks):
     # The step `HELD_STEP` of the crossing march in the sea SIXTEEN holds and runs again (the
     # second run makes each block from the device matrix of the step). It gives the bits of one
     # run of the sea graph of a copy of the state taken before that step, with the

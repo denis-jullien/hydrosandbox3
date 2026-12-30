@@ -952,7 +952,30 @@ search the pivot (one thread before). The result has the same bits.
 
 The height of the two crafts is equal at each step of the flights with no page (largest difference 0).
 
-**Open.** The one late step (at 2.875 s) is at the same time in the two flights. Its cause was not
-looked for. Not measured: the laptop.
+**The last late step.** A step whose residual is above 1e-5 runs a second time with all blocks made
+again (trigger 2). In the crash this occurs one time, at 2.86 s, in each flight with the page. The
+residual goes up before it: 3.7e-6 to 9.5e-6 in the six steps before. So a step with a residual above
+0.2 of the band and no block made now makes the next step make all blocks (trigger 3). The factor is a
+choice, from this table (flights with no page; 6 s in waves with the command of the trim held):
 
-Scripts: `~/claude-scratch/2026-12-30/late/` (`steps.py`, `blocks.py`, `bench.py`).
+| Steps that run a second time | No trigger 3 | 0.5 of the band | 0.2 of the band | 0.1 of the band |
+|---|---|---|---|---|
+| POC crash, 4 s | 1 | 0 | 0 | 0 |
+| MiniPOC landing, 5 s | 4 | 3 | 0 | 0 |
+| POC, waves 1.0 m, 5 s | 3 | | 0 | |
+| MiniPOC, waves 0.1 m, 2 s | 8 | | 2 | |
+
+The cost is small: 30 steps with a block made in place of 29 (POC, waves), 61 in place of 60
+(MiniPOC, waves). The mean step time does not go up.
+
+| POC crash with the page, 2 flights each | No trigger 3 | Trigger 3 |
+|---|---|---|
+| Late steps | 1 and 1 | 0 and 0 |
+| Steps that run a second time | 1 and 1 | 0 and 0 |
+| Largest step, ms | 12.4 and 13.0 | 11.1 and 10.8 |
+
+In one of the two flights with no trigger 3, the late step was a different one (2.45 s, 12.4 ms).
+So the margin is small: a step that makes the large POC block takes up to 11 ms with the page.
+Not measured: the laptop.
+
+Scripts: `~/claude-scratch/2026-12-30/late/` (`steps.py`, `blocks.py`, `bench.py`, `resid.py`, `sea.py`).

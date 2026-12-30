@@ -242,7 +242,8 @@ def test_the_march_reads_the_circulation_of_the_step_before(gpu):
 
 
 @pytest.mark.gpu
-def test_a_crossing_march_with_the_wave_part_and_coupled_lift_runs_again_with_no_trace(gpu):
+def test_a_crossing_march_with_the_wave_part_and_coupled_lift_runs_again_with_no_trace(
+        gpu, no_early_blocks):
     # Final review of stage 5 decisions, item 3: the tests of the rebuild on a missed band
     # (decision D-a) in `test_cut_twin` use "image" only. The crossing march of
     # `test_cut_twin` with "wave" and lift "coupled" (part B): each step ends in RESIDUAL_BAND,

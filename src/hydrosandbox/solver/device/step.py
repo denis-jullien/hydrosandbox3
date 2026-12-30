@@ -100,12 +100,18 @@ preconditioner of step 0 left `RESIDUAL_BAND` (1e-5) up to 1.0e-1 (measured 2026
 graph has one launch `precond.launch_block_inverse` after `surface.launch_dry_matrix` (the
 matrix of the step is complete) and before part A, the right side and the solve. It makes the
 own block of a group again from the device matrix of the step (fp32, Gauss-Jordan with a row
-pivot; a block that it cannot invert is the identity) on one of two triggers:
+pivot; a block that it cannot invert is the identity) on one of three triggers:
 
 - trigger 1, in each step: the device keeps, with the preconditioner, the dry set at which it
   was made (`BlockInverse.made_dry`). A group whose dry flags differ from those of the step
   gets its block again. A group with no difference is not touched, so a march with no dry-set
   change keeps its bits. This gives no health line;
+- trigger 3, before the band is missed: when the residual of a step is above `EARLY_BAND` (0.2 of
+  the band) and the step made no block, the dry set of the state becomes -1 for each ring, so the
+  next step makes each block again (the state keeps the mark in its host form). The residual goes
+  up over some steps as a group moves near the plane, and a step that runs two times is the
+  longest one. This gives no health line. The value has no source (designer); cost if wrong: a
+  block made too early, or a step that runs two times;
 - trigger 2, the repair of a missed band: the graph has `_step_kernels.hold_on_band` after the
   last launch that writes the fault flag: when the residual of the solve is finite and above
   `RESIDUAL_BAND` and the step has no fault, it sets the flag `HOLD`, and the commit (and the
@@ -406,6 +412,10 @@ from hydrosandbox.solver.surface import (
 )
 from hydrosandbox.solver.ventilation import AIR_PASSES, AirInput
 
+EARLY_BAND = 0.2 * RESIDUAL_BAND
+"""A residual above this value (and in the band) makes the next step make each block of the
+preconditioner again (module docstring, trigger 3; designer, no source)."""
+
 RESIDUAL_LINE = "solve residual {value:.1e} above 1e-05"
 """The health line of a step whose relative residual is above `RESIDUAL_BAND` (decision 5), or
 not a number."""
@@ -549,7 +559,8 @@ class DeviceState:
       misses keeps `RESIDUAL_LINE`).
     - `preconditioner_dry`: the dry set (R,) int32 (1 dry, 0 wet) at which `preconditioner` was
       made, read-only, or None (with a preconditioner, the device then makes each block again
-      at the next step). The three values travel together: in a copy, in the host form and when
+      at the next step). It is -1 for each ring after a step that trigger 3 marked: the next
+      step makes each block. The three values travel together: in a copy, in the host form and when
       the engine puts the preconditioner of this state on the device.
     - `wake_fault`, `on_plane`: what the wake phase of the last step found, when the caller took
       its loads early (module docstring, "the early finish"): True for a wake that is not finite,
@@ -930,6 +941,8 @@ class DeviceEngine:
         if self._cut is not None:
             self._cut_offset = self._flags
             self._flags += cut_values(dl)
+        # The dry set of a state whose next step makes each block (module docstring, trigger 3).
+        self._make_all = read_only(np.full(layout.ring_part.shape[0], -1), np.int32)
         # The blocks of the preconditioner made again on the device (module docstring): only
         # with the cut; one value for each rigid group in the packed output, after those of the
         # cut.
@@ -1555,6 +1568,8 @@ class DeviceEngine:
             state.preconditioner = preconditioner
             state.preconditioned_at = preconditioned_at
             state.preconditioner_dry = preconditioner_dry
+        elif self._blocks is not None and residual > EARLY_BAND:
+            state.preconditioner_dry = self._make_all
         state.no_wake_said = state.no_wake_said or no_wake
         state.last_angles = pending.angles
         state.last_poses = pending.poses
@@ -1623,6 +1638,8 @@ class DeviceEngine:
                 else:
                     self._blocks.made_dry.assign(wanted_dry)
             self._preconditioner = wanted
+        elif wanted_dry is self._make_all and self._blocks is not None:
+            self._blocks.made_dry.fill_(-1)
         return made, made_dry
 
     def _open_gate(self, open_: bool) -> None:
