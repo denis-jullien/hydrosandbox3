@@ -1291,3 +1291,36 @@ google-chrome --ozone-platform=x11 --use-angle=vulkan --enable-features=Vulkan -
 
 For `desk_gate.py`, put the flags in `HS_CHROME_FLAGS`. These flags give no WebGL2 context, thus
 the attitude visualizer is empty and the gate writes "void: software or no renderer".
+
+### 8.5 A cheaper page with the same picture (2026-12-30)
+
+RTX 5060 Ti, page at medium quality, viewer 898 x 930, the MiniPOC in flight for 12 s, GPU
+timestamps of each WebGPU pass. The values are the GPU time of a frame in ms, the mean over the
+frames. One run for each cell.
+
+| Pass | 450 components, before | after | calm, before | after |
+| --- | --- | --- | --- | --- |
+| scene with the water | 1.82 | 0.42 | 0.39 | 0.39 |
+| grid of the sea | none | 0.13 | none | none |
+| the two wake bands, first pass | 0.37 | 0.29 | | |
+| all passes | 4.27 | 2.80 | 2.63 | 2.69 |
+
+The calm water has no gain: the sum of the components was the cost, and a calm sea has none.
+The time of the spray changes with the flight (how long the struts are in the water).
+
+- **Grid of the sea** (`waves/grid.ts`). One compute pass a frame puts the height of the sea on 256,
+  512 or 1024 nodes a side around the vessel. The water, the wake and the spray read it with a cubic
+  B-spline. Against the sum of all components: height within 0.1 % of Hs, slopes within 1 % (rms). A wave
+  shorter than 3.7 cells is not on the grid (at 1024 nodes: 0.62 m) and is summed as before, and so is
+  a sea with less than 16 components. 3.7 and 16 are choices, with no source.
+- **Wake.** The transforms of the strut band had two complex lanes and one was empty. Now they have one.
+- **Spray repair.** The spray oscillated at 30 frames/s and exploded after a very short frame. Causes: the
+  surface tension used the time of the whole frame, the density correction had no limit in a short
+  sub-step, new rows were placed for a different frame time than the particles before them, and the
+  artificial pressure was too large. `desk/scripts/spray_bench.py`, rms of the sideways speed (a free
+  flight has 0.07 m/s): before 0.20 m/s at 60 frames/s, 0.50 at 30, and single particles to 5.9 with one
+  very short frame in ten; after 0.08 to 0.10 at the six patterns of frame time, single particles to
+  0.5. The width of the sheet at 30 frames/s: 64 mm before, 5 mm after. **This changes the picture: the
+  spray is narrower.**
+
+Not measured: the laptop, and the POC with the page.

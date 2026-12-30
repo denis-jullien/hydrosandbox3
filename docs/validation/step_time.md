@@ -919,6 +919,7 @@ each 0.25 s. "Full" is `plant_sensors.py` (hydraulics and six radars).
 At 16.67 ms with 5-5-2-3 one gate fails: `step_ratio` of the front foil at 35 kt, 2.067 (limit 2).
 With 4 rings the ring behind the hinge is too long at 15 kt (0.446, limit 0.5). These flights had
 wider limits. Not measured: 15 and 35 kt in flight, turns, a flight with a controller.
+Decision of Denis, 2026-12-30: the time step of the POC stays 12.5 ms.
 
 The GPU time of a step by kernel, us (`nsys.sh`): MiniPOC 1410, of it the wake sums 654 (the two
 that move the free wake 398); POC 2510, of it 1174 (644).
