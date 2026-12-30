@@ -1,19 +1,18 @@
 import { describe, expect, it } from 'vitest';
-import { finishKernels } from './sim';
-import { tensionWGSL } from './wgsl';
+import { SUBSTEP_S, correctionShare, substepsFor } from './sim';
 
-describe('the spray solver’s finish pass per substep', () => {
-    it('XSPH every substep; with surface tension, the normals and the tension on the last substep only', () => {
-        expect(finishKernels(0, 3, true)).toEqual(['velFromPos', 'xsph', 'finalize']);
-        expect(finishKernels(1, 3, true)).toEqual(['velFromPos', 'xsph', 'finalize']);
-        expect(finishKernels(2, 3, true)).toEqual(['velFromPos', 'xsphNormals', 'tension', 'finalize']);
-        expect(finishKernels(0, 1, true)).toEqual(['velFromPos', 'xsphNormals', 'tension', 'finalize']);
-        expect(finishKernels(0, 2, false)).toEqual(['velFromPos', 'xsph', 'finalize']);
-        expect(finishKernels(1, 2, false)).toEqual(['velFromPos', 'xsph', 'finalize']);
+describe('the sub-steps of the spray solver', () => {
+    it('at most 1/240 s each, whatever the frame time and the speed', () => {
+        expect(substepsFor(1 / 240)).toBe(1);
+        expect(substepsFor(1 / 60)).toBe(4);
+        expect(substepsFor(1 / 30)).toBe(8);
+        expect(substepsFor(1 / 144)).toBe(2);
+        expect(substepsFor(0.0004)).toBe(1);
     });
-
-    it("the tension's impulse spans the frame (P.e.w, the frame's dt), not one substep (P.a.x)", () => {
-        expect(tensionWGSL).toContain('P.e.w * acc');
-        expect(tensionWGSL).not.toContain('P.a.x * acc');
+    it('a short step takes a share of the density correction as dt²: the speed it gives goes to zero with the step', () => {
+        expect(correctionShare(SUBSTEP_S)).toBe(1);
+        expect(correctionShare(SUBSTEP_S / 2)).toBeCloseTo(0.25, 12);
+        const speed = (dt: number) => correctionShare(dt) / dt;
+        expect(speed(0.0004)).toBeLessThan(speed(SUBSTEP_S) / 10);
     });
 });

@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { DEFAULTS, SPAWN_K_WGSL, activeCells, calibrate, substepsFor } from './sim';
+import { DEFAULTS, SPAWN_K_WGSL, activeCells, calibrate } from './sim';
 import { SPAWN_K } from '../../sheet';
 
 describe('Particles4All lattice calibration', () => {
@@ -26,17 +26,8 @@ describe('Particles4All lattice calibration', () => {
 });
 
 describe('solver defaults', () => {
-    it('one constraint iteration per sub-step (many sub-steps; the spray is sparse)', () => {
+    it('one constraint iteration per sub-step (the spray is sparse)', () => {
         expect(DEFAULTS.iterations).toBe(1);
-    });
-    // Measured live (fixed 1/60 s load, ~5.4k particles, 6 m/s): 0.6 h → 9 sub-steps, 2.75 ms of GPU a
-    // frame; 1.0 h → 6, 1.88 ms (−32 %), no runaway particle (none over 8 m/s, top speed 3.8–4.4 vs
-    // 4.4–4.9 m/s), the same live count — the GPU the ROS simulator shares.
-    it('sub-steps keep a particle under 1.0 h per step, 1…12', () => {
-        expect(substepsFor(1 / 60, 4, 0.01)).toBe(Math.ceil((4 / 60) / 0.01));
-        expect(substepsFor(1 / 60, 0, 0.01)).toBe(Math.ceil((1 / 60) / 0.01));
-        expect(substepsFor(1 / 60, 3, 0.01)).toBe(5);
-        expect(substepsFor(1 / 20, 40, 0.01)).toBe(12);
     });
 });
 

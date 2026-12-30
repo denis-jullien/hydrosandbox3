@@ -31,17 +31,17 @@ const MAX_EMIT = 8192;
  *  anisotropic kernels), more with the intensity ×, at most 6. */
 export const sheetLayers = (boost: number): number => Math.max(2, Math.min(6, 1 + Math.round(Math.sqrt(Math.max(boost, 1)))));
 
-export interface EmitterPlan { table: Uint32Array; nEmit: number; emitters: number; carry: number[]; index: number[] }
+export interface EmitterPlan { table: Uint32Array; nEmit: number; emitters: number; carry: number[]; index: number[]; path: number[] }
 
 /** Per emitter (band height, flow speed): columns across the band × rows along the frame's path (the
  *  exit speed 0.8·U, fractional rows carried to the next frame) × `layers`; every emitter's rows scaled
  *  together by `scale` (the spray level, a filling pool) and to fit `maxTotal` — thinned, none dropped;
- *  the table (start, columns, rows, layers) for the emit kernel, the input index of each entry, the
- *  total. */
+ *  the table (start, columns, rows, layers) for the emit kernel, the input index and the frame's path in
+ *  rows (`path`) of each entry, the total. */
 export function emitterPlan(inputs: readonly { band: number; flowSpeed: number }[], dt: number, layers: number, carry: readonly number[], scale = 1, maxTotal = Infinity): EmitterPlan {
     const table = new Uint32Array(MAX_EMITTERS * 4);
     const next = inputs.map((_, k) => carry[k] ?? 0);
-    const index: number[] = [];
+    const index: number[] = [], path: number[] = [];
     const n = Math.min(inputs.length, MAX_EMITTERS);
     const cols = inputs.map((e) => (e.flowSpeed > 0 && e.band > 0 ? Math.max(1, Math.round(e.band / LATTICE)) : 0));
     const raw = inputs.map((e) => (e.flowSpeed > 0 && e.band > 0 ? (0.8 * e.flowSpeed * dt) / LATTICE : 0));
@@ -61,19 +61,16 @@ export function emitterPlan(inputs: readonly { band: number; flowSpeed: number }
         if (count === 0) continue;
         table.set([nEmit, cols[k], rows, layers], emitters * 4);
         index.push(k);
+        path.push(raw[k] * s);
         nEmit += count;
         emitters++;
     }
-    return { table, nEmit, emitters, carry: next, index };
+    return { table, nEmit, emitters, carry: next, index, path };
 }
 
 /** Emission share for the pool's fill (live particles of `cap`): full under 70 %, none at 95 % — so a
  *  filling pool thins every strut instead of the emit kernel starving the later ones. */
 export const poolScale = (live: number, cap: number): number => Math.min(1, Math.max(0, (0.95 * cap - live) / (0.25 * cap)));
-
-/** The spray's speed in the world frame (m/s): shed at 0.8·U aft of a strut running at U, it moves
- *  at ≈ 0.43·U (0.2·U forward, 0.38·U up at 28°); sized on 0.5·U, with a floor for falling drops. */
-export const worldSpraySpeed = (flowSpeed: number): number => Math.max(1.5, 0.5 * flowSpeed);
 
 /** The trailing edge from the spawn grid's first row (the sheet A0 after it): position and velocity
  *  backed up ballistically along the path relative to the strut (the WGSL emitter's mirror). */
@@ -210,17 +207,15 @@ export class FluidSim {
         const h = simDt(dt);
         const plan = emitterPlan(inputs, h, layers, this.carry, Math.min(1, level) * poolScale(this.sim.liveCount, this.count), MAX_EMIT);
         this.carry = plan.carry;
-        let maxU = 0;
         plan.index.forEach((k, slot) => {
-            maxU = Math.max(maxU, emitters[k].flowSpeed);
             for (let j = 0; j < SPAWN_K; j++) {
                 const f = 2 * k * SIDE_FLOATS + j * 6;
                 const o = (slot * 2 * SPAWN_K_WGSL * 2 + j * 2) * 4;
                 this.spawn.set([grids[f] - this.anchor.x, grids[f + 1], grids[f + 2] - this.anchor.z, 1], o);
                 this.spawn.set([grids[f + 3], grids[f + 4], grids[f + 5], 0], o + 4);
             }
-            const v = emitters[k].velocity;                     // side-1 slot 0: the strut velocity
-            this.spawn.set([v.x, v.y, v.z, 0], (slot * 2 + 1) * SPAWN_K_WGSL * 2 * 4);
+            const v = emitters[k].velocity;                     // side-1 slot 0: the strut velocity, then the rows' lead
+            this.spawn.set([v.x, v.y, v.z, 0, plan.carry[k], plan.path[slot], 0, 0], (slot * 2 + 1) * SPAWN_K_WGSL * 2 * 4);
         });
         if (this.deposits) {
             const d = this.deposits;
@@ -238,7 +233,7 @@ export class FluidSim {
         const outPos = backend.get(this.pos.value)?.buffer, outG = backend.get(this.nrm.value)?.buffer;
         // Nothing alive, emitted or shifted (the live count reads back a frame or two late): skip the frame.
         if (idle(this.sim.liveCount, plan.nEmit, a.shift)) return;
-        this.sim.step(h, worldSpraySpeed(maxU), plan.emitters > 0 ? this.spawn : null, plan.nEmit, a.shift, outPos, outG, plan.table, plan.emitters);
+        this.sim.step(h, plan.emitters > 0 ? this.spawn : null, plan.nEmit, a.shift, outPos, outG, plan.table, plan.emitters);
         this.lastSubsteps = this.sim.lastSubsteps;
     }
 

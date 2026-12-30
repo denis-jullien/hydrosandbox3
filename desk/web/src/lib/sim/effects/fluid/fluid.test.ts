@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { D0, FluidSim, anchorFor, checkDevice, edgeFromRow, emitterPlan, idle, poolScale, resumed, sheetLayers, simDt, withValidation, worldSpraySpeed, wakeSlots } from './fluid';
+import { D0, FluidSim, anchorFor, checkDevice, edgeFromRow, emitterPlan, idle, poolScale, resumed, sheetLayers, simDt, withValidation, wakeSlots } from './fluid';
 import { Vector3 } from 'three';
 
 describe('fluid emitter plan (sheet area as a lattice)', () => {
@@ -19,6 +19,19 @@ describe('fluid emitter plan (sheet area as a lattice)', () => {
         expect(p.emitters).toBeLessThanOrEqual(1);
         const q = emitterPlan([{ band: 0.05, flowSpeed: 6 }], 1 / 240, 1, p.carry);
         expect(q.nEmit + p.nEmit).toBeGreaterThan(0);
+    });
+    it('the rows of frames of any length are one lattice: the newest is the carried fraction of a row old', () => {
+        const row = (1.25 * D0) / (0.8 * 6);                        // s between two rows
+        let carry = [0], now = 0;
+        const shed: number[] = [];
+        for (const dt of [0.004, 0.0311, 0.0007, 1 / 60, 0.0004, 0.02]) {
+            now += dt;
+            const p = emitterPlan([{ band: 0.05, flowSpeed: 6 }], dt, 1, carry);
+            carry = p.carry;
+            for (let r = (p.nEmit && p.table[2]) - 1; r >= 0; r--) shed.push(now - ((r + carry[0]) / p.path[0]) * dt);
+        }
+        expect(shed.length).toBe(Math.floor(now / row));
+        shed.forEach((t, k) => expect(t).toBeCloseTo((k + 1) * row, 9));
     });
     it('the table starts are cumulative', () => {
         const p = emitterPlan([{ band: 0.05, flowSpeed: 6 }, { band: 0.03, flowSpeed: 6 }], 1 / 60, 1, [0, 0]);
@@ -99,11 +112,7 @@ describe('device checks (review fix: failures reach the guard)', () => {
     });
 });
 
-describe('performance (sub-steps by the spray\'s own speed)', () => {
-    it('the spray moves at ≈ 0.43·U in the world (the strut runs away from what it sheds): sub-steps sized on 0.5·U, a floor for falling drops', () => {
-        expect(worldSpraySpeed(8)).toBeCloseTo(4, 9);
-        expect(worldSpraySpeed(0)).toBeCloseTo(1.5, 9);
-    });
+describe('performance', () => {
     it('whole frames are skipped when nothing is alive, emitted or shifted', () => {
         expect(idle(0, 0, null)).toBe(true);
         expect(idle(0, 12, null)).toBe(false);

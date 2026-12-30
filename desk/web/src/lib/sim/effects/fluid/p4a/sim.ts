@@ -3,7 +3,7 @@
 // Position Based Fluids (Macklin & Müller 2013) with Akinci 2013 surface tension, raw WebGPU on
 // three's device. Changes: a hashed cell table instead of the box grid (open air), no boundary
 // particles / rigid bodies (our hull height map instead), an emitter into the free tail, death on
-// landing on the wave surface (feeding the wake grid), CFL sub-steps, anchor-relative positions,
+// landing on the wave surface (feeding the wake grid), sub-steps of 1/240 s, anchor-relative positions,
 // Yu & Turk anisotropic kernels; the smoothed centres / ellipsoid matrices are copied into three storage
 // buffers each frame for the renderer.
 /* eslint-disable @typescript-eslint/no-explicit-any */
@@ -38,7 +38,7 @@ export interface P4AParams {
 }
 
 export const DEFAULTS: P4AParams = {
-    spacing: 0.005, rho0: 1000, iterations: 1, omega: 1.03, cfmEpsilonRel: 0.01, sCorrK: 0.1, sCorrDq: 0.3,
+    spacing: 0.005, rho0: 1000, iterations: 1, omega: 1.03, cfmEpsilonRel: 0.01, sCorrK: 0.03, sCorrDq: 0.3,
     xsphC: 0.066, surfaceTensionK: 0.4, gravity: 9.81, maxAge: 3,
 };
 
@@ -73,11 +73,15 @@ export function calibrate(d: number, rho0: number): { mass: number; denomRest: n
 /** The spectral wake's height bound (m): a hull-borne wake stays well under it. */
 export const WAKE_BOUND = 0.5;
 
-/** Sub-steps for a frame: a particle at `vmax` moves under 1.0·h per step (Particles4All's 0.6·h
- *  took half again as many for the same spray: stable at h measured live, a third less GPU — shared
- *  with the ROS simulator), 1…12. */
-export const substepsFor = (frameDt: number, vmax: number, h: number): number =>
-    Math.min(12, Math.max(1, Math.ceil((frameDt * Math.max(vmax, 1)) / h)));
+/** The longest sub-step (s): the surface tension is an explicit force, and above about 1/200 s the sheet
+ *  oscillates (`desk/scripts/spray_bench.py`: at 1/240 s the sideways speed is that of a free flight). It does not
+ *  depend on the speed of the spray: the particles of a sheet move together. */
+export const SUBSTEP_S = 1 / 240;
+export const substepsFor = (frameDt: number): number => Math.max(1, Math.ceil(frameDt / SUBSTEP_S - 1e-6));
+
+/** The share of the density correction in a sub-step of `dt`: a correction Δ gives the speed Δ / dt, so in a
+ *  very short step it threw the particles out. As a force it goes as dt². */
+export const correctionShare = (dt: number): number => Math.min(1, (dt / SUBSTEP_S) ** 2);
 
 /** The hash table's size for this frame: a power of two at least twice the live and new particles,
  *  between 4096 and the allocated `max`. Any size hashes correctly (a smaller table only collides
@@ -88,14 +92,6 @@ export function activeCells(live: number, nEmit: number, max: number): number {
     let n = 4096;
     while (n < want && n < max) n *= 2;
     return Math.min(n, max);
-}
-
-/** The finish pass of substep `s` of `sub`: XSPH every substep; with surface tension on, the Akinci
- *  normals and the tension on the last substep only, the tension's impulse over the frame's dt (it is
- *  weak and smooth: two of the five neighbour searches per substep, ≈ a third of the solver, spent once
- *  a frame instead). */
-export function finishKernels(s: number, sub: number, tension: boolean): string[] {
-    return ['velFromPos', ...(tension && s === sub - 1 ? ['xsphNormals', 'tension'] : ['xsph']), 'finalize'];
 }
 
 /** Spawn grid nodes across the band (the sheet's). */
@@ -202,8 +198,8 @@ export class P4ASim {
         make('predict', S.predictWGSL); make('count', S.countWGSL); make('scanBlock', S.scanBlockWGSL);
         make('scanBlocks', S.scanBlocksWGSL); make('scanAdd', S.scanAddWGSL); make('scatterSlot', S.scatterSlotWGSL);
         make('scatterMove', S.scatterMoveWGSL); make('lambda', S.lambdaWGSL); make('delta', S.deltaWGSL);
-        make('velFromPos', S.velFromPosWGSL); make('xsph', S.xsphWGSL); make('xsphNormals', S.xsphNormalsWGSL);
-        make('tension', S.tensionWGSL); make('finalize', S.finalizeWGSL); make('emit', S.emitWGSL);
+        make('velFromPos', S.velFromPosWGSL); make('xsphTension', S.xsphTensionWGSL);
+        make('finalize', S.finalizeWGSL); make('emit', S.emitWGSL);
         make('shift', S.shiftWGSL); make('aniso', S.anisoWGSL);
         const ST = GPUBufferUsage.STORAGE | GPUBufferUsage.COPY_SRC | GPUBufferUsage.COPY_DST;
         const alloc = (name: string, bytes: number) => (this.buf[name] = device.createBuffer({ label: `p4a-${name}`, size: Math.max(16, bytes), usage: ST }));
@@ -240,16 +236,14 @@ export class P4ASim {
             g[`scatterSlot${par}`] = this.bg('scatterSlot', [B['pred' + s], B.cellStart, B.cursor, B.slot]);
             g[`scatterMove${par}`] = this.bg('scatterMove', [B.slot, B['pos' + s], B['vel' + s], B['pred' + s], B['pos' + o], B['vel' + o], B['pred' + o]]);
             g[`velFromPos${par}`] = this.bg('velFromPos', [B['pos' + s], B['vel' + s], B['pred' + s], B.push]);
-            g[`xsph${par}`] = this.bg('xsph', [B['pred' + s], B['vel' + s], B.density, B.corr, B.cellStart]);
-            g[`xsphNormals${par}`] = this.bg('xsphNormals', [B['pred' + s], B['vel' + s], B.density, B.corr, B.normal, B.cellStart]);
-            g[`tension${par}`] = this.bg('tension', [B['pred' + s], B.density, B.normal, B.corr, B.cellStart]);
+            g[`xsphTension${par}`] = this.bg('xsphTension', [B['pred' + s], B['vel' + s], B.density, B.corr, B.normal, B.cellStart]);
             g[`finalize${par}`] = this.bg('finalize', [B['pos' + s], B['vel' + s], B['pred' + s], B.corr, B.sea, this.bubbleDep ?? B.dummyA, this.rippleDep ?? B.dummyB, this.wakeEtaB ?? B.dummyC, this.wakeEtaS ?? B.dummyD, this.splashDep ?? B.dummyE]);
             g[`emit${par}`] = this.bg('emit', [B['pos' + s], B['vel' + s], B.cellStart, B.spawn, B.emitters]);
             g[`shift${par}`] = this.bg('shift', [B['pos' + s]]);
             g[`aniso${par}`] = this.bg('aniso', [B['pos' + s], B.smooth, B.cellStart, B.gmat]);
             for (let pp = 0; pp < 2; pp++) {
                 const ps = pp === 0 ? 'A' : 'B', po = pp === 0 ? 'B' : 'A';
-                g[`lambda${pp}`] = this.bg('lambda', [B['pred' + ps], B.lambda, B.density, B.cellStart]);
+                g[`lambda${pp}`] = this.bg('lambda', [B['pred' + ps], B.lambda, B.density, B.cellStart, B.normal]);
                 g[`delta${par}${pp}`] = this.bg('delta', [B['pred' + ps], B['pred' + po], B.lambda, B.cellStart, B['pos' + s], B.hull, B.push]);
             }
         }
@@ -338,7 +332,7 @@ export class P4ASim {
         F[28] = this.hull?.x0 ?? 0; F[29] = this.hull?.z0 ?? 0; F[30] = this.hull?.cell ?? 1; F[31] = 160;
         F.set(this.toBoat, 32);
         F.set(this.toWorld, 48);
-        F[64] = shift[0]; F[65] = shift[1]; F[66] = shift[2]; F[69] = this.nEmitters; F[70] = this.prevCells;
+        F[64] = shift[0]; F[65] = shift[1]; F[66] = shift[2]; F[67] = correctionShare(dt); F[69] = this.nEmitters; F[70] = this.prevCells;
         F.set(this.wave, 72);
         if (this.wakeH[3] > 0 || this.wakeH[7] > 0) F[74] += WAKE_BOUND;   // wave0.z: the wake raises the bound
         F.set(this.wake, 80);
@@ -348,13 +342,13 @@ export class P4ASim {
 
     /** One frame: shift by `shift` (re-anchoring), emit `nEmit` particles from `spawn` (per emitter
      *  SPAWN_K nodes: position, velocity — anchor-relative; the side-1 slot 0 holds the strut velocity)
-     *  by the emitter table (start, columns, rows, layers), sub-step (CFL on `vmax`), then copy the
+     *  by the emitter table (start, columns, rows, layers), sub-step, then copy the
      *  smoothed centres / ellipsoid matrices into `outPos` / `outG` (three's storage buffers, when ready). */
-    step(frameDt: number, vmax: number, spawn: Float32Array | null, nEmit: number,
+    step(frameDt: number, spawn: Float32Array | null, nEmit: number,
         shift: number[] | null, outPos?: GPUBuffer, outG?: GPUBuffer, emitters?: Uint32Array, nEmitters = 0): void {
         this.nEmitters = nEmitters;
         if (emitters && nEmitters > 0) this.dev.queue.writeBuffer(this.buf.emitters, 0, emitters);
-        const dev = this.dev, p = this.params, h = 2 * p.spacing;
+        const dev = this.dev, p = this.params;
         const enc = dev.createCommandEncoder();
         if (this.clearing) {
             this.clearing = false;
@@ -369,7 +363,7 @@ export class P4ASim {
         this.prevCells = this.cells;
         this.cells = activeCells(this.liveCount, spawn ? nEmit : 0, this.nCells);
         const nC = this.cells;
-        const sub = substepsFor(frameDt, vmax, h);
+        const sub = substepsFor(frameDt);
         this.lastSubsteps = sub;
         const dt = frameDt / sub;
         this.tick++;
@@ -413,7 +407,7 @@ export class P4ASim {
                 enc.copyBufferToBuffer(this.buf['pred' + a], 0, this.buf['pred' + b], 0, this.cap * 16);
             }
             pass = enc.beginComputePass(desc('finish'));
-            for (const k of finishKernels(s, sub, p.surfaceTensionK > 0)) run(pass, k, `${k}${par2}`, nG);
+            for (const k of ['velFromPos', 'xsphTension', 'finalize']) run(pass, k, `${k}${par2}`, nG);
             pass.end();
         }
         {

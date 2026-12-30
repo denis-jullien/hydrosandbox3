@@ -38,7 +38,7 @@ struct Params {
   hullMap : vec4f,   // x0, z0, cell, cells per side
   toBoat : mat4x4f,
   toWorld : mat4x4f,
-  shift : vec4f,     // xyz: anchor shift
+  shift : vec4f,     // xyz: anchor shift, w: the share of the density correction (sim.ts correctionShare)
   extra : vec4f,     // y: emitters in the table, z: last frame's table size (the live count's slot)
   wave0 : vec4f,     // 0, fadeRadius, height bound (sea.ts heightBound), live slots n
   wave1 : vec4f,     // vessel x, z (fade centre), anchor x, z
@@ -97,7 +97,9 @@ ${head}
   if (pos[i].w < 0.5) { pred[i] = pos[i]; return; }
   let v = vel[i].xyz + P.a.x * vec3f(0.0, -P.b.y, 0.0);
   vel[i] = vec4f(v, vel[i].w);
-  pred[i] = vec4f(pos[i].xyz + P.a.x * v, 1.0);
+  // Not shed yet at the end of this substep (a negative age: emitWGSL): it flies alone to the trailing
+  // edge, in no cell, so nothing meets it before it leaves the strut.
+  pred[i] = vec4f(pos[i].xyz + P.a.x * v, select(0.0, 1.0, vel[i].w + P.a.x >= 0.0));
 }
 `;
 
@@ -196,8 +198,9 @@ export const lambdaWGSL = /* wgsl */ `
 @group(0) @binding(2) var<storage, read_write> lambda    : array<f32>;
 @group(0) @binding(3) var<storage, read_write> density   : array<f32>;
 @group(0) @binding(4) var<storage, read>       cellStart : array<u32>;
+@group(0) @binding(5) var<storage, read_write> normalBuf : array<vec4f>;
 ${head}
-  if (pred[i].w < 0.5) { lambda[i] = 0.0; density[i] = P.b.w; return; }
+  if (pred[i].w < 0.5) { lambda[i] = 0.0; density[i] = P.b.w; normalBuf[i] = vec4f(0.0); return; }
   let pi = pred[i].xyz;
   var rho = P.b.z * poly6(0.0);
   var gradSum = vec3f(0.0);
@@ -212,6 +215,9 @@ ${head}
             sumGrad2 += dot(g, g);
           }`)}
   density[i] = rho;
+  // The Akinci normal h·Σ (m/ρ)·∇W from the sum the constraint has already (its volumes at ρ0; here at
+  // this particle's density): no neighbour loop of its own.
+  normalBuf[i] = vec4f(gradSum * (P.a.y * P.b.w / max(rho, 0.5 * P.b.w)), 0.0);
   let C = rho * P.c.x - 1.0;
   lambda[i] = select(0.0, -C / (dot(gradSum, gradSum) + sumGrad2 + P.c.y + 1.0e-12), C > 0.0);
 }
@@ -233,7 +239,8 @@ fn hullPush(p: vec3f, prev: vec3f) -> vec4f {
   let y = select(bt.y + 0.002, bt.x - 0.002, wasBelow || (lp.y - bt.x <= bt.y - lp.y));
   // A deep push (a thin hull part, the hull moving over the particle) would launch it (v = Δx/dt):
   // the water is absorbed instead.
-  let deep = abs(y - lp.y) > 2.0 * P.g.z;
+  // Deeper than its own way in this substep, that is.
+  let deep = abs(y - lp.y) > max(2.0 * P.g.z, distance(p, prev));
   return vec4f((P.toWorld * vec4f(lp.x, y, lp.z, 1.0)).xyz, select(1.0, 0.0, deep));
 }
 `;
@@ -262,7 +269,7 @@ ${head}
           let r2r = ratio * ratio;
           let sc = -P.g.x * r2r * r2r;
           d += (li + lambda[j] + sc) * s * rij;`)}
-  d = d * P.d.y;
+  d = d * P.d.y * P.shift.w;
   // Corrections capped at half the spacing (bursts).
   d = d / max(1.0, length(d) / (0.5 * P.g.z));
   let moved = pi + d * P.c.w;
@@ -295,80 +302,39 @@ ${head}
 }
 `;
 
-export const xsphWGSL = /* wgsl */ `
+// XSPH, and Akinci et al. 2013's surface tension — cohesion spline + curvature (normal difference),
+// K_ij = 2ρ0 / (ρi + ρj) — in one neighbour loop, each substep: the tension's impulse over a whole frame
+// (once a frame, tried before) is past its stability limit, and the sheet oscillated and broke up.
+export const xsphTensionWGSL = /* wgsl */ `
 @group(0) @binding(1) var<storage, read>       pred      : array<vec4f>;
 @group(0) @binding(2) var<storage, read>       vel       : array<vec4f>;
 @group(0) @binding(3) var<storage, read>       density   : array<f32>;
 @group(0) @binding(4) var<storage, read_write> corr      : array<vec4f>;
-@group(0) @binding(5) var<storage, read>       cellStart : array<u32>;
-${head}
-  corr[i] = vec4f(0.0);
-  if (pred[i].w < 0.5) { return; }
-  let pi = pred[i].xyz;
-  let vi = vel[i].xyz;
-  var acc = vec3f(0.0);
-  ${neighbours(`
-          let f = P.b.z * poly6(r2) / max(density[j], 0.5 * P.b.w);
-          acc += f * (vel[j].xyz - vi);`)}
-  corr[i] = vec4f(P.c.z * acc, 0.0);
-}
-`;
-
-// XSPH and the Akinci normals in one neighbour loop (the same two sums as xsphWGSL and the former
-// normals pass): with surface tension on, a neighbour search fewer per substep.
-export const xsphNormalsWGSL = /* wgsl */ `
-@group(0) @binding(1) var<storage, read>       pred      : array<vec4f>;
-@group(0) @binding(2) var<storage, read>       vel       : array<vec4f>;
-@group(0) @binding(3) var<storage, read>       density   : array<f32>;
-@group(0) @binding(4) var<storage, read_write> corr      : array<vec4f>;
-@group(0) @binding(5) var<storage, read_write> normalBuf : array<vec4f>;
+@group(0) @binding(5) var<storage, read>       normalBuf : array<vec4f>;
 @group(0) @binding(6) var<storage, read>       cellStart : array<u32>;
 ${head}
   corr[i] = vec4f(0.0);
-  normalBuf[i] = vec4f(0.0);
   if (pred[i].w < 0.5) { return; }
   let pi = pred[i].xyz;
   let vi = vel[i].xyz;
-  var acc = vec3f(0.0);
-  var nacc = vec3f(0.0);
-  ${neighbours(`
-          let rhoj = max(density[j], 0.5 * P.b.w);
-          acc += (P.b.z * poly6(r2) / rhoj) * (vel[j].xyz - vi);
-          if (r2 >= 1.0e-12) {
-            let r = sqrt(r2);
-            let hr = P.a.y - r;
-            nacc += (P.b.z / rhoj) * (P.b.x * hr * hr / r) * rij;
-          }`)}
-  corr[i] = vec4f(P.c.z * acc, 0.0);
-  normalBuf[i] = vec4f(P.a.y * nacc, 0.0);
-}
-`;
-
-// Akinci et al. 2013: cohesion spline + curvature (normal difference), K_ij = 2ρ0 / (ρi + ρj). Run on
-// the last substep only, so its impulse spans the frame's dt (P.e.w).
-export const tensionWGSL = /* wgsl */ `
-@group(0) @binding(1) var<storage, read>       pred      : array<vec4f>;
-@group(0) @binding(2) var<storage, read>       density   : array<f32>;
-@group(0) @binding(3) var<storage, read>       normalBuf : array<vec4f>;
-@group(0) @binding(4) var<storage, read_write> corr      : array<vec4f>;
-@group(0) @binding(5) var<storage, read>       cellStart : array<u32>;
-${head}
-  if (pred[i].w < 0.5) { return; }
-  let pi = pred[i].xyz;
   let ni = normalBuf[i].xyz;
   let rhoi = density[i];
+  var visc = vec3f(0.0);
   var acc = vec3f(0.0);
   ${neighbours(`
-          if (r2 < 1.0e-12) { continue; }
-          let r = sqrt(r2);
-          let hrr = P.a.y - r;
-          let k = hrr * hrr * hrr * r * r * r;
-          var cw = P.d.w * (2.0 * k - P.e.x);
-          if (2.0 * r > P.a.y) { cw = P.d.w * k; }
-          let fCoh = (-P.d.z * P.b.z * cw / r) * rij;
-          let fCurv = -P.d.z * (ni - normalBuf[j].xyz);
-          acc += (2.0 * P.b.w / (rhoi + density[j])) * (fCoh + fCurv);`)}
-  corr[i] = vec4f(corr[i].xyz + P.e.w * acc, 0.0);   // once a frame (finishKernels): the frame's dt
+          let rhoj = density[j];
+          visc += (P.b.z * poly6(r2) / max(rhoj, 0.5 * P.b.w)) * (vel[j].xyz - vi);
+          if (r2 >= 1.0e-12) {
+            let r = sqrt(r2);
+            let hrr = P.a.y - r;
+            let k = hrr * hrr * hrr * r * r * r;
+            var cw = P.d.w * (2.0 * k - P.e.x);
+            if (2.0 * r > P.a.y) { cw = P.d.w * k; }
+            let fCoh = (-P.d.z * P.b.z * cw / r) * rij;
+            let fCurv = -P.d.z * (ni - normalBuf[j].xyz);
+            acc += (2.0 * P.b.w / (rhoi + rhoj)) * (fCoh + fCurv);
+          }`)}
+  corr[i] = vec4f(P.c.z * visc + P.a.x * acc, 0.0);
 }
 `;
 
@@ -414,7 +380,7 @@ ${head}
   var seaY = -1.0e9;
   if (p.y <= P.wave0.z) { seaY = waterHeight(p) + wakeEtaB(P.wakeB0, p) + wakeEtaS(P.wakeB1, p); }
   let landed = pred[i].w > 0.5 && p.y <= seaY;
-  let alive = pred[i].w > 0.5 && !landed && age < P.e.z && abs(p.x) < 60.0 && abs(p.z) < 60.0;
+  let alive = age < 0.0 || (pred[i].w > 0.5 && !landed && age < P.e.z && abs(p.x) < 60.0 && abs(p.z) < 60.0);
   vel[i] = vec4f(v, age);
   pos[i] = vec4f(p, select(0.0, 1.0, alive));
   // Landing momentum into the strut band (band-relative cell): the wave solver's splash impulse.
@@ -467,7 +433,6 @@ fn main(@builtin(global_invocation_id) gid: vec3u) {
   let info = emitters[e];
   let ke = k - info.x;
   let cols = max(1u, info.y);
-  let rows = max(1u, info.z);
   let L = max(1u, info.w);
   let seed = k * 9781u + P.f.w * 6271u;
   // One inline sheet (the rooster tail): side + only.
@@ -483,22 +448,27 @@ fn main(@builtin(global_invocation_id) gid: vec3u) {
   let base = (e * 2u + side) * K * 2u;
   let p0 = mix(spawn[base + k0 * 2u].xyz, spawn[base + (k0 + 1u) * 2u].xyz, t);
   let v0 = mix(spawn[base + k0 * 2u + 1u].xyz, spawn[base + (k0 + 1u) * 2u + 1u].xyz, t);
-  let tau = (f32(row) + 0.5 + (hash1(seed + 2u) - 0.5) * 0.3) / f32(rows) * P.e.w;
+  // The rows are one lattice across the frames, whatever their length: the newest left the edge a
+  // fraction lead.x of a row ago, the frame's path is lead.y rows. Ages at the START of the frame
+  // (negative: shed during it, predictWGSL): where the older particles still are, so the step moves both.
+  let lead = spawn[(e * 2u + 1u) * K * 2u + 1u];
+  let tau = max((f32(row) + lead.x + (hash1(seed + 2u) - 0.5) * 0.3) / lead.y - 1.0, -0.999) * P.e.w;
   let jitter = (vec3f(hash1(seed + 3u), hash1(seed + 4u), hash1(seed + 5u)) - 0.5) * 0.1 * P.g.z;
   let tangent = spawn[base + (k0 + 1u) * 2u].xyz - spawn[base + k0 * 2u].xyz;
   let nrm = normalize(cross(tangent, v0) + vec3f(1.0e-9));
   let off = nrm * ((f32(layer) - 0.5 * f32(L - 1u)) * 1.25 * P.g.z);
   // A small sideways spread (≈ ±3°) along the sheet normal: the sheet thickens as it flies.
   let spreadV = nrm * ((hash1(seed + 6u) - 0.5) * 0.1 * length(v0));
-  // Laid out along the trailing edge's path: the strut moves on, so a particle shed τ ago sits at
+  // Laid out along the trailing edge's path: the strut moves on, so a particle of age τ sits at
   // the edge + (its velocity − the strut's)·τ (spawn side-1 slot 0 holds the strut velocity). The
   // spawn rows are the sheet A0 after the edge: back to the edge itself (no gap).
   let vStrut = spawn[(e * 2u + 1u) * K * 2u].xyz;
   let A0 = SPAWN_A0;
   let vEdge = v0 + vec3f(0.0, P.b.y * A0, 0.0);
-  let pEdge = p0 - (vEdge - vStrut) * A0 + vec3f(0.0, 0.5 * P.b.y * A0 * A0, 0.0);   // fluid.edgeFromRow
+  let pNow = p0 - (vEdge - vStrut) * A0 + vec3f(0.0, 0.5 * P.b.y * A0 * A0, 0.0);   // fluid.edgeFromRow
+  let pEdge = pNow - vStrut * P.e.w;                       // the edge at the start of the frame
   pos[i] = vec4f(pEdge + (vEdge - vStrut) * tau + vec3f(0.0, -0.5 * P.b.y * tau * tau, 0.0) + jitter + off, 1.0);
-  vel[i] = vec4f(vEdge + spreadV + vec3f(0.0, -P.b.y * tau, 0.0), 0.0);
+  vel[i] = vec4f(vEdge + spreadV + vec3f(0.0, -P.b.y * tau, 0.0), tau);
 }
 `;
 
