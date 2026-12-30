@@ -318,6 +318,7 @@ _FIELD_LAYERS: dict[str, frozenset[str]] = {
     "Propeller.open_water.*": frozenset({"propulsion"}),
     "Propeller.power_limit_w": frozenset({"propulsion"}),
     "Propeller.torque_limit_nm": frozenset({"propulsion"}),
+    "Propeller.torque_curve.*": frozenset({"propulsion"}),
     # Mass: the body (above), the point masses.
     "PointMass.name": frozenset({"mass", _ON_FRAME}),
     "PointMass.mass_kg": frozenset({"mass"}),

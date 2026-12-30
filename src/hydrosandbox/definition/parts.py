@@ -1457,6 +1457,30 @@ class Pod:
         check_on(owner, self.on, site)
 
 
+def _table(owner: str, path: str | os.PathLike[str], folder: str | None, site: str
+           ) -> tuple[list[str], NDArray[np.float64], str]:
+    """The header, the rows and the path as written of a text file of comma-separated numbers with
+    one header line. A relative path is from `folder`."""
+    if not isinstance(path, str | os.PathLike) or not os.fspath(path):
+        raise refused(owner, f"path={path!r} is not a path", site, field="path")
+    written = os.fspath(path)
+    located = absolute_path(written, folder)
+    if not Path(located).is_file():
+        raise refused(owner, f"there is no file at {written!r} ({located})", site,
+                      field="path", path=written, located=located)
+    with open(located) as text:
+        header = [name.strip() for name in text.readline().strip().split(",")]
+        try:
+            rows = np.loadtxt(text, delimiter=",", ndmin=2)
+        except ValueError as error:
+            raise refused(owner, f"{written}: a row is not a list of numbers ({error})",
+                          site, field="path", path=written) from None
+    if rows.shape[1] != len(header):
+        raise refused(owner, f"{written}: {rows.shape[1]} values in a row, {len(header)} "
+                      "names in the header", site, field="path", path=written)
+    return header, rows, written
+
+
 @dataclass(frozen=True)
 class OpenWater:
     """The open-water record of a propeller (design 19.36).
@@ -1561,35 +1585,91 @@ class OpenWater:
         file can write `"assets/curves.csv"`), as for `hs.FoilFile` and `hs.Reference`; a call
         with no file takes the current folder. The record does not keep the path."""
         site, owner = caller_site(), "OpenWater.read"
-        if not isinstance(path, str | os.PathLike) or not os.fspath(path):
-            raise refused(owner, f"path={path!r} is not a path", site, field="path")
-        written = os.fspath(path)
-        located = absolute_path(written, caller_folder())
-        if not Path(located).is_file():
-            raise refused(owner, f"there is no file at {written!r} ({located})", site,
-                          field="path", path=written, located=located)
-        with open(located) as text:
-            header = [name.strip() for name in text.readline().strip().split(",")]
-            column = "KQ" if "KQ" in header else "10KQ"
-            missing = [name for name in ("J", "KT", column) if name not in header]
-            if missing:
-                raise refused(owner, f"{written}: columns {header}, no column "
-                              f"{', '.join(missing)}; give J, KT and KQ or 10KQ", site,
-                              field="path", path=written, columns=header)
-            try:
-                rows = np.loadtxt(text, delimiter=",", ndmin=2)
-            except ValueError as error:
-                raise refused(owner, f"{written}: a row is not a list of numbers ({error})",
-                              site, field="path", path=written) from None
-        if rows.shape[1] != len(header):
-            raise refused(owner, f"{written}: {rows.shape[1]} values in a row, {len(header)} "
-                          "names in the header", site, field="path", path=written)
+        header, rows, written = _table(owner, path, caller_folder(), site)
+        column = "KQ" if "KQ" in header else "10KQ"
+        missing = [name for name in ("J", "KT", column) if name not in header]
+        if missing:
+            raise refused(owner, f"{written}: columns {header}, no column "
+                          f"{', '.join(missing)}; give J, KT and KQ or 10KQ", site,
+                          field="path", path=written, columns=header)
         kq = rows[:, header.index(column)]
         if column == "10KQ":
             kq = kq / 10.0
         record, _ = cls.fit(rows[:, header.index("J")], rows[:, header.index("KT")], kq,
                             wake_fraction=wake_fraction)
         return record
+
+
+@dataclass(frozen=True)
+class TorqueCurve:
+    """The largest torque of a motor against its speed, both at the shaft of the propeller.
+
+    - `speed_revps`: the speeds of the points, rev/s: 2 points or more, `>= 0`, each larger than the
+      one before.
+    - `torque_nm`: the largest torque at each point, N m, `> 0`.
+
+    Between two points the torque is linear in the speed. Outside the points it keeps the end value.
+    """
+
+    speed_revps: tuple[float, ...]
+    torque_nm: tuple[float, ...]
+    declared_at: str = field(default_factory=caller_site, compare=False, repr=False)
+
+    def __post_init__(self) -> None:
+        site, owner = self.declared_at, "TorqueCurve"
+        columns: list[tuple[float, ...]] = []
+        for label in ("speed_revps", "torque_nm"):
+            values = getattr(self, label)
+            array = np.asarray(values, dtype=np.float64)
+            if array.ndim != 1 or array.size < 2 or not np.isfinite(array).all():
+                raise refused(
+                    owner,
+                    f"{label} of shape {array.shape} must be 1-D, finite, with 2 or more points",
+                    site,
+                    field=label,
+                )
+            columns.append(tuple(float(value) for value in array))
+            _set(self, label, columns[-1])
+        speeds, torques = columns
+        if len(speeds) != len(torques):
+            raise refused(owner, f"speed_revps and torque_nm have {len(speeds)} and {len(torques)} "
+                          "points; give one length", site, field="torque_nm")
+        if speeds[0] < 0.0 or min(np.diff(speeds)) <= 0.0:
+            raise refused(owner, "speed_revps must be >= 0 and rise from point to point", site,
+                          field="speed_revps")
+        if min(torques) <= 0.0:
+            raise refused(owner, f"the smallest torque {min(torques):g} N m must be > 0", site,
+                          field="torque_nm")
+
+    @classmethod
+    def read(cls, path: str | os.PathLike[str], *, gear_ratio: float = 1.0,
+             efficiency: float = 1.0) -> TorqueCurve:
+        """The curve of the motor in the file `path`, moved to the shaft of the propeller. The file
+        is a text file of comma-separated values with one header line. The columns `RPM` (speed of
+        the motor, rev/min) and `TORQUE_NM` (its largest torque, N m) are read.
+
+        `gear_ratio` is the speed of the motor over the speed of the propeller, and `efficiency` the
+        part of the power that the gears and the shaft pass on, more than 0 and 1 at most. At the
+        propeller the speed is `RPM / 60 / gear_ratio` and the torque
+        `gear_ratio * efficiency * TORQUE_NM` (the balance of `lewandowski2004` eq. 3.96, with the
+        friction as a part of the engine torque).
+
+        A relative path is from the folder of the Python file that calls `read`, as for
+        `OpenWater.read`. The record does not keep the path, the ratio or the efficiency."""
+        site, owner = caller_site(), "TorqueCurve.read"
+        ratio = check_positive(owner, "gear_ratio", gear_ratio, site)
+        part = check_positive(owner, "efficiency", efficiency, site)
+        if part > 1.0:
+            raise refused(owner, f"efficiency={part:g} must be 1 or less", site,
+                          field="efficiency", value=part)
+        header, rows, written = _table(owner, path, caller_folder(), site)
+        missing = [name for name in ("RPM", "TORQUE_NM") if name not in header]
+        if missing:
+            raise refused(owner, f"{written}: columns {header}, no column "
+                          f"{', '.join(missing)}; give RPM and TORQUE_NM", site,
+                          field="path", path=written, columns=header)
+        rpm, torque = rows[:, header.index("RPM")], rows[:, header.index("TORQUE_NM")]
+        return cls(tuple(rpm / 60.0 / ratio), tuple(ratio * part * torque), declared_at=site)
 
 
 def _rises(record: OpenWater, power: int) -> bool:
@@ -1607,10 +1687,10 @@ class Propeller:
     """A propeller: a part and a thing that spins. `axis` is the thrust direction.
 
     `Propeller(name, position_m, diameter_m, *, limits_revps, axis=(1, 0, 0), on=None,
-    open_water=None, power_limit_w=None, torque_limit_nm=None)`. `limits_revps` is the travel of
-    its speed (rev/s), low < high. The propeller owns its signal `speed` (rev/s) and its command
-    `<name>_cmd`. With no `axis` the thrust is along body +x (forward) in each craft file
-    (`FORWARD`); a given `axis` is in the axes of the craft file.
+    open_water=None, power_limit_w=None, torque_limit_nm=None, torque_curve=None)`. `limits_revps`
+    is the travel of its speed (rev/s), low < high. The propeller owns its signal `speed` (rev/s)
+    and its command `<name>_cmd`. With no `axis` the thrust is along body +x (forward) in each
+    craft file (`FORWARD`); a given `axis` is in the axes of the craft file.
 
     `open_water` is the record of its thrust curve (`OpenWater`). With None the propeller has no
     thrust and no torque in the simulator.
@@ -1619,6 +1699,10 @@ class Propeller:
     that the motor gives at the shaft (None: no limit). They need `open_water`: when the speed of
     its actuator asks for more, the propeller turns at the speed where the first of the two is at
     its limit (`hydrosandbox.sim.propulsion`).
+
+    `torque_curve` is the largest torque of the motor against the speed (`TorqueCurve`), in place of
+    these two numbers. It needs `open_water` too. The propeller turns at the lowest speed where the
+    torque that it needs passes the curve: a motor that runs up from rest stops there.
 
     Coordinates: the axes of the craft file at zero joint angles; `on` moves the part (module
     docstring).
@@ -1634,6 +1718,7 @@ class Propeller:
     open_water: OpenWater | None = None
     power_limit_w: float | None = None
     torque_limit_nm: float | None = None
+    torque_curve: TorqueCurve | None = None
     declared_at: str = field(default_factory=caller_site, compare=False, repr=False)
 
     def __post_init__(self) -> None:
@@ -1654,6 +1739,14 @@ class Propeller:
         check_on(owner, self.on, site)
         if self.open_water is not None:
             check_type(owner, "open_water", self.open_water, OpenWater, site)
+        if self.torque_curve is not None:
+            check_type(owner, "torque_curve", self.torque_curve, TorqueCurve, site)
+            if self.open_water is None:
+                raise refused(owner, "torque_curve needs the torque curve of open_water", site,
+                              field="torque_curve")
+            if self.power_limit_w is not None or self.torque_limit_nm is not None:
+                raise refused(owner, "give torque_curve, or power_limit_w and torque_limit_nm, not "
+                              "both", site, field="torque_curve")
         for label, what, power in (("power_limit_w", "power", 3), ("torque_limit_nm", "torque", 2)):
             value = getattr(self, label)
             if value is None:

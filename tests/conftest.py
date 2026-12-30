@@ -105,11 +105,16 @@ def pytest_runtest_protocol(item: pytest.Item, nextitem: pytest.Item | None) -> 
     of a module or session fixture that it makes), its call and its teardown."""
     if item.get_closest_marker("record_blas_threads") is None:
         return (yield)
+    from hydrosandbox.solver.bodies import body_of
+
+    # The last bits of a solved pod depend on the thread count, and `body_of` keeps it.
+    body_of.cache_clear()
     oracle.set_blas_threads(RECORD_BLAS_THREADS)
     try:
         return (yield)
     finally:
         oracle.set_blas_threads(TEST_BLAS_THREADS)
+        body_of.cache_clear()
 
 
 FIRST_MARKS = (("validation_slow", "cad_slow"),)

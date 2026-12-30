@@ -486,6 +486,27 @@ POC:
   0.48 g (POC). The foils still carry weight, and the bow goes down 2 to 5 deg only.
 - After the loss of thrust each boat goes back to its floating position.
 
+### 10.4 The POC with the limit of its engines (2026-12-30)
+
+Design: `docs/superpowers/specs/2026-12-30-poc-engine-limit-design.md`. Each propeller has the largest
+torque of a 6LY440 engine (gear ratio 2.0, efficiency 0.83). The same script, commands and controller as in
+10.3. Records: `~/claude-scratch/2026-12-30/poc-engine/fl`.
+
+| Value | Calm, no limit | Calm, engine | Sea 0.5 m, no limit | Sea 0.5 m, engine |
+|---|---|---|---|---|
+| Handover at 9.6 m/s, s | 6.9 | 14.8 | 6.7 | 14.4 |
+| Last wet step of the take-off, s | 8.0 | 16.3 | 8.0 | 15.9 |
+| Height 0.95 m, s | 11.2 | 19.1 | 11.4 | 18.7 |
+| Speed 12 m/s, s | 11.0 | 26.0 | 10.9 | 25.3 |
+| Pitch to 25 s, deg | -0.2 to 3.0 | -0.2 to 1.9 | -1.6 to 3.8 | -1.6 to 3.6 |
+| Deepest hull after the handover, m | 0.25 | 0.27 | 0.43 | 0.49 |
+| Speed and height at 45 s | 12.86, 1.00 | 12.86, 1.00 | 12.88, 1.00 | 12.88, 0.96 |
+
+The boat takes off in the two cases, in about two times the time. From 18 s to 25 s it flies at 1 m with the
+engines at their limit and little thrust left: from 10 to 12 m/s takes 6 s in place of 3.5 s.
+The landing (`land`) is the same within 2 mm and 0.01 g. In the `crash` the hulls go 1.087 m deep in place of
+1.096 m. The boat starts these two at 11.7 m/s, not 12.9 m/s, because the loss of thrust starts at 25 s.
+
 ## 11. A crash with no foils
 
 `scripts/validate_hull.py crash --vessel minipoc|poc` (check D2): the hulls and the weight alone, at
@@ -527,8 +548,9 @@ POC:
   them would be in the water too, with a large load. The deck law waits for the geometry of the deck.
 - **Thrust near rest.** The propeller curves start at `J` 0.20 (MiniPOC) and 0.50 (POC, 8 m/s at the
   shaft limit). Below that the coefficients keep their end value, so the thrust is probably too small.
-- **No limit of the motor.** The shafts follow their command at any torque. The POC would take about
-  700 kW for each shaft at 8 m/s and 29.17 rev/s. If its motors give less, the take-off is slower.
+- **Limit of the motor.** Since 2026-12-30 the POC has the torque curve of its engines (section 10.4). The
+  flights of sections 10.2, 10.3 and 13.4 are from before: there a shaft takes about 700 kW at 8 m/s, and
+  the engine gives 270 kW. The MiniPOC has no motor limit: its motor is not known.
 - **Not in the model:** spray, green water, the suction on a hull that leaves the water, and the waves
   of a hull on the foils. Section 13 has the waves of one hull on the other in heave and pitch.
 - **Time of a step** (check D3): the wave drag adds 0.16 ms to 9.6 ms with two wet hulls, 1.7 %. The

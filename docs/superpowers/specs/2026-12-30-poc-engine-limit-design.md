@@ -1,6 +1,7 @@
 # POC: the limit of the engines
 
-2026-12-30. Status: proposed. No code is changed. The numbers of HS are from throwaway scripts in
+2026-12-30. Status: approved by Denis on 2026-12-30 with option B, the full torque curve (section 7); built
+(section 8). The numbers of HS in sections 1 and 3 are from throwaway scripts in
 `~/claude-scratch/2026-12-30/poc-engine` (`static.py`, `run.py`).
 
 ## 1. What is missing, and how much it matters
@@ -49,12 +50,13 @@ for a boat that accelerates from rest.
 
 ## 3. Options
 
-**A. Two numbers in the craft file (recommended).** `hs.Propeller` already has `torque_limit_nm` and
+**A. Two numbers in the craft file (recommended before the choice of Denis).** `hs.Propeller` already has `torque_limit_nm` and
 `power_limit_w` (built for the SiFly). The POC gets 2002 N m and 271.6 kW. The propeller turns at the
 highest speed within the two. A flight in `Simulator` and the ROS plant use the limits; a trim gives a line
 when it needs more. No solver code changes.
 
-**B. The full torque curve.** A new input of the propeller, a table of torque against speed.
+**B. The full torque curve (chosen by Denis).** A new input of the propeller, a table of torque against
+speed.
 
 **C. The balance of the shaft with its inertia.** The engine speeds up only as fast as the spare torque
 lets it. The inertia of the engine, the gearbox and the propeller is not in the files, and nor is the
@@ -67,11 +69,11 @@ A against B, largest steady thrust of the two propellers at full command:
 | Curve, kN | 37.1 | 35.8 | 33.5 | 28.5 | 25.1 | 20.7 |
 | Two numbers, kN | 37.4 | 36.3 | 33.6 | 28.6 | 25.1 | 21.8 |
 
-The difference is 1.4 % or less up to 30 kt. At 35 kt it is 5 %, because the curve falls at its last
-point. Below 2000 rpm the curve is much lower than the two numbers, but there the propeller asks for less
+The difference is 1.4 % or less up to 30 kt. At 35 kt it is 5 %, because the curve falls
+at its last point. Below 2000 rpm the curve is much lower than the two numbers, but there the propeller asks for less
 than the curve gives: the engine has 1.43 times the torque or more (closest at 1700 rpm, at `J` 0.5).
 
-## 4. Limits of A
+## 4. Limits of A and B
 
 1. **Below about 6 m/s the propeller curve has no data.** It starts at `J` 0.5, and HS keeps its end
    value below that. With the engine limit this matters less than today: the torque is fixed, so only the
@@ -104,6 +106,26 @@ than the curve gives: the engine has 1.43 times the torque or more (closest at 1
 
 ## 7. Decisions for Denis
 
+Denis, 2026-12-30: "use the curve" for 1. He gave no other value for 2 and 3, so the recommended ones are
+built.
+
 1. A (recommended), or B for the last 5 % at 35 kt.
 2. The torque curve as it is (recommended), or lower values if you know that it is a short-time rating.
 3. The start lag of 1.0 s stays, with no ramp (recommended), or the assumed ramp of FS2.
+
+## 8. Record of the build
+
+- **The curve.** `hs.TorqueCurve(speed_revps, torque_nm)` holds the largest torque at the shaft of the
+  propeller. `hs.TorqueCurve.read(path, gear_ratio=, efficiency=)` reads the columns `RPM` and `TORQUE_NM` of
+  the engine. `hs.Propeller(torque_curve=)` uses it in place of the two numbers. Between two points the
+  torque is linear; outside the points it keeps its end value (Gomboc also caps its curve).
+- **More than one crossing.** A curve can cross the torque of the propeller more than one time. The
+  propeller then turns at the lowest crossing, where an engine that runs up from rest stops. This is a
+  choice. With the data of the POC there is one crossing. Cost if wrong: with propeller data below `J` 0.5,
+  a boat that slows down could lose its thrust too early.
+- **Checks of section 5.** The torque is on the engine curve within 1e-6, and the thrust is within 2 % of
+  section 3, from 0 to 35 kt. The margin below 2000 rpm is more than 1.4. The trims at 18, 25 and 30 kt are not
+  limited. The turn at 25 kt (`lqi`, 24 s) is the same.
+- **Take-off with `lqi`, calm water and a sea of 0.5 m: the boat takes off** (`docs/validation/hull.md`,
+  section 10.4). It takes about two times as long.
+- **Time of a step:** 0.02 ms more for the two propellers, 0.07 ms at the limit (measured on the function).

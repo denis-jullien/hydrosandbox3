@@ -26,8 +26,12 @@ record, with the constants of its hub and axis. `propeller_loads` gives their lo
   balance of `lewandowski2004` eq. 3.96 (engine torque against propeller torque) in its steady
   form, with a constant engine power or a constant engine torque at the limit (his section 7.3
   gives the two: turbines and diesel engines). Not modelled: the inertia of the shaft, the
-  friction, a change of the torque limit with the speed. The speed state of the actuator stays
+  friction. The speed state of the actuator stays
   the reference of the drive: it is not lowered.
+- Torque curve (`Propeller.torque_curve`): the same balance with a largest torque that changes with
+  the speed (eq. 3.96 takes the engine torque as a function of the speed). The curve can cross the
+  torque of the propeller more than one time. The propeller then turns at the lowest crossing, where
+  a motor that runs up from rest stops (a choice: this function has no memory of the speed).
 - The side force of a propeller in water that comes at an angle (`lewandowski2004` eq. 3.94) is
   left out: a decision of Denis (2026-12-30), with its reasons in section 9 of
   `docs/superpowers/specs/2026-12-30-pods-design.md`.
@@ -41,6 +45,7 @@ Body axes: a thrust has `force_x > 0` for a propeller with the axis `(1, 0, 0)`.
 
 from __future__ import annotations
 
+import bisect
 import math
 from collections.abc import Mapping
 from dataclasses import dataclass
@@ -52,7 +57,7 @@ from hydrosandbox._cross import cross
 from hydrosandbox.case.result import PropellerLoad
 from hydrosandbox.definition.craft import Craft
 from hydrosandbox.definition.frames import FrameTree
-from hydrosandbox.definition.parts import OpenWater, Propeller, frame_of
+from hydrosandbox.definition.parts import OpenWater, Propeller, TorqueCurve, frame_of
 from hydrosandbox.handles import BODY, Frame, Signal
 from hydrosandbox.health import HealthLine, Kind
 from hydrosandbox.solver.sea_step import SeaStep, water_velocity
@@ -132,11 +137,57 @@ _HALVINGS = 60
 """The steps of the bisection of `_speed_at_limit`: 2^-60 of the speed is below its last digit."""
 
 
+_RUN_UP = 128
+"""The speeds between 0 and the asked speed where `_speed_on_curve` looks for the first crossing."""
+_RUN_UP_PARTS = np.arange(1, _RUN_UP + 1) / _RUN_UP
+_RUN_UP_PARTS.flags.writeable = False
+
+
+def _torque_on_curve(curve: TorqueCurve, speed: float) -> float:
+    """The largest torque of the motor at `speed`: linear between the points, else the end value."""
+    speeds, torques = curve.speed_revps, curve.torque_nm
+    right = bisect.bisect_right(speeds, speed)
+    if right == 0:
+        return torques[0]
+    if right == len(speeds):
+        return torques[-1]
+    part = (speed - speeds[right - 1]) / (speeds[right] - speeds[right - 1])
+    return torques[right - 1] + part * (torques[right] - torques[right - 1])
+
+
+def _speed_on_curve(prop: Propeller, record: OpenWater, curve: TorqueCurve, advance_speed: float,
+                    n: float, density_kgm3: float) -> float:
+    """The speed that the propeller turns at with the torque curve of its motor: `n`, or the lowest
+    speed below `n` where the torque of the propeller passes the curve."""
+    scale = density_kgm3 * prop.diameter_m**5
+    speeds = n * _RUN_UP_PARTS
+    j = np.clip(advance_speed / (speeds * prop.diameter_m), *record.j_range)
+    a0, a1, a2, a3 = record.kq
+    asked = scale * speeds**2 * (a0 + j * (a1 + j * (a2 + j * a3)))
+    above = asked > np.interp(speeds, curve.speed_revps, curve.torque_nm)
+    if not above.any():
+        return n
+    first = int(np.argmax(above))
+    low, high = (0.0 if first == 0 else float(speeds[first - 1])), float(speeds[first])
+    for _ in range(_HALVINGS):
+        middle = 0.5 * (low + high)
+        if middle in (low, high):
+            break
+        _, at = _curve_at(prop, record, advance_speed, middle)
+        if scale * middle**2 * _cubic(record.kq, at) > _torque_on_curve(curve, middle):
+            high = middle
+        else:
+            low = middle
+    return high
+
+
 def _speed_at_limit(prop: Propeller, record: OpenWater, advance_speed: float, n: float,
                     density_kgm3: float) -> float:
     """The speed that the propeller turns at: `n`, or the highest speed below `n` where the shaft
     power and the torque are within the limits of the motor. The two rise with the speed: the
     definition refuses another curve (`Propeller`)."""
+    if prop.torque_curve is not None:
+        return _speed_on_curve(prop, record, prop.torque_curve, advance_speed, n, density_kgm3)
     if prop.power_limit_w is None and prop.torque_limit_nm is None:
         return n
     scale = density_kgm3 * prop.diameter_m**5
@@ -164,6 +215,9 @@ def _speed_at_limit(prop: Propeller, record: OpenWater, advance_speed: float, n:
 def _limit_text(prop: Propeller, speed: float) -> str:
     """The limit of the motor of `prop` that acts at the limited `speed`: below `P / (2 pi Q)` the
     torque limit comes first, above it the power limit."""
+    if prop.torque_curve is not None:
+        return (f"the limit of its torque curve "
+                f"({_torque_on_curve(prop.torque_curve, speed):.4g} N m)")
     power, torque = prop.power_limit_w, prop.torque_limit_nm
     if torque is not None and (power is None or 2.0 * np.pi * speed * torque < power):
         return f"its torque limit {torque:.4g} N m"

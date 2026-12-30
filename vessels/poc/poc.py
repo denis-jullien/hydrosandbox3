@@ -115,13 +115,17 @@ def drive(side: str, y_m: float) -> tuple[hs.Propeller, hs.Pod]:
     # K_T and K_Q = 10KQ / 10 from CFD (propCFD.pz.csv, converted, see assets/SOURCES.md). Wake
     # fraction 0.02: Gomboc takes Va = 0.98 U (Propeller01.bic:95).
     curve = hs.OpenWater.read("assets/poc_propeller_cfd_curves.csv", wake_fraction=0.02)
+    # The largest torque of one engine at the propeller (6LY440_MaxTorque.pz.csv, converted, see
+    # assets/SOURCES.md): gear ratio 2.0 and efficiency 0.83 (Propeller01.bic:16, 119).
+    engine = hs.TorqueCurve.read("assets/poc_engine_max_torque.csv", gear_ratio=2.0,
+                                 efficiency=0.83)
     # The frame of the propeller and the torpedo: (XProp + XTorpedo, YProp, ZProp),
     # Parameters.bic:127-130, Propeller01.bic:43-47. The axis is +x (a translation only).
     prop = hs.Propeller(f"prop_{side}", position_m=(5.371, y_m, -1.926735),
                         diameter_m=0.55,                         # Propeller01.bic:94
                         # 3500 rpm of the engine at 100 % throttle, gear ratio 2.0: 1750 rpm,
                         # 29.17 rev/s (Propeller01.bic:13-28).
-                        open_water=curve, limits_revps=(0, 29.17))
+                        open_water=curve, limits_revps=(0, 29.17), torque_curve=engine)
     # The nose is the largest x of the STL in the frame (2.41372 m), so x 7.78472 m; the design
     # writes 7.785 (section 6.5, 1 mm steps).
     pod = hs.Pod(f"pod_{side}", nose_m=(7.785, y_m, -1.926735), stations=POD_STATIONS_M)

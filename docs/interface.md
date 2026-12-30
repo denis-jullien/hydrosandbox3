@@ -229,7 +229,7 @@ and `hs.write_params`).
   - `classmethod load(folder: str | Path, *, files_from: str | Path | None = None) -> Project`
   - `def save(self, folder: str | Path) -> None`
   - `property id: str`
-- `class Propeller(name: str, position_m: Vec3, diameter_m: float, *, limits_revps: tuple[float, float], axis: Vec3 = (1.0, 0.0, 0.0), on: Joint | Mount | None = None, open_water: OpenWater | None = None, power_limit_w: float | None = None, torque_limit_nm: float | None = None, declared_at: str = <factory>)`
+- `class Propeller(name: str, position_m: Vec3, diameter_m: float, *, limits_revps: tuple[float, float], axis: Vec3 = (1.0, 0.0, 0.0), on: Joint | Mount | None = None, open_water: OpenWater | None = None, power_limit_w: float | None = None, torque_limit_nm: float | None = None, torque_curve: TorqueCurve | None = None, declared_at: str = <factory>)`
   - `property speed: Signal`
   - `property command: Control`
 - `class Quantity(name: str, size: int = 1, unit: str | None = None)`
@@ -396,6 +396,8 @@ and `hs.write_params`).
 - `class TableJob(airfoil: Airfoil, hinge_x_over_c: float | None, flap_range_rad: tuple[float, float] | None, re_range: tuple[float, float], re_grid: tuple[int, int] | None = None, parts: tuple[str, ...] = (), n_crit: float = 9.0, trip_x_over_c: float = 0.05, maker_version: int = 1, hinge_version: int | None = None)`
   - `property section: str`
 - `Thing`: Union, `Joint | Flap | MovingPanel | Propeller`
+- `class TorqueCurve(speed_revps: tuple[float, ...], torque_nm: tuple[float, ...], declared_at: str = <factory>)`
+  - `classmethod read(path: str | os.PathLike[str], *, gear_ratio: float = 1.0, efficiency: float = 1.0) -> TorqueCurve`
 - `class Trim(values: Mapping[Handle, float], roles: Mapping[Handle, Role], thrust_needed_n: float, weight_n: float, weight_at_m: NDArray[np.float64], buoyancy_n: float, buoyancy_at_m: NDArray[np.float64] | None, conditioning: float, weakest: Handle, steps: int, corrections: int, fall_back: bool, straight_wake: Mapping[Handle, float], health_lines: tuple[HealthLine, ...], made_by: Mapping[str, str], nu: NDArray[np.float64], angles: Mapping[Signal, float], speeds: Mapping[Signal, float], case: TrimCase, _rows_left: NDArray[np.float64], _tolerance: NDArray[np.float64], _buoyancy_of: Mapping[str, float], _flow_state: Any, _problem: TrimProblem)`
   - `property health: tuple[str, ...]`
   - `def role(self, handle: Handle) -> Role`

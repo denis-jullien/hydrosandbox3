@@ -298,3 +298,32 @@ def test_a_test_with_the_mark_record_blas_threads_runs_at_24_threads():
 @pytest.mark.xdist_group("blas-threads-hook")
 def test_a_test_with_no_mark_runs_at_1_thread_also_after_a_marked_test():
     assert oracle.blas_threads() == 1
+
+
+POD = ((0.0, 0.0), (0.1, 0.05), (0.6, 0.05), (1.0, 0.01))
+
+
+def _kept_pods() -> int:
+    from hydrosandbox.solver.bodies import body_of
+
+    kept = body_of.cache_info().currsize
+    body_of(POD)
+    return kept
+
+
+@pytest.mark.xdist_group("blas-threads-hook")
+def test_a_pod_is_solved_and_kept_at_the_thread_count_of_the_tests():
+    _kept_pods()
+
+
+@pytest.mark.xdist_group("blas-threads-hook")
+@pytest.mark.record_blas_threads
+def test_a_pod_solved_at_another_thread_count_is_not_kept_for_the_mark():
+    """The last bits of the solved pod depend on the thread count: a pod that a test before
+    this one kept would change the values of the baseline."""
+    assert _kept_pods() == 0
+
+
+@pytest.mark.xdist_group("blas-threads-hook")
+def test_a_pod_solved_with_the_mark_is_not_kept_after_it():
+    assert _kept_pods() == 0

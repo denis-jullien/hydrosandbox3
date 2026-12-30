@@ -1226,6 +1226,10 @@ def drive(side: str, y_m: float) -> tuple[hs.Propeller, hs.Pod]:
   fits a cubic in `J` to each. A relative path is read from the folder of the craft file. The
   propeller gives a thrust along its axis only: its side force in water that comes at an angle is
   left out.
+- `power_limit_w=` and `torque_limit_nm=` of `hs.Propeller` are the largest power and torque of the
+  motor at the propeller. In place of them, `torque_curve=hs.TorqueCurve.read(path, gear_ratio=...,
+  efficiency=...)` reads the largest torque of the motor against its speed: a CSV file with the
+  columns `RPM` and `TORQUE_NM`. A flight then turns the propeller only as fast as the motor can.
 - `hs.Pod(name, nose_m, stations)` is a body of revolution: each station is a distance from the
   nose, aft, and a radius, in metres. With the section tables a pod has its axial drag, the added
   mass and the turning moment of its shape, and a viscous side force. It also changes the flow at

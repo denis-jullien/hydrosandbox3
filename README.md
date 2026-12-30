@@ -1611,8 +1611,10 @@ engine.
   wrench. Out of `j_range` the coefficients keep their end value and the result gets a health
   line. `hs.Propeller(..., power_limit_w=5000, torque_limit_nm=11.6)` gives the largest power and the
   largest torque of the motor at the shaft: when the actuator asks for a speed that needs more, the
-  propeller turns at the highest speed within the two limits, with a health line (`lewandowski2004` section 7.3). The load gives this
-  speed (`speed_revps`); the speed of the state stays that of the actuator. The two propellers of
+  propeller turns at the highest speed within the two limits, with a health line (`lewandowski2004`
+  section 7.3). `torque_curve=hs.TorqueCurve.read(path, gear_ratio=2.0, efficiency=0.83)` gives the
+  largest torque against the speed of the motor in place of these two numbers (the engines of the
+  POC). The load gives this speed (`speed_revps`); the speed of the state stays that of the actuator. The two propellers of
   the MiniPOC have the cubics fitted to its CFD curve
   (`vessels/minipoc/assets/minipoc_propeller_cfd_curves.csv`: 13 points, `J` 0.2 to 1.6; the
   fit is within 0.19 % of the largest `K_T` and 0.93 % of the largest `K_Q`; who made the CFD is
@@ -1690,8 +1692,8 @@ The limits of 19.36:
 - The jet of a propeller on the parts behind it is not modelled. The jet of each MiniPOC
   propeller meets the inner fifth of an elevator.
 - The torque of a propeller is an output: it is not applied to the craft (the definition has no
-  direction of rotation). The motor limits have no inertia of the shaft, and the torque limit does
-  not change with the speed. A stopped propeller gives no thrust and a line; a propeller that turns
+  direction of rotation). The motor limits have no inertia of the shaft and no delay of a
+  turbocharger. A stopped propeller gives no thrust and a line; a propeller that turns
   backward is out of the range.
 - The side force of a propeller in water that comes at an angle is left out (Denis, 2026-12-30).
   It is 0.7 % of the foil loads or less on the MiniPOC, the POC and the SiFly. It needs the flow of

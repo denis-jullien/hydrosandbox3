@@ -389,3 +389,83 @@ def test_a_torque_limit_is_checked_as_the_power_limit():
     _prop(open_water=steep, power_limit_w=1000.0)
     with pytest.raises(InvalidDefinition, match="does not rise"):
         _prop(open_water=steep, torque_limit_nm=2.5)
+
+
+def test_a_flat_torque_curve_is_the_torque_limit():
+    curve = hs.TorqueCurve((0.0, 100.0), (2.5, 2.5))
+    for u in (-3.0, 0.0, 3.0, 6.0, 9.0):
+        (held,), lines = _loads(_prop(torque_curve=curve), (u, 0, 0, 0, 0, 0), 100.0)
+        (limit,), other = _loads(_prop(torque_limit_nm=2.5), (u, 0, 0, 0, 0, 0), 100.0)
+        assert held.speed_revps == pytest.approx(limit.speed_revps, rel=1e-12)
+        assert held.thrust_n == pytest.approx(limit.thrust_n, rel=1e-11)
+        assert [line.kind for line in lines] == [line.kind for line in other]
+
+
+def test_the_propeller_turns_where_its_torque_is_on_the_curve():
+    """At rest `J` is the low end of the range, so the torque of the propeller is `c n^2`."""
+    c = RHO * 1e-5 * _cubic(KQ, 0.2)
+    curve = hs.TorqueCurve((20.0, 60.0), (3.0, 1.0))
+    (load,), (line, *_) = _loads(_prop(torque_curve=curve), (0,) * 6, 90.0)
+    n = load.speed_revps
+    assert 20.0 < n < 60.0 and load.torque_nm == pytest.approx(3.0 - (n - 20.0) / 20.0, rel=1e-9)
+    assert c * n**2 == pytest.approx(load.torque_nm, rel=1e-12)
+    assert line.kind == PROPELLER_MOTOR_LIMITED_KIND and "torque curve" in line.text
+    # Outside the points the curve keeps its end value.
+    for speeds, torques, held in (((70.0, 80.0), (1.0, 9.0), 1.0), ((5.0, 10.0), (9.0, 1.0), 1.0)):
+        (load,), _ = _loads(_prop(torque_curve=hs.TorqueCurve(speeds, torques)), (0,) * 6, 60.0)
+        assert load.torque_nm == pytest.approx(held, rel=1e-9)
+    # Below the curve nothing changes.
+    free, none = _loads(_prop(), (0,) * 6, n - 0.1)
+    same, lines = _loads(_prop(torque_curve=curve), (0,) * 6, n - 0.1)
+    assert same[0].torque_nm == free[0].torque_nm and len(lines) == len(none)
+
+
+def test_the_propeller_stops_at_the_first_crossing_of_a_curve_that_rises_later():
+    """A motor that is weak at 40 rev/s and strong at 60 does not get past 40 from rest."""
+    c = RHO * 1e-5 * _cubic(KQ, 0.2)
+    curve = hs.TorqueCurve((10.0, 40.0, 60.0, 90.0), tuple(
+        c * n**2 * part for n, part in ((10.0, 9.0), (40.0, 0.9), (60.0, 1.5), (90.0, 0.5))))
+    (load,), _ = _loads(_prop(torque_curve=curve), (0,) * 6, 60.0)
+    assert load.speed_revps < 40.0
+    assert load.torque_nm == pytest.approx(c * load.speed_revps**2, rel=1e-12)
+
+
+def test_the_trim_side_gives_a_line_past_the_torque_curve():
+    vessel = _vessel(_prop(torque_curve=hs.TorqueCurve((0.0, 100.0), (2.5, 2.5))))
+    (load,), lines = propeller_loads(propeller_items(vessel), frame_tree_of(vessel), np.zeros(6),
+                                     {}, {SPEED: 90.0}, RHO, limited=False)
+    assert load.speed_revps == 90.0
+    assert PROPELLER_OVER_MOTOR_KIND in [line.kind for line in lines]
+
+
+def test_a_torque_curve_is_checked_and_a_document_keeps_it():
+    curve = hs.TorqueCurve((5, 10.0, 20.0), (3.0, 4, 2.0))
+    assert curve.speed_revps == (5.0, 10.0, 20.0)
+    for speeds, torques in (((5.0,), (1.0,)), ((5.0, 5.0), (1.0, 1.0)), ((-1.0, 5.0), (1.0, 1.0)),
+                            ((1.0, 5.0), (1.0, 0.0)), ((1.0, 5.0), (1.0, 2.0, 3.0)),
+                            ((1.0, float("nan")), (1.0, 2.0))):
+        with pytest.raises(InvalidDefinition, match="TorqueCurve"):
+            hs.TorqueCurve(speeds, torques)
+    with pytest.raises(InvalidDefinition, match="torque_curve needs"):
+        _prop(open_water=None, torque_curve=curve)
+    for other in ({"power_limit_w": 9.0}, {"torque_limit_nm": 9.0}):
+        with pytest.raises(InvalidDefinition, match="not both"):
+            _prop(torque_curve=curve, **other)
+    assert "torque_curve" not in str(to_document(_vessel(_prop())))
+    vessel = _vessel(_prop(torque_curve=curve))
+    back = from_document(to_document(vessel))
+    assert back.part("prop") == vessel.part("prop")
+    assert identity(to_document(back)) == identity(to_document(vessel))
+    assert identity(to_document(vessel)) != identity(to_document(_vessel(_prop())))
+
+
+def test_a_torque_curve_is_read_at_the_shaft_of_the_propeller(tmp_path):
+    file = tmp_path / "motor.csv"
+    file.write_text("RPM,TORQUE_NM\n600,100\n1200,200\n")
+    curve = hs.TorqueCurve.read(file, gear_ratio=2.0, efficiency=0.8)
+    assert curve.speed_revps == (5.0, 10.0) and curve.torque_nm == pytest.approx((160.0, 320.0))
+    with pytest.raises(InvalidDefinition, match="efficiency"):
+        hs.TorqueCurve.read(file, efficiency=1.2)
+    file.write_text("RPM,OTHER\n600,100\n1200,200\n")
+    with pytest.raises(InvalidDefinition, match="TORQUE_NM"):
+        hs.TorqueCurve.read(file)

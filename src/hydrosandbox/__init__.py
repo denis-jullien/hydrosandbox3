@@ -31,6 +31,7 @@ from hydrosandbox.definition.parts import (
     Section,
     Strut,
     Thing,
+    TorqueCurve,
     Vec3,
     Vn300,
 )
@@ -223,6 +224,7 @@ __all__ = [
     "Swell",
     "TableJob",
     "Thing",
+    "TorqueCurve",
     "Trim",
     "TrimCase",
     "TrimFailed",

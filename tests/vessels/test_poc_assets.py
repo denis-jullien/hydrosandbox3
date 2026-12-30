@@ -15,6 +15,7 @@ ROOT = Path(__file__).resolve().parents[2]
 HASHES = {
     "260723_elliptic_front_C.foil": "b350d716dd1f5dfa34d8f558bb243c3f242cf7a400d7f2aa7dbef5742c2c30d1",
     "poc_propeller_cfd_curves.csv": "378148fc5dfdb7b5caa45e3cb3abbc3a96c0956ad8ea06a912cfbd7fdb8198f3",
+    "poc_engine_max_torque.csv": "9a6f57901a369d3d01023926196fdf5c9c1d2f6ebd3f648d6fe251260e903493",
     "aft_260706.foil": "994ee930c8299ed8905d6b5c97426790e717c7473e34328daeb44c3329bdc964",
 }
 
@@ -122,3 +123,35 @@ def test_the_craft_has_the_hulls_where_the_desk_shows_them():
     craft = hs.load(ROOT / "vessels/poc/poc.py").craft
     assert {h.name: h.placement.at_m for h in craft.hulls} == {
         "hull_stbd": (0.0, 3.0288125, 0.0), "hull_port": (0.0, -3.0288125, 0.0)}
+
+
+def test_the_engine_limits_the_poc_at_full_command_and_not_in_level_flight():
+    """Design 2026-12-30 (engine limit): the torque of each propeller is on the curve of the engine
+    (gear ratio 2.0, efficiency 0.83) from rest to 35 kt, and its thrust is that of the design."""
+    from hydrosandbox.definition.craft import frame_tree_of
+    from hydrosandbox.sim.propulsion import propeller_items, propeller_loads
+
+    craft = hs.load(ROOT / "vessels/poc/poc.py").craft
+    items, frames = propeller_items(craft), frame_tree_of(craft)
+    rpm, torque = np.loadtxt(ASSETS / "poc_engine_max_torque.csv", delimiter=",", skiprows=1).T
+
+    def at(knots, speed_revps):
+        nu = np.array([knots * 1852 / 3600, 0, 0, 0, 0, 0])
+        loads, _ = propeller_loads(items, frames, nu, {}, {i.prop.speed: speed_revps for i in items},
+                                   1025.0)
+        return loads
+
+    for knots, thrust_kn in ((0, 37.1), (14, 35.8), (18, 33.5), (25, 28.5), (30, 25.1), (35, 20.7)):
+        loads = at(knots, 29.17)
+        assert sum(load.thrust_n for load in loads) / 1e3 == pytest.approx(thrust_kn, rel=0.02)
+        for load in loads:
+            assert load.speed_revps < 29.17
+            engine = np.interp(load.speed_revps * 120.0, rpm, torque)
+            assert load.torque_nm == pytest.approx(2.0 * 0.83 * engine, rel=1e-6)
+    # The speeds of the level trims at 1.0 m (18, 25 and 30 kt): the engine holds them.
+    for knots, revps in ((18, 21.47), (25, 23.30), (30, 26.33)):
+        assert all(load.speed_revps == revps for load in at(knots, revps))
+    # From rest the propeller needs less than the engine gives below 2000 rpm: 1.4 times or more.
+    low = rpm <= 2000.0
+    asked = [at(0, n / 120.0)[0].torque_nm for n in rpm[low]]
+    assert np.min(2.0 * 0.83 * torque[low] / asked) > 1.4

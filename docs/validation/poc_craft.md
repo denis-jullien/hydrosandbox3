@@ -1564,3 +1564,10 @@ open points in 11.5 (22 to 26).
 
 The whole-branch review was not made again. Each task of wave 2 had its own task review, and
 the whole tiers ran again on the final code (section 12.1).
+
+## 15. The engines (2026-12-30)
+
+Each propeller has the torque curve of its engine since 2026-12-30 (`hull.md`, section 10.4). The trims of
+this file do not change: a trim gives the speed that the boat needs, and a health line when the engine
+cannot hold it. This line comes at 15 kt (303 kW needed), 33 kt (284 kW) and 35 kt (322 kW), at pitch 0
+and 1.0 m; the engine gives about 270 kW at the propeller.

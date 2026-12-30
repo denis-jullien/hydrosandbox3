@@ -117,6 +117,7 @@ from hydrosandbox.definition.parts import (
     Propeller,
     Section,
     Strut,
+    TorqueCurve,
 )
 from hydrosandbox.definition.reference_file import Reference
 from hydrosandbox.definition.section_table import SectionTable
@@ -181,7 +182,8 @@ identity keeps `"limits": null`. A field that came later with a default (`rate_l
 so that no saved identity moves."""
 
 _LEFT_OUT: Mapping[type, frozenset[str]] = MappingProxyType({
-    Propeller: frozenset({"open_water", "power_limit_w", "torque_limit_nm"}),
+    Propeller: frozenset({"open_water", "power_limit_w", "torque_limit_nm",
+                          "torque_curve"}),
     Foil: frozenset({"sections", "source", "panels", "end_gap_m"}),
     Strut: frozenset({"sections", "source", "end_gap_m", "faired_ends"}),
     Flap: frozenset({"span_m", "elements"}),
@@ -224,6 +226,7 @@ _RECORDS: Mapping[str, type] = MappingProxyType({
         Joint,
         Mount,
         OpenWater,
+        TorqueCurve,
         Airfoil,
         Signal,
         Control,
@@ -1020,6 +1023,7 @@ _PART_LAYERS: Mapping[str, Mapping[str, tuple[str, ...]]] = MappingProxyType({
         "open_water": (_PROPULSION,),
         "power_limit_w": (_PROPULSION,),
         "torque_limit_nm": (_PROPULSION,),
+        "torque_curve": (_PROPULSION,),
     }),
     "PointMass": MappingProxyType({
         "name": (_MECHANISM, _MASS),

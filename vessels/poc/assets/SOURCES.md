@@ -14,6 +14,7 @@ Both files are byte copies. Do not edit them. A test (`tests/vessels/test_poc_as
 | file | source path in the clone | sha256 of the source | bytes |
 |---|---|---|---|
 | `poc_propeller_cfd_curves.csv` | `GombocRoot/Propeller/Propeller01/propCFD.pz.csv` | `38160dbe6802d1ccf3e4e63ca9f8a0d6cc62a4a2bb8e01d0cab2072cfa461131` | 933 (copy: 669) |
+| `poc_engine_max_torque.csv` | `GombocRoot/Propeller/Propeller01/6LY440_MaxTorque.pz.csv` | `f379000fe7210a668c15dc57f40920f7f563df45b414aea462e8a528e6e8ebef` | 195 (copy: 191) |
 | `torpedo_260513_hydrostatics.stl` | `GombocRoot/Propeller/Propeller01/torpedo_260513_hydrostatics.stl` | `0607011b6fe5772aa87f321d3c070612e982c03f7c05e1d608599ac3b23d180d` | 48884 |
 | `../hull.glb` | `GombocRoot/Hull/Hull01_MINIPOC/hull_260513_hydrostatics.stl` | `b8021c9ae4a0ee2882de9e69ff3e09df30a34b54d1e6f20221720396a902915c` | 267684 |
 
@@ -22,6 +23,11 @@ Both files are byte copies. Do not edit them. A test (`tests/vessels/test_poc_as
   The column `Z.Eta_o` is not copied. The 13 rows are in increasing J (J 0.5 to 1.35); the source
   has them in decreasing J. The digits of J, KT and 10KQ are the digits of the source. The craft
   file reads it with `wake_fraction=0.02` (Gomboc takes `Va = 0.98 U`, `Propeller01.bic:95-96`).
+- `poc_engine_max_torque.csv` is a converted copy: the header is `RPM,TORQUE_NM` (the header of the
+  source is `P.ERPM,Z.MaxTorque`); the 16 rows are those of the source. It is the largest torque of one
+  engine against its speed. The craft file reads it with the gear ratio 2.0 (`Propeller01.bic:16`) and the
+  efficiency 0.83 (`Propeller01.bic:119`). The source does not say if the curve is for a short time or
+  continuous.
 - `torpedo_260513_hydrostatics.stl` is a byte copy (binary STL). Its x is 0.140402 to 2.413720 m,
   the largest radius is 0.19034 m. Do not edit it. The pod stations come from it:
   `pixi run python scripts/poc_pod_stations.py vessels/poc/assets/torpedo_260513_hydrostatics.stl`
