@@ -34,6 +34,7 @@ from typing import ClassVar, Literal, NamedTuple
 import numpy as np
 from numpy.typing import NDArray
 
+from hydrosandbox._cross import cross
 from hydrosandbox.handles import Signal
 from hydrosandbox.health import HealthLine, Kind, at_step
 from hydrosandbox.solver.drag_tables import StripDrag, StripTables, read_strip_drag
@@ -130,7 +131,7 @@ class ChordCheck:
         """(S,): True for a strip whose trailing edge goes ahead of its leading edge, at the
         body velocities `nu` (6,) and the joint angles `angles` (a missing angle is 0)."""
         chord, trailing = self._moved(angles, {} if cache is None else cache)
-        velocity = nu[:3] + np.cross(nu[3:], trailing)
+        velocity = nu[:3] + cross(nu[3:], trailing)
         return np.einsum("si,si->s", velocity, chord) > 0.0
 
     def parts(self, nu: NDArray[np.float64], angles: Mapping[Signal, float],

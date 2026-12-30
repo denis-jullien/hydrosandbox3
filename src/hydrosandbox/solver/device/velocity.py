@@ -1,6 +1,6 @@
 """The induced velocity on the device: the matrix of the bound rings and the velocity of rings at
-points (design 19.27). The kernels and the functions `segment` and `ring` are in
-`_velocity_kernels`; the kernels of the other modules import `segment` and `ring` from there.
+points (design 19.27). The kernels and the functions `segment_scaled` and `ring` are
+in `_velocity_kernels`; the kernels of the other modules import the two from there.
 
 `launch_matrix` is the twin of `kernels.assemble`, `launch_induced` the twin of
 `kernels.induced_velocity` with the core inputs of `kernels._ring_core` (the wake core of
@@ -67,6 +67,12 @@ TOTAL_BLOCKS = 1152
 """The largest count of blocks of a total; each block works for the points b, b + blocks, ...
 With the list of the free nodes (12,032 points, 1,800 in the list) 1,152 blocks gave 7.3 us,
 one block for each point 16.3 us (most blocks stop at once), 576 blocks 8.2 us."""
+
+POINT_LANES = 2048
+"""The most threads of `launch_induced` and `launch_wake_induced` along the points. A thread does
+the points `lane`, `lane + lanes`, ... to the count of active points and then stops, so a launch
+with few active points of a large array starts fewer threads. The POC has 364 collocation points and
+760 segment middles, so there each thread has one point at most."""
 
 NO_POINT_CORE = math.inf
 """The point radius of `launch_induced` for a point with no radius of its own: the radius of a
@@ -171,9 +177,10 @@ def launch_induced(points: wp.array, point_part: wp.array, point_core: wp.array,
     if image is not None and own_ring is not None:
         raise ValueError("launch_induced: a mirror point has no own segments; give image or "
                          "own_ring, not both")
-    wp.launch(induced_chunks, dim=(size, CHUNKS), device=device,
+    lanes = min(size, POINT_LANES)
+    wp.launch(induced_chunks, dim=(lanes, CHUNKS), device=device,
               inputs=[points, point_part, point_core, own_ring, own_side, active_index,
-                      active_count, corners, gamma, core, ring_part, count, chunk],
+                      active_count, corners, gamma, core, ring_part, count, chunk, lanes],
               outputs=[partial])
     _launch_total(partial, active_index, active_count, image, out, device)
 
@@ -254,11 +261,13 @@ def launch_wake_induced(points: wp.array, point_part: wp.array, point_core: wp.a
     # just before it: a flag of an earlier sum is never read.
     wp.launch(wake_lines, dim=count, device=device,
               inputs=[wake.corners, core, wake.part, segs.ring_a, segs.side_a, segs.ring_b,
-                      segs.row_end, wake.live],
-              outputs=[segs.pair])
-    wp.launch(wake_chunks, dim=(CHUNKS, size), device=device,
+                      segs.row_end, wake.live, wake.gamma, segs.strips],
+              outputs=[segs.pair, segs.start, segs.end, segs.part])
+    lanes = min(size, POINT_LANES)
+    # Blocks of 128 threads: faster than the 256 of Warp on the RTX 5060 Ti.
+    wp.launch(wake_chunks, dim=(CHUNKS, lanes), device=device, block_dim=128,
               inputs=[points, point_part, point_core, active_index, active_count, wake.corners,
-                      wake.gamma, core, wake.part, segs.ring_a, segs.side_a, segs.pair,
-                      segs.row_end, wake.live, count, chunk],
+                      wake.gamma, core, wake.part, segs.side_a, segs.pair, segs.start, segs.end,
+                      segs.part, segs.row_end, wake.live, count, chunk, lanes],
               outputs=[partial])
     _launch_total(partial, active_index, active_count, image, out, device)

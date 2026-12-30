@@ -464,6 +464,15 @@ def test_the_warm_step_changes_no_value_of_a_run(made, monkeypatch):
     _warm_and_compare(Run(sim, trim, sea=A, controller_period_s=0.025), monkeypatch, 40)
 
 
+def test_a_calm_plant_warms_a_step_in_a_sea_too(made, monkeypatch):
+    # The first step in a sea loads the kernels of the sea (784 ms with an empty cache of Numba,
+    # 7.9 ms with a full one, against 2.8 ms): a sea that comes in the flight must not pay for it.
+    sim, trim = made
+    seas = _spy(monkeypatch, sim)
+    Plant(Run(sim, trim)).warm()
+    assert len(seas) == 2 and seas[0] is None and seas[1] is not None
+
+
 @pytest.mark.plant_run
 @pytest.mark.skipif("HS_STORE" not in os.environ,
                     reason="needs HS_STORE: the folder of a store with the kept drag tables")
@@ -654,13 +663,13 @@ def test_a_throwaway_step_does_not_use_a_waiting_start(ventilated, monkeypatch):
     plant = _flying(Plant(Run(sim, trim, drive=DriveMaker(lambda: LagDrive(FLAPS)))))
     assert plant.start_air(STRUT, "lower") is None
     plant.warm()
-    assert starts == [None] * 5  # the step of the start of the drive, 3 steps, the warm step
+    assert starts == [None] * 6  # the start of the drive, 3 steps, the two warm steps
     _slip(plant)
-    assert starts[5:] == [hs.StartAir(STRUT, "lower")]
+    assert starts[6:] == [hs.StartAir(STRUT, "lower")]
     assert plant.start_air("rudder", None) is None
     plant.reset()
     _flying(plant)
-    assert starts[6:] == [None] * 4
+    assert starts[7:] == [None] * 4
     plant.close()
     assert plant.start_air(STRUT, None) == "the drive is closed: reset the plant"
 

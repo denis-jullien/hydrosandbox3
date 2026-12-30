@@ -172,6 +172,7 @@ import numpy as np
 from numpy.typing import NDArray
 
 from hydrosandbox._checks import check_positive, check_real, refused
+from hydrosandbox._cross import cross
 from hydrosandbox._site import caller_site
 from hydrosandbox.errors import MissingKeys
 from hydrosandbox.handles import Signal
@@ -680,7 +681,7 @@ class WakePhase(NamedTuple):
 
 def onset_of_body(nu: NDArray[np.float64], points: NDArray[np.float64]) -> NDArray[np.float64]:
     """The onset of the body motion at `points` (..., 3): `-(nu[:3] + nu[3:] x points)`."""
-    return -(nu[:3] + np.cross(nu[3:], points))
+    return -(nu[:3] + cross(nu[3:], points))
 
 
 def collocation_onset(

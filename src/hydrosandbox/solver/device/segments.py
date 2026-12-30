@@ -44,8 +44,8 @@ __all__ = ["WakeSegments", "segment_table", "wake_segments"]
 @dataclass(frozen=True, eq=False)
 class WakeSegments:
     """The segments of a wake buffer of K = `capacity` rows of S = `strips` rings (made at
-    build by `wake_segments`; constant except the work array `pair`). M = `count` segments, in
-    the order of the rows: all segments of row k come before those of row k + 1.
+    build by `wake_segments`; constant except the work arrays, the last four). M = `count`
+    segments, in the order of the rows: all segments of row k come before those of row k + 1.
 
     - `ring_a` (M,) int32: ring a of each segment (`k * S + s`).
     - `side_a` (M,) int32: the side of ring a (0 to 3, from corner `side_a` to corner
@@ -58,6 +58,10 @@ class WakeSegments:
     - `pair` (M,) int32: the work array of the form of each segment in a sum: ring b of a pair
       on one line, `-2 - b` for a pair that is not one line, -1 for a segment of one ring
       (`velocity.launch_wake_induced` writes it before each sum, from the values of that sum).
+    - `start` (M,) vec4, `end` (M,) vec4, `part` (M,) int32: the work arrays of the record of
+      each segment, written with `pair`: the start corner and the circulation (`gamma[a]`, less
+      `gamma[b]` for a pair on one line), the end corner and the core radius of side a, and the
+      part of ring a (`-1 - part` for a pair that is not one line).
     """
 
     ring_a: wp.array
@@ -66,6 +70,9 @@ class WakeSegments:
     row: wp.array
     row_end: wp.array
     pair: wp.array
+    start: wp.array
+    end: wp.array
+    part: wp.array
     count: int
     capacity: int
     strips: int
@@ -142,6 +149,9 @@ def wake_segments(strip_line: ArrayLike, strip_part: ArrayLike, capacity: int,
         row=ints(table["row"], device),
         row_end=ints(table["row_end"], device),
         pair=wp.zeros(len(table["ring_a"]), dtype=wp.int32, device=device),
+        start=wp.zeros(len(table["ring_a"]), dtype=wp.vec4, device=device),
+        end=wp.zeros(len(table["ring_a"]), dtype=wp.vec4, device=device),
+        part=wp.zeros(len(table["ring_a"]), dtype=wp.int32, device=device),
         count=len(table["ring_a"]),
         capacity=capacity,
         strips=len(np.asarray(strip_part)),

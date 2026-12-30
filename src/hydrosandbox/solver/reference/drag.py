@@ -12,6 +12,7 @@ from __future__ import annotations
 import numpy as np
 from numpy.typing import ArrayLike, NDArray
 
+from hydrosandbox._cross import cross
 from hydrosandbox.solver.drag_tables import StripDrag, StripTables, read_strip_drag
 from hydrosandbox.solver.layout import Geometry, Layout, read_only
 from hydrosandbox.solver.reference.loads import sum_by
@@ -78,7 +79,7 @@ def section_drag(
     part_wrench = np.concatenate(
         (
             sum_by(layout.strip_part, force, parts),
-            sum_by(layout.strip_part, np.cross(geometry.strip_point, force), parts),
+            sum_by(layout.strip_part, cross(geometry.strip_point, force), parts),
         ),
         axis=1,
     )
@@ -96,4 +97,4 @@ def strip_drag_moments(geometry: Geometry, drag: StripDrag) -> NDArray[np.float6
     for the moment of a part. `geometry` is the geometry that `section_drag` got (in a march, the
     geometry of the step); `drag` its result. `section_drag` does not call this function: its
     sums keep their order (stage 3, Task 5)."""
-    return read_only(np.cross(geometry.strip_point, drag.strip_drag_n), np.float64)
+    return read_only(cross(geometry.strip_point, drag.strip_drag_n), np.float64)

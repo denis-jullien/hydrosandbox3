@@ -88,6 +88,9 @@ _SPECKLE: Final = 0.344
 _FOOT_ITERATIONS: Final = 5
 """The steps to the nearest point of the water. No source (numerics)."""
 
+_STILL: Final = (0.0, 0.0, 0.0, 0.0, 0.0)
+"""Calm water: its slope (north, east) and its velocity (NED)."""
+
 
 @dataclass(frozen=True)
 class A212Value:
@@ -248,22 +251,14 @@ class A212State:
         None and the reason."""
         model = self._model
         height = -float(place[2])                   # over calm water
-        foot, water = place[:2], np.zeros(3)
-        slope = np.zeros(2)
-        gap = height                                # over the tangent plane, along the vertical
-        if sea is not None:
-            for i in range(_FOOT_ITERATIONS):
-                level, slopes = sea.height_and_slope(foot[None], t_s)
-                slope = slopes[0]
-                if i == 0 and height <= level[0]:
-                    return None, HOUSING_UNDER_WATER_KIND
-                gap = height - float(level[0]) - float(slope @ (place[:2] - foot))
-                foot = place[:2] + gap * slope / (1.0 + float(slope @ slope))
-            water = sea.velocity_ms(foot[None], 0.0, t_s)[0]
-        elif height <= 0.0:
+        # `gap`: over the tangent plane, along the vertical; `north`, `east`: its slope.
+        near = ((height, *_STILL) if height > 0.0 else None) if sea is None else sea._nearest(
+            place, t_s, _FOOT_ITERATIONS)
+        if near is None:
             return None, HOUSING_UNDER_WATER_KIND
-        steep = math.sqrt(1.0 + float(slope @ slope))
-        cosine, along, across = (axes @ np.array([slope[0], slope[1], 1.0]) / steep).tolist()
+        gap, north, east, *water = near
+        steep = math.sqrt(1.0 + north * north + east * east)
+        cosine, along, across = (axes @ np.array([north, east, 1.0]) / steep).tolist()
         distance = gap / steep
         if cosine < math.cos(math.radians(model.max_angle_deg)):
             return None, RADAR_POINTS_AWAY_KIND

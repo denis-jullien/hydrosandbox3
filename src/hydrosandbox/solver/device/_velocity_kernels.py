@@ -19,7 +19,7 @@ switches on flush to zero (FTZ) of fp32 denormals and the approximate fp32 divis
 and square root (`div.approx.ftz`, `rcp.approx.ftz`, `sqrt.approx.ftz` in the PTX). It does not
 change fmad: the Warp option `fuse_fp` puts fmad on already. A `wp.func` takes the options of the
 module of the kernel that calls it. So the junction, surface and captive kernels, which inline
-`segment` and `ring`, stay IEEE. The scope is by kernel module: the influence
+`segment_scaled` and `ring`, stay IEEE. The scope is by kernel module: the influence
 matrix (`velocity.launch_matrix`, also of the captive solve) is built in this module, so it is
 fast math. The measured gain: S1 3.441 -> 3.041 ms (-0.400 ms, 21 times the
 spread). The results stay in the band of design 19.40 item 3. One edge case changes: a point
@@ -27,6 +27,14 @@ less than about 1e-19 m from a segment end, with no core (its squared distance i
 fp32): 0 under FTZ; IEEE gives inf, NaN or a value near 1e18. This cannot occur at fp32 positions
 near 1 m (numpy fp32 emulation; the device probe checked 1e-20 m). Controller ruling: this is
 only a docstring line, with no test, because it is unreachable at craft scale.
+
+Native snippets (step time 2, 2026-12-30). Two operations go to the GPU as CUDA text, because the
+code that Warp makes for them is slower: `load_vec4` (one load of 16 bytes; Warp makes four loads of
+4 bytes for a `wp.vec4`) and `inverse_sqrt` (one instruction; Warp makes a square root and a
+reciprocal). With the records of the wake segments (`wake_lines`) and the lanes of
+`velocity.POINT_LANES` they take the six wake sums of a step from 1.24 to 0.66 ms (MiniPOC) and from
+2.19 to 1.18 ms (POC). The same sums in C++ CUDA with no Warp take 0.53 to 0.61 and 0.95 to 1.08 ms
+(RTX 5060 Ti; docs/validation/step_time.md).
 """
 
 import warp as wp
@@ -53,9 +61,9 @@ With the foot between the two ends, the reference cuts off a pair on the line (a
 part on a line of another part, as a welded foot) and keeps the others, and this value
 separates the two sets. With the foot on the extension of the segment, the velocity goes to 0
 with the sine: the pairs at or below this value are cut off, and the reference keeps some of
-them (an fp32 sine down to 0, collinear segments). Above this value `segment` uses a form with
-no cancellation on the extension; the fp32 cross product of two near parallel vectors still has
-a relative error of about 1e-7 / sine (1e-7 of 1 / (4 pi L) in value).
+them (an fp32 sine down to 0, collinear segments). Above this value `segment_scaled` uses a form
+with no cancellation on the extension; the fp32 cross product of two near parallel vectors still
+has a relative error of about 1e-7 / sine (1e-7 of 1 / (4 pi L) in value).
 
 Measured on the seven craft and the two states of the device tests (tasks 2 and 4 of the
 plan), with the sine in fp32 as this kernel computes it on the device positions, for the pairs
@@ -82,12 +90,39 @@ FOUR_PI = wp.constant(4.0 * 3.141592653589793)
 """4 pi, the factor of Biot-Savart."""
 
 
+# The four values of `values[i]` in one load of 16 bytes. Warp loads a `vec4` with four loads of 4
+# bytes; the data of an array of Warp starts at a multiple of 16 bytes, so one load is allowed.
+@wp.func_native("""
+#if defined(__CUDA_ARCH__)
+const float4 v = reinterpret_cast<const float4*>(values.data)[i];
+return wp::vec4(v.x, v.y, v.z, v.w);
+#else
+return values.data[i];
+#endif
+""")
+def load_vec4(values: wp.array(dtype=wp.vec4), i: int) -> wp.vec4:
+    ...
+
+
+# `1 / sqrt(value)` in the one instruction of the GPU; Warp has no function for it and makes a
+# square root and then a reciprocal.
+@wp.func_native("""
+#if defined(__CUDA_ARCH__)
+return rsqrtf(value);
+#else
+return 1.0f / sqrtf(value);
+#endif
+""")
+def inverse_sqrt(value: wp.float32) -> wp.float32:
+    ...
+
+
 @wp.func
-def segment(p: wp.vec3, a: wp.vec3, b: wp.vec3, core_m: float) -> wp.vec3:
-    """`kernels.segment_velocity` for one point `p` and one segment `a -> b` of unit
+def segment_scaled(p: wp.vec3, a: wp.vec3, b: wp.vec3, core_m: float) -> wp.vec3:
+    """4 pi times `kernels.segment_velocity` for one point `p` and one segment `a -> b` of unit
     circulation: Biot-Savart (katz1991 Eq. 10.115), `(r1 x r2) r0 . (r1 / |r1| - r2 / |r2|) /
-    (4 pi |r1 x r2|^2)`, with the same quantity in a form with no fp32 cancellation when
-    `r1 . r2 > 0` (see the code).
+    |r1 x r2|^2`, with the same quantity in a form with no fp32 cancellation when
+    `r1 . r2 > 0` (see the code). A sum of segments divides by 4 pi one time.
 
     0 when the point is at an end, when the segment has no length, or when the pair is on the
     line (`CUTOFF_SINE`). With `core_m` above 0 and the distance to the line below `core_m`, the
@@ -96,37 +131,36 @@ def segment(p: wp.vec3, a: wp.vec3, b: wp.vec3, core_m: float) -> wp.vec3:
     r2 = p - b
     r0 = b - a
     normal = wp.cross(r1, r2)
-    size_1 = wp.length(r1)
-    size_2 = wp.length(r2)
+    square_1 = wp.dot(r1, r1)
+    square_2 = wp.dot(r2, r2)
     length_2 = wp.dot(r0, r0)
     normal_2 = wp.dot(normal, normal)
-    velocity = wp.vec3(0.0)
-    # The lengths are tested before each division: a point at an end or a segment of no length
-    # gives exactly 0 (the sine test also holds for them).
-    if (size_1 > 0.0 and size_2 > 0.0 and length_2 > 0.0
-            and wp.length(normal) > CUTOFF_SINE * size_1 * size_2):
-        if core_m > 0.0 and normal_2 < core_m * core_m * length_2:
-            length = wp.sqrt(length_2)
-            a1 = wp.dot(r0, r1) / length
-            a2 = wp.dot(r0, r2) / length
-            radius_2 = core_m * core_m
-            along = a1 / wp.sqrt(a1 * a1 + radius_2) - a2 / wp.sqrt(a2 * a2 + radius_2)
-            velocity = (along / (FOUR_PI * radius_2 * length)) * normal
+    factor = 0.0
+    # A point at an end has `normal_2` 0 and a segment of no length has `length_2` 0: no velocity,
+    # and no division by 0.
+    if length_2 > 0.0 and normal_2 > CUTOFF_SINE * CUTOFF_SINE * square_1 * square_2:
+        radius_2 = core_m * core_m
+        if normal_2 < radius_2 * length_2:
+            along_1 = wp.dot(r0, r1)
+            along_2 = wp.dot(r0, r2)
+            reach = radius_2 * length_2
+            factor = ((along_1 * inverse_sqrt(along_1 * along_1 + reach)
+                       - along_2 * inverse_sqrt(along_2 * along_2 + reach))
+                      * inverse_sqrt(length_2) / radius_2)
         else:
             # `r0 . (r1 / |r1| - r2 / |r2|) / |r1 x r2|^2` in the form that does not cancel in
-            # fp32: with `r0 = r1 - r2` it is `(|r1| + |r2|) / (|r1| |r2| (|r1| |r2| + r1 . r2))`
+            # fp32: with `r0 = r1 - r2` it is `(1 / |r1| + 1 / |r2|) / (|r1| |r2| + r1 . r2)`
             # (no difference of near values when `r1 . r2 > 0`: the foot of the point is on the
             # extension of the segment, or the point is far). Between the ends (`r1 . r2 <= 0`)
             # that form cancels and the direct form does not.
+            one_1 = inverse_sqrt(square_1)
+            one_2 = inverse_sqrt(square_2)
             dot_12 = wp.dot(r1, r2)
-            factor = 0.0
             if dot_12 > 0.0:
-                product = size_1 * size_2
-                factor = (size_1 + size_2) / (product * (product + dot_12))
+                factor = (one_1 + one_2) / (square_1 * one_1 * square_2 * one_2 + dot_12)
             else:
-                factor = wp.dot(r0, r1 / size_1 - r2 / size_2) / normal_2
-            velocity = (factor / FOUR_PI) * normal
-    return velocity
+                factor = wp.dot(r0, one_1 * r1 - one_2 * r2) / normal_2
+    return factor * normal  # pyright: ignore[reportOperatorIssue]
 
 
 @wp.func
@@ -137,14 +171,14 @@ def ring_without(p: wp.vec3, c0: wp.vec3, c1: wp.vec3, c2: wp.vec3, c3: wp.vec3,
     # The stubs of Warp 1.19 give a component of `vec4` as a scalar or a vector; it is a float.
     velocity = wp.vec3(0.0)
     if skip != 0:
-        velocity += segment(p, c0, c1, core[0])  # pyright: ignore[reportArgumentType]
+        velocity += segment_scaled(p, c0, c1, core[0])  # pyright: ignore[reportArgumentType]
     if skip != 1:
-        velocity += segment(p, c1, c2, core[1])  # pyright: ignore[reportArgumentType]
+        velocity += segment_scaled(p, c1, c2, core[1])  # pyright: ignore[reportArgumentType]
     if skip != 2:
-        velocity += segment(p, c2, c3, core[2])  # pyright: ignore[reportArgumentType]
+        velocity += segment_scaled(p, c2, c3, core[2])  # pyright: ignore[reportArgumentType]
     if skip != 3:
-        velocity += segment(p, c3, c0, core[3])  # pyright: ignore[reportArgumentType]
-    return velocity
+        velocity += segment_scaled(p, c3, c0, core[3])  # pyright: ignore[reportArgumentType]
+    return velocity / FOUR_PI
 
 
 @wp.func
@@ -202,6 +236,7 @@ def induced_chunks(
     ring_part: wp.array(dtype=wp.int32),
     count: int,
     chunk: int,
+    lanes: int,
     partial: wp.array2d(dtype=wp.vec3),
 ):
     """One thread for each (thread t, chunk c): thread t works for point i = t, or for point
@@ -219,38 +254,39 @@ def induced_chunks(
     `index` (P,) and `index_count` (1,), or two NULL arrays (each point): thread t works for
     point `index[t]` when `t < index_count[0]`; the other threads stop and write nothing (the
     list of the active free nodes, lever K3)."""
-    t, c = wp.tid()  # pyright: ignore[reportAssignmentType, reportGeneralTypeIssues]
-    i = listed_point(t, index, index_count)
-    if i < 0:
-        return
-    p = points[i]
-    part = point_part[i]
-    limit = wp.vec4(point_core[i])
-    ring_a = -1
-    side_a = -1
-    ring_b = -1
-    side_b = -1
-    if own_ring.shape[0] > 0:
-        ring_a = own_ring[i, 0]
-        side_a = own_side[i, 0]
-        ring_b = own_ring[i, 1]
-        side_b = own_side[i, 1]
-    total = wp.vec3(0.0)
-    first = c * chunk
-    last = wp.min(first + chunk, count)
-    for j in range(first, last):
-        radius = wp.vec4(0.0)
-        if ring_part[j] != part:
-            # The stubs of Warp 1.19 have no `min` of two `vec4`; Warp has it (per component).
-            radius = wp.min(core[j], limit)  # pyright: ignore[reportCallIssue, reportArgumentType]
-        skip = -1
-        if j == ring_a:
-            skip = side_a
-        if j == ring_b:
-            skip = side_b
-        total += gamma[j] * ring_without(p, corners[j, 0], corners[j, 1], corners[j, 2],
-                                         corners[j, 3], radius, skip)
-    partial[i, c] = total
+    lane, c = wp.tid()  # pyright: ignore[reportAssignmentType, reportGeneralTypeIssues]
+    for t in range(lane, points.shape[0], lanes):
+        i = listed_point(t, index, index_count)
+        if i < 0:
+            break
+        p = points[i]
+        part = point_part[i]
+        limit = wp.vec4(point_core[i])
+        ring_a = -1
+        side_a = -1
+        ring_b = -1
+        side_b = -1
+        if own_ring.shape[0] > 0:
+            ring_a = own_ring[i, 0]
+            side_a = own_side[i, 0]
+            ring_b = own_ring[i, 1]
+            side_b = own_side[i, 1]
+        total = wp.vec3(0.0)
+        first = c * chunk
+        last = wp.min(first + chunk, count)
+        for j in range(first, last):
+            radius = wp.vec4(0.0)
+            if ring_part[j] != part:
+                # The stubs of Warp 1.19 have no `min` of two `vec4`; Warp has it (per component).
+                radius = wp.min(core[j], limit)  # pyright: ignore[reportCallIssue, reportArgumentType]
+            skip = -1
+            if j == ring_a:
+                skip = side_a
+            if j == ring_b:
+                skip = side_b
+            total += gamma[j] * ring_without(p, corners[j, 0], corners[j, 1], corners[j, 2],
+                                             corners[j, 3], radius, skip)
+        partial[i, c] = total
 
 
 @wp.func
@@ -292,16 +328,25 @@ def wake_lines(
     ring_b: wp.array(dtype=wp.int32),
     row_end: wp.array(dtype=wp.int32),
     live: wp.array(dtype=wp.int32),
+    gamma: wp.array(dtype=wp.float32),
+    strips: int,
     pair: wp.array(dtype=wp.int32),
+    start: wp.array(dtype=wp.vec4),
+    end: wp.array(dtype=wp.vec4),
+    part: wp.array(dtype=wp.int32),
 ):
-    """One thread for each wake segment j: `pair[j]`, the form of segment j in the next sum.
+    """One thread for each wake segment j: `pair[j]`, the form of segment j in the next sum, and
+    the record of its first pass: `start[j]`, the start corner of side a and the circulation of
+    the pass; `end[j]`, its end corner and its core radius; `part[j]`, the part of ring a, or
+    `-1 - part` for a pair that is not one line. The sum then reads one record for each segment
+    and not the arrays of the rings.
     A segment of a row that is not live (`j >= live_end(row_end, live)`) is not written: the
     sum never reads it.
 
     - `b = ring_b[j]` when the two sides of the merged pair (ring a, ring b) are one line now:
       one segment with `gamma[a] - gamma[b]`.
     - `-2 - b` when they are not one line: the two sides, each with its own values.
-    - -1 for a segment of one ring.
+    - -1 for a segment of one ring, also when ring b is in a row that is not live.
 
     One line: the start of side a of ring a is the end of side b of ring b and its end is the
     start of side b (fp32 `==` of each component), the two radii `core[a][side_a]` and
@@ -313,27 +358,37 @@ def wake_lines(
         return
     a = ring_a[j]
     b = ring_b[j]
+    side = side_a[j]
+    net = gamma[a]
     found = -1
-    if b >= 0:
+    # Ring b of a row that is not live gives 0: side a is then a segment of one ring.
+    if b >= 0 and b // strips < live[0]:
         found = -2 - b
-        side = side_a[j]
         other = other_side(side)
         if (same_point(corners[a, side], corners[b, (other + 1) % 4])
                 and same_point(corners[a, (side + 1) % 4], corners[b, other])
                 and core[a][side] == core[b][other] and ring_part[a] == ring_part[b]):
             found = b
+            net = net - gamma[b]
+    c0 = corners[a, side]
+    c1 = corners[a, (side + 1) % 4]
     pair[j] = found
+    start[j] = wp.vec4(c0[0], c0[1], c0[2], net)
+    # The stubs of Warp 1.19 give a component of `vec4` as a scalar or a vector; it is a float.
+    end[j] = wp.vec4(c1[0], c1[1], c1[2], core[a][side])  # pyright: ignore[reportArgumentType]
+    part[j] = ring_part[a]
+    if found < -1:
+        part[j] = -1 - ring_part[a]
 
 
 @wp.func
-def side_radius(core: wp.vec4, side: int, ring_part: int, part: int, limit: float) -> float:
-    """The radius of side `side` of a ring at a point (the rule of `induced_chunks`): the radius
-    of the side when the part of the point is not that of the ring, else 0; then the smaller of
-    it and the point radius `limit`."""
+def side_radius(core_m: float, ring_part: int, part: int, limit: float) -> float:
+    """The radius of a side of a ring at a point (the rule of `induced_chunks`): the radius
+    `core_m` of the side when the part of the point is not that of the ring, else 0; then the
+    smaller of it and the point radius `limit`."""
     radius = float(0.0)  # noqa: UP018  (Warp: a dynamic variable)
     if ring_part != part:
-        # The stubs of Warp 1.19 give a component of `vec4` as a scalar or a vector.
-        radius = wp.min(core[side], limit)  # pyright: ignore
+        radius = wp.min(core_m, limit)
     return radius
 
 
@@ -348,13 +403,16 @@ def wake_chunks(
     gamma: wp.array(dtype=wp.float32),
     core: wp.array(dtype=wp.vec4),
     ring_part: wp.array(dtype=wp.int32),
-    ring_a: wp.array(dtype=wp.int32),
     side_a: wp.array(dtype=wp.int32),
     pair: wp.array(dtype=wp.int32),
+    start: wp.array(dtype=wp.vec4),
+    end: wp.array(dtype=wp.vec4),
+    segment_part: wp.array(dtype=wp.int32),
     row_end: wp.array(dtype=wp.int32),
     live: wp.array(dtype=wp.int32),
     count: int,
     chunk: int,
+    lanes: int,
     partial: wp.array2d(dtype=wp.vec3),
 ):
     """One thread for each (chunk c, point i): `partial[i, c]`, the velocity at point i of the
@@ -364,45 +422,48 @@ def wake_chunks(
     gives 0. The threads of one warp have one chunk and 32 points, so each branch on a segment
     is the same in the warp.
 
-    Segment j is side `side_a[j]` of ring `a = ring_a[j]`, from corner `side_a[j]` to the next
-    corner, in the form `pair[j]` of `wake_lines`: -1, side a with `gamma[a]`; `b >= 0` (a pair
-    on one line), side a with `gamma[a] - gamma[b]`; `-2 - b` (a pair that is not one line),
-    side a with `gamma[a]`, then side b of ring b with `gamma[b]`, each with its own corners and
-    radius. The radius of a side: that of `induced_chunks` (`side_radius`).
+    Segment j is the record `start[j]`, `end[j]`, `segment_part[j]` of `wake_lines`: side a with
+    `gamma[a]`, or for a pair on one line with `gamma[a] - gamma[b]`. With `pair[j] = -2 - b` (a
+    pair that is not one line) side b of ring b follows with `gamma[b]` and its own corners and
+    radius, from the arrays of the rings. The radius of a side: that of `induced_chunks`
+    (`side_radius`).
 
     `index`, `index_count`: as `induced_chunks`."""
-    c, t = wp.tid()  # pyright: ignore[reportAssignmentType, reportGeneralTypeIssues]
-    i = listed_point(t, index, index_count)
-    if i < 0:
-        return
-    p = points[i]
-    part = point_part[i]
-    limit = point_core[i]
-    total = wp.vec3(0.0)
+    c, lane = wp.tid()  # pyright: ignore[reportAssignmentType, reportGeneralTypeIssues]
     first = c * chunk
     last = wp.min(wp.min(first + chunk, count), live_end(row_end, live))
-    for j in range(first, last):
-        a = ring_a[j]
-        b = pair[j]
-        net = gamma[a]
-        # One pass for a segment of one ring or a pair on one line; two passes (side a, then
-        # side b) for a pair that is not one line. One call of `segment` in the loop.
-        passes = 1
-        if b >= 0:
-            net = net - gamma[b]
-        elif b < -1:
-            passes = 2
-        ring = a
-        side = side_a[j]
-        for n in range(passes):
-            if n == 1:
-                ring = -2 - b
-                side = other_side(side)
-                net = gamma[ring]
-            radius = side_radius(core[ring], side, ring_part[ring], part, limit)
-            total += net * segment(p, corners[ring, side], corners[ring, (side + 1) % 4],
-                                   radius)
-    partial[i, c] = total
+    for t in range(lane, points.shape[0], lanes):
+        i = listed_point(t, index, index_count)
+        if i < 0:
+            break
+        p = points[i]
+        part = point_part[i]
+        limit = point_core[i]
+        total = wp.vec3(0.0)
+        two = int(0)  # noqa: UP018, RUF046  (Warp: a dynamic variable)
+        for j in range(first, last):
+            head = load_vec4(start, j)
+            tail = load_vec4(end, j)
+            owner = segment_part[j]
+            if owner < 0:
+                owner = -1 - owner
+                two = 1
+            radius = side_radius(tail[3], owner, part, limit)  # pyright: ignore
+            total += head[3] * segment_scaled(  # pyright: ignore
+                p, wp.vec3(head[0], head[1], head[2]),  # pyright: ignore
+                wp.vec3(tail[0], tail[1], tail[2]), radius)  # pyright: ignore
+        if two == 1:
+            for j in range(first, last):
+                b = pair[j]
+                if b < -1:
+                    ring = -2 - b
+                    side = other_side(side_a[j])
+                    # The stubs of Warp 1.19 give a component of `vec4` as a scalar or a vector.
+                    radius = side_radius(core[ring][side], ring_part[ring], part,  # pyright: ignore
+                                         limit)
+                    total += gamma[ring] * segment_scaled(p, corners[ring, side],
+                                                          corners[ring, (side + 1) % 4], radius)
+        partial[i, c] = total / FOUR_PI
 
 
 @wp.kernel

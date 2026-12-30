@@ -385,7 +385,7 @@ def test_sea_sine_and_cosine_are_those_of_libm_to_the_stated_error():
     phases of the sea reads up to 1000 m and 3600 s (|psi| to 4e4 rad), the doubles nearest to
     multiples of pi/2 (the reduction), a row length with a scalar tail (1003). A row with a value
     at or above 2^23 rad is made again with libm: equal to the bit."""
-    from hydrosandbox.sensors import kernels
+    from hydrosandbox import kernels
 
     rng = np.random.default_rng(11)
     near = rng.integers(0, 5_000_000, 1003) * (math.pi / 2)

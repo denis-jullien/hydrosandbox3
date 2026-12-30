@@ -375,9 +375,9 @@ class A121State:
 
     def __init__(self, model: A121Model, lever_m: NDArray[np.float64],
                  boresight_body: NDArray[np.float64], seed: int) -> None:
-        from hydrosandbox.sensors import kernels
+        from hydrosandbox.kernels import radar_frame, radar_measure
 
-        self._kernels = kernels
+        self._radar_frame, self._radar_measure = radar_frame, radar_measure
         self._model = model
         self._lever = np.ascontiguousarray(lever_m, dtype=np.float64)
         self._boresight = np.ascontiguousarray(boresight_body, dtype=np.float64)
@@ -474,8 +474,7 @@ class A121State:
         down = self._down(t_stamp - model.frame_measure_s)
         if down is not None:
             return Sample(model.name, t_stamp, t_available, None, Status.INVALID, down)
-        kernels = self._kernels
-        code, total = kernels.radar_frame(
+        code, total = self._radar_frame(
             trajectory.packed, self._lever, self._boresight, t_read, int(has_sea), *waves,
             *self._footprint, self._grid, self._sweep_params, self._ranges, self._amps,
             self._weights, self._clean)
@@ -488,9 +487,9 @@ class A121State:
         draws = self._sweep_noise.white(model.noise_floor / math.sqrt(2.0), (2, model.num_points))
         noise = float(self._range_noise.white(model.range_noise_m))
         out = self._out
-        kernels.radar_measure(self._clean, draws, noise, self._ranges, total,
-                              int(model.hull_strength > 0.0), self._measure_params, self._config,
-                              self._counts, self._xv, self._flags, self._acq, out)
+        self._radar_measure(self._clean, draws, noise, self._ranges, total,
+                            int(model.hull_strength > 0.0), self._measure_params, self._config,
+                            self._counts, self._xv, self._flags, self._acq, out)
         distance, amplitude, code, saturated, locked = out.tolist()
         status = Status(int(code))
         reason: Kind | None

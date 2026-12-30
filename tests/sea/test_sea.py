@@ -284,8 +284,8 @@ def test_height_and_slope_refuses_a_bad_base():
 
 def test_the_kept_constants_change_no_value_and_no_digest():
     """The sea keeps its wavenumbers, the cos and sin of its directions and its slope weights
-    after the first call (sensors design 10.2). A value is bit equal to the formula with no kept
-    constant (walree1999 eq. 4.23, the order of `_phase`), in each call; the digest does not
+    after the first call (sensors design 10.2). A value is that of the formula with no kept constant
+    (walree1999 eq. 4.23) to the rounding, and the same bits in each call; the digest does not
     change; a scaled sea keeps its own weights (they hold the amplitude)."""
     sea = SLOPE_SEAS[1]
     digest = sea.digest
@@ -302,14 +302,16 @@ def test_the_kept_constants_change_no_value_and_no_digest():
         return np.sum(a[None, :] * np.cos(psi), axis=1), np.sin(psi) @ weight
 
     height, slope = formula(sea, 1.0)
-    for _ in range(2):
-        assert np.array_equal(sea.height_m(p, t), height)
-        got = sea.height_and_slope(p, t, d)
-        assert np.array_equal(got[0], height) and np.array_equal(got[1], slope)
+    first = sea.height_and_slope(p, t, d)
+    assert np.allclose(first[0], height, rtol=0.0, atol=1e-12)
+    assert np.allclose(first[1], slope, rtol=0.0, atol=1e-12)
+    assert np.array_equal(sea.height_m(p, t), first[0])
     sea.height_and_slope(p, t)  # a second half base is kept apart
-    assert np.array_equal(sea.height_and_slope(p, t, d)[1], slope)
+    again = sea.height_and_slope(p, t, d)
+    assert np.array_equal(again[0], first[0]) and np.array_equal(again[1], first[1])
     assert sea.digest == digest
     half = sea.scaled(0.5)
     height, slope = formula(sea, 0.5)
     got = half.height_and_slope(p, t, d)
-    assert np.array_equal(got[0], height) and np.array_equal(got[1], slope)
+    assert np.allclose(got[0], height, rtol=0.0, atol=1e-12)
+    assert np.allclose(got[1], slope, rtol=0.0, atol=1e-12)

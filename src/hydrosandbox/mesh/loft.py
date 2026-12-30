@@ -295,43 +295,18 @@ class LoftClip:
         `(volume_m3(), centroid_m())` of the loft (the same bits, so a part that is wet in full
         keeps the buoyancy of before); no point in the water gives `(0.0, mean of the points)`
         (no force acts, so the point is only a finite value)."""
+        from hydrosandbox.kernels import clip_volume
+
         loft = self.loft
-        depth = pose.z0_m + loft.points @ pose.down
-        if np.all(depth > 0.0):
+        centroid = np.empty(3)
+        state, volume = clip_volume(
+            loft.points, self.triangles, self.det, self.normal, self.corners, self.mean,
+            float(pose.z0_m), np.ascontiguousarray(pose.down, dtype=np.float64), centroid)
+        if state == 1:
             return loft.volume_m3(), loft.centroid_m()
-        if not np.any(depth > 0.0):
+        if state == -1:
             return 0.0, self.mean.copy()
-        down = np.asarray(pose.down, dtype=np.float64)
-        # A point on the plane, less the mean of the points.
-        o = -pose.z0_m * down / float(down @ down) - self.mean
-        wet = depth[self.triangles] > 0.0
-        count = np.sum(wet, axis=1)
-        full = count == 3
-        volumes = [(self.det[full] - self.normal[full] @ o) / 6.0]
-        sums = [self.corners[full]]
-        p = loft.points - self.mean
-        for wet_count, pick in ((1, np.argmax), (2, np.argmin)):
-            rows = np.flatnonzero(count == wet_count)
-            if rows.size == 0:
-                continue
-            # Turn each triangle (same orientation) so that its odd corner `a` is first: the
-            # wet corner of a triangle with one wet corner, the dry corner of one with two.
-            first = pick(wet[rows], axis=1)
-            corners = self.triangles[rows[:, None], (first[:, None] + np.arange(3)) % 3]
-            a, b, c = p[corners[:, 0]], p[corners[:, 1]], p[corners[:, 2]]
-            da, db, dc = depth[corners[:, 0]], depth[corners[:, 1]], depth[corners[:, 2]]
-            ab = a + (da / (da - db))[:, None] * (b - a)  # the point of depth 0 on a-b
-            ca = c + (dc / (dc - da))[:, None] * (a - c)  # the point of depth 0 on c-a
-            pieces = ((a, ab, ca),) if wet_count == 1 else ((ab, b, c), (ab, c, ca))
-            for x, y, z in pieces:
-                volumes.append(np.sum((x - o) * np.cross(y - o, z - o), axis=1) / 6.0)
-                sums.append(x + y + z)
-        volume = np.concatenate(volumes)
-        total = float(np.sum(volume))
-        if total <= 0.0:
-            return 0.0, self.mean.copy()
-        # The centroid of a tetrahedron is `(o + corners) / 4`.
-        return total, self.mean + (o * total + volume @ np.concatenate(sums)) / (4.0 * total)
+        return volume, centroid
 
 
 def loft(

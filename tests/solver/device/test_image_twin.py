@@ -240,11 +240,13 @@ NONE_LAUNCHES = {None: ({"launch": 39, "copy": 2}, {"launch": 47, "copy": 1}),
 stage 5 plan task 4): 91 and 151, 108 and 151. Then the solve in one kernel (kernel joining task
 1: 53 launches of a solve become 1; the captive case has two solves). A count has `wp.launch`
 and `wp.launch_tiled`."""
-NONE_DIGESTS = {None: "12b36c0cc0b9ff7d", 0.0: "6aac5af6f002424d"}
+NONE_DIGESTS = {None: "a07c237f2328aec4", 0.0: "2d7fd3e9b3c9918e"}
 """The digest of the results of `_none_digest` on the RTX 5060 Ti (the bits of the device depend
 on the GPU, the driver and the Warp version, as the `sim/warp` keys of the baseline). Written
-again with the ruled baseline change of fast math V1 (`tests/baseline/rulings.md`, the section of
-2026-12-11, "fast math V1"; design 19.42): the velocity kernels compile with fast math. Before:
+again with the ruled baseline change of step time 2 (`tests/baseline/rulings.md`, the section of
+2026-12-30): the records and the cheaper form of the wake sum. Before: 12b36c0cc0b9ff7d and
+6aac5af6f002424d (fast math V1, the section of 2026-12-11, design 19.42: the velocity kernels
+compile with fast math);
 d6847f8300813470 and 1377c3ccf2cb970e (kernel joining, the second section of 2026-12-10, design
 19.41: the solve in one kernel adds in another order); 54d87cee73b1810f and 037648505f2cb3b4 (at
 88fae8b)."""

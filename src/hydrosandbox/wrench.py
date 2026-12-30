@@ -35,6 +35,7 @@ from dataclasses import dataclass
 import numpy as np
 from numpy.typing import ArrayLike, NDArray
 
+from hydrosandbox._cross import cross
 from hydrosandbox._site import caller_site
 from hydrosandbox.axes import Axes, axes_of, rotation, turn_of
 from hydrosandbox.errors import InvalidDefinition
@@ -111,15 +112,15 @@ class Wrench:
         force = np.asarray(force_n, dtype=np.float64)
         at = np.asarray(at_m, dtype=np.float64)
         if about_m is None:
-            return cls._made(force, np.cross(at, force), ORIGIN)
+            return cls._made(force, cross(at, force), ORIGIN)
         about = np.asarray(about_m, dtype=np.float64)
-        return cls._made(force, np.cross(at - about, force), about)
+        return cls._made(force, cross(at - about, force), about)
 
     def _moved(self, point_m: ArrayLike) -> Wrench:
         """Inside the package only: `about`, with the same operations, made with `_made` (no
         check and no copy)."""
         point = np.asarray(point_m, dtype=np.float64)
-        moment = self.moment_nm - np.cross(point - self.about_m, self.force_n)
+        moment = self.moment_nm - cross(point - self.about_m, self.force_n)
         return Wrench._made(self.force_n, moment, point, self.axes)
 
     @classmethod

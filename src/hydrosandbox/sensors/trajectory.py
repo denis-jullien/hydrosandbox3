@@ -110,14 +110,14 @@ class StepTrajectory:
         """Motion of the point at `lever_m` (3,) in the body axes from the body origin. The
         acceleration is the inertial one, with the term w x v0 (module docstring). The compiled
         kernel `kernels.point_motion` computes it."""
-        from hydrosandbox.sensors import kernels
+        from hydrosandbox.kernels import point_motion
 
         lever = np.array(lever_m, dtype=np.float64)
         if lever.shape != (3,):
             raise ValueError("The lever arm has shape (3,): give x y z in the body axes, m.")
         self._fraction(t_s)
         out = np.empty(24)
-        kernels.point_motion(self.packed, lever, float(t_s), out)
+        point_motion(self.packed, lever, float(t_s), out)
         return PointMotion(out[0:3], out[3:6], out[6:9], out[9:12], out[12:21].reshape(3, 3),
                            out[21:24])
 

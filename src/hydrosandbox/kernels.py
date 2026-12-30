@@ -1,4 +1,11 @@
-"""The compiled kernels of the sensors (Numba; sensors design 10.2).
+"""The compiled kernels of the host (Numba; sensors design 10.2): the sensors, the sums over the
+components of a sea and the clip of a loft by the water. All of them are in this one file: the
+disk cache of Numba sees only the file of a function, so a kernel that called a kernel of another
+file could keep old machine code of it.
+
+- `sea_heights`, `sea_velocities`, `nearest_water`: the height, the slope and the water velocity
+  of a sea (`sea.sea.Sea`), and the water that is nearest to a point (the A212 radar).
+- `clip_volume`: the volume of a loft below a plane (`mesh.loft.LoftClip.wet`).
 
 The sensor modules keep the objects (`Sample`, the values, `DelayQueue`, `NoiseSource`, the
 statuses and the reasons) and give plain arrays and numbers to these functions:
@@ -32,7 +39,7 @@ The rules of all kernels:
 - The arguments are float64 C-contiguous arrays and Python floats (int64 where named): a new type
   or layout makes Numba compile again.
 
-Only the functions of the sensor modules import this module (`import numba` costs about 160 ms;
+The other modules import this module inside their functions (`import numba` costs about 160 ms;
 `import hydrosandbox` does not import it).
 
 No number with a source in another file is written here: the constants (gravity, the limits of
@@ -51,8 +58,9 @@ import numpy as np
 from numba import njit, types
 from numba.extending import intrinsic
 
-__all__ = ["echo_set", "imu_errors_into", "point_motion", "quaternion_xyzw", "radar_frame",
-           "radar_measure", "track", "vn300_step"]
+__all__ = ["clip_volume", "echo_set", "imu_errors_into", "nearest_water", "point_motion",
+           "quaternion_xyzw", "radar_frame", "radar_measure", "sea_heights", "sea_velocities",
+           "track", "vn300_step"]
 
 def _jit(function):
     """Compile with the settings of this module: no fast-math, NumPy error model, disk cache."""
@@ -565,6 +573,199 @@ def _sea_read(north, east, waves, timed, amplitude, slope_weight, psi, c, s, wit
             f0 += s[j] * slope_weight[j, 1]
         sn, se = (n0 + n1) + (n2 + n3), (f0 + f1) + (f2 + f3)
     return eta, sn, se
+
+
+@_jit
+def sea_heights(points, time_s, waves, phase, omega, amplitude, slope_weight, with_slope, height,
+                slope):
+    """The sea height at the `points` (P, 2) (north, east) at `time_s` in `height` (P,) and, when
+    `with_slope`, the slope sums of `_sea_read` in `slope` (P, 2). `waves` (2, N): the wave
+    vectors; `phase`, `omega`, `amplitude` (N,); `slope_weight` (N, 2)."""
+    n = amplitude.shape[0]
+    timed, psi, c, s = np.empty(n), np.empty(n), np.empty(n), np.empty(n)
+    for j in range(n):
+        timed[j] = phase[j] - omega[j] * time_s
+    for i in range(points.shape[0]):
+        eta, north, east = _sea_read(points[i, 0], points[i, 1], waves, timed, amplitude,
+                                     slope_weight, psi, c, s, with_slope)
+        height[i] = eta
+        if with_slope:
+            slope[i, 0], slope[i, 1] = north, east
+
+
+@_jit
+def _velocity_read(north, east, depth, waves, timed, still, k, cos_chi, sin_chi, speed, psi, c, s):
+    """The water velocity (north, east, down) at (north, east) and the depth `depth` (>= 0): with
+    `v = a w exp(-k depth)`, `sum v cos(psi) cos chi`, `sum v cos(psi) sin chi` and `-sum v
+    sin(psi)`; `timed = phase - omega t` and `still = a w` (N,). The order of each sum is that of
+    `_sea_read`. At the depth 0 there is no decay to compute (it is 1). `speed`, `psi`, `c`, `s`
+    (N,) are work rows."""
+    n = timed.shape[0]
+    for j in range(n):
+        psi[j] = (north * waves[0, j] + east * waves[1, j]) + timed[j]
+    _cos_sin_row(psi, c, s, True)
+    if depth == 0.0:
+        for j in range(n):
+            speed[j] = still[j]
+    else:
+        for j in range(n):
+            speed[j] = still[j] * math.exp(-k[j] * depth)
+    x0, x1, x2, x3 = 0.0, 0.0, 0.0, 0.0
+    y0, y1, y2, y3 = 0.0, 0.0, 0.0, 0.0
+    z0, z1, z2, z3 = 0.0, 0.0, 0.0, 0.0
+    q = n - n % 4
+    for j in range(0, q, 4):
+        h0, h1 = speed[j] * c[j], speed[j + 1] * c[j + 1]
+        h2, h3 = speed[j + 2] * c[j + 2], speed[j + 3] * c[j + 3]
+        x0 += h0 * cos_chi[j]
+        x1 += h1 * cos_chi[j + 1]
+        x2 += h2 * cos_chi[j + 2]
+        x3 += h3 * cos_chi[j + 3]
+        y0 += h0 * sin_chi[j]
+        y1 += h1 * sin_chi[j + 1]
+        y2 += h2 * sin_chi[j + 2]
+        y3 += h3 * sin_chi[j + 3]
+        z0 += speed[j] * s[j]
+        z1 += speed[j + 1] * s[j + 1]
+        z2 += speed[j + 2] * s[j + 2]
+        z3 += speed[j + 3] * s[j + 3]
+    for j in range(q, n):
+        h0 = speed[j] * c[j]
+        x0 += h0 * cos_chi[j]
+        y0 += h0 * sin_chi[j]
+        z0 += speed[j] * s[j]
+    return (x0 + x1) + (x2 + x3), (y0 + y1) + (y2 + y3), -((z0 + z1) + (z2 + z3))
+
+
+@_jit
+def sea_velocities(points, depth, time_s, waves, k, cos_chi, sin_chi, phase, omega, amplitude,
+                   out):
+    """The water velocity (north, east, down) of the sea (`_velocity_read`) at the `points` (P, 2)
+    and the depths `depth` (P,) (>= 0) at `time_s`, in `out` (P, 3)."""
+    n = amplitude.shape[0]
+    timed, still, speed = np.empty(n), np.empty(n), np.empty(n)
+    psi, c, s = np.empty(n), np.empty(n), np.empty(n)
+    for j in range(n):
+        timed[j] = phase[j] - omega[j] * time_s
+        still[j] = amplitude[j] * omega[j]
+    for i in range(points.shape[0]):
+        out[i, 0], out[i, 1], out[i, 2] = _velocity_read(
+            points[i, 0], points[i, 1], depth[i], waves, timed, still, k, cos_chi, sin_chi, speed,
+            psi, c, s)
+
+
+@_jit
+def nearest_water(place, time_s, iterations, waves, k, cos_chi, sin_chi, phase, omega, amplitude,
+                  slope_weight, out):
+    """The water that is nearest to the point `place` (3,) NED at `time_s`: the foot of the point
+    on the tangent plane of the surface, made `iterations` times from the water below the point.
+    `out` (6,) gets the gap between the point and the tangent plane along the vertical, the slope
+    of the plane (north, east) and the water velocity (NED) at the foot. Returns False (and no
+    value) when the point is not above the water."""
+    n = amplitude.shape[0]
+    timed, still, speed = np.empty(n), np.empty(n), np.empty(n)
+    psi, c, s = np.empty(n), np.empty(n), np.empty(n)
+    for j in range(n):
+        timed[j] = phase[j] - omega[j] * time_s
+        still[j] = amplitude[j] * omega[j]
+    north, east, height = place[0], place[1], -place[2]
+    gap, slope_n, slope_e = height, 0.0, 0.0
+    for i in range(iterations):
+        level, slope_n, slope_e = _sea_read(north, east, waves, timed, amplitude, slope_weight,
+                                            psi, c, s, True)
+        if i == 0 and height <= level:
+            return False
+        gap = height - level - (slope_n * (place[0] - north) + slope_e * (place[1] - east))
+        share = gap / (1.0 + (slope_n * slope_n + slope_e * slope_e))
+        north, east = place[0] + share * slope_n, place[1] + share * slope_e
+    out[0], out[1], out[2] = gap, slope_n, slope_e
+    out[3], out[4], out[5] = _velocity_read(north, east, 0.0, waves, timed, still, k, cos_chi,
+                                            sin_chi, speed, psi, c, s)
+    return True
+
+
+# The clip of a loft by the water -----------------------------------------------------------------
+
+@_jit
+def _tetrahedron(a, b, c, o, sums):
+    """Adds the tetrahedron from `o` (3,) to the triangle `a`, `b`, `c` (3,) to `sums` (4,): its
+    volume, then its volume times `a + b + c`."""
+    ax, ay, az = a[0] - o[0], a[1] - o[1], a[2] - o[2]
+    bx, by, bz = b[0] - o[0], b[1] - o[1], b[2] - o[2]
+    cx, cy, cz = c[0] - o[0], c[1] - o[1], c[2] - o[2]
+    volume = (ax * (by * cz - bz * cy) + ay * (bz * cx - bx * cz) + az * (bx * cy - by * cx)) / 6.0
+    sums[0] += volume
+    for i in range(3):
+        sums[1 + i] += volume * (a[i] + b[i] + c[i])
+
+
+@_jit
+def clip_volume(points, triangles, det, normal, corners, mean, z0_m, down, centroid):
+    """The volume of a closed surface below the plane of the depth `z0_m + down . x`
+    (`mesh.loft.LoftClip.wet`, with the tables of `LoftClip`), and its centroid in `centroid`
+    (3,). Returns (the state, the volume): the state 1 when each point is in the water and -1 when
+    no point is (the volume is then not computed), else 0. A volume of 0 or less gives (0, 0.0)
+    and the centroid `mean`."""
+    count = points.shape[0]
+    depth = np.empty(count)
+    wet = 0
+    for i in range(count):
+        depth[i] = z0_m + (points[i, 0] * down[0] + points[i, 1] * down[1]
+                           + points[i, 2] * down[2])
+        wet += depth[i] > 0.0
+    if wet == count:
+        return 1, 0.0
+    if wet == 0:
+        return -1, 0.0
+    size = down[0] * down[0] + down[1] * down[1] + down[2] * down[2]
+    o = np.empty(3)
+    for i in range(3):
+        o[i] = -z0_m * down[i] / size - mean[i]
+    sums = np.zeros(4)
+    p = np.empty((3, 3))
+    ab, ca = np.empty(3), np.empty(3)
+    for t in range(triangles.shape[0]):
+        under = 0
+        for k in range(3):
+            under += depth[triangles[t, k]] > 0.0
+        if under == 0:
+            continue
+        if under == 3:
+            volume = (det[t] - (normal[t, 0] * o[0] + normal[t, 1] * o[1]
+                                + normal[t, 2] * o[2])) / 6.0
+            sums[0] += volume
+            for i in range(3):
+                sums[1 + i] += volume * corners[t, i]
+            continue
+        # Turn the triangle (same orientation) so that its odd corner `a` is first: the wet
+        # corner of a triangle with one wet corner, the dry corner of one with two.
+        first = 0
+        for k in range(3):
+            if (depth[triangles[t, k]] > 0.0) == (under == 1):
+                first = k
+        d = (depth[triangles[t, first]], depth[triangles[t, (first + 1) % 3]],
+             depth[triangles[t, (first + 2) % 3]])
+        for k in range(3):
+            node = triangles[t, (first + k) % 3]
+            for i in range(3):
+                p[k, i] = points[node, i] - mean[i]
+        for i in range(3):  # the points of depth 0 on the edges a-b and c-a
+            ab[i] = p[0, i] + d[0] / (d[0] - d[1]) * (p[1, i] - p[0, i])
+            ca[i] = p[2, i] + d[2] / (d[2] - d[0]) * (p[0, i] - p[2, i])
+        if under == 1:
+            _tetrahedron(p[0], ab, ca, o, sums)
+        else:
+            _tetrahedron(ab, p[1], p[2], o, sums)
+            _tetrahedron(ab, p[2], ca, o, sums)
+    total = sums[0]
+    if total <= 0.0:
+        for i in range(3):
+            centroid[i] = mean[i]
+        return 0, 0.0
+    # The centroid of a tetrahedron is `(o + corners) / 4`.
+    for i in range(3):
+        centroid[i] = mean[i] + (o[i] * total + sums[1 + i]) / (4.0 * total)
+    return 0, total
 
 
 @_jit

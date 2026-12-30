@@ -243,11 +243,11 @@ class ImuErrors:
     def draw(self, count: int, dt_s: float) -> tuple[NDArray[np.float64], NDArray[np.float64]]:
         """The errors of `count` instants `dt_s` apart (the bias walks by `dt_s` before each):
         gyro (count, 3) and accelerometer (count, 3)."""
-        from hydrosandbox.sensors import kernels
+        from hydrosandbox.kernels import imu_errors_into
 
         draws = self._noise.white(1.0, (count, 12))  # one call: the walk, then the white noise
         out = np.empty((count, 6))
-        kernels.imu_errors_into(draws, self._walk, self._sigma, float(dt_s), self._bias, out)
+        imu_errors_into(draws, self._walk, self._sigma, float(dt_s), self._bias, out)
         return out[:, :3], out[:, 3:]
 
     def copy(self) -> ImuErrors:
@@ -275,10 +275,10 @@ def quaternion_xyzw(matrix: NDArray[np.float64]) -> tuple[float, float, float, f
     """The unit quaternion of a rotation matrix, scalar last, with the scalar >= 0 (Shepperd: the
     largest of the four squares first, so no division by a small number; the compiled kernel
     `kernels.quaternion_xyzw`)."""
-    from hydrosandbox.sensors import kernels
+    from hydrosandbox.kernels import quaternion_xyzw
 
     out = np.empty(4)
-    kernels.quaternion_xyzw(np.ascontiguousarray(matrix, dtype=np.float64), out)
+    quaternion_xyzw(np.ascontiguousarray(matrix, dtype=np.float64), out)
     x, y, z, w = out.tolist()
     return (x, y, z, w)
 
@@ -291,9 +291,9 @@ class Vn300State:
 
     def __init__(self, model: Vn300Model, case_to_body: NDArray[np.float64],
                  lever_m: NDArray[np.float64], seed: int) -> None:
-        from hydrosandbox.sensors import kernels
+        from hydrosandbox.kernels import vn300_step
 
-        self._kernels = kernels
+        self._samples_of_step = vn300_step
         self._model = model
         self._case_to_body = np.ascontiguousarray(case_to_body, dtype=np.float64)
         self._lever = np.ascontiguousarray(lever_m, dtype=np.float64)
@@ -332,7 +332,7 @@ class Vn300State:
             first = math.isnan(self._last[0])
             count = sum(outputs)
             out = np.empty((count, 22))
-            self._kernels.vn300_step(
+            self._samples_of_step(
                 trajectory.packed, self._lever, self._case_to_body, np.array(times),
                 np.array(outputs, dtype=np.int64), self._window, self._window_state,
                 self._imu._walk, self._imu._sigma, self._imu._bias, self._errors, self._params,

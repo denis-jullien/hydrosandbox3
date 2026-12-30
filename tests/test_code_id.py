@@ -24,7 +24,7 @@ def test_a_changed_byte_in_a_copy_gives_another_value(tmp_path):
     before = _code_id_of(tmp_path)
     assert before == _code_id_of(tmp_path)
     text = (tmp_path / "wrench.py").read_bytes()
-    (tmp_path / "wrench.py").write_bytes(text.replace(b"np.cross", b"np.crosS", 1))
+    (tmp_path / "wrench.py").write_bytes(text.replace(b"cross", b"crosS", 1))
     changed = _code_id_of(tmp_path)
     assert changed != before
     (tmp_path / "wrench.py").write_bytes(text)

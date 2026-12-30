@@ -31,6 +31,7 @@ from typing import Any, NamedTuple
 import numpy as np
 from numpy.typing import NDArray
 
+from hydrosandbox._cross import cross
 from hydrosandbox.definition.craft import Craft
 from hydrosandbox.handles import Signal
 from hydrosandbox.sim.statics import PointLoad, masses
@@ -222,7 +223,7 @@ def relative_momentum_of(
     for load, load_before in zip(now, before, strict=True):
         speed = (load.at_m - load_before.at_m) / dt_s
         out[:3] += load.value * speed
-        out[3:] += load.value * np.cross(load.at_m, speed)
+        out[3:] += load.value * cross(load.at_m, speed)
     return out
 
 

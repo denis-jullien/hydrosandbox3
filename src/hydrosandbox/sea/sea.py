@@ -38,7 +38,6 @@ from hydrosandbox.sea.systems import (
 if TYPE_CHECKING:
     from hydrosandbox.sea.report import SeaReport
 
-_BLOCK = 4096  # most points in one block of the private evaluators
 _ARRAY_NAMES = ("amplitude_m", "omega_rads", "toward_rad", "phase_rad")
 _KEPT_HALF_BASES = 8  # most slope weights that one sea keeps (one per half base)
 
@@ -379,8 +378,8 @@ class Sea:
 
     @cached_property
     def _wave(self) -> _Wave:
-        """The kept constants of the components (`_Wave`). `_phase`, `_velocity`, the slope
-        weights and `frame.rows` use them. Kept, so that a call does not compute them again
+        """The kept constants of the components (`_Wave`). `_velocity`, the slope weights, the
+        wave vectors and `frame.rows` use them. Kept, so that a call does not compute them again
         (the time of each call: sensors design 10.2)."""
         return _Wave(
             _read_only(self.omega_rads**2 / G_MS2),
@@ -411,42 +410,42 @@ class Sea:
             kept[half_base_m] = weight
         return weight
 
-    def _phase(self, points: NDArray[np.float64], time_s: float) -> NDArray[np.float64]:
-        """psi = k (x cos chi + y sin chi) - w t + phase, shape (P, N). walree1999 eq. 4.23 to
-        4.25; k = w^2 / g (deep water, `_wave`)."""
-        wave = self._wave
-        along = points[:, 0:1] * wave.cos_chi[None, :] + points[:, 1:2] * wave.sin_chi[None, :]
-        return wave.k[None, :] * along - self.omega_rads[None, :] * time_s + self.phase_rad[None, :]
+    def _rows(
+        self, points: NDArray[np.float64], time_s: float, weight: NDArray[np.float64] | None
+    ) -> tuple[NDArray[np.float64], NDArray[np.float64]]:
+        """The height (P,) and, with the slope weights `weight` (N, 2), the slope (P, 2) at the
+        points (P, 2), with no check. The phase of a component is `k (x cos chi + y sin chi) - w t +
+        phase` (walree1999 eq. 4.23 to 4.25; k = w^2 / g, deep water). Compiled
+        (`kernels.sea_heights`): the value at a point does not depend on the other points."""
+        from hydrosandbox.kernels import sea_heights
+
+        height = np.empty(len(points))
+        slope = np.empty((len(points), 2))
+        sea_heights(
+            np.ascontiguousarray(points), time_s, self._wave_vectors, self.phase_rad,
+            self.omega_rads, self.amplitude_m,
+            self._slope_weight(0.0) if weight is None else weight, weight is not None,
+            height, slope)
+        return height, slope
 
     def _height(self, points: NDArray[np.float64], time_s: float) -> NDArray[np.float64]:
-        """The height (P,) at the points (P, 2), with no check. Blocks of at most `_BLOCK` points
-        bound the (P, N) arrays; each sum is per row, so a value does not depend on the block."""
-        out = np.empty(len(points))
-        for start in range(0, len(points), _BLOCK):
-            psi = self._phase(points[start : start + _BLOCK], time_s)
-            out[start : start + _BLOCK] = np.sum(self.amplitude_m[None, :] * np.cos(psi), axis=1)
-        return out
+        """The height (P,) at the points (P, 2), with no check."""
+        return self._rows(points, time_s, None)[0]
 
     def _velocity(
         self, points: NDArray[np.float64], depth_m: ArrayLike, time_s: float
     ) -> NDArray[np.float64]:
         """The NED water velocity (P, 3), with no check. `depth_m` is a number or (P,); a depth
         below 0 is read as 0 (designer, design 5.3: the decay depth is not less than 0)."""
+        from hydrosandbox.kernels import sea_velocities
+
         depth = np.asarray(depth_m, dtype=np.float64)
         depth = np.maximum(np.broadcast_to(depth, (len(points),)), 0.0)
         wave = self._wave
-        k = wave.k
         out = np.empty((len(points), 3))
-        for start in range(0, len(points), _BLOCK):
-            block = slice(start, start + _BLOCK)
-            psi = self._phase(points[block], time_s)
-            speed = self.amplitude_m[None, :] * self.omega_rads[None, :] * np.exp(
-                -k[None, :] * depth[block, None]
-            )
-            horizontal = speed * np.cos(psi)
-            out[block, 0] = np.sum(horizontal * wave.cos_chi[None, :], axis=1)
-            out[block, 1] = np.sum(horizontal * wave.sin_chi[None, :], axis=1)
-            out[block, 2] = -np.sum(speed * np.sin(psi), axis=1)
+        sea_velocities(
+            np.ascontiguousarray(points), depth, time_s, self._wave_vectors, wave.k,
+            wave.cos_chi, wave.sin_chi, self.phase_rad, self.omega_rads, self.amplitude_m, out)
         return out
 
     def height_m(self, points_ne: ArrayLike, time_s: float) -> NDArray[np.float64]:
@@ -476,24 +475,33 @@ class Sea:
         if half < 0.0:
             raise refused(owner, f"half_base_m={half:g} must be >= 0", site, field="half_base_m")
         weight = self._slope_weight(half)
-        height = np.empty(len(points))
-        slope = np.empty((len(points), 2))
-        for start in range(0, len(points), _BLOCK):
-            block = slice(start, start + _BLOCK)
-            psi = self._phase(points[block], time)
-            height[block] = np.sum(self.amplitude_m[None, :] * np.cos(psi), axis=1)
-            slope[block] = np.sin(psi) @ weight
-        return height, slope
+        return self._rows(points, time, weight)
+
+    def _nearest(
+        self, place_ned: NDArray[np.float64], time_s: float, iterations: int
+    ) -> tuple[float, float, float, float, float, float] | None:
+        """The water that is nearest to the point `place_ned` (3,), with no check
+        (`kernels.nearest_water`): the gap along the vertical to its tangent plane, the slope of the
+        plane (north, east) and the velocity of the water there (NED). None: the point is not above
+        the water."""
+        from hydrosandbox.kernels import nearest_water
+
+        wave, out = self._wave, np.empty(6)
+        above = nearest_water(
+            place_ned, time_s, iterations, self._wave_vectors, wave.k, wave.cos_chi, wave.sin_chi,
+            self.phase_rad, self.omega_rads, self.amplitude_m, self._slope_weight(0.0), out)
+        if not above:
+            return None
+        gap, north, east, *water = out.tolist()
+        return gap, north, east, water[0], water[1], water[2]
 
     # the arrays of a reader (the compiled echo kernel of the sensors) ----------------------------
 
     @cached_property
     def _wave_vectors(self) -> NDArray[np.float64]:
-        """The wave vectors (2, N), rad/m: k cos chi (north) and k sin chi (east). Kept. The echo
-        kernel of the sensors (`sensors.kernels.echo_set`) reads the sea with them, the phases,
-        the angular frequencies, the amplitudes and `_slope_weight`, in its own order of the
-        sums: its heights differ from those of `height_m` by the rounding, which grows with the
-        phase (sensors design 10.2). The engines and `frame` use `_phase`."""
+        """The wave vectors (2, N), rad/m: k cos chi (north) and k sin chi (east). Kept. The
+        compiled kernels of the sea and of the radar echoes (`hydrosandbox.kernels`) read the sea
+        with them, the phases, the angular frequencies, the amplitudes and `_slope_weight`."""
         wave = self._wave
         return _read_only(np.vstack((wave.k * wave.cos_chi, wave.k * wave.sin_chi)))
 

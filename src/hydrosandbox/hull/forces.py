@@ -64,6 +64,7 @@ from typing import NamedTuple
 import numpy as np
 from numpy.typing import ArrayLike, NDArray
 
+from hydrosandbox._cross import cross
 from hydrosandbox.hull.tables import StationTables
 from hydrosandbox.hull.wave import WaveTables
 
@@ -155,7 +156,7 @@ class _Values(NamedTuple):
 def _rows(direction: Array, points: Array) -> Array:
     """(S, 6): the velocity along `direction` of the `points` (S, 3), for a unit of each of nu."""
     direction = np.broadcast_to(direction, points.shape)
-    return np.concatenate([direction, np.cross(points, direction)], axis=1)
+    return np.concatenate([direction, cross(points, direction)], axis=1)
 
 
 def _of_water(e: Array, water: Water, pose: Pose) -> Array:

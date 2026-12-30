@@ -136,20 +136,18 @@ def row_distance(
     live: wp.array(dtype=wp.int32),
     distance: wp.array(dtype=wp.float32),
 ):
-    """One thread for each row k below `live[0]`: `distance[k]`, the smallest distance of its
-    leading corners 0 and 1 to the trailing-edge nodes of their strip, sides 0 and 1
-    (`march_wake`), over the strips in their order. A row at or past `live[0]` gets 0 (not
-    read)."""
-    k = wp.tid()
-    strips = te_nodes.shape[0]
-    near = 0.0
+    """One thread for each (row k, strip s) with k below `live[0]`: `distance[k]` becomes the
+    smaller of it and the distance of the leading corners 0 and 1 of the ring to the
+    trailing-edge nodes of its strip, sides 0 and 1 (`march_wake`). `distance` starts at plus
+    infinity (`launch_wake`), so it ends as the smallest distance of the row: a smallest value
+    does not depend on the order of the threads. A row at or past `live[0]` keeps plus infinity
+    (not read)."""
+    k, s = wp.tid()  # pyright: ignore[reportAssignmentType, reportGeneralTypeIssues]
     if k < live[0]:
-        near = wp.length(corners[k * strips, 0] - te_nodes[0, 0])
-        for s in range(strips):
-            ring = k * strips + s
-            near = wp.min(near, wp.length(corners[ring, 0] - te_nodes[s, 0]))
-            near = wp.min(near, wp.length(corners[ring, 1] - te_nodes[s, 1]))
-    distance[k] = near
+        ring = k * te_nodes.shape[0] + s
+        near = wp.min(wp.length(corners[ring, 0] - te_nodes[s, 0]),
+                      wp.length(corners[ring, 1] - te_nodes[s, 1]))
+        wp.atomic_min(distance, k, near)
 
 
 @wp.kernel
@@ -158,21 +156,28 @@ def live_rows(
     wake_length_m: float,
     live: wp.array(dtype=wp.int32),
     flags: wp.array(dtype=wp.int32),
+    fraction: wp.array(dtype=wp.float32),
 ):
     """One thread: the cut of `march_wake`. The first row k below `live[0]` with `distance[k] >
     wake_length_m` is far; it and the rows behind it are not live, so `live[0]` becomes k. The
     rows are read in their order. `flags[1]`: 1 when there was a row and the cut leaves none
-    (the text "no wake" of the reference)."""
+    (the text "no wake" of the reference). `fraction[0]`, the start of `cut_fraction`: 0.0, or
+    1.0 when no row is live."""
     count = live[0]
     found = count
     for k in range(count):
-        if found == count and distance[k] > wake_length_m:
+        if distance[k] > wake_length_m:
             found = k
+            break
     live[0] = found
     no_wake = 0
     if count > 0 and found == 0:
         no_wake = 1
     flags[1] = no_wake
+    start = 0.0
+    if found == 0:
+        start = 1.0
+    fraction[0] = start
 
 
 @wp.kernel
@@ -183,40 +188,35 @@ def cut_fraction(
     wake_length_m: float,
     fraction: wp.array(dtype=wp.float32),
 ):
-    """One thread: the cut fraction `t` of the last live row `live[0] - 1` (design 19.33,
-    `step.cut_fraction`), into `fraction[0]`; 1.0 when `live[0]` is 0. For each strip and side
-    (side 0: corners 0 and 3; side 1: corners 1 and 2), `p` is the leading node and `q` the aft
+    """One thread for each (strip s, side g) of the last live row `live[0] - 1`: `fraction[0]`
+    becomes the larger of it and the cut fraction `t` of the side (design 19.33,
+    `step.cut_fraction`); it starts at 0.0, or at 1.0 when `live[0]` is 0 (`live_rows`). A largest
+    value does not depend on the order of the threads. (Side 0: corners 0 and 3; side 1: corners
+    1 and 2.) `p` is the leading node and `q` the aft
     node, each minus the trailing-edge node, `d = q - p`. The value is 1 when `|q| <= L`, 0
     when `|p| > L`, else the root of `|p + t d| = L` in the form with no cancellation for
     `b >= 0` (`b = 2 p . d`; with `b < 0` and `c = |p|^2 - L^2` near 0 the denominator cancels,
     and at `c = 0` the result is 0), limited to [0, 1]; 0 when the denominator is not above 0.
-    `t` is the largest value over the strips and the two sides. The place of the cut inside a
-    row, the nearest line and the one fraction have no source."""
-    strips = te_nodes.shape[0]
+    The place of the cut inside a row, the nearest line and the one fraction have no source."""
+    s, g = wp.tid()  # pyright: ignore[reportAssignmentType, reportGeneralTypeIssues]
     count = live[0]
-    best = float(1.0)  # noqa: UP018  (Warp: a dynamic variable)
     if count >= 1:
-        best = float(0.0)  # noqa: UP018  (Warp: a dynamic variable)
-        base = (count - 1) * strips
-        for s in range(strips):
-            for g in range(2):
-                ring = base + s
-                node = te_nodes[s, g]
-                p = corners[ring, g] - node
-                q = corners[ring, 3 - g] - node
-                value = float(0.0)  # noqa: UP018  (Warp: a dynamic variable)
-                if wp.length(q) <= wake_length_m:
-                    value = 1.0
-                elif wp.length(p) <= wake_length_m:
-                    d = q - p
-                    a = wp.dot(d, d)
-                    b = 2.0 * wp.dot(p, d)
-                    c = wp.dot(p, p) - wake_length_m * wake_length_m
-                    denominator = b + wp.sqrt(wp.max(b * b - 4.0 * a * c, 0.0))
-                    if denominator > 0.0:
-                        value = wp.clamp(-2.0 * c / denominator, 0.0, 1.0)
-                best = wp.max(best, value)
-    fraction[0] = best
+        ring = (count - 1) * te_nodes.shape[0] + s
+        node = te_nodes[s, g]
+        p = corners[ring, g] - node
+        q = corners[ring, 3 - g] - node
+        value = float(0.0)  # noqa: UP018  (Warp: a dynamic variable)
+        if wp.length(q) <= wake_length_m:
+            value = 1.0
+        elif wp.length(p) <= wake_length_m:
+            d = q - p
+            a = wp.dot(d, d)
+            b = 2.0 * wp.dot(p, d)
+            c = wp.dot(p, p) - wake_length_m * wake_length_m
+            denominator = b + wp.sqrt(wp.max(b * b - 4.0 * a * c, 0.0))
+            if denominator > 0.0:
+                value = wp.clamp(-2.0 * c / denominator, 0.0, 1.0)
+        wp.atomic_max(fraction, 0, value)
 
 
 @wp.kernel

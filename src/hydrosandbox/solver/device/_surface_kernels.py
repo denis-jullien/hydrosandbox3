@@ -16,7 +16,7 @@ mirror points, and the kernels here add `-M` times their result.
 import warp as wp
 
 from hydrosandbox.solver.device._junction_kernels import patch_total
-from hydrosandbox.solver.device._velocity_kernels import CHUNKS, listed_point, ring
+from hydrosandbox.solver.device._velocity_kernels import CHUNKS, listed_point, load_vec4, ring
 
 
 @wp.func
@@ -365,6 +365,8 @@ def cut_parts(
                 any_wet = 1
             if d < zero:
                 any_above = 1
+        if any_wet == 1 and any_above == 1:
+            break
     strut = part_strut[p]
     flags = wp.int32(0)
     kind = wp.int32(0)
@@ -851,7 +853,7 @@ def dry_values(
 # task 11). fp32. The table is two arrays with the node index `(ia * nz + iz) * nb + ib` (b
 # last; the file has z' last): `quad` (vec4) holds the first four functions of each node,
 # `last` (fp32) the fifth (`surface.device_table`). A node is one 16 B load and one 4 B load
-# (`quad_at`); the 4 x 4 x 4 nodes of a read are 16 runs of 4 nodes along b. In the S1 case this
+# (`load_vec4`); the 4 x 4 x 4 nodes of a read are 16 runs of 4 nodes along b. In the S1 case this
 # form made `wave_pairs` 227 -> 138 us against one flat array with z' last and five 4 B loads a
 # node (kernel joining task 3); the values and the order of the sums are the same. `frame` (10,)
 # holds the rows `x_M`, `y_M`, `z_M` of the `morch1992` frame in body axes, then k0
@@ -940,23 +942,6 @@ def table_outside(grid: wp.array(dtype=wp.float32), a: float, b: float, z: float
     return 0
 
 
-# The first four functions of the table node `node`: one 16 B load on CUDA (a read of
-# `quad[node]` in Warp 1.19 gives four 4 B loads, as `wp.vec4` has the alignment of a float).
-# `quad` is contiguous and its start is a multiple of 16 B (`surface.DeviceTable` checks it).
-# The values are the same as those of `quad[node]`. A plain load, not `__ldg`: in the S1 case
-# the read-only path made `wave_pairs` 15 us slower (kernel joining task 3).
-@wp.func_native("""
-#if defined(__CUDA_ARCH__)
-const float4 q = reinterpret_cast<const float4*>(quad.data)[node];
-return wp::vec4(q.x, q.y, q.z, q.w);
-#else
-return quad.data[node];
-#endif
-""")
-def quad_at(quad: wp.array(dtype=wp.vec4), node: int) -> wp.vec4:
-    ...
-
-
 @wp.func
 def table_read(quad: wp.array(dtype=wp.vec4), last: wp.array(dtype=wp.float32),
                grid: wp.array(dtype=wp.float32), nodes: wp.array(dtype=wp.int32), a: float,
@@ -990,7 +975,7 @@ def table_read(quad: wp.array(dtype=wp.vec4), last: wp.array(dtype=wp.float32),
             for k in range(4):
                 w = weight * wz[k]  # pyright: ignore[reportOperatorIssue]
                 node = (row + k) * nb + ib + j
-                q = quad_at(quad, node)
+                q = load_vec4(quad, node)
                 total = total + w * vec5(q[0], q[1], q[2], q[3], last[node])
     return total
 

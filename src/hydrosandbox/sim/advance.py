@@ -128,6 +128,7 @@ import numpy as np
 from numpy.typing import NDArray
 
 from hydrosandbox._checks import is_real
+from hydrosandbox._cross import cross
 from hydrosandbox.case.result import (
     LoadsView,
     PartLoads,
@@ -1752,8 +1753,8 @@ def advance(
     if len(places):
         before = body.rotation(state._attitude)
         old, new = state._nu, nu
-        v_before = (old[:3] + np.cross(old[3:], state._places) + state._mass_speeds) @ before.T
-        v_after = (new[:3] + np.cross(new[3:], places) + mass_speeds) @ rotation.T
+        v_before = (old[:3] + cross(old[3:], state._places) + state._mass_speeds) @ before.T
+        v_after = (new[:3] + cross(new[3:], places) + mass_speeds) @ rotation.T
         mass_accel = (v_after - v_before) / dt @ before
     state._position = position
     state._nu, state._attitude, state._accel = nu, attitude, step.accel

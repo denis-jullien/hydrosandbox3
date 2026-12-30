@@ -176,3 +176,16 @@ The keys that `--remove` deleted from or `--change` wrote again in `typed_crafts
 - prefixes: `appendages`, `bends`, `captive`, `describe`, `ids`, `layout`, `loft_default`, `mesh`, `plan`, `points`, `shape`, `sim` (all keys of the new craft)
 - keys added: 573 (appendages 6, bends 14, captive 82, describe 141, ids 8, layout 39, loft_default 18, mesh 154, plan 18, points 18, shape 63, sim 12); no `sim/warp`, `sim/trim` or `sim/advance` key (no trim case: the baseline trims run with no drag tables, and the SiFly trim has the row force_x with the propeller)
 - ruling: PR10 of the SiFly craft plan (designs approved by Denis 2026-12-16): the SiFly craft file `vessels/sifly/sifly.py` (way C, T1) joins the baseline as `file_sifly` (`crafts._loaded`: the solve of the file with no drag tables, no store), so the moving panel has frozen keys; height 0.20 m (`crafts.HEIGHTS`, the S2 trim height `P/definition.py:20`); `crafts.MOVED`: `elevator_p` 0.1 rad, `elevator_s` -0.07 rad; `adapter.SHAFT_OF` maps the propeller `shaft` to `shaft`; one run of `pixi run python -m tests.baseline.record --add --craft file_sifly` (dry run first): changed 0, new 573, gone 0; no key of another craft is read or written
+
+## 2026-12-30: file_minipoc_gomboc, mass_on_joint, reference_boat, saved_kitefoil, saved_minipoc, user_boat
+
+- kind: change
+- prefixes: `captive`, `sim/result`, `sim/trim`, `sim/advance`, `sim/warp`
+- keys changed: 1232
+- digest file_minipoc_gomboc: 2d66ccc0d8f0a6e297436e9ace905f8ae7ab37eb88ffaf327aafcc3407f03873
+- digest mass_on_joint: f75ad3f2b6e186401bb99ca988fddc563f5a8d7f7ca7b6788c02880594f20251
+- digest reference_boat: 36b6a9a7e348ca717d3b7edd2e29751fe0863fbd46926123d9759c0b4ad5aaec
+- digest saved_kitefoil: c8de2fc71d2211abf4f9543022187d6de1d9a7cd1d98593fc6e6ab6cb8caf174
+- digest saved_minipoc: 00b2b032d848c723a30a5ff99270b24963f6897ea2ba2c2e3b1e30a05283569d
+- digest user_boat: 8d0dcfc4268383657af82365add7f2df6f8517434ecd40c90aa1ac32fe4097d0
+- ruling: step time 2 (Denis 2026-12-30 "a, b and e"; results inside a band, design 19.40 item 3): the wake sum reads one record for each segment (wake_lines), loads it with one 16 byte load, uses the reciprocal square root instruction and one scaled Biot-Savart form (4 pi times the velocity, divided one time at the end); the volume of a loft below the water is a compiled kernel with another order of the sum (sim/trim 8 and sim/advance 72 keys, CPU); keys changed: saved_minipoc 580, mass_on_joint 190, user_boat 174, saved_kitefoil 154, reference_boat 105, file_minipoc_gomboc 29; outside these prefixes 0 changed, 0 new, 0 gone; the band against main 99f8c9ee, largest of each row (margin): loads and flow 2.41e-05 of the largest value of its group (user_boat sim/warp/advance/step1/joint_load/pitch/total_nm; 0.24), Jacobian and linear model rel 2.62e-05 (user_boat sim/warp/linear/a; 0.26), sorted eigenvalues abs 2.88e-04 1/s (saved_minipoc; 0.29), trim angles abs 6.4e-08 rad (0.01), values near zero (trim residual rows) abs 2.15e-04 N (saved_minipoc sim/warp/trim/row/force_z; 0.21), settle counts trims -1 to +1 steps, Jacobians -3 to +5 steps; no row: the Jacobian spread changes by up to 0.73 of its largest value (saved_minipoc); not merged: waits for Denis; record docs/validation/step_time.md

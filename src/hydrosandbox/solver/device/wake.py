@@ -169,7 +169,7 @@ def launch_wake(dl: DeviceLayout, inputs: StepInputs, geometry: StepGeometry, le
        gives no core); zeros in the rows that are not live.
 
     `out` must not be `state_wake`. `scratch.distance` holds the distance of each row (step 2).
-    Six launches; no launch size or argument reads a device value."""
+    Six launches and one fill; no launch size or argument reads a device value."""
     site = "launch_wake"
     if out is state_wake:
         raise ValueError(f"{site}: out is state_wake; give two buffers")
@@ -193,11 +193,12 @@ def launch_wake(dl: DeviceLayout, inputs: StepInputs, geometry: StepGeometry, le
                       state_wake.live, lead, last_lead, last_gamma, dl.te_ring, inputs.nu,
                       inputs.scalars],
               outputs=[out.corners, out.gamma, out.live, out.flags])
-    wp.launch(row_distance, dim=rows, device=device,
+    scratch.distance.fill_(math.inf)
+    wp.launch(row_distance, dim=(rows, strips), device=device,
               inputs=[out.corners, geometry.te_nodes, out.live], outputs=[scratch.distance])
     wp.launch(live_rows, dim=1, device=device, inputs=[scratch.distance, float(wake_length_m)],
-              outputs=[out.live, out.flags])
-    wp.launch(cut_fraction, dim=1, device=device,
+              outputs=[out.live, out.flags, scratch.fraction])
+    wp.launch(cut_fraction, dim=(strips, 2), device=device,
               inputs=[out.corners, geometry.te_nodes, out.live, float(wake_length_m)],
               outputs=[scratch.fraction])
     wp.launch(cut_row, dim=strips, device=device,

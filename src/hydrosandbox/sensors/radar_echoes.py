@@ -260,7 +260,7 @@ def echoes_of(origin_ned: ArrayLike, boresight_ned: ArrayLike, sea: Sea | None, 
     The compiled kernel `kernels.echo_set` computes the echoes (the A121 sensor calls the same
     kernel in its frame); this function checks the arguments and makes the `Echo` objects.
     """
-    from hydrosandbox.sensors import kernels
+    from hydrosandbox.kernels import echo_set
 
     origin = np.array(_vector("origin_ned", origin_ned, "a finite NED point (3,)"))
     boresight = np.array(_vector("boresight_ned", boresight_ned,
@@ -278,7 +278,7 @@ def echoes_of(origin_ned: ArrayLike, boresight_ned: ArrayLike, sea: Sea | None, 
                          f"than the direct echo), not {hull_factor!r}")
     size = footprint.rays + 1
     ranges, amps, weights = np.empty(size), np.empty(size), np.empty(size)
-    reason, count = kernels.echo_set(
+    reason, count = echo_set(
         origin, boresight, 0 if sea is None else 1, *sea_arrays(sea), float(t_s),
         *footprint_arrays(footprint, hull_strength, hull_factor), ranges, amps, weights)
     if reason != 0:

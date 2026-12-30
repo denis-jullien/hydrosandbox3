@@ -14,7 +14,7 @@ RHINO = "hydrosandbox.rhino"  # the one module that imports rhino3dm, inside its
 MEASURE = "hydrosandbox.reference.measure"  # the one module that imports igl (libigl), inside its functions only
 DEVICE = "hydrosandbox.solver.device"  # the GPU engine: its modules alone import warp
 FMU_DRIVE = "hydrosandbox.plant.fmu_drive"  # the one module that imports fmpy, inside its functions only
-SENSOR_KERNELS = "hydrosandbox.sensors.kernels"  # the one module that imports numba (sensors design 10.2)
+HOST_KERNELS = "hydrosandbox.kernels"  # the one module that imports numba (sensors design 10.2)
 
 # Paths from this file, so that the test reads the package from any working folder.
 SRC = Path(__file__).resolve().parents[1] / "src"
@@ -69,7 +69,7 @@ def test_core_imports_only_numpy_and_stdlib():
                 continue
             if top == "fmpy" and module == FMU_DRIVE and in_function:
                 continue
-            if top == "numba" and module == SENSOR_KERNELS:
+            if top == "numba" and module == HOST_KERNELS:
                 continue
             if top in FORBIDDEN or (top not in sys.stdlib_module_names
                                     and top not in ALLOWED_THIRD_PARTY and top != "hydrosandbox"):
@@ -179,21 +179,20 @@ def test_import_hydrosandbox_does_not_import_rhino3dm():
     subprocess.run([sys.executable, "-c", code], check=True)
 
 
-def test_only_the_sensor_kernels_import_numba_and_only_the_sensors_import_them_in_functions():
+def test_only_the_host_kernels_import_numba_and_the_others_import_them_in_functions():
     found = {module for module, path in _modules()
              for name, _, _ in _imports(module, path) if name.partition(".")[0] == "numba"}
-    assert found == {SENSOR_KERNELS}, found
+    assert found == {HOST_KERNELS}, found
     users = [(module, in_function) for module, path in _modules()
              for name, names, in_function in _imports(module, path)
-             if name == SENSOR_KERNELS or (name == "hydrosandbox.sensors" and "kernels" in names)]
-    assert users, "no module imports the sensor kernels"
-    assert all(module.startswith("hydrosandbox.sensors.") and in_function
-               for module, in_function in users), users
+             if name == HOST_KERNELS or (name == "hydrosandbox" and "kernels" in names)]
+    assert users, "no module imports the host kernels"
+    assert all(in_function for _, in_function in users), users
 
 
 def test_import_hydrosandbox_does_not_import_numba():
-    # Sensors design 10.2: `import numba` costs about 160 ms; the sensors import their kernels
-    # inside their functions.
+    # Sensors design 10.2: `import numba` costs about 160 ms; the other modules import the
+    # kernels inside their functions.
     import subprocess
 
     code = "import sys, hydrosandbox; assert 'numba' not in sys.modules, 'numba imported'"
@@ -244,7 +243,9 @@ def test_a_build_with_the_reference_engine_does_not_import_warp(surface, pose):
 
 LAYERS = {
     # base: no import of a higher layer
-    "_checks": 0, "_site": 0, "_version": 0, "conventions": 0, "errors": 0, "flight": 0,
+    "_checks": 0, "_cross": 0, "_site": 0, "_version": 0, "conventions": 0, "errors": 0,
+    "flight": 0,
+    "kernels": 0,                       # the compiled kernels; the one module that imports numba
     "handles": 0, "stl": 0, "health": 0, "units": 0, "wrench": 0, "axes": 0, "placement": 0,
     "store": 0,                         # the kept results; Shape.sampled names its type
     "_python_file": 0,                  # runs a craft file or a run file (hs.load, hs.plant.load_run)

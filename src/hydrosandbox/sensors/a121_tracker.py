@@ -153,7 +153,7 @@ def a121_distance_process(
     The compiled kernel `kernels.track` runs the frame in float32 as the C code (the A121 sensor
     calls the same kernel with its state in arrays). Here the state goes to the arrays of the
     kernel and back: a field that the frame does not set keeps its value."""
-    from hydrosandbox.sensors import kernels
+    from hydrosandbox.kernels import track
 
     a = np.ascontiguousarray(amp, dtype=np.float32)
     if a.ndim != 1 or a.size < 2 * cfg.skip + 1:
@@ -164,7 +164,7 @@ def a121_distance_process(
     acq[: len(state.acq)] = state.acq
     out = np.empty(4)
     config, counts = tracker_arrays(cfg)
-    kernels.track(a, np.float32(start_m), np.float32(step_m), config, counts, xv, flags, acq, out)
+    track(a, np.float32(start_m), np.float32(step_m), config, counts, xv, flags, acq, out)
     status = Status(int(out[2]))
     locked_now = not state.locked and bool(flags[1])
     if status is not Status.ACQUIRING or locked_now:

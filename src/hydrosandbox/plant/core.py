@@ -36,7 +36,8 @@ The rules:
   (the time starts again at 0, so a fade in progress does not go on).
 - `warm` (ruling P19): one throwaway step on a copy of the state (`State.copy`: its own flow
   state and its own sensor state), so that the costly work of the first step of a process
-  (about 150 to 165 ms; its parts were not measured) is not in the first real step. It changes
+  (about 150 to 165 ms; its parts were not measured) is not in the first real step. In calm
+  water it makes a second one in a small sea, for the first step of a later sea. It changes
   no value of the run: the state, the epoch, the step count, the sensor state and its noise,
   the command, the sea and the record (also `record.command`) are as before.
 - `record.command` is the command of the step that made the record: the command of the trim at
@@ -103,6 +104,8 @@ _FAULTED = "faulted"
 _CLOSED = "drive closed"
 _NO_AIR: Final[Mapping[str, UnitAir]] = MappingProxyType({})
 _NO_TIMES: Final[Mapping[str, float]] = MappingProxyType({})
+_WARM_SEA: Final = Sea.regular(height_m=0.01, period_s=2.0, from_deg=0.0)
+"""The sea of the second step of `Plant.warm`; no value of that step is kept."""
 
 
 @dataclass(frozen=True)
@@ -435,12 +438,18 @@ class Plant:
     def warm(self) -> None:
         """One throwaway step (ruling P19): `advance` of a copy of the state with the last
         accepted command (the command of the trim when there is none) in the sea of the next
-        step. The result and the copy are not kept, so the run does not change (module
-        docstring). Call it before the first real step, for example at the end of the start of
-        a node: the first step of a process costs about 150 to 165 ms (the record of the gates,
-        `docs/validation/plant_node.md`), and the next steps about 3 to 4 ms."""
+        step. In calm water one more, in a small sea: a sea that comes in the flight then finds
+        its kernels loaded (without it that step took 784 ms with an empty cache of Numba and
+        7.9 ms with a full one, against 2.8 ms: 2026-12-30). The result and the copy are not
+        kept, so the run does not change (module docstring). Call it before the first real
+        step, for example at the end of the start of a node: the first step of a process costs
+        about 150 to 165 ms (the record of the gates, `docs/validation/plant_node.md`), and the
+        next steps about 2 to 5 ms."""
         command = self._base if self._command is None else self._command
-        self._sim.advance(self._state.copy(), command, sea=self._sea_now())
+        sea = self._sea_now()
+        self._sim.advance(self._state.copy(), command, sea=sea)
+        if sea is None:
+            self._sim.advance(self._state.copy(), command, sea=_WARM_SEA)
 
     def reset(self) -> StepRecord:
         """Epoch + 1, step 0, the state of the trim, the sea kept, a new drive, the plant

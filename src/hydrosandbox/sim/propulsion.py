@@ -36,6 +36,7 @@ from dataclasses import dataclass
 import numpy as np
 from numpy.typing import NDArray
 
+from hydrosandbox._cross import cross
 from hydrosandbox.case.result import PropellerLoad
 from hydrosandbox.definition.craft import Craft
 from hydrosandbox.definition.frames import FrameTree
@@ -203,7 +204,7 @@ def propeller_loads(
             loads.append(_stopped(prop.name, 0.0))
             continue
         hub, axis = posed[index] if posed is not None else _posed(item, frames, angles, poses)
-        velocity = nu[:3] + np.cross(nu[3:], hub)
+        velocity = nu[:3] + cross(nu[3:], hub)
         if water is not None:
             velocity = velocity - water[index]
         advance_speed = (1.0 - record.wake_fraction) * float(velocity @ axis)

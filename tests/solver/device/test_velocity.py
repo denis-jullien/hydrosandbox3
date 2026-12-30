@@ -3,7 +3,7 @@ import pytest
 import warp as wp
 
 from hydrosandbox.solver.device._surface_kernels import reflect_of
-from hydrosandbox.solver.device._velocity_kernels import listed_point, segment
+from hydrosandbox.solver.device._velocity_kernels import FOUR_PI, listed_point, segment_scaled
 from hydrosandbox.solver.device.arrays import device_layout, floats, ints, vec3s
 from hydrosandbox.solver.device.compare import KERNEL_BAND, band_error
 from hydrosandbox.solver.device.velocity import (
@@ -416,7 +416,7 @@ def one_segment(
     out: wp.array(dtype=wp.vec3),  # pyright: ignore[reportInvalidTypeForm]
 ):
     i = wp.tid()
-    out[i] = segment(p[i], a[i], b[i], 0.0)
+    out[i] = segment_scaled(p[i], a[i], b[i], 0.0) / FOUR_PI
 
 
 @pytest.mark.gpu
@@ -425,7 +425,7 @@ def one_segment(
 def test_a_point_near_the_extension_of_a_segment(gpu, length_m, kink_rad):
     # The middle of the next segment on a node line with a small kink: the foot of the point is
     # on the extension of the segment, and r1 / |r1| and r2 / |r2| are almost equal. The inputs
-    # are fp32 values for the two laws, so the test is of the arithmetic of `segment`.
+    # are fp32 values for the two laws, so the test is of the arithmetic of `segment_scaled`.
     rng = np.random.default_rng(7)
     count = 64
     origin = rng.uniform(-0.5, 0.5, (count, 3))
