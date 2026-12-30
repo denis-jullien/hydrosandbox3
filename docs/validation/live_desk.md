@@ -1324,3 +1324,25 @@ The time of the spray changes with the flight (how long the struts are in the wa
   spray is narrower.**
 
 Not measured: the laptop, and the POC with the page.
+
+### 8.6 The hull waves from the load of the plant (2026-12-30)
+
+Design: `docs/superpowers/specs/2026-12-30-desk-hull-waves-design.md`. The plant gives the page the part of
+the hull load that the static pressure does not have. Six checks:
+
+| check | limit | result |
+| --- | --- | --- |
+| 1. the stations add up to the vertical force of the hull | 1e-9 | passed (test) |
+| 2. the load of the hull does not change | equal bits | passed: 4500 poses and 18 falls. A full flight was not compared bit for bit |
+| 3. upward impulse over 1 s, 7 landings | 5 % | passed: 0.4 % at most. The first 0.1 s has 67 to 91 % |
+| 4. dry hulls: the same kernels run | none | no new kernel; the message is empty (test). Not timed |
+| 5. wet: GPU a frame; plant a step | 0.2 ms; 0.05 ms | passed: 2.08 to 2.24 ms (median, MiniPOC, 2 runs each); values 0.03 ms and load 0.004 ms a step. One message each 2 to 4 steps is not in this value |
+| 6. hardest POC crash (2.5 m/s down, 15 deg bow down, 25 deg heel) | finite | passed: no error in the page; the new part alone, on the CPU reference of the waves: largest slope 2.4, height 1.4 m |
+
+The largest slope is far above that of a real wave (linear water does not break). The CPU check has no static
+pressure of the hull, so it does not give the slope of the full wave.
+
+**What the picture shows.** MiniPOC take-off, touch and a forced fall of 1 m/s: almost no visible change.
+POC crash: less white water along the hull after the impact, because the load is then below the static pressure
+(47 kN at most). The foils brake a fall: the MiniPOC touches at 0.2 to 0.5 m/s without a forced fall.
+The POC with the page on the RTX 5060 Ti: 57 frames/s, a step of 3.8 ms (mean; limit 12.5).

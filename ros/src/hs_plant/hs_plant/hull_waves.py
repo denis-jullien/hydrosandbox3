@@ -27,37 +27,32 @@ class HullWaves:
 
     def clear(self) -> None:
         """No force is left and the page has none (a reset, a topic with no reader)."""
-        self._sum: Values | None = None
-        self._place = np.zeros((0, 4))
+        self._sums: dict[str, tuple[Values, HullContact]] = {}
         self._shown = False
 
     @property
     def active(self) -> bool:
         """A force waits for a message, or the page has one that must end."""
-        return self._sum is not None or self._shown
+        return bool(self._sums) or self._shown
 
     def add(self, hulls: Mapping[str, HullContact]) -> None:
         """The forces of one step."""
-        wet = [bool(h.place.any()) for h in hulls.values()]
-        if not any(wet):
-            return
-        lift = np.concatenate([_pairs(h.extra_lift_n) for h in hulls.values()])
-        place = np.concatenate([_places(h) for h in hulls.values()])
-        if self._sum is None:
-            self._sum, self._place = lift, place
-        else:
-            self._sum = self._sum + lift
-            now = np.concatenate([np.full(len(_pairs(h.extra_lift_n)), on)
-                                  for h, on in zip(hulls.values(), wet, strict=True)])
-            self._place = np.where(now[:, None], place, self._place)
+        for name, hull in hulls.items():
+            if hull.place.any():  # in the water
+                old = self._sums.get(name)
+                lift = hull.extra_lift_n if old is None else old[0] + hull.extra_lift_n
+                self._sums[name] = (lift, hull)
 
     def take(self) -> tuple[Values, Values]:
-        """The values of a message: the forces (V,) and their places (V, 4: point, width)."""
-        total, place = self._sum, self._place
+        """The values of a message: the forces (V,) and their places (V, 4: point, width), those of
+        the last step of each hull in the water."""
+        sums = list(self._sums.values())
         self.clear()
-        if total is None:
+        if not sums:
             return np.zeros(0), np.zeros((0, 4))
         self._shown = True
+        total = np.concatenate([_pairs(lift) for lift, _ in sums])
+        place = np.concatenate([_places(hull) for _, hull in sums])
         on = total != 0.0
         return total[on] / self._steps, place[on]
 
@@ -67,8 +62,9 @@ def _pairs(values: Values) -> Values:
 
 
 def _places(hull: HullContact) -> Values:
-    count = _pairs(np.ones(len(hull.place)))
-    place = np.stack([_pairs(column) / count for column in hull.place.T], axis=1)
+    at = np.arange(0, len(hull.place), PER_VALUE)
+    count = np.minimum(PER_VALUE, len(hull.place) - at)
+    place = np.add.reduceat(hull.place, at, axis=0) / count[:, None]
     if len(hull.place) > 1:
         length = np.linalg.norm(hull.place[-1, :3] - hull.place[0, :3]) / (len(hull.place) - 1)
         place[:, 3] = np.maximum(place[:, 3], 2 * PER_VALUE * length)
