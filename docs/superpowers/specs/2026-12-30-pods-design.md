@@ -1,6 +1,6 @@
 # Pods: side force, moment, added mass, and the flow that they make
 
-2026-12-30. Status: proposed. No code is changed. The numbers of HS in sections 1 and 3 are from
+2026-12-30. Status: approved by Denis on 2026-12-30 (section 7, all four recommendations). The numbers of HS in sections 1 and 3 are from
 throwaway scripts in `~/claude-scratch/2026-12-30/pods` (`trial.py`, `trial_mesh.py`, `wingbody.py`,
 `prop.py`, `stiff.py`).
 
@@ -107,6 +107,17 @@ moment, the added mass and the flow. They cannot give a side force: a closed bod
 The wake fraction of the craft file stays. The panels do not change the thrust, so nothing is counted
 two times.
 
+9. **Loads of the foils.** The flow of the panels is also in the velocity at the segment middles, where the
+   force of each ring segment is made. Without it the boundary condition and the force do not agree.
+10. **Joints.** The panel flow is made with the joints at zero. A step uses the normals of the step. The
+   error with the joints at their limits is part of the check of B against C.
+
+**From the DUST code** (MIT licence, commit d6dd08d6, read after the approval; `src/aeroel/mod_surfpan.f90`,
+`mod_vortlatt.f90`). It uses the closed formula of a flat source panel (a logarithm for each edge and the
+solid angle), and a point source beyond 10 edge lengths: the build takes the closed formula. I found no
+special rule for lattice rings inside a body, as in item 2. It gets the force on a body from the pressure
+on its panels; item 5 uses the added mass, so the pressure that the foil puts on the pod is not in B.
+
 ## 5. Gaps: no source found
 
 1. The measured moment of airship hulls is 70 to 80 % of ideal flow (`allen1951`). The source gives no law
@@ -125,6 +136,7 @@ two times.
 | Check | Data | Limit |
 |---|---|---|
 | Added mass of spheroids, length / diameter 4 and 6 | exact, `lewandowski2004` eq. 3.16 | 2 % |
+| Flow of one panel, near and far | fine point sums | 0.1 % |
 | Lift and moment against angle, airship R-101 | `allen1951` figure 2, digitised again | lift 20 %, moment recorded |
 | The same, airship Akron | `allen1951` figure 7 | lift 20 %, moment recorded |
 | Lift slope of a wing with a body, diameter 1/10 of the span | `hoerner1965`, about +4 % | +2 to +7 % |
