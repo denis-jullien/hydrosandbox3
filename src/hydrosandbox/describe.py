@@ -26,7 +26,16 @@ from numpy.typing import NDArray
 
 from hydrosandbox._site import absolute_path
 from hydrosandbox.definition.craft import Craft, command_map_of
-from hydrosandbox.definition.parts import END_NAMES, Foil, Joint, Mount, Part, Strut, panel_range
+from hydrosandbox.definition.parts import (
+    END_NAMES,
+    Foil,
+    Joint,
+    Mount,
+    Part,
+    Propeller,
+    Strut,
+    panel_range,
+)
 from hydrosandbox.mesh.gates import local_step_ratios, mean_trailing_ring_chord_m, step_ratios
 from hydrosandbox.mesh.mesh import sampled_shapes, snapped_lattices
 from hydrosandbox.mesh.solve import Solve
@@ -196,6 +205,8 @@ def describe(craft: Craft, solve: Solve | None = None, *, store: Store | None = 
                 "travels": [list(travel) for travel in entry.travels],
                 "actuator": None if actuator is None else actuator.name,
                 "time_constant_s": None if actuator is None else actuator.time_constant_s,
+                **({} if actuator is None or actuator.rate_limit is None
+                   else {"rate_limit": actuator.rate_limit}),
             }
         )
     body = craft.body
@@ -222,9 +233,9 @@ def describe(craft: Craft, solve: Solve | None = None, *, store: Store | None = 
 
 
 def _part_row(part: Part) -> dict[str, Any]:
-    """The row of a part. A foil with moving panels has `panels` and a strut with a fairing has
-    `faired_ends`; another part has no such key, so the row of a craft with none does not
-    change."""
+    """The row of a part. A foil with moving panels has `panels`, a strut with a fairing has
+    `faired_ends` and a propeller with a motor limit has `power_limit_w`; another
+    part has no such key, so the row of a craft with none does not change."""
     row: dict[str, Any] = {
         "name": part.name,
         "type": type(part).__name__,
@@ -240,6 +251,8 @@ def _part_row(part: Part) -> dict[str, Any]:
         ]
     if isinstance(part, Strut) and part.faired_ends:
         row["faired_ends"] = list(part.faired_ends)
+    if isinstance(part, Propeller) and part.power_limit_w is not None:
+        row["power_limit_w"] = part.power_limit_w
     return row
 
 

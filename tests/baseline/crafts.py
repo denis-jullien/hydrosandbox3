@@ -563,7 +563,7 @@ def with_actuator_limits(craft: hs.Craft, limits: dict[str, tuple[float, float]]
     if unknown:
         raise KeyError(f"crafts: {', '.join(unknown)} of {craft.name} are not moved things")
     actuators = [hs.FirstOrder(act.name, list(act.drives), act.time_constant_s,
-                               limits=limits.get(names[act.name]))
+                               limits=limits.get(names[act.name]), rate_limit=act.rate_limit)
                  for act in craft.actuators]
     return hs.Craft(craft.name, list(craft.parts), body=craft.body, actuators=actuators)
 

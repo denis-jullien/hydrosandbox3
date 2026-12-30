@@ -303,7 +303,8 @@ Each place is in the axes of the file, with each joint at zero angle.
 - **A propeller.** `limits_revps=(0, 80)` is the speed range of the propeller, in revolutions
   per second.
 - **Actuators.** `hs.FirstOrder(name, drives=..., time_constant_s=...)` is a first-order lag on
-  the command of what it drives. A thing with no actuator follows its command at once, inside
+  the command of what it drives. `rate_limit=...` is its largest rate (rad/s, or rev/s^2 for a
+  propeller), the ramp of a motor drive. A thing with no actuator follows its command at once, inside
   its travel: here the rake joint and the propeller.
 - **Commands.** Each joint, flap and propeller has a command, `<name>_cmd`. An actuator that
   drives several things gives one command, `<actuator name>_cmd`.

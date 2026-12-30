@@ -208,7 +208,8 @@ class PropellerLoad(NamedTuple):
     """The load of one propeller (`sim.propulsion.propeller_loads`, design 19.36).
     `advance_ratio` is the `J` that the curve used (clipped to the range), or `nan` for a stopped
     propeller. `wrench_body` (6,) is the force and the moment about the body origin; it is zero
-    for a stopped or a reversed propeller."""
+    for a stopped or a reversed propeller. `speed_revps` is the speed that the propeller turns at:
+    that of its actuator, or less when the motor is at its power limit."""
 
     propeller: str
     thrust_n: float
@@ -216,6 +217,7 @@ class PropellerLoad(NamedTuple):
     power_w: float
     advance_ratio: float
     wrench_body: NDArray[np.float64]
+    speed_revps: float
 
 
 class LoadsView:

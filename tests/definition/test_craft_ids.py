@@ -58,7 +58,7 @@ def full(*, chord_m=0.1, rake_limits=(-0.2, 0.2), battery_kg=4.0, kt=(0.5, -0.3,
     battery = hs.PointMass("battery", mass_kg=battery_kg, position_m=(-0.8, 0.0, 0.3), on=rake)
     prop = hs.Propeller("prop", (-0.3, 0.0, 0.62), 0.1, limits_revps=(0.0, 50.0), on=fuselage,
                         open_water=hs.OpenWater(kt=kt, kq=(0.05, -0.03, 0.0, 0.0),
-                                                j_range=(0.2, 1.2)))
+                                                j_range=(0.2, 1.2)), power_limit_w=900.0)
     parts = [foil, mast, elevator, pod, battery, prop]
     if radar:
         parts.append(hs.HeightRadar("radar", (0.5, 0.0, radar_z_m), on=fuselage))
@@ -67,7 +67,7 @@ def full(*, chord_m=0.1, rake_limits=(-0.2, 0.2), battery_kg=4.0, kt=(0.5, -0.3,
     else:
         flaps = [hs.FirstOrder("flap_port", flap_port, tau_s),
                  hs.FirstOrder("flap_stbd", flap_stbd, tau_s)]
-    actuators = [*flaps, hs.FirstOrder("rake", rake, tau_s), hs.FirstOrder("prop", prop, 0.1)]
+    actuators = [*flaps, hs.FirstOrder("rake", rake, tau_s), hs.FirstOrder("prop", prop, 0.1, rate_limit=40.0)]
     references = () if reference_at_m is None else (hs.Reference(
         HULL_STL, hs.Placement(reference_at_m, hs.Axes("+x", "-y", "-z"), "m"),
         match={"foil": ("wing",), "pod": ()}, deflection_m=1e-3),)
@@ -315,6 +315,7 @@ _FIELD_LAYERS: dict[str, frozenset[str]] = {
     "Propeller.diameter_m": frozenset({"propulsion"}),
     "Propeller.axis": frozenset({"propulsion"}),
     "Propeller.open_water.*": frozenset({"propulsion"}),
+    "Propeller.power_limit_w": frozenset({"propulsion"}),
     # Mass: the body (above), the point masses.
     "PointMass.name": frozenset({"mass", _ON_FRAME}),
     "PointMass.mass_kg": frozenset({"mass"}),
@@ -343,6 +344,7 @@ _FIELD_LAYERS: dict[str, frozenset[str]] = {
     "FirstOrder.drives": frozenset({"mechanism"}),
     "FirstOrder.time_constant_s": frozenset({"actuation"}),
     "FirstOrder.limits": frozenset({"actuation"}),
+    "FirstOrder.rate_limit": frozenset({"actuation"}),
 }
 """The layers of each field of a craft document, written here from design 6.6 (and the rulings
 T5 and the Task 8 axes), not from the tables of `hydrosandbox.project.document`. A key is the

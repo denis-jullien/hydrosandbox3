@@ -909,7 +909,7 @@ def rebound_actuators(craft: Craft, parts: Sequence[Part]) -> tuple[FirstOrder, 
     _, things = walk(craft.name, parts, craft.declared_at)
     return tuple(
         FirstOrder(a.name, tuple(things.get(t.name, t) for t in a.drives), a.time_constant_s,
-                   limits=a.limits, declared_at=a.declared_at)
+                   limits=a.limits, rate_limit=a.rate_limit, declared_at=a.declared_at)
         for a in craft.actuators
     )
 

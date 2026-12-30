@@ -86,7 +86,7 @@ and `hs.write_params`).
   - `property kind: str`
   - `def document(self) -> dict[str, object]`
 - `class Element(name: str, eta_from: float, eta_to: float)`
-- `class FirstOrder(name: str, drives: Thing | Sequence[Thing], time_constant_s: float, *, limits: tuple[float, float] | None = None, declared_at: str | None = None)`
+- `class FirstOrder(name: str, drives: Thing | Sequence[Thing], time_constant_s: float, *, limits: tuple[float, float] | None = None, rate_limit: float | None = None, declared_at: str | None = None)`
   - `property unit: str`
   - `property command: Control`
 - `class Flap(name: str, hinge_x_over_c: float | None = None, *, limits_deg: tuple[float, float] | None = None, limits_rad: tuple[float, float] | None = None, eta: tuple[float, float] | None = None, span_m: Mapping[str, tuple[float, float]] | Iterable[tuple[str, tuple[float, float]]] | None = None, elements: str | Iterable[str] | None = None, declared_at: str | None = None)`
@@ -226,7 +226,7 @@ and `hs.write_params`).
   - `classmethod load(folder: str | Path, *, files_from: str | Path | None = None) -> Project`
   - `def save(self, folder: str | Path) -> None`
   - `property id: str`
-- `class Propeller(name: str, position_m: Vec3, diameter_m: float, *, limits_revps: tuple[float, float], axis: Vec3 = (1.0, 0.0, 0.0), on: Joint | Mount | None = None, open_water: OpenWater | None = None, declared_at: str = <factory>)`
+- `class Propeller(name: str, position_m: Vec3, diameter_m: float, *, limits_revps: tuple[float, float], axis: Vec3 = (1.0, 0.0, 0.0), on: Joint | Mount | None = None, open_water: OpenWater | None = None, power_limit_w: float | None = None, declared_at: str = <factory>)`
   - `property speed: Signal`
   - `property command: Control`
 - `class Quantity(name: str, size: int = 1, unit: str | None = None)`

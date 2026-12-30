@@ -20,6 +20,8 @@ from hydrosandbox.sim import body
 from hydrosandbox.sim.propulsion import (
     PROPELLER_ADVANCE_RATIO_KIND,
     PROPELLER_ON_JOINT_FRAME_KIND,
+    PROPELLER_OVER_POWER_KIND,
+    PROPELLER_POWER_LIMITED_KIND,
     PROPELLER_REVERSED_KIND,
     PROPELLER_STOPPED_KIND,
     carried_notes,
@@ -276,3 +278,81 @@ def test_the_propeller_wrench_in_a_sea_is_the_wrench_at_the_relative_velocity():
     scale = np.abs(calm).max()
     assert np.abs(in_sea - moved).max() <= 2e-3 * scale   # the sea is a relative velocity
     assert np.abs(in_sea - calm).max() >= 2e-2 * scale    # and the test sees the sea
+
+
+# The power limit
+
+
+def _power(j, n):
+    return 2 * np.pi * RHO * n**3 * 1e-5 * _cubic(KQ, j)
+
+
+def test_the_motor_limit_lowers_the_speed_to_the_power_limit():
+    free, _ = _loads(_prop(), (6, 0, 0, 0, 0, 0), 90.0)
+    (load,), lines = _loads(_prop(power_limit_w=1000.0), (6, 0, 0, 0, 0, 0), 90.0)
+    assert free[0].power_w > 1000.0 and free[0].speed_revps == 90.0
+    n = load.speed_revps
+    assert 0.0 < n < 90.0
+    assert _power(6.0 / (n * 0.1), n) == pytest.approx(1000.0, rel=1e-9)
+    assert load.power_w == pytest.approx(1000.0, rel=1e-9)
+    assert load.advance_ratio == pytest.approx(6.0 / (n * 0.1))
+    assert load.thrust_n == pytest.approx(RHO * n**2 * 1e-4 * _cubic(KT, load.advance_ratio))
+    (line,) = lines
+    assert line.kind == PROPELLER_POWER_LIMITED_KIND and line.subject == ("prop",)
+    assert line.number == pytest.approx(90.0 - n)
+
+
+def test_below_the_power_limit_the_load_is_the_same():
+    (free,), _ = _loads(_prop(), (6, 0, 0, 0, 0, 0), 60.0)
+    (load,), lines = _loads(_prop(power_limit_w=1000.0), (6, 0, 0, 0, 0, 0), 60.0)
+    assert lines == () and load[:5] == free[:5] and load.speed_revps == 60.0
+    np.testing.assert_array_equal(load.wrench_body, free.wrench_body)
+
+
+def test_the_power_limit_holds_at_rest_and_when_the_boat_goes_back():
+    for u in (0.0, -3.0):
+        (load,), _ = _loads(_prop(power_limit_w=1000.0), (u, 0, 0, 0, 0, 0), 90.0)
+        assert load.power_w == pytest.approx(1000.0, rel=1e-9)
+        assert load.speed_revps == pytest.approx(
+            (1000.0 / (2 * np.pi * RHO * 1e-5 * _cubic(KQ, 0.2))) ** (1 / 3))
+
+
+def test_a_power_limit_needs_a_torque_curve_and_one_crossing():
+    with pytest.raises(InvalidDefinition, match="open_water"):
+        _prop(open_water=None, power_limit_w=1000.0)
+    with pytest.raises(InvalidDefinition, match="power_limit_w"):
+        _prop(power_limit_w=0.0)
+    steep = hs.OpenWater(kt=KT, kq=(0.01, 0.0, 0.0, 0.05), j_range=(0.2, 1.6))
+    _prop(open_water=steep, power_limit_w=1000.0)  # 3 KQ - J KQ' = 0.03: rises
+    with pytest.raises(InvalidDefinition, match="more than one"):
+        _prop(open_water=hs.OpenWater(kt=KT, kq=(-0.01, 0.0, 0.0, 0.05), j_range=(0.2, 1.6)),
+              power_limit_w=1000.0)
+
+
+def test_a_document_keeps_the_limits_and_leaves_them_out_when_there_are_none():
+    plain = _vessel(_prop())
+    text = str(to_document(plain))
+    assert "power_limit_w" not in text and "rate_limit" not in text
+    prop = _prop(power_limit_w=1000.0)
+    vessel = hs.Craft("craft", [prop], body=BODY,
+                      actuators=[hs.FirstOrder("motor", prop, 0.1, rate_limit=50.0)])
+    back = from_document(to_document(vessel))
+    assert back.part("prop").power_limit_w == 1000.0 and back.actuators[0].rate_limit == 50.0
+    assert identity(to_document(back)) == identity(to_document(vessel))
+    assert identity(to_document(vessel)) != identity(to_document(plain))
+
+
+def test_with_no_limit_applied_the_load_is_free_and_a_line_gives_the_power():
+    """The trim and `linearize` (`limited` False): the load of the asked speed."""
+    vessel = _vessel(_prop(power_limit_w=1000.0))
+    nu = np.array([6.0, 0, 0, 0, 0, 0])
+    (free,), _ = _loads(_prop(), nu, 90.0)
+    (load,), lines = propeller_loads(propeller_items(vessel), frame_tree_of(vessel), nu, {},
+                                     {SPEED: 90.0}, RHO, limited=False)
+    assert load[:5] == free[:5] and load.speed_revps == 90.0
+    (line,) = lines
+    assert line.kind == PROPELLER_OVER_POWER_KIND and line.subject == ("prop",)
+    assert line.number == pytest.approx(free.power_w - 1000.0)
+    _, none = propeller_loads(propeller_items(vessel), frame_tree_of(vessel), nu, {},
+                              {SPEED: 60.0}, RHO, limited=False)
+    assert none == ()

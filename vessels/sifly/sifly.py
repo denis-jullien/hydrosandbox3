@@ -110,6 +110,9 @@ SERVO_TAU_S = 0.02  # assumed: P/definition.py:67 (the servo lag of fcs-sandbox)
 
 # The propeller, measured on the scan (P/definition.py:93) and by the owner (D, Z:
 # P/definition.py:96, 103).
+# The motor and its drive (P/definition.py:115-121). The ramp is that of the MiniPOC there.
+MOTOR_POWER_W = 5000.0  # the owner, 2026-11-05; assumed: taken at the shaft
+SHAFT_RAMP_REVPS2 = 100.0  # assumed: P/definition.py:121
 SHAFT_AT_M = (-0.6587, 0.0, 0.7682)
 SHAFT_DIAMETER_M = 0.140
 BLADES = 3
@@ -200,7 +203,7 @@ def shaft() -> hs.Propeller:
     """The propeller, with the B-series open-water record."""
     record = hs.OpenWater(kt=KT, kq=KQ, j_range=J_RANGE, wake_fraction=WAKE_FRACTION)
     return hs.Propeller("shaft", SHAFT_AT_M, SHAFT_DIAMETER_M, limits_revps=SHAFT_LIMITS_REVPS,
-                        open_water=record)
+                        open_water=record, power_limit_w=MOTOR_POWER_W)
 
 
 def craft(p: hs.Params) -> hs.Craft:
@@ -232,7 +235,8 @@ def craft(p: hs.Params) -> hs.Craft:
         display=[hs.DisplayMesh("hull.glb", hs.Placement())],
         actuators=[hs.FirstOrder("servo_p", drives=moves_p, time_constant_s=SERVO_TAU_S),
                    hs.FirstOrder("servo_s", drives=moves_s, time_constant_s=SERVO_TAU_S),
-                   hs.FirstOrder("esc", drives=propeller, time_constant_s=ESC_TAU_S)],
+                   hs.FirstOrder("esc", drives=propeller, time_constant_s=ESC_TAU_S,
+                                 rate_limit=SHAFT_RAMP_REVPS2)],
     )
 
 

@@ -283,8 +283,9 @@ print(out.joint_load_of(rake).total_nm)  # N m about the rake axis, at the pivot
   keeps radians. A propeller takes `limits_revps`. These limits are the travel.
 - **Commands and actuators.** A joint, a flap and a propeller own their signal (`.angle`,
   `.rate`, `.speed`) and their command (`<name>_cmd`, `.command`). `hs.FirstOrder(name, drives,
-  time_constant_s, limits=None)` is a first-order lag on the command of what it drives; its
-  `limits` clip the command and must be inside the travel. A thing with no actuator (`rake` and
+  time_constant_s, limits=None, rate_limit=None)` is a first-order lag on the command of what it
+  drives; its `limits` clip the command and must be inside the travel, and `rate_limit` is its
+  largest rate (rad/s or rev/s^2), the ramp of a motor drive. A thing with no actuator (`rake` and
   `prop` above) follows its command at once, inside its travel. One actuator that drives
   several things (`drives=[flap_port, flap_stbd]`) gives one command, `<actuator>_cmd`.
 - **Junctions.** `ends_on={"first": part}` or `{"last": part}` on a foil or a strut declares on
@@ -1608,7 +1609,11 @@ engine.
   `P = 2 pi n Q` (`walree1999` eq. 2.96 and 2.97), with `n` the propeller speed in rev/s. The
   thrust is along the axis of the propeller at the hub; its moment about the body origin is in the
   wrench. Out of `j_range` the coefficients keep their end value and the result gets a health
-  line. The two propellers of the MiniPOC have the cubics fitted to its CFD curve
+  line. `hs.Propeller(..., power_limit_w=5000)` is the largest power of the motor at the shaft: when
+  the actuator asks for a speed that needs more, the propeller turns at the speed where
+  `2 pi n Q` is the limit, with a health line (`lewandowski2004` section 7.3). The load gives this
+  speed (`speed_revps`); the speed of the state stays that of the actuator. The two propellers of
+  the MiniPOC have the cubics fitted to its CFD curve
   (`vessels/minipoc/assets/minipoc_propeller_cfd_curves.csv`: 13 points, `J` 0.2 to 1.6; the
   fit is within 0.19 % of the largest `K_T` and 0.93 % of the largest `K_Q`; who made the CFD is
   not stated).
@@ -1685,8 +1690,8 @@ The limits of 19.36:
 - The jet of a propeller on the parts behind it is not modelled. The jet of each MiniPOC
   propeller meets the inner fifth of an elevator.
 - The torque of a propeller is an output: it is not applied to the craft (the definition has no
-  direction of rotation). No ramp limit and no power limit of a propeller speed. A stopped propeller
-  gives no thrust and a line; a propeller that turns backward is out of the range.
+  direction of rotation). A power limit (`power_limit_w`) has no torque limit of the motor and no
+  inertia of the shaft. A stopped propeller gives no thrust and a line; a propeller that turns backward is out of the range.
 - A pod has a drag along the onset only: no side force, no moment and no added mass. The pod
   formula is for an axial flow; the junction formula is for aircraft junctions with no fairing.
 - The wake fraction and the thrust deduction of the typed MiniPOC are 0 (the craft file takes a

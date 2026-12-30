@@ -172,16 +172,16 @@ key is the record type and the field. `from_document` gives this value to a miss
 has this value (in place of the dataclass default). `Solve.free_surface`: `"none"`, the
 unbounded water of before stage 5 (the default is `"wave"`)."""
 
-_FIRST_ORDER_DEFAULTS: Mapping[str, str] = MappingProxyType({})
+_FIRST_ORDER_DEFAULTS: Mapping[str, str] = MappingProxyType({"rate_limit": "null"})
 """The canonical text of the default of each field of a `FirstOrder` document that `identity`
 leaves out and that `compare` reads as missing (the document rule; `FirstOrder` is not in
-`_RECORDS`, so `_default_texts` reads this table). Empty today: `limits` is required in a
-document (`_actuator`), so a document with no `limits` cannot have a second identity, and the
-identity of each craft of today keeps `"limits": null`. A field that comes later with a default
-goes here, so that no saved identity moves."""
+`_RECORDS`, so `_default_texts` reads this table). `limits` is not here: it is required in a
+document (`_actuator`), so a document with no `limits` cannot have a second identity, and each
+identity keeps `"limits": null`. A field that came later with a default (`rate_limit`) is here,
+so that no saved identity moves."""
 
 _LEFT_OUT: Mapping[type, frozenset[str]] = MappingProxyType({
-    Propeller: frozenset({"open_water"}),
+    Propeller: frozenset({"open_water", "power_limit_w"}),
     Foil: frozenset({"sections", "source", "panels", "end_gap_m"}),
     Strut: frozenset({"sections", "source", "end_gap_m", "faired_ends"}),
     Flap: frozenset({"span_m", "elements"}),
@@ -193,8 +193,8 @@ _LEFT_OUT: Mapping[type, frozenset[str]] = MappingProxyType({
 })
 """The fields that `to_document` leaves out at their default value (for a field of `_ABSENT`: at
 the value of that table; the document rule): a
-propeller with no open-water record, a typed part (no `source`), a part with a source (no
-`sections`), a foil with no moving panel, a foil or a strut with no `end_gap_m`,
+propeller with no open-water record or no power limit, a typed part (no `source`), a part with
+a source (no `sections`), a foil with no moving panel, a foil or a strut with no `end_gap_m`,
 a strut with no `faired_ends`, a flap with no
 `span_m` and no `elements`, a solve with the default sampling, lift and free-surface settings,
 a captive or a prescribed case with no pose, a hull with no stern edge and no
@@ -312,6 +312,7 @@ def to_document(obj: object) -> dict[str, Any]:
             "drives": [thing.name for thing in obj.drives],
             "time_constant_s": obj.time_constant_s,
             "limits": _value(obj.limits),
+            **({} if obj.rate_limit is None else {"rate_limit": obj.rate_limit}),
             _SITE: obj.declared_at,
         }
     if isinstance(obj, Sea):
@@ -701,7 +702,8 @@ def _actuator(doc: object, path: str, things: Mapping[str, Any]) -> FirstOrder:
             f"{path}: a {kind} document in the actuators of a Craft; give a FirstOrder",
             data={"path": path, "type": kind},
         )
-    _keys(record, path, ["name", "drives", "time_constant_s", "limits"], [_SITE])
+    _keys(record, path, ["name", "drives", "time_constant_s", "limits"],
+          ["rate_limit", _SITE])
     drives_path = _child(path, "drives")
     names = _list(record["drives"], drives_path)
     unknown = [str(name) for name in names if not isinstance(name, str) or name not in things]
@@ -717,6 +719,7 @@ def _actuator(doc: object, path: str, things: Mapping[str, Any]) -> FirstOrder:
             tuple(things[cast(str, name)] for name in names),
             record["time_constant_s"],
             limits=given,
+            rate_limit=record.get("rate_limit"),
             declared_at=site,
         ),
     )
@@ -1015,6 +1018,7 @@ _PART_LAYERS: Mapping[str, Mapping[str, tuple[str, ...]]] = MappingProxyType({
         "axis": (_PROPULSION,),
         "on": (_MECHANISM, _PROPULSION),
         "open_water": (_PROPULSION,),
+        "power_limit_w": (_PROPULSION,),
     }),
     "PointMass": MappingProxyType({
         "name": (_MECHANISM, _MASS),
@@ -1076,9 +1080,11 @@ _ACTUATOR_LAYERS: Mapping[str, tuple[str, ...]] = MappingProxyType({
     "drives": (_MECHANISM,),
     "time_constant_s": (_ACTUATION,),
     "limits": (_ACTUATION,),
+    "rate_limit": (_ACTUATION,),
 })
 """The layers of each field of an actuator (ruling T5): which command drives which thing is
-in the mechanism; the law (the time constant, the limits) is in the actuation. Read-only."""
+in the mechanism; the law (the time constant, the limits, the rate limit) is in the actuation.
+Read-only."""
 
 _NOT_A_FIELD = ("type", "format", _SITE)
 """The keys of a record that are not fields of a layer: the type goes in each record of a layer,

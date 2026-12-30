@@ -446,17 +446,19 @@ def terms_of(
     *,
     pose: Pose | None = None,
     sea: SeaStep | None = None,
+    limited: bool = True,
 ) -> Terms:
     """The junction and pod drag (with the section tables of the solve) and the loads of the
     propellers (with an `OpenWater` record) at the body velocities `nu`, the joint and flap
     `angles` and the propeller `speeds` (design 19.36, "Where the terms enter"). These terms are
     host functions: they need no march. The one path of these terms for the trim, `linearize`
-    and `advance`, so that the three cannot differ. `poses`: the motion of the frames at
-    `angles` that `advance` has already (`StepTable.poses`, the same values), or None. `pose`:
-    the pose against calm water, or in a sea the plane of the sea step (None with
+    and `advance`, so that the three cannot differ (but for `limited`). `poses`: the motion of the
+    frames at `angles` that `advance` has already (`StepTable.poses`, the same values), or None.
+    `pose`: the pose against calm water, or in a sea the plane of the sea step (None with
     `free_surface` `"none"`): with a pose and the section tables the strut drag at the
     waterline is in `struts` (free-surface design 5.6). `sea`: the sea of the step or None
-    (calm water): it goes to the three load functions. Internal.
+    (calm water): it goes to the three load functions. `limited`: apply the power limits of the
+    motors (`propeller_loads`): True for a flight, False for the trim and `linearize`. Internal.
     """
     joints = _joints_of(context, angles)
     appendages = struts = None
@@ -470,7 +472,7 @@ def terms_of(
                                  context.density_kgm3, pose, poses, sea=sea)
     loads, lines = propeller_loads(
         context.propellers, context.frames, nu, joints, speeds, context.density_kgm3, poses,
-        sea=sea,
+        sea=sea, limited=limited,
     )
     return Terms(appendages, loads, lines, struts)
 
@@ -484,11 +486,12 @@ def with_terms(
     pose: Pose | None = None,
 ) -> NDArray[np.float64]:
     """`wrench` (6,) plus the terms of `terms_of` at `nu`, `angles`, `speeds` and the pose
-    against calm water `pose` (None with `"none"`) (`Terms.add_to`).
+    against calm water `pose` (None with `"none"`) (`Terms.add_to`), with no power limit.
     With no record no term is added and `wrench` is given back with the same values. The health
     lines of `propeller_loads` are not kept: those of the trim point are in `Trim.health_lines`.
     Internal: for `TrimProblem.residual` and `linearize`."""
-    return terms_of(problem._context, nu, angles, speeds, pose=pose).add_to(wrench)
+    terms = terms_of(problem._context, nu, angles, speeds, pose=pose, limited=False)
+    return terms.add_to(wrench)
 
 
 def flow_state_of(trim: Trim) -> Any:
@@ -1077,7 +1080,7 @@ class TrimProblem:
             else None
         )
         health = list(lines)
-        terms = terms_of(self._context, nu, angles, speeds, pose=pose)
+        terms = terms_of(self._context, nu, angles, speeds, pose=pose, limited=False)
         if terms.struts is not None:
             health.extend(terms.struts.health_lines)
         if self._driven:

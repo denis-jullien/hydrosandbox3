@@ -302,7 +302,7 @@ class FirstOrder:
     """A first-order actuator: it drives one thing or several (a joint, a flap, a moving panel, a
     propeller).
 
-    `FirstOrder(name, drives, time_constant_s, *, limits=None)`:
+    `FirstOrder(name, drives, time_constant_s, *, limits=None, rate_limit=None)`:
 
     - `drives`: one thing, or a list of things with one unit (rad, or rev/s). The record keeps a
       tuple. The travels of several things must have a common range: one command drives them.
@@ -313,12 +313,15 @@ class FirstOrder:
       else to the travel of each thing (ruling T6).
     - The law: over a step the value goes from `v` to `c + (v - c) exp(-dt / tau)`, with `c`
       the clipped command (`hydrosandbox.sim.actuators.first_order`).
+    - `rate_limit`: None, or the largest rate of the value, > 0, in the unit of the things per
+      second (rad/s or rev/s^2): the ramp of a motor drive. The rate of the lag is clipped to it.
     """
 
     name: str
     drives: tuple[Thing, ...]
     time_constant_s: float
     limits: tuple[float, float] | None = None
+    rate_limit: float | None = None
     declared_at: str = field(default="", compare=False, repr=False)
 
     def __init__(
@@ -328,6 +331,7 @@ class FirstOrder:
         time_constant_s: float,
         *,
         limits: tuple[float, float] | None = None,
+        rate_limit: float | None = None,
         declared_at: str | None = None,
     ) -> None:
         site = caller_site() if declared_at is None else declared_at
@@ -402,6 +406,8 @@ class FirstOrder:
                     )
             limits = pair
         _set(self, "limits", limits)
+        _set(self, "rate_limit", None if rate_limit is None
+             else check_positive(owner, "rate_limit", rate_limit, site))
         _set(self, "declared_at", site)
 
     @property
@@ -1586,18 +1592,31 @@ class OpenWater:
         return record
 
 
+def _power_rises(record: OpenWater) -> bool:
+    """True when the power `P ~ n^3 K_Q(U_a / (n D))` rises with the speed `n` at each `J` of
+    `j_range` where `K_Q > 0`: `dP/dn ~ n^2 (3 K_Q - J K_Q')`. It is read at 1001 points."""
+    j = np.linspace(*record.j_range, 1001)
+    a0, a1, a2, a3 = record.kq
+    kq = a0 + j * (a1 + j * (a2 + j * a3))
+    return bool(np.all((3.0 * a0 + j * (2.0 * a1 + j * a2) > 0.0) | (kq <= 0.0)))
+
+
 @dataclass(frozen=True)
 class Propeller:
     """A propeller: a part and a thing that spins. `axis` is the thrust direction.
 
     `Propeller(name, position_m, diameter_m, *, limits_revps, axis=(1, 0, 0), on=None,
-    open_water=None)`. `limits_revps` is the travel of its speed (rev/s), low < high. The
-    propeller owns its signal `speed` (rev/s) and its command `<name>_cmd`. With no `axis` the
-    thrust is along body +x (forward) in each craft file (`FORWARD`); a given `axis` is in the
-    axes of the craft file.
+    open_water=None, power_limit_w=None)`. `limits_revps` is the travel of its speed (rev/s),
+    low < high. The propeller owns its signal `speed` (rev/s) and its command `<name>_cmd`. With no
+    `axis` the thrust is along body +x (forward) in each craft file (`FORWARD`); a given `axis` is
+    in the axes of the craft file.
 
     `open_water` is the record of its thrust curve (`OpenWater`). With None the propeller has no
     thrust and no torque in the simulator.
+
+    `power_limit_w` is the largest power that the motor gives at the shaft, W (None: no limit).
+    It needs `open_water`: the propeller turns at the speed where its power is the limit when
+    the speed of its actuator asks for more (`hydrosandbox.sim.propulsion`).
 
     Coordinates: the axes of the craft file at zero joint angles; `on` moves the part (module
     docstring).
@@ -1611,6 +1630,7 @@ class Propeller:
     axis: Vec3 = FORWARD
     on: Joint | Mount | None = None
     open_water: OpenWater | None = None
+    power_limit_w: float | None = None
     declared_at: str = field(default_factory=caller_site, compare=False, repr=False)
 
     def __post_init__(self) -> None:
@@ -1631,6 +1651,20 @@ class Propeller:
         check_on(owner, self.on, site)
         if self.open_water is not None:
             check_type(owner, "open_water", self.open_water, OpenWater, site)
+        if self.power_limit_w is not None:
+            _set(self, "power_limit_w",
+                 check_positive(owner, "power_limit_w", self.power_limit_w, site))
+            if self.open_water is None:
+                raise refused(owner, "power_limit_w needs the torque curve of open_water", site,
+                              field="power_limit_w")
+            if not _power_rises(self.open_water):
+                raise refused(
+                    owner,
+                    "the power of the kq of open_water does not rise with the speed at each J of "
+                    "j_range, so more than one speed can have the power power_limit_w",
+                    site,
+                    field="power_limit_w",
+                )
 
     @property
     def speed(self) -> Signal:

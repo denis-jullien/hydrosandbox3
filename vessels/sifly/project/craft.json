@@ -27,6 +27,7 @@
    ],
    "limits": null,
    "name": "esc",
+   "rate_limit": 100.0,
    "time_constant_s": 0.1,
    "type": "FirstOrder"
   }
@@ -10272,6 +10273,7 @@
     0.0,
     0.7682
    ],
+   "power_limit_w": 5000.0,
    "type": "Propeller"
   },
   {

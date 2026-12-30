@@ -24,6 +24,7 @@ from trim_craft import (
     boat_solve,
     minipoc_craft,
     propelled_boat_craft,
+    with_parts,
 )
 from trim_craft import solve as _solve
 
@@ -33,7 +34,12 @@ from hydrosandbox.definition.craft import frame_tree_of
 from hydrosandbox.sim import body, linear, statics
 from hydrosandbox.sim.appendages import appendage_loads, appendages
 from hydrosandbox.sim.engines import EngineStep
-from hydrosandbox.sim.propulsion import propeller_items, propeller_loads
+from hydrosandbox.sim.propulsion import (
+    PROPELLER_OVER_POWER_KIND,
+    PROPELLER_POWER_LIMITED_KIND,
+    propeller_items,
+    propeller_loads,
+)
 from hydrosandbox.sim.simulator import VISCOUS_SETTING_KIND
 from hydrosandbox.sim.trim import ROW_ORDER
 from hydrosandbox.sim.validity import SECTION_STALL_KIND
@@ -532,3 +538,28 @@ def test_a_stalled_strip_gives_a_line_and_the_flight_goes_on(
                        for line in lines)
     print(f"steps with a stall line: {stalled}")
     assert stalled == list(range(stalled[0], 11)) and stalled[0] <= 5
+
+
+# A motor with a power limit
+
+
+def test_a_trim_past_the_power_limit_is_the_free_trim_and_the_flight_is_limited(
+    propelled: TrimSetup, propelled_solved: Solved
+) -> None:
+    """The trim does not apply the limit: it finds the speed that the craft needs, and a line
+    gives the power. The flight applies it."""
+    free = propelled_solved.trim
+    prop = propelled.craft.part("prop", hs.Propeller)
+    limit = 0.5 * _thrust_at_trim(propelled, free).power_w
+    weak = propelled_boat_craft(craft=with_parts(
+        propelled.craft, prop=dataclasses.replace(prop, power_limit_w=limit)))
+    trim = _solve(weak).trim
+    motor = weak.craft.part("prop", hs.Propeller)
+    assert trim[motor.command] == pytest.approx(free[prop.command], rel=1e-9)
+    (line,) = [each for each in trim.health_lines if each.kind == PROPELLER_OVER_POWER_KIND]
+    assert line.number == pytest.approx(limit, rel=1e-6)
+    out = weak.sim.advance(weak.sim.state(trim), weak.sim.command(trim))
+    load = out.loads.of(motor)
+    assert load.power_w == pytest.approx(limit, rel=1e-9)
+    assert load.speed_revps < out[motor.speed] == trim[motor.command]
+    assert PROPELLER_POWER_LIMITED_KIND in {each.kind for each in out.health_lines}

@@ -10,6 +10,7 @@ from typing import Any
 
 import numpy as np
 import pytest
+from k0 import with_actuator
 from trim_craft import Solved, TrimSetup, boat_craft, minipoc_craft
 from trim_craft import solve as _solve
 
@@ -317,3 +318,50 @@ def test_the_command_of_a_trim_is_a_valid_input_for_with(
     assert new[boat.rake] == -0.012
     assert command[boat.rake] == boat_solved.trim[boat.rake]
     assert np.isfinite(list(new.values.values())).all()
+
+
+# 6. The rate limit
+
+
+def _marched(value: float, command: float, tau: float, rate: float, dt: float) -> float:
+    """`x' = clip((c - x) / tau, -rate, rate)` by 200000 small steps."""
+    small = dt / 200000
+    for _ in range(200000):
+        value += small * min(max((command - value) / tau, -rate), rate)
+    return value
+
+
+@pytest.mark.parametrize(("value", "command"), [
+    (0.0, 90.0),  # the full step is on the ramp
+    (90.0, 0.0),  # the same, down
+    (79.8, 90.0),  # the ramp ends inside the step
+    (85.0, 90.0),  # no ramp
+])
+def test_the_rate_limit_is_the_exact_answer_of_the_limited_lag(value: float, command: float) -> None:
+    new, rate, limited = first_order(value, command, 0.1, (0.0, 90.0), 0.005, 100.0)
+    assert new == pytest.approx(_marched(value, command, 0.1, 100.0, 0.005), abs=2e-6)
+    assert rate == (new - value) / 0.005 and abs(rate) <= 100.0 * (1 + 1e-9)
+    assert limited is False  # the limit of the rate is a law, not a limit of the command
+
+
+def test_the_answer_with_a_rate_limit_does_not_depend_on_the_step() -> None:
+    one, _, _ = first_order(0.0, 30.0, 0.1, (0.0, 90.0), 0.4, 100.0)
+    many = 0.0
+    for _ in range(80):
+        many, _, _ = first_order(many, 30.0, 0.1, (0.0, 90.0), 0.005, 100.0)
+    assert many == pytest.approx(one, abs=1e-9)
+
+
+def test_actuator_step_uses_the_rate_limit_of_the_actuator(vessel: hs.Craft) -> None:
+    prop = vessel.part("prop", hs.Propeller)
+    slow = with_actuator(vessel, "prop", rate_limit=20.0)
+    angles, speeds = _zero(slow)
+    step = actuator_step(slow, _command(slow, prop_cmd=80.0), angles, speeds, DT_S)
+    assert step.speeds[prop.speed] == pytest.approx(20.0 * DT_S)
+    assert step.health_lines == ()
+
+
+@pytest.mark.parametrize("bad", [0.0, -1.0, math.inf, math.nan])
+def test_a_rate_limit_that_is_not_positive_is_refused(vessel: hs.Craft, bad: float) -> None:
+    with pytest.raises(hs.InvalidDefinition, match="rate_limit"):
+        hs.FirstOrder("motor", vessel.part("prop", hs.Propeller), 0.1, rate_limit=bad)

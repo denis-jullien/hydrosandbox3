@@ -9,6 +9,11 @@ with no actuator takes the clipped command at once (design 7.2): its value at th
 step is `c`, and its rate is `(c - value) / dt`, the expression of the first-order rate. The
 state is not clipped.
 
+With a `rate_limit` `r` the rate is `clip((c - x) / tau, -r, r)`: the value moves at `r` until the
+distance to `c` is `r tau`, then the lag above acts. `first_order` gives the exact answer for a
+command held over the step. It is the law of the speed loop of a motor drive with a ramp. The
+design gives no source for it. The limit gives no health line.
+
 - `first_order`: one first-order actuator on one thing over one step.
 - `at_once`: one thing with no actuator over one step.
 - `Command`: the command of every control of a craft (exported as `hs.Command`).
@@ -47,16 +52,25 @@ passes, in rad or rev/s."""
 
 
 def first_order(
-    value: float, command: float, time_constant_s: float, limits: tuple[float, float], dt_s: float
+    value: float, command: float, time_constant_s: float, limits: tuple[float, float], dt_s: float,
+    rate_limit: float | None = None,
 ) -> tuple[float, float, bool]:
     """One actuator over one step: `(new value, rate, limited)`.
 
     The command is limited to `limits`. The new value is `c + (value - c) exp(-dt_s / tau)` with
     `c` the limited command. The rate is `(new - value) / dt_s`. `limited` is True when the
-    command was outside the limits."""
+    command was outside the limits. `rate_limit`: the largest rate, or None (module
+    docstring)."""
     low, high = limits
     held = min(max(command, low), high)
-    new = held + (value - held) * math.exp(-dt_s / time_constant_s)
+    left = dt_s
+    start = value
+    if rate_limit is not None:
+        gap = held - value
+        ramp = min(max((abs(gap) - rate_limit * time_constant_s) / rate_limit, 0.0), dt_s)
+        start = value + math.copysign(rate_limit * ramp, gap)
+        left = dt_s - ramp
+    new = held + (start - held) * math.exp(-left / time_constant_s)
     return new, (new - value) / dt_s, held != command
 
 
@@ -206,7 +220,8 @@ def actuator_step(
                 value, rate, limited = at_once(before, value_cmd, limits, dt_s)
             else:
                 value, rate, limited = first_order(
-                    before, value_cmd, actuator.time_constant_s, limits, dt_s
+                    before, value_cmd, actuator.time_constant_s, limits, dt_s,
+                    actuator.rate_limit,
                 )
             if isinstance(thing, Propeller):
                 new_speeds[thing.speed] = value
