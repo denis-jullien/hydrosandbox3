@@ -12,12 +12,10 @@ import { SEA_ROWS, elevation, fadeWeight, heightBound, type SeaData } from './se
 export const WAVE_FULL_RADIUS = 45;
 export const WAVE_FADE_RADIUS = 85;
 
-// SEA_ROWS slots of vec4 (seaTexel, the spray's copy): for each component (amplitude × its weight in the
-// fade, k cos χ, k sin χ, its phase ψ at the vessel now). The phase is made here each frame in float64, so
-// a float32 sum keeps its precision hours into a run and far from the origin. The live slots are [0, n):
-// in a fade the sea before, then the sea after; else the sea in use. For the page's shaders the same
-// components are in two uniform arrays: those on the grid, with their phase at its first node, and the
-// others, which each reader sums.
+// Two uniform arrays of SEA_ROWS vec4: the components on the grid (gridSlots), and the others, which each
+// reader sums (directSlots: amplitude × its weight in the fade, k cos χ, k sin χ, the phase ψ at the vessel
+// now). The phases are made here each frame in float64, so a float32 sum keeps its precision hours into a
+// run and far from the origin. In a fade the sea before, then the sea after; else the sea in use.
 const SLOTS = SEA_ROWS;
 
 const distanceFade = (d: number): number =>
@@ -29,20 +27,23 @@ export function waterHeight(sea: SeaData, x: number, z: number, t: number, cx: n
     return fade === 0 ? 0 : elevation(sea, -z, x, t) * fade;
 }
 
-export const seaTexel = new Float32Array(SLOTS * 4);
 const directSlots = Array.from({ length: SLOTS }, () => new Vector4());
 const directNodes: any = uniformArray(directSlots, 'vec4');
 /** (amplitude / the spline's share, k along three's +x, k along three's +z, the phase at node (0, 0)). */
 export const gridSlots = Array.from({ length: SLOTS }, () => new Vector4());
 const gridNodes: any = uniformArray(gridSlots, 'vec4');
-const gridHeights: any = attributeArray(MAX_SIDE * MAX_SIDE, 'float');
+/** The nodes; after them (DIRECT_AT) the slots of directNodes for a reader that has no uniform array: the
+ *  spray writes them there itself, its landing kernel binds as many storage buffers as it may. */
+export const DIRECT_AT = MAX_SIDE * MAX_SIDE;
+export const gridHeights: any = attributeArray(DIRECT_AT + 4 * SLOTS, 'float');
+/** directNodes as floats: [0, 4 × direct). */
+export const directTexel = new Float32Array(4 * SLOTS);
 
 export const waveUniforms = {
     /** The vessel's world x/z of writeSea: the fade centre and the origin of the phases. */
     center: uniform(new Vector2()),
     fadeRadius: uniform(WAVE_FADE_RADIUS),
-    // Live slots (≤ SLOTS): all, those that a reader sums, those on the grid. A calm sea has none.
-    n: uniform(0, 'int'),
+    // Live slots (together ≤ SLOTS): those that a reader sums, those on the grid. A calm sea has none.
     direct: uniform(0, 'int'),
     grid: uniform(0, 'int'),
     side: uniform(256, 'uint'),
@@ -77,21 +78,17 @@ export function writeSea(sea: SeaData, t: number, cx: number, cz: number): void 
             console.warn(`[waves] more than ${SLOTS} components: ${set.amplitude.length - count} left out`);
         }
         for (let i = 0; i < count; i++, n++) {
-            seaTexel[4 * n]     = w * set.amplitude[i];
-            seaTexel[4 * n + 1] = set.kN[i];
-            seaTexel[4 * n + 2] = set.kE[i];
             const psi = (set.kN[i] * -cz + set.kE[i] * cx - set.omega[i] * t + set.phase[i]) % (2 * Math.PI);
-            seaTexel[4 * n + 3] = psi;
             if (plan && set.k[i] <= plan.kMax) {
                 const kx = set.kE[i], kz = -set.kN[i], c = plan.spec.cell;
                 gridSlots[grid++].set((w * set.amplitude[i]) / (splineShare(kx * c) * splineShare(kz * c)), kx, kz,
                     (psi + kx * firstX + kz * firstZ) % (2 * Math.PI));
             } else {
-                directSlots[direct++].fromArray(seaTexel, 4 * n);
+                directSlots[direct].set(w * set.amplitude[i], set.kN[i], set.kE[i], psi).toArray(directTexel, 4 * direct);
+                direct++;
             }
         }
     }
-    waveUniforms.n.value = n;
     waveUniforms.direct.value = direct;
     waveUniforms.grid.value = grid;
     seaBound.value = heightBound(sea);
@@ -128,9 +125,11 @@ const gridKernel = Fn(() => {
     sums.forEach((s, k) => gridHeights.element(base.add(uint(k))).assign(s));
 })().compute((MAX_SIDE * MAX_SIDE) / RUN);
 
+let made = false;
 /** The grid of this frame's sea on the GPU: after writeSea, before anything of the frame reads the sea. */
 export function makeSeaGrid(renderer: { compute(node: unknown, count: number): unknown }): void {
-    if ((waveUniforms.grid.value as number) === 0) return;
+    if ((waveUniforms.grid.value as number) === 0 && made) return;      // once also with no grid: its buffer exists
+    made = true;
     const side = waveUniforms.side.value as number;
     void renderer.compute(gridKernel, (side * side) / RUN);
 }

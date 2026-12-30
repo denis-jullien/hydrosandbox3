@@ -3,11 +3,11 @@
 // Position Based Fluids (Macklin & Müller 2013) with Akinci 2013 surface tension, raw WebGPU on
 // three's device. Changes: a hashed cell table instead of the box grid (open air), no boundary
 // particles / rigid bodies (our hull height map instead), an emitter into the free tail, death on
-// landing on the wave surface (feeding the wake grid), sub-steps of 1/240 s, anchor-relative positions,
+// landing on the wave surface (feeding the wake grid), sub-steps of 1/200 s at most, anchor-relative positions,
 // Yu & Turk anisotropic kernels; the smoothed centres / ellipsoid matrices are copied into three storage
 // buffers each frame for the renderer.
 /* eslint-disable @typescript-eslint/no-explicit-any */
-import { SEA_ROWS } from '$lib/waves/sea';
+import { DIRECT_AT } from '$lib/waves/surface';
 import * as S from './wgsl';
 
 // The project carries no @webgpu/types: the few WebGPU types this module names, loosely.
@@ -73,10 +73,11 @@ export function calibrate(d: number, rho0: number): { mass: number; denomRest: n
 /** The spectral wake's height bound (m): a hull-borne wake stays well under it. */
 export const WAKE_BOUND = 0.5;
 
-/** The longest sub-step (s): the surface tension is an explicit force, and above about 1/200 s the sheet
- *  oscillates (`desk/scripts/spray_bench.py`: at 1/240 s the sideways speed is that of a free flight). It does not
+/** The longest sub-step (s): the surface tension is an explicit force, and above it the sheet starts to
+ *  oscillate (`desk/scripts/spray_bench.py`; at 60 frames/s a sub-step is 1/240 s, also when a frame is a
+ *  little late). It does not
  *  depend on the speed of the spray: the particles of a sheet move together. */
-export const SUBSTEP_S = 1 / 240;
+export const SUBSTEP_S = 1 / 200;
 export const substepsFor = (frameDt: number): number => Math.max(1, Math.ceil(frameDt / SUBSTEP_S - 1e-6));
 
 /** The share of the density correction in a sub-step of `dt`: a correction Δ gives the speed Δ / dt, so in a
@@ -166,7 +167,7 @@ export class P4ASim {
     private readonly pipe: Record<string, GPUComputePipeline> = {};
     private g: Record<string, GPUBindGroup> = {};
     private readonly uni: GPUBuffer;
-    private readonly uniF = new Float32Array(96);  // Params: 7 vec4 + hullMap + 2 mat4 + shift + extra + 2 wave + 2 wake + 2 wake bands
+    private readonly uniF = new Float32Array(100);  // Params: 7 vec4 + hullMap + 2 mat4 + shift + extra + 3 wave + 2 wake + 2 wake bands
     private readonly uniU = new Uint32Array(this.uniF.buffer);
     private parity = 0;
     private tick = 0;
@@ -212,7 +213,7 @@ export class P4ASim {
         alloc('blockSum', (Math.ceil((this.nCells + 2) / WG) + 2) * 4); alloc('cursor', (this.nCells + 2) * 4);
         alloc('spawn', MAX_EMITTERS * 2 * SPAWN_K_WGSL * 2 * 16);
         alloc('emitters', MAX_EMITTERS * 16);
-        alloc('sea', SEA_ROWS * 16);
+        alloc('dummySea', 16);
         // Placeholders for the wake's deposit buffers until they exist (never written while off).
         alloc('dummyA', 16); alloc('dummyB', 16); alloc('dummyC', 16); alloc('dummyD', 16); alloc('dummyE', 16);
         alloc('hull', 160 * 160 * 8);
@@ -237,7 +238,7 @@ export class P4ASim {
             g[`scatterMove${par}`] = this.bg('scatterMove', [B.slot, B['pos' + s], B['vel' + s], B['pred' + s], B['pos' + o], B['vel' + o], B['pred' + o]]);
             g[`velFromPos${par}`] = this.bg('velFromPos', [B['pos' + s], B['vel' + s], B['pred' + s], B.push]);
             g[`xsphTension${par}`] = this.bg('xsphTension', [B['pred' + s], B['vel' + s], B.density, B.corr, B.normal, B.cellStart]);
-            g[`finalize${par}`] = this.bg('finalize', [B['pos' + s], B['vel' + s], B['pred' + s], B.corr, B.sea, this.bubbleDep ?? B.dummyA, this.rippleDep ?? B.dummyB, this.wakeEtaB ?? B.dummyC, this.wakeEtaS ?? B.dummyD, this.splashDep ?? B.dummyE]);
+            g[`finalize${par}`] = this.bg('finalize', [B['pos' + s], B['vel' + s], B['pred' + s], B.corr, this.sea ?? B.dummySea, this.bubbleDep ?? B.dummyA, this.rippleDep ?? B.dummyB, this.wakeEtaB ?? B.dummyC, this.wakeEtaS ?? B.dummyD, this.splashDep ?? B.dummyE]);
             g[`emit${par}`] = this.bg('emit', [B['pos' + s], B['vel' + s], B.cellStart, B.spawn, B.emitters]);
             g[`shift${par}`] = this.bg('shift', [B['pos' + s]]);
             g[`aniso${par}`] = this.bg('aniso', [B['pos' + s], B.smooth, B.cellStart, B.gmat]);
@@ -309,12 +310,17 @@ export class P4ASim {
             this.buildBindGroups();
         }
     }
-    private readonly wave = new Float32Array(8);
-    /** The sea (surface.ts seaTexel, SEA_ROWS vec4) and its uniforms: fadeRadius, height bound, live slots n,
-     *  vessel x, z, anchor x, z. */
-    setWave(sea: Float32Array, w: { fade: number; bound: number; n: number; cx: number; cz: number; ax: number; az: number }): void {
-        this.dev.queue.writeBuffer(this.buf.sea, 0, sea);
-        this.wave.set([0, w.fade, w.bound, w.n, w.cx, w.cz, w.ax, w.az]);
+    private readonly wave = new Float32Array(12);
+    private sea: GPUBuffer | null = null;
+    /** The sea (surface.ts): the buffer of its grid, whose tail takes the `direct` components (vec4), and its
+     *  uniforms: fadeRadius, height bound, vessel x, z, anchor x, z; the grid's side (0: none), cell and
+     *  first node from the vessel. */
+    setWave(sea: GPUBuffer, direct: Float32Array, w: { fade: number; bound: number; direct: number; cx: number; cz: number; ax: number; az: number; side: number; cell: number; firstX: number; firstZ: number }): void {
+        if (w.direct > 0) this.dev.queue.writeBuffer(sea, 4 * DIRECT_AT, direct, 0, 4 * w.direct);
+        this.wave.set([0, w.fade, w.bound, w.direct, w.cx, w.cz, w.ax, w.az, w.side, w.cell, w.firstX, w.firstZ]);
+        if (sea === this.sea) return;
+        this.sea = sea;
+        this.buildBindGroups();
     }
     private upload(dt: number, frameDt: number, nEmit: number, shift: number[]): void {
         const p = this.params, F = this.uniF, U = this.uniU;
@@ -335,8 +341,8 @@ export class P4ASim {
         F[64] = shift[0]; F[65] = shift[1]; F[66] = shift[2]; F[67] = correctionShare(dt); F[69] = this.nEmitters; F[70] = this.prevCells;
         F.set(this.wave, 72);
         if (this.wakeH[3] > 0 || this.wakeH[7] > 0) F[74] += WAKE_BOUND;   // wave0.z: the wake raises the bound
-        F.set(this.wake, 80);
-        F.set(this.wakeH, 88);
+        F.set(this.wake, 84);
+        F.set(this.wakeH, 92);
         this.dev.queue.writeBuffer(this.uni, 0, F);
     }
 

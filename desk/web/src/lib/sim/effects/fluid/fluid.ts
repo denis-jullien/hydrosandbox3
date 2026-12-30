@@ -14,7 +14,7 @@ import { SPAWN_AGES, SPAWN_K } from '../sheet';
 import type { HullMap } from '../hullMap';
 import { landingDeposits } from '../trail/sources';
 import { DEPOSIT_SCALE } from '../trail/params';
-import { seaBound, seaTexel, waveUniforms } from '$lib/waves/surface';
+import { directTexel, gridHeights, seaBound, waveUniforms } from '$lib/waves/surface';
 
 /** Particle spacing (m); the kernel radius is 2·D0. */
 export const D0 = 0.005;
@@ -195,8 +195,11 @@ export class FluidSim {
         this.mInv.copy(this.m).invert();
         this.sim.setHullPose(this.mInv.elements, this.m.elements);
         const u = waveUniforms as any;
-        this.sim.setWave(seaTexel, {
-            fade: u.fadeRadius.value, bound: seaBound.value, n: u.n.value, cx: u.center.value.x, cz: u.center.value.y, ax: this.anchor.x, az: this.anchor.z,
+        const seaBuffer = backend.get(gridHeights.value)?.buffer;
+        if (!seaBuffer) return;                                  // the water has not made its first grid
+        this.sim.setWave(seaBuffer, directTexel, {
+            fade: u.fadeRadius.value, bound: seaBound.value, direct: u.direct.value, cx: u.center.value.x, cz: u.center.value.y, ax: this.anchor.x, az: this.anchor.z,
+            side: u.grid.value > 0 ? u.side.value : 0, cell: u.cell.value, firstX: u.first.value.x, firstZ: u.first.value.y,
         });
         // Emission: the band of each live emitter's sheet (spawn row 0), by area.
         const inputs = emitters.map((e, k) => {

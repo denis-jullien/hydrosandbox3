@@ -6,22 +6,37 @@
 // kernels for the renderer, anchor shifts. Positions are relative to an anchor near the boat
 // (float32 far from the world origin).
 
-import { WAVE_FULL_RADIUS } from '$lib/waves/surface';
+import { DIRECT_AT, WAVE_FULL_RADIUS } from '$lib/waves/surface';
 
 const WAVE_FN_SRC = /* wgsl */ `
-// surface.ts waveSurface (η only): sea.ts's Airy sum, the water's fade around the vessel; at an
+// surface.ts waveSurface (η only): the sea's grid and the water's fade around the vessel; at an
 // anchor-relative point.
 fn waterHeight(pRel: vec3f) -> f32 {
   let wx = pRel.x + P.wave1.z; let wz = pRel.z + P.wave1.w;
   let xN = -(wz - P.wave1.y); let yE = wx - P.wave1.x;
+  let reach = distance(vec2f(wx, wz), P.wave1.xy);
+  if (reach >= P.wave0.y) { return 0.0; }
   var h = 0.0;
+  let side = u32(P.wave2.x);
+  if (side > 0u) {
+    // The cubic B-spline of the grid's nodes.
+    let c = (vec2f(yE, -xN) - P.wave2.zw) / P.wave2.y;
+    let c0 = floor(c); let t = c - c0; let s = 1.0 - t;
+    let wx4 = vec4f(s.x * s.x * s.x, t.x * t.x * (3.0 * t.x - 6.0) + 4.0, s.x * s.x * (3.0 * s.x - 6.0) + 4.0, t.x * t.x * t.x) / 6.0;
+    let wz4 = vec4f(s.y * s.y * s.y, t.y * t.y * (3.0 * t.y - 6.0) + 4.0, s.y * s.y * (3.0 * s.y - 6.0) + 4.0, t.y * t.y * t.y) / 6.0;
+    let corner = (u32(c0.y) - 1u) * side + u32(c0.x) - 1u;
+    for (var j = 0u; j < 4u; j++) {
+      let o = corner + j * side;
+      h += wz4[j] * dot(wx4, vec4f(sea[o], sea[o + 1u], sea[o + 2u], sea[o + 3u]));
+    }
+  }
+  // The components that are not on the grid, each (a, kN, kE, the phase at the vessel).
   let n = u32(P.wave0.w);
   for (var i = 0u; i < n; i++) {
-    // The live slots only: [0, n), each (a, kN, kE, the phase at the vessel).
-    let c = sea[i];
-    h += c.x * cos(c.y * xN + c.z * yE + c.w);
+    let o = ${DIRECT_AT}u + 4u * i;
+    h += sea[o] * cos(sea[o + 1u] * xN + sea[o + 2u] * yE + sea[o + 3u]);
   }
-  let fade = clamp((P.wave0.y - distance(vec2f(wx, wz), P.wave1.xy)) / (P.wave0.y - ${WAVE_FULL_RADIUS.toFixed(1)}), 0.0, 1.0);
+  let fade = clamp((P.wave0.y - reach) / (P.wave0.y - ${WAVE_FULL_RADIUS.toFixed(1)}), 0.0, 1.0);
   return h * fade;
 }
 `;
@@ -40,8 +55,9 @@ struct Params {
   toWorld : mat4x4f,
   shift : vec4f,     // xyz: anchor shift, w: the share of the density correction (sim.ts correctionShare)
   extra : vec4f,     // y: emitters in the table, z: last frame's table size (the live count's slot)
-  wave0 : vec4f,     // 0, fadeRadius, height bound (sea.ts heightBound), live slots n
+  wave0 : vec4f,     // 0, fadeRadius, height bound (sea.ts heightBound), components not on the grid
   wave1 : vec4f,     // vessel x, z (fade centre), anchor x, z
+  wave2 : vec4f,     // the sea's grid: side (0: none), cell, node (0, 0) from the vessel x, z
   wake0 : vec4f,     // wake grid: dx, N, on, bubbles per landing (× 10⁶)
   wake1 : vec4f,     // ripple per landing (× 10⁶)
   wakeB0 : vec4f,    // spectral wake broad band: origin − anchor x, z, dx, N (0: none)
@@ -61,26 +77,37 @@ fn poly6(r2: f32) -> f32 {
 }
 `;
 
-/** The 27 neighbour buckets of point pi: BODY runs with j, rij, r2 (live j ≠ i within h). */
-const neighbours = (body: string) => /* wgsl */ `
-  let cc0 = cellOf(pi);
-  for (var dz = -1; dz <= 1; dz++) {
-    for (var dy = -1; dy <= 1; dy++) {
-      for (var dx = -1; dx <= 1; dx++) {
-        let k = hashCell(cc0 + vec3i(dx, dy, dz));
-        let b = cellStart[k];
+/** The cells around `centre` that a sphere of `reach` cells touches: BODY runs with j for each particle of
+ *  their buckets, then the cell `c` (two cells can share a bucket: a particle counts in its own cell). */
+const cells = (centre: string, reach: number, body: string) => /* wgsl */ `
+  let cc0 = cellOf(${centre});
+  let inCell = ${centre} / P.a.y - vec3f(cc0);          // 0 to 1
+  for (var dz = -${reach}; dz <= ${reach}; dz++) {
+    let gz = max(0.0, max(f32(dz) - inCell.z, inCell.z - f32(dz) - 1.0));
+    for (var dy = -${reach}; dy <= ${reach}; dy++) {
+      let gy = max(0.0, max(f32(dy) - inCell.y, inCell.y - f32(dy) - 1.0));
+      for (var dx = -${reach}; dx <= ${reach}; dx++) {
+        let gx = max(0.0, max(f32(dx) - inCell.x, inCell.x - f32(dx) - 1.0));
+        if (gx * gx + gy * gy + gz * gz >= ${(reach * reach).toFixed(1)}) { continue; }
+        let c = cc0 + vec3i(dx, dy, dz);
+        let k = hashCell(c);
         let e = cellStart[k + 1u];
-        for (var j = b; j < e; j++) {
-          if (j == i) { continue; }
-          let rij = pi - pred[j].xyz;
-          let r2 = dot(rij, rij);
-          if (r2 >= P.a.z || pred[j].w < 0.5) { continue; }
+        for (var j = cellStart[k]; j < e; j++) {
           ${body}
         }
       }
     }
   }
 `;
+
+/** The neighbours of point pi: BODY runs with j, rij, r2 (live j ≠ i within h). */
+const neighbours = (body: string) => cells('pi', 1, /* wgsl */ `
+          if (j == i) { continue; }
+          let pj = pred[j];
+          let rij = pi - pj.xyz;
+          let r2 = dot(rij, rij);
+          if (r2 >= P.a.z || pj.w < 0.5 || any(cellOf(pj.xyz) != c)) { continue; }
+          ${body}`);
 
 const head = /* wgsl */ `
 @compute @workgroup_size(256)
@@ -344,7 +371,7 @@ export const finalizeWGSL = /* wgsl */ `
 @group(0) @binding(2) var<storage, read_write> vel  : array<vec4f>;
 @group(0) @binding(3) var<storage, read>       pred : array<vec4f>;
 @group(0) @binding(4) var<storage, read>       corr : array<vec4f>;
-@group(0) @binding(5) var<storage, read>       sea  : array<vec4f>;
+@group(0) @binding(5) var<storage, read>       sea  : array<f32>;
 @group(0) @binding(6) var<storage, read_write> bubbleDep : array<atomic<u32>>;
 @group(0) @binding(7) var<storage, read_write> rippleDep : array<atomic<u32>>;
 @group(0) @binding(8) var<storage, read>       wakeEtaBuf0 : array<f32>;
@@ -529,26 +556,17 @@ ${head}
   var m2 = mat3x3f(0.0, 0.0, 0.0, 0.0, 0.0, 0.0, 0.0, 0.0, 0.0);
   var wsum = 0.0;
   var n = 0.0;
-  let cc0 = cellOf(xi);
-  for (var dz = -2; dz <= 2; dz++) {
-    for (var dy = -2; dy <= 2; dy++) {
-      for (var dx = -2; dx <= 2; dx++) {
-        let k = hashCell(cc0 + vec3i(dx, dy, dz));
-        for (var j = cellStart[k]; j < cellStart[k + 1u]; j++) {
-          if (pred[j].w < 0.5) { continue; }
-          let d = pred[j].xyz - xi;
+  ${cells('xi', 2, /* wgsl */ `
+          let pj = pred[j];
+          let d = pj.xyz - xi;
           let r2 = dot(d, d);
-          if (r2 >= R * R) { continue; }
+          if (r2 >= R * R || pj.w < 0.5) { continue; }
           let t = sqrt(r2) / R;
           let w = 1.0 - t * t * t;
           sd += d * w;
           m2[0] += d * (d.x * w); m2[1] += d * (d.y * w); m2[2] += d * (d.z * w);
           wsum += w;
-          n += 1.0;
-        }
-      }
-    }
-  }
+          n += 1.0;`)}
   let iso = 1.0 / rIso;
   if (wsum <= 0.0) {
     smoothPos[i] = vec4f(xi, 1.0);

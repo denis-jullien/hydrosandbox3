@@ -5,6 +5,7 @@
 import { Vector3 } from 'three';
 import { FluidSim, SIDE_FLOATS, sheetLayers } from '$lib/sim/effects/fluid/fluid';
 import { DEFAULTS } from '$lib/sim/effects/fluid/p4a/sim';
+import { gridHeights } from '$lib/waves/surface';
 import { EmissionHistory, INLINE_LAUNCH, spawnGrid } from '$lib/sim/effects/sheet';
 type Dt = (i: number) => number;
 const pat: Record<string, Dt> = {
@@ -21,7 +22,8 @@ async function run(o: any) {
   const errs: string[] = []; device.addEventListener('uncapturederror', (e: any) => errs.push(e.error.message));
   const mk = device.createShaderModule.bind(device);
   device.createShaderModule = (d: any) => mk({ ...d, code: edits[edit](d.code) });
-  const renderer: any = { backend: { device, compatibilityMode: false, get: () => undefined } };
+  const renderer: any = { backend: { device, compatibilityMode: false, get: (v: any) => (v === gridHeights.value ? { buffer: sea } : undefined) } };
+  const sea = device.createBuffer({ size: 4 * gridHeights.value.count, usage: 0x88 });   // calm
   const sim = new FluidSim(count), hist = Array.from({ length: struts }, () => new EmissionHistory());
   const grids = new Float32Array(8 * 2 * SIDE_FLOATS), live = new Array(8).fill(false);
   let t = 0, x = 0; const P = (globalThis as any).DEF ??= { ...DEFAULTS }; Object.assign(DEFAULTS, P, opt); const out: any[] = [], ems: any[] = [];
