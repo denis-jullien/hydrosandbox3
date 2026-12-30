@@ -926,3 +926,33 @@ that move the free wake 398); POC 2510, of it 1174 (644).
 
 Scripts: `dt/` (`dt.sh`, `run.py`, `dtset.py`), `nsys.sh`.
 
+
+## The late steps of the POC in a crash (2026-12-30)
+
+**What was seen.** In the crash flight of the POC with the page (6 s, the craft put at the water at
+2 s with 25 deg of heel and 15 deg bow down), 34 to 39 of about 480 steps ended after their 12.5 ms.
+
+**The cause.** The solver, not the page and not ROS. When a ring goes dry or wet, the device makes
+the block of its rigid group in the preconditioner again (`precond` module, trigger 1). While a foil
+crosses the surface this occurs in almost each step: 53 steps with a block made, 55 steps with the
+line `foil_cuts_surface`. The largest POC block has 204 rings. Such a step took 8.3 ms, a usual step
+2.3 ms; with the page on the same GPU many of them went above 12.5 ms.
+
+**The change.** The same Gauss-Jordan elimination, in place (half of the values), and all threads
+search the pivot (one thread before). The result has the same bits.
+
+| | Before | After |
+|---|---|---|
+| Kernel, POC blocks (204, 80, 80 rings), ms | 5.10 | 2.73 |
+| Kernel, MiniPOC blocks (128, 48, 48 rings), ms | 1.25 | 0.80 |
+| POC step with a cut foil, no page, median of 55, ms | 8.26 | 5.77 |
+| MiniPOC step with a cut foil, no page, median of 26, ms | 3.57 | 3.16 |
+| POC crash with the page, late steps (2 flights each) | 34 and 39 of 481 and 490 | 1 and 1 of 482 and 481 |
+| POC crash with the page, largest step (2 flights each), ms | 15.6 and 15.3 | 13.9 and 13.8 |
+
+The height of the two crafts is equal at each step of the flights with no page (largest difference 0).
+
+**Open.** The one late step (at 2.875 s) is at the same time in the two flights. Its cause was not
+looked for. Not measured: the laptop.
+
+Scripts: `~/claude-scratch/2026-12-30/late/` (`steps.py`, `blocks.py`, `bench.py`).

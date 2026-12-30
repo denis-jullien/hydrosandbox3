@@ -25,8 +25,8 @@ class BlockInverse:
     """The device arrays of the block inverse (G groups, R rings, N the largest block):
     `index` (R,) the rings by group; `offsets`, `sizes` (G,); `force` (1,) (not 0: make each
     block); `made_dry` (R,) (the dry set at which the block was made; -1 forces the block);
-    the work arrays `work` (G, N, 2 N) fp32, `column` (G, N) fp32, `pivot`, `want`, `bad`
-    (G,) int32; and the ints `groups` G and `largest` N. All int arrays are int32."""
+    the work arrays `work` (G, N, N) fp32, `column` and `peak` (G, N) fp32, `pivot` (G, N) and
+    `want`, `bad` (G,) int32; and the ints `groups` G and `largest` N. All int arrays are int32."""
 
     index: wp.array
     offsets: wp.array
@@ -36,6 +36,7 @@ class BlockInverse:
     work: wp.array
     column: wp.array
     pivot: wp.array
+    peak: wp.array
     want: wp.array
     bad: wp.array
     groups: int
@@ -56,9 +57,10 @@ def make_block_inverse(ring_group: NDArray[Any], groups: int, device: Any) -> Bl
         sizes=wp.array(sizes, dtype=wp.int32, device=device),
         force=wp.zeros(1, dtype=wp.int32, device=device),
         made_dry=wp.full(rings, -1, dtype=wp.int32, device=device),
-        work=wp.zeros((groups, largest, 2 * largest), dtype=wp.float32, device=device),
+        work=wp.zeros((groups, largest, largest), dtype=wp.float32, device=device),
         column=wp.zeros((groups, largest), dtype=wp.float32, device=device),
-        pivot=wp.zeros(groups, dtype=wp.int32, device=device),
+        pivot=wp.zeros((groups, largest), dtype=wp.int32, device=device),
+        peak=wp.zeros((groups, largest), dtype=wp.float32, device=device),
         want=wp.zeros(groups, dtype=wp.int32, device=device),
         bad=wp.zeros(groups, dtype=wp.int32, device=device),
         groups=groups,
@@ -101,7 +103,7 @@ def launch_block_inverse(
         device=device,
         inputs=[
             matrix, dry, arrays.index, arrays.offsets, arrays.sizes, arrays.force, int(slot),
-            arrays.work, arrays.column, arrays.pivot, arrays.want, arrays.bad,
+            arrays.work, arrays.column, arrays.pivot, arrays.peak, arrays.want, arrays.bad,
         ],
         outputs=[arrays.made_dry, preconditioner, out],
     )

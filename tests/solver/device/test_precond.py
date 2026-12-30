@@ -143,6 +143,23 @@ def test_a_row_pivot_is_used(gpu):
 
 
 @pytest.mark.gpu
+def test_a_large_block_with_many_swaps_is_the_inverse(gpu):
+    """The size of the largest POC block, with a pivot row other than the own row in most columns."""
+    group = np.repeat([0, 1], [204, 80])
+    a = np.random.default_rng(3).standard_normal((284, 284)).astype(np.float32)
+    arrays = make_block_inverse(group, 2, gpu)
+    pre = wp.zeros((284, 284), dtype=wp.float32, device=gpu)
+    out = wp.zeros(2, dtype=wp.float32, device=gpu)
+    launch_block_inverse(arrays, wp.array(a, dtype=wp.float32, device=gpu),
+                         wp.zeros(284, dtype=wp.int32, device=gpu), pre, out, 0, gpu)
+    assert out.numpy().tolist() == [1.0, 1.0]
+    for rings in (slice(0, 204), slice(204, 284)):
+        block = a[rings, rings].astype(float)
+        assert np.linalg.cond(block) < 1e4
+        assert relative(pre.numpy()[rings, rings], np.linalg.inv(block)) < 1e-3
+
+
+@pytest.mark.gpu
 def test_the_launch_refuses_a_wrong_shape_and_a_cpu_device(gpu):
     arrays = make_block_inverse(RING_GROUP, GROUPS, gpu)
     good = wp.zeros((R, R), dtype=wp.float32, device=gpu)
