@@ -10,6 +10,7 @@ import hydrosandbox as hs
 from hydrosandbox.hull.forces import Fluid, HullStrips, Pose
 from hydrosandbox.hull.tables import station_tables
 from hydrosandbox.project.document import from_document, to_document
+from hydrosandbox.sim import body
 from hydrosandbox.sim.body import quaternion
 from hydrosandbox.sim.hulls import (
     HULL_IN_WATER_KIND,
@@ -175,3 +176,25 @@ def test_a_value_that_is_not_a_number_gives_a_load_that_is_not_a_number(hulls: F
         fast = strips.load(start=good, end=good, nu=nu * [bad, 1, 1, 1, 1, 1], dt_s=DT).wrench
         assert not np.isfinite(fast).all()
         assert not np.isnan(bad) or np.isnan(lost).all()
+
+
+@pytest.mark.parametrize("roll, pitch", [(0.0, 0.0), (0.12, -0.08), (-0.1, 0.07)])
+def test_the_station_forces_add_up_to_the_vertical_force_of_the_hull(hulls, roll, pitch):
+    """Desk hull waves design, check 1: the extra lift and the weight of the displaced water (the
+    load at rest) are the upward force, with the acceleration of the step."""
+    attitude, at = body.quaternion(roll, pitch), np.array([0.0, 0.0, 0.05])
+    nu = np.array([6.0, 0.3, 0.8, 0.1, -0.2, 0.05])
+    accel = np.array([-1.0, 0.5, -9.0, 2.0, 3.0, -1.0])
+    first = hulls.step(at, attitude, nu, DT, 0.0, None, None)
+    at = body.pose_step(attitude, at, nu, DT)[1]
+    for step in (first, hulls.step(at, attitude, nu, DT, DT, None, first)):
+        rest = hulls.step(np.array([0.0, 0.0, 0.05]) if step is first else at, attitude,
+                          np.zeros(6), DT, 0.0, None, None)
+        down = body.rotation(attitude)[2]
+        for name, contact in hulls.contacts(step, accel).items():
+            still = hulls.contacts(rest, np.zeros(6))[name]
+            assert not still.extra_lift_n.any()
+            up, weight = (-down @ c.wrench_body[:3] for c in (contact, still))
+            assert contact.extra_lift_n.sum() == pytest.approx(up - weight, rel=1e-9)
+            y = contact.place[:, 1]
+            assert np.all(np.sign(y) == (1 if name == "stbd" else -1)) and contact.place[:, 3].any()

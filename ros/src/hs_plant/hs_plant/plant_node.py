@@ -124,6 +124,7 @@ from hs_plant.convert import (
 )
 from hs_plant.diagnostics import DiagnosticsPace
 from hs_plant.entry import run_node
+from hs_plant.hull_waves import HullWaves
 from hydrosandbox.errors import HsError
 from hydrosandbox.plant import Plant, StepRecord, load_run, with_cavitation, with_ventilation
 from hydrosandbox.sim.cavitation_loss import CURVES
@@ -258,6 +259,7 @@ class PlantNode(Node):
         self._aired: tuple[int, float, frozenset[str]] = (0, 0.0, frozenset())
         self._view_loads = self.create_publisher(ViewLoads, "/fcs/view/loads", _VIEW)
         self._viewed: tuple[int, float] | None = None  # (epoch, time) of its last message
+        self._hull_waves = HullWaves(self._plant.dt_s)  # the hull forces of its next message
         self._diagnostics = self.create_publisher(DiagnosticArray, "/diagnostics", RELIABLE_QOS)
         self._tf = self.create_publisher(TFMessage, "/tf", RELIABLE_QOS)
         self._joints = self.create_publisher(JointState, "/joint_states", RELIABLE_QOS)
@@ -407,17 +409,23 @@ class PlantNode(Node):
         if self._ventilation_is_due(record):
             self._publish_ventilation(record)
         if self._view_is_due(record):
-            self._view_loads.publish(view_loads_msg(record))
+            self._view_loads.publish(view_loads_msg(record, *self._hull_waves.take()))
             self._viewed = (record.epoch, record.time_s)
 
     def _view_is_due(self, record: StepRecord) -> bool:
         """True when `/fcs/view/loads` has a reader and its last message is of another epoch or
-        `VIEW_PERIOD_S` old (less half a step: the times are sums of steps)."""
+        `VIEW_PERIOD_S` old, or `HullWaves.period_s` with a hull in the water (less half a step: the
+        times are sums of steps). It adds the hull forces of the record to those that wait."""
         if record.strip_force_n is None or self._view_loads.get_subscription_count() == 0:
+            self._hull_waves.clear()
             return False
         if self._viewed is None or self._viewed[0] != record.epoch:
+            self._hull_waves.clear()
+            self._hull_waves.add(record.hulls)
             return True
-        return record.time_s - self._viewed[1] >= VIEW_PERIOD_S - 0.5 * self._plant.dt_s
+        self._hull_waves.add(record.hulls)
+        period = self._hull_waves.period_s if self._hull_waves.active else VIEW_PERIOD_S
+        return record.time_s - self._viewed[1] >= period - 0.5 * self._plant.dt_s
 
     def _ventilation_is_due(self, record: StepRecord) -> bool:
         """True when the last message of `/fcs/plant/ventilation` is of another epoch or of other

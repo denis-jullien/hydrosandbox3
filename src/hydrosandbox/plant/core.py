@@ -94,6 +94,7 @@ from hydrosandbox.sea import Sea
 from hydrosandbox.sensors.element import Sample
 from hydrosandbox.sim.actuators import COMMAND_LIMITED_KIND, Command
 from hydrosandbox.sim.advance import Outputs, State
+from hydrosandbox.sim.hulls import HullContact
 from hydrosandbox.sim.ventilation import StartAir, UnitAir
 
 __all__ = ["Plant", "StepRecord", "Truth"]
@@ -103,6 +104,7 @@ _STALE = "command stale"
 _FAULTED = "faulted"
 _CLOSED = "drive closed"
 _NO_AIR: Final[Mapping[str, UnitAir]] = MappingProxyType({})
+_NO_HULLS: Final[Mapping[str, HullContact]] = MappingProxyType({})
 _NO_TIMES: Final[Mapping[str, float]] = MappingProxyType({})
 _WARM_SEA: Final = Sea.regular(height_m=0.01, period_s=2.0, from_deg=0.0)
 """The sea of the second step of `Plant.warm`; no value of that step is kept."""
@@ -144,6 +146,8 @@ class StepRecord:
     - `strip_force_n`: the lattice force of every strip in the step
       (`Outputs.strip_force_n`: (S, 3), N, body axes); None at step 0 and in the record of a
       fault. `==` of two records leaves it out.
+    - `hulls`: the contact of each hull with the water in the step (`Outputs.hulls`), by name; empty
+      for a craft with none, at step 0 and in the record of a fault. `==` leaves it out.
     - `health_lines`: the health lines of the drive and of the call of `advance` (also those of a
       fault).
     - `command_active`: False while the plant waits, after a fault, or when the command is stale.
@@ -170,6 +174,7 @@ class StepRecord:
     command_active: bool
     notes: tuple[str, ...]
     strip_force_n: NDArray[np.float64] | None = field(default=None, compare=False, repr=False)
+    hulls: Mapping[str, HullContact] = field(default=_NO_HULLS, compare=False, repr=False)
     ventilation: Mapping[str, UnitAir] = _NO_AIR
     air_since_s: Mapping[str, float] = _NO_TIMES
 
@@ -523,6 +528,7 @@ class Plant:
             command_active=active,
             notes=notes,
             strip_force_n=None if made is None else made.strip_force_n,
+            hulls=_NO_HULLS if made is None else made.hulls,
             ventilation=ventilation,
             air_since_s=MappingProxyType({name: since.get(name, state.time_s)
                                           for name, unit in ventilation.items() if unit.air}),

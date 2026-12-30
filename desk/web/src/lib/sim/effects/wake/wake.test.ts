@@ -109,6 +109,12 @@ describe('SpectralWake on a fake renderer (review fixes)', () => {
         on(LOADS_TOPIC).onMessage(LOADS_TOPIC, { stamp: { sec: 10, nanosec: 0 }, epoch: 1, strip_force_n: new Float32Array([0, 0, -50]) });
         expect(elements()).toBe(1);
         expect((w as any).els[0]).toMatchObject({ h: 0.5, s: 50, kind: 'P' });
+        const wet = { stamp: { sec: 10, nanosec: 0 }, epoch: 1, strip_force_n: new Float32Array([0, 0, -50]), hull_lift_n: new Float32Array([300]), hull_point_m: new Float32Array([1, 0, 0]), hull_width_m: new Float32Array([1]) };
+        on(LOADS_TOPIC).onMessage(LOADS_TOPIC, wet);
+        expect(elements()).toBe(2);
+        expect((w as any).els[1]).toMatchObject({ h: 0, sigma: 0.5, s: 300, kind: 'P' });
+        on(LOADS_TOPIC).onMessage(LOADS_TOPIC, { ...wet, hull_lift_n: new Float32Array(0), hull_point_m: new Float32Array(0), hull_width_m: new Float32Array(0) });
+        expect(elements()).toBe(1);
         on(EPOCH_TOPIC).onMessage(EPOCH_TOPIC, { epoch: 2 });
         expect(elements()).toBe(0);
         step.mockRestore();

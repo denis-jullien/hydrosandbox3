@@ -67,11 +67,16 @@ class HullContact:
       and it depends on the length of the step.
     - `immersion_m` (S): the immersion of each station at the start of the step, 0 when dry.
     - `clearance_m`: how far the lowest station is above the water at the end of the step, along
-      the plane of the station. Negative in the water."""
+      the plane of the station. Negative in the water.
+    - `place` (S, 4): the centroid of the wet area (m, body axes) and the water line beam (m) of
+      each station. `extra_lift_n` (S): its upward force less the weight of the water that it
+      displaces, N. A dry hull has zeros."""
 
     wrench_body: Array
     immersion_m: Array
     clearance_m: float
+    place: Array
+    extra_lift_n: Array
 
 
 @dataclass(frozen=True, eq=False)
@@ -171,9 +176,11 @@ class FlightHulls:
                                                  step.clearance_m, strict=True):
             wrench = np.zeros(6) if load is None else load.wrench - load.added @ accel
             immersion = np.zeros(len(strips.x_m)) if load is None else load.immersion_m
-            wrench.setflags(write=False)
-            immersion.setflags(write=False)
-            found[name] = HullContact(wrench, immersion, clearance)
+            place = np.zeros((len(immersion), 4)) if load is None else load.place
+            lift = np.zeros(len(immersion)) if load is None else load.lift_n - load.lifted @ accel
+            for each in (wrench, immersion, place, lift):
+                each.setflags(write=False)
+            found[name] = HullContact(wrench, immersion, clearance, place, lift)
         return MappingProxyType(found)
 
 

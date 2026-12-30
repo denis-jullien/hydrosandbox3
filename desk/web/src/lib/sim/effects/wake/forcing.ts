@@ -1,7 +1,7 @@
 // The spectral wake's forcing elements from the plant's state (pure): foil lift from the force of each
 // strip of the solver (`/fcs/view/loads`) at its point in the lattice of `/fcs/scene`, moved with the
 // frame that carries it; the struts' thickness as thin-ship source / sink pairs; the hull's contact
-// test; and the packing for a band's uniforms.
+// test and the part of its load that is not static; and the packing for a band's uniforms.
 import { Vector3, type Matrix4 } from 'three';
 import type { CraftSceneMsg } from '$lib/vessel/scene';
 import { FORCE_STALE_S, MAX_ELEMENTS, RHO, SIGMA_MIN } from './params';
@@ -59,6 +59,19 @@ export function liftElements(
         _f.fromArray(force, 3 * i);
         const up = e[1] * _f.x + e[5] * _f.y + e[9] * _f.z;
         out.push({ x: _p.x, z: _p.z, h, sigma: Math.max(0.5 * strips.widths[i], sigmaMin), s: ((up * RHO) / densityKgm3) * fade, kind: 'P' });
+    }
+}
+
+/** The part of the hull's load that its static pressure does not have (`/fcs/view/loads`): V upward
+ *  forces (N), their points (3 V, body FSD, m) and widths (m). */
+export interface HullLift { lift: ArrayLike<number>; point: ArrayLike<number>; width: ArrayLike<number> }
+
+/** One element for each value, at the sea surface, as the foil's strips: slamming, lift from speed and
+ *  the loss at the transom (below 0). Its static pressure is the band's raster of the hull map. */
+export function hullElements(hull: HullLift, fade: number, densityKgm3: number, body: Matrix4, out: WakeElement[], sigmaMin = SIGMA_MIN): void {
+    for (let i = 0; i < hull.lift.length; i++) {
+        _p.fromArray(hull.point as number[], 3 * i).applyMatrix4(body);
+        out.push({ x: _p.x, z: _p.z, h: 0, sigma: Math.max(0.5 * hull.width[i], sigmaMin), s: ((hull.lift[i] * RHO) / densityKgm3) * fade, kind: 'P' });
     }
 }
 

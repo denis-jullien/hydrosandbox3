@@ -125,12 +125,16 @@ def truth_msg(record: StepRecord) -> PlantTruth:
         command_values=[float(v) for v in record.command.values()])
 
 
-def view_loads_msg(record: StepRecord) -> ViewLoads:
+def view_loads_msg(record: StepRecord, hull_lift_n: NDArray[np.float64],
+                   hull_place: NDArray[np.float64]) -> ViewLoads:
     """The strip forces of the record (live desk design 6.3); a record with none gives an empty
-    array."""
+    array. `hull_lift_n` (V,) and `hull_place` (V, 4): those of `HullWaves.take`."""
     force = record.strip_force_n
     values = array("f") if force is None else array("f", force.astype(np.float32).tobytes())
-    return ViewLoads(stamp=stamp(record.time_s), epoch=record.epoch, strip_force_n=values)
+    lift, point, width = (array("f", a.astype(np.float32).tobytes()) for a in (
+        hull_lift_n, hull_place[:, :3], hull_place[:, 3]))
+    return ViewLoads(stamp=stamp(record.time_s), epoch=record.epoch, strip_force_n=values,
+                     hull_lift_n=lift, hull_point_m=point, hull_width_m=width)
 
 
 def plant_ventilation_msg(record: StepRecord, *, on: bool, units: Sequence[str],

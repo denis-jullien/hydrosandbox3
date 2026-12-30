@@ -14,7 +14,7 @@ import { deviceWorkgroupStorage } from '$lib/sim/webgpu';
 import { activeStrut } from '$lib/sim/stores/wakeStatus';
 import { FFT, GlobalFFT, type FftLike, type Lanes } from './fft';
 import { GpuBand, bandOrigin, bandsFor, lanesOf, sigmaFloor, smoothForward, substepsFor, type BandSpec } from './band';
-import { liftElements, offsetF32, packElements, staleFade, stripsOfScene, strutElements, type HullMapLike, type StripSet, type StrutContact, type WakeElement } from './forcing';
+import { hullElements, liftElements, offsetF32, packElements, staleFade, stripsOfScene, strutElements, type HullLift, type HullMapLike, type StripSet, type StrutContact, type WakeElement } from './forcing';
 import { MAX_ELEMENTS, SPONGE_RING } from './params';
 
 /** The body frame on `/tf` (FSD), the parent of the frames of the craft (tfTracker.ts). */
@@ -40,7 +40,7 @@ export const wakeForSpray = <T extends { ready: boolean }>(level: number, w: T |
 /** Stopped below 0.2 m/s for 5 / γ0 = 250 s: the field has decayed (e^{−5}); until then its waves still move. */
 export const wakeIdle = (speed: number, stoppedFor: number): boolean => speed < 0.2 && stoppedFor > 250;
 
-interface ViewLoadsMsg { stamp: { sec: number; nanosec: number }; epoch: number; strip_force_n: Float32Array }
+interface ViewLoadsMsg { stamp: { sec: number; nanosec: number }; epoch: number; strip_force_n: Float32Array; hull_lift_n?: Float32Array; hull_point_m?: Float32Array; hull_width_m?: Float32Array }
 
 export interface WakeInput {
     dt: number; boat: Vector3; velocity: Vector3; angular: Vector3; vessel: Object3D;
@@ -60,7 +60,7 @@ export class SpectralWake {
     ready = false;
     readonly bands: GpuBand[] = [];
     private readonly slots: BandSlot[] = [];
-    private loads: { t: number; epoch: number; force: ArrayLike<number> } | null = null;
+    private loads: { t: number; epoch: number; force: ArrayLike<number>; hull: HullLift | null } | null = null;
     private readonly stopLoads: () => void;
     private strips: StripSet | null = null;
     private stripsOf: CraftSceneMsg | null = null;
@@ -91,7 +91,8 @@ export class SpectralWake {
         this.renderer = renderer;
         this.build(bandsFor(quality, { workgroupStorage: get(deviceWorkgroupStorage), workgroupFFT: true }, strut), (n, lanes) => new FFT(n, lanes), false);
         this.stopLoads = watchTopics((t) => t === LOADS_TOPIC, (_t, m: ViewLoadsMsg) => {
-            this.loads = { t: m.stamp.sec + m.stamp.nanosec * 1e-9, epoch: m.epoch, force: m.strip_force_n };
+            this.loads = { t: m.stamp.sec + m.stamp.nanosec * 1e-9, epoch: m.epoch, force: m.strip_force_n,
+                hull: m.hull_lift_n?.length && m.hull_point_m && m.hull_width_m ? { lift: m.hull_lift_n, point: m.hull_point_m, width: m.hull_width_m } : null };
         });
         this.stopEpoch = watchEpoch((epoch) => { this.epoch = epoch; });
     }
@@ -203,6 +204,9 @@ export class SpectralWake {
         if (this.strips && this.loads && this.loads.epoch === this.epoch && body) {
             liftElements(this.strips, this.loads.force, staleFade(f.simT - this.loads.t), f.densityKgm3, body, this.linkWorld,
                 f.seaHeight, this.els, this.sigmaMin);
+        }
+        if (this.loads?.hull && this.loads.epoch === this.epoch && body) {
+            hullElements(this.loads.hull, staleFade(f.simT - this.loads.t), f.densityKgm3, body, this.els, this.sigmaMin);
         }
         strutElements(f.emitters, this.els, this.sigmaMin);
         const wet = f.hull?.wet ?? false;

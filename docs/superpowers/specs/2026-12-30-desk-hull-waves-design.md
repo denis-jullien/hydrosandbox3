@@ -60,10 +60,11 @@ lands.
 
 1. **Hull load** (`kernels.hull_load`): one more result, the upward force of each station less the weight of the water that it
    displaces. The wrench does not change.
-2. **Message** `ViewLoads`: `hull_lift_n` (that force) and `hull_beam_m` (width at the water line), two stations in one value: 30
+2. **Message** `ViewLoads`: `hull_lift_n` (that force) and `hull_width_m` (beam at the water line), two stations in one value: 30
    values for each hull. Each value is the mean since the last message, so no impulse is lost. While a hull is wet, one message
    each 20 ms of sim time (now 50 ms; a choice), because a touch is short. Dry hulls: empty arrays, 50 ms as now.
-3. **Scene** `CraftScene`: the place of the stations of each hull.
+3. The place of each value is in the same message (`hull_point_m`), so the scene does not change. (The draft had the places in
+   `CraftScene`.)
 4. **Page**: one element for each value, at the sea surface, as wide as half the beam and not less than the length of its
    stations. A negative force is permitted (transom). The number of elements stays below the limit of 256: POC 82 strips + 60
    hull elements + 8 for each strut in the water.

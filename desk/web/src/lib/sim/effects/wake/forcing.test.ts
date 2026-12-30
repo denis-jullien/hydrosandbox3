@@ -1,7 +1,17 @@
 import { describe, expect, it } from 'vitest';
 import { Matrix4, Vector3 } from 'three';
 import { RHO, SIGMA_MIN } from './params';
-import { hullWet, liftElements, offsetF32, packElements, staleFade, stripsOfScene, strutElements, type WakeElement } from './forcing';
+import { hullElements, hullWet, liftElements, offsetF32, packElements, staleFade, stripsOfScene, strutElements, type WakeElement } from './forcing';
+
+describe('hull elements (the hull load less its static part)', () => {
+    it('puts each force at the sea surface at its point, with half its width, in the density of the bands', () => {
+        const body = new Matrix4().makeTranslation(10, 2, 0).multiply(new Matrix4().makeBasis(new Vector3(1, 0, 0), new Vector3(0, 0, 1), new Vector3(0, -1, 0)));
+        const out: WakeElement[] = [];
+        hullElements({ lift: [500, -80], point: [1, 0.4, 2, 0.2, 0.4, 2], width: [0.3, 0.01] }, 0.5, 1025, body, out);
+        expect(out[0]).toMatchObject({ x: 11, z: expect.closeTo(0.4, 9), h: 0, sigma: 0.15, s: expect.closeTo((250 * RHO) / 1025, 9), kind: 'P' });
+        expect(out[1]).toMatchObject({ sigma: SIGMA_MIN, s: expect.closeTo((-40 * RHO) / 1025, 9) });   // the transom: below 0
+    });
+});
 
 describe('lift elements (the strip forces of the solver)', () => {
     // Two strips, 0.2 m and 0.1 m wide: strip 0 on the fixed part of `foil` with a flap behind it,

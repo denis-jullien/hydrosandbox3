@@ -84,7 +84,9 @@ EXPECTED = {
         "by_user": "sequence<boolean>", "air_age_s": "sequence<float>",
         "strip_unit": "sequence<int32>",
     },
-    ViewLoads: {"stamp": TIME, "epoch": "uint32", "strip_force_n": "sequence<float>"},
+    ViewLoads: {"stamp": TIME, "epoch": "uint32", "strip_force_n": "sequence<float>",
+                "hull_lift_n": "sequence<float>", "hull_point_m": "sequence<float>",
+                "hull_width_m": "sequence<float>"},
     SeaTable: {
         "amplitude_m": "sequence<double>", "omega_rads": "sequence<double>",
         "toward_rad": "sequence<double>", "phase_rad": "sequence<double>", "depth_m": "double",

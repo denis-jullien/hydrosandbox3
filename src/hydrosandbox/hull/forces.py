@@ -117,7 +117,10 @@ class HullLoad:
     - `beam_froude`: `C_v`. The transom factor and the pile-up have sources from 2 up.
     - `heel_out`: the heel is outside the grid of the tables; the last value of the grid is used.
     - `end_added` (S, 3, 3): the added mass of each station at the end of the step, divided by the
-      density. The next step starts from it (`last`)."""
+      density. The next step starts from it (`last`).
+    - `place` (S, 4), `lift_n` (S), `lifted` (S, 6): the centroid of the wet area (m, body axes)
+      and the water line beam (m) of each station, and its upward force less the weight of the water
+      that it displaces, `lift_n - lifted @ a` (N): for the waves of the desk."""
 
     added: Array
     wrench: Array
@@ -125,6 +128,9 @@ class HullLoad:
     beam_froude: float
     heel_out: bool
     end_added: Array
+    place: Array
+    lift_n: Array
+    lifted: Array
 
 
 def pile_up(immersion_m: ArrayLike, beam_m: ArrayLike) -> Array:
@@ -209,15 +215,17 @@ class HullStrips:
         water0, water1 = water_start or Water.calm(count), water_end or Water.calm(count)
         added, wrench, rubbed = np.empty((6, 6)), np.empty(6), np.empty(6)
         immersion, after = np.empty(count), np.empty((count, 9))
+        place, lift, lifted = np.empty((count, 4)), np.empty(count), np.empty((count, 6))
         before = np.empty((count, 9)) if last is None else last.end_added.reshape(count, 9)
         step: tuple[Any, ...] = (
             _plain(start.rotation), float(start.position_m[2]), _plain(end.rotation),
             float(end.position_m[2]), _plain(nu), float(dt_s), _plain(water0.height_m),
             _plain(water0.velocity_ms), _plain(water1.height_m), _plain(water1.velocity_ms),
-            last is not None, before, added, wrench, rubbed, immersion, after)
+            last is not None, before, added, wrench, rubbed, immersion, after,
+            place, lift, lifted)
         froude, out = hull_load(*self._fixed, *step)
-        return (HullLoad(added, wrench, immersion, froude, out, after.reshape(count, 3, 3)),
-                rubbed)
+        return (HullLoad(added, wrench, immersion, froude, out, after.reshape(count, 3, 3),
+                         place, lift, lifted), rubbed)
 
     def steady_pressure_drag(self, speed_ms: float, slope: float, deepest_m: float) -> float:
         """The backward pressure force (N, level) of the strips of an upright hull in steady motion

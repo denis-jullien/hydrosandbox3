@@ -844,6 +844,12 @@ def side_drag_coefficient(s):
 
 
 @_jit
+def _down3(row, down):
+    """The part along `down` (3,) of the direction in the first three values of `row`."""
+    return row[0] * down[0] + row[1] * down[1] + row[2] * down[2]
+
+
+@_jit
 def _heel_place(grid, down):
     """The place of the heel of a hull whose vertical in body axes is `down` (3,) in its `grid`: the
     index below, the share of the next one and True when it is outside. A value that is not a
@@ -964,7 +970,7 @@ def wave_read(speeds, slopes, depths, net, speed, slope, deepest):
 def hull_load(heels, depths, table, lowest, slopes, x, axis, ends, length, beam, transom,
               sharp_stern, wave_speeds, wave_slopes, wave_depths, wave_net, density, viscosity,
               gravity, turn0, z0, turn1, z1, nu, dt, height0, water0, height1, water1, has_last,
-              before, added, wrench, rubbed, immersion, after):
+              before, added, wrench, rubbed, immersion, after, place, lift, lifted):
     """The load of one hull over one step (`hull.forces`, which has the model and its sources).
 
     The tables: `heels` (H,), `depths` (K,), `table` (S, H, K, 15) with the columns `HULL_AREA` to
@@ -979,12 +985,16 @@ def hull_load(heels, depths, table, lowest, slopes, x, axis, ends, length, beam,
     (`has_last`), else a work array.
 
     The results: `added` (6, 6), `wrench` (6,), `rubbed` (6,) the part of the friction in `wrench`,
-    `immersion` (S,) at the start (0 when dry), `after` (S, 9) the added mass at the end. Returns
+    `immersion` (S,) at the start (0 when dry), `after` (S, 9) the added mass at the end. For the
+    waves of the desk: `place` (S, 4) the centroid of the wet area in body axes (the axis of a dry
+    station) and the water line beam, and the upward force of each station less the weight of the
+    water that it displaces, `lift - lifted @ a`, (S,) and (S, 6). Returns
     the beam Froude number and True for a heel outside the tables. A state with a
     value that is not a number gives results that are not numbers; no state reads a value outside an
     array."""
     count = x.shape[0]
     added[:], wrench[:], rubbed[:], after[:] = 0.0, 0.0, 0.0, 0.0
+    lift[:], lifted[:], place[:, :3], place[:, 3] = 0.0, 0.0, axis, 0.0
     down, speed = turn0[2], nu[0]
     h, f, out = _heel_place(heels, down)
     h1, f1, _ = _heel_place(heels, turn1[2])
@@ -1057,13 +1067,16 @@ def hull_load(heels, depths, table, lowest, slopes, x, axis, ends, length, beam,
                                + after[i, 3 * r + 2] * e[i, 2, a])
         for r in range(3):
             _add6(wrench, -density / dt * weight[i] * change[r], e[i, r])
+            up = -_down3(e[i, r], down)
+            lift[i] += -density / dt * weight[i] * change[r] * up
+            _add6(lifted[i], density * weight[i] * up, moved[r])
             for a in range(6):
                 for b in range(6):
                     added[a, b] += density * weight[i] * e[i, r, a] * moved[r, b]
     if not most0 <= 0.0:
         _still_load(depths, table, h, f, x, axis, length, sharp_stern, wave_speeds, wave_slopes,
                     wave_depths, wave_net, density, viscosity, gravity, down, nu, body0, level,
-                    immersion, weight, ch, sh, wrench, rubbed)
+                    immersion, weight, ch, sh, wrench, rubbed, place, lift)
     for i in range(count):
         immersion[i] = max(immersion[i], 0.0)
     return froude, out
@@ -1072,21 +1085,22 @@ def hull_load(heels, depths, table, lowest, slopes, x, axis, ends, length, beam,
 @_jit
 def _still_load(depths, table, h, f, x, axis, length, sharp_stern, wave_speeds, wave_slopes,
                 wave_depths, wave_net, density, viscosity, gravity, down, nu, water, level,
-                immersion, weight, ch, sh, wrench, rubbed):
+                immersion, weight, ch, sh, wrench, rubbed, place, lift):
     """The terms of `hull_load` that the pose and the velocity of the start give, added to `wrench`:
     the weight of the water, the friction (also in `rubbed`), the side drag, the static pressure on
     a dry stern and the wave drag. `water` (S, 3): its velocity in body axes; `ch`, `sh`: the cosine
-    and the sine of the heel."""
+    and the sine of the heel. `place` and `lift`: `hull_load`; the last two terms are level."""
     count, speed = x.shape[0], nu[0]
-    at, points = np.empty((count, 5)), np.empty((count, 3))
+    at, points = np.empty((count, HULL_BEAM + 1)), np.empty((count, 3))
     first, last = math.inf, -math.inf
     for i in range(count):
-        _read_into(table, depths, i, h, f, immersion[i], HULL_AREA, HULL_SIDE + 1, at[i])
+        _read_into(table, depths, i, h, f, immersion[i], HULL_AREA, HULL_BEAM + 1, at[i])
         sideways, into = at[i, HULL_SIDEWAYS], at[i, HULL_DOWN]
         points[i, 0] = axis[i, 0]
         points[i, 1] = axis[i, 1] + sideways * ch + into * sh
         points[i, 2] = axis[i, 2] - sideways * sh + into * ch
         if immersion[i] > 0.0:
+            place[i, :3], place[i, 3] = points[i], at[i, HULL_BEAM]
             first, last = min(first, x[i]), max(last, x[i])
     row, area = np.empty(6), 0.0
     mx, my, mz = 0.0, 0.0, 0.0
@@ -1097,21 +1111,24 @@ def _still_load(depths, table, h, f, x, axis, length, sharp_stern, wave_speeds, 
                       mz + at[i, HULL_AREA] * pz)
         _row_into(down[0], down[1], down[2], px, py, pz, row)
         _add6(wrench, -density * gravity * at[i, HULL_AREA] * weight[i], row)
+        lift[i] += density * gravity * at[i, HULL_AREA] * (weight[i] - length)
 
         _row_into(1.0, 0.0, 0.0, px, py, pz, row)
         along = _dot6(row, nu) - water[i, 0]
         reynolds = max(abs(along) * (last - first + length) / viscosity, _RE_LEAST)
         friction = 0.075 / (math.log10(reynolds) - 2.0) ** 2
-        _add6(rubbed, -0.5 * density * length * friction * at[i, HULL_GIRTH] * along * abs(along),
-              row)
+        rub = -0.5 * density * length * friction * at[i, HULL_GIRTH] * along * abs(along)
+        _add6(rubbed, rub, row)
+        lift[i] -= rub * down[0]
 
         _row_into(0.0, ch, -sh, px, py, pz, row)
         side = _dot6(row, nu) - (water[i, 1] * ch - water[i, 2] * sh)
         run = max(last + 0.5 * length - x[i], 0.0)
         past = abs(speed) * at[i, HULL_SIDE]  # at rest: the constant value of C_D
         coefficient = side_drag_coefficient(abs(side) * run / past if past > 0.0 else _CD_LAST)
-        _add6(wrench, -0.5 * density * length * coefficient * at[i, HULL_SIDE] * side * abs(side),
-              row)
+        push = -0.5 * density * length * coefficient * at[i, HULL_SIDE] * side * abs(side)
+        _add6(wrench, push, row)
+        lift[i] -= push * _down3(row, down)
     _add6(wrench, 1.0, rubbed)
 
     trim = math.sqrt(down[1] * down[1] + down[2] * down[2])  # its cosine
