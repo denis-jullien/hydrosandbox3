@@ -103,13 +103,16 @@ class MeshData:
 @dataclass(frozen=True, eq=False)
 class LatticeData:
     """The lattice of the craft (`SceneLattice`): `ring_corners` (12 R,) f4, `ring_strip` and
-    `ring_part` (R,) i4, `strip_points` (3 S,) f4."""
+    `ring_part` (R,) i4, `part_names` and `part_frames` (P), `strip_points` (3 S,) and
+    `strip_ends` (6 S,) f4."""
 
     ring_corners: NDArray[np.float32]
     ring_strip: NDArray[np.int32]
     ring_part: NDArray[np.int32]
     part_names: tuple[str, ...]
+    part_frames: tuple[str, ...]
     strip_points: NDArray[np.float32]
+    strip_ends: NDArray[np.float32]
 
 
 @dataclass(frozen=True)
@@ -268,12 +271,15 @@ def _meshes(scene: hs.export.Scene,
 
 def _lattice(scene: hs.export.Scene) -> LatticeData:
     lay = scene.layout
+    frames = {part.name: part.frame for part in scene.parts}
     return LatticeData(
         ring_corners=lay.corners.astype(np.float32).ravel(),
         ring_strip=lay.ring_strip.astype(np.int32),
         ring_part=lay.ring_part.astype(np.int32),
         part_names=tuple(lay.part_names),
-        strip_points=lay.strip_point.astype(np.float32).ravel())
+        part_frames=tuple(frames[name] for name in lay.part_names),
+        strip_points=lay.strip_point.astype(np.float32).ravel(),
+        strip_ends=lay.strip_ends.astype(np.float32).ravel())
 
 
 def _controls(craft: hs.Craft) -> tuple[ControlData, ...]:

@@ -12,7 +12,7 @@
     const snapshot = $derived($stripLoadsTracker.wing);
     const panels = $derived(elevatorRows(snapshot));
     const selectedWing = $derived(panels.some((p) => p.link === setupWing) ? setupWing
-        : panels.find((p) => p.link === 'elevator_C')?.link ?? panels[0]?.link ?? '');
+        : panels.find((p) => p.label === 'Centre')?.link ?? panels[0]?.link ?? '');
     const calibration = $derived($stripLoadsTracker.calibrations[selectedWing] ?? DEFAULT_CALIBRATION);
     $effect(() => { draft = [...calibration.origin, ...calibration.rpy]; });
     $effect(() => { loadFramePreview.update((s) => ({ ...s, wing: selectedWing })); });
@@ -49,9 +49,9 @@
 </script>
 
 {#if open}
-    <section aria-label="Elevator load envelope" class="w-[min(68rem,96vw)] max-h-[calc(100vh-7rem)] overflow-y-auto rounded-lg border border-slate-700 bg-slate-900/95 p-4 text-xs text-slate-200 shadow-xl backdrop-blur-sm">
+    <section aria-label="Elevator load envelope" class="w-[68rem] max-w-full max-h-[calc(100vh-7rem)] overflow-y-auto rounded-lg border border-slate-700 bg-slate-900/95 p-4 text-xs text-slate-200 shadow-xl backdrop-blur-sm">
         <div class="mb-3 flex flex-wrap items-center justify-between gap-3">
-            <div><strong class="text-sm">Elevator load envelope</strong><p class="mt-0.5 text-[11px] text-slate-400">Port · centre · starboard, in each section’s wing/CAD frame</p></div>
+            <div><strong class="text-sm">Elevator load envelope</strong><p class="mt-0.5 text-[11px] text-slate-400">Each elevator in its wing/CAD frame</p></div>
             <div class="flex gap-2">
                 <button type="button" onclick={stripLoadsTracker.reset} class="rounded border border-slate-600 px-3 py-1.5">Reset envelope</button>
                 <button type="button" onclick={download} disabled={!panels.length} class="rounded border border-sky-500 bg-sky-500/15 px-3 py-1.5 disabled:opacity-40">Export analysis</button>
@@ -66,7 +66,7 @@
             <div class="text-[11px] text-slate-400"><span class="text-sky-300">■ min/max band</span><span class="ml-3 text-amber-400">● current sample</span></div>
         </div>
         {#if panels.length}
-            <div class="mt-3 grid grid-cols-1 gap-3 md:grid-cols-3">
+            <div class="mt-3 grid grid-cols-[repeat(auto-fill,minmax(17rem,1fr))] gap-3">
                 {#each panels as panel (panel.link)}
                     <figure class="rounded border border-slate-700 bg-slate-950/30 p-2" aria-label="{panel.label} elevator loads">
                         <figcaption class="flex justify-between px-1"><strong>{panel.label}</strong><span class="text-[10px] text-slate-400">Current {component === 3 ? 'resultant' : label}: {fmt(total(panel.rows))} N</span></figcaption>
@@ -88,11 +88,11 @@
                     </figure>
                 {/each}
             </div>
-            <p class="mt-2 text-[10px] text-slate-400">All three plots share a vertical scale. The band combines extrema from different times; the orange curves belong to the same current sample.</p>
+            <p class="mt-2 text-[10px] text-slate-400">The plots share a vertical scale. The band combines extrema from different times; the orange curves belong to the same current sample.</p>
             <div class="mt-2 flex flex-wrap justify-between gap-2 text-[11px] text-slate-400"><span>{snapshot.count} samples · {fmt(snapshot.first ?? NaN, 2)}–{fmt(snapshot.last ?? NaN, 2)} s</span><span>{$stripLoadsTracker.rejected} incomplete/invalid samples skipped</span></div>
             <details class="mt-3 rounded border border-slate-700 p-2">
                 <summary class="cursor-pointer text-slate-300">Strip values · {label} in N/m</summary>
-                <div class="mt-2 grid grid-cols-1 gap-4 md:grid-cols-3">
+                <div class="mt-2 grid grid-cols-[repeat(auto-fill,minmax(17rem,1fr))] gap-4">
                     {#each panels as panel (panel.link)}<div><strong>{panel.label}</strong><table class="mt-1 w-full text-right font-mono text-[10px] tabular-nums"><thead class="text-slate-400"><tr><th class="text-left">Strip</th><th>mm</th><th>Now</th><th>Min</th><th>Max</th></tr></thead><tbody>{#each panel.rows as row (row.id)}<tr class="border-t border-slate-800"><td class="py-1 text-left">{row.strip}</td><td>{fmt((row.start+row.end)*500)}</td><td>{fmt(density(row, 'current'))}</td><td>{fmt(density(row, 'min'))}</td><td>{fmt(density(row, 'max'))}</td></tr>{/each}</tbody></table></div>{/each}
                 </div>
             </details>
@@ -107,6 +107,6 @@
             <p class="my-5 text-slate-400">{snapshot.rows.length ? 'This vessel has no elevator surfaces.' : 'Waiting for elevator telemetry.'}</p>
         {/if}
         <p class="mt-3 text-[10px] text-slate-400">Export analysis always saves all elevator parts, all six load components, real strip widths, reference points, CAD transforms and min/max times in one ZIP. The displayed component does not change the export. Full precision and column descriptions are included for analysis and Quarto reporting.</p>
-        <details class="mt-2 text-[10px] text-slate-400"><summary class="cursor-pointer">Recording and model limits</summary><p class="mt-1">Observed while this viewer is connected; resets on simulation restart, reconnect or datum change. Normally 20 Hz, so faster peaks may be missed. LL panel forces and section couples only; body added-mass reaction, buoyancy, wave/junction drag and structural inertia are excluded. Forces act at the exported reference point with the exported residual moment. CAD datums are session-only and included in the archive.</p></details>
+        <details class="mt-2 text-[10px] text-slate-400"><summary class="cursor-pointer">Recording and model limits</summary><p class="mt-1">Observed while this viewer is connected; resets on simulation restart, reconnect or datum change. Normally 20 Hz, so faster peaks may be missed. Lattice loads and section drag only; buoyancy, weight, structural inertia, junction drag and strut drag at the waterline are excluded. Forces act at the exported reference point with the exported residual moment. CAD datums are session-only and included in the archive.</p></details>
     </section>
 {/if}

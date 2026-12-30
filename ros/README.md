@@ -164,7 +164,9 @@ for each step. A reader that starts later gets the last message (subscribe trans
 which the plant flies: the table before, the table after, the start and the length of the fade. It
 goes out at the end of the start, after each accepted `/fcs/sea` and after each reset. The desk
 draws its water from this topic. (5) `hs_interfaces/ViewLoads`: the lattice force of each strip, in
-body axes, each 50 ms of sim time. The desk makes the waves of the foils with it. With a hull in the
+body axes, each 50 ms of sim time. The desk makes the waves of the foils with it. It also has the load
+(lattice and section drag) of each part and of each strip in the axes of the frame of the part, with the
+pose of that frame: the desk draws the force arrows and the panel "elevator loads" with these. With a hull in the
 water it comes each 20 ms, with the part of the hull load that is not static, for the hull waves.
 
 (4) `hs_interfaces/DriveState`: the signals of the drive of the plant. They are the outputs of the

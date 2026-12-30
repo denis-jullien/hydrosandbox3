@@ -421,6 +421,10 @@ class StepTable:
         self.strips = tuple(
             np.flatnonzero(lay.strip_part == index) for index in range(len(lay.part_names))
         )
+        # The frame of each lifting part, and the part and the quarter chord of each strip
+        # (`Outputs.frame_loads`).
+        self.lifting_frames = tuple(frame_of(part) for part in self.lifting)
+        self.strip_part, self.strip_points = lay.strip_part, lay.strip_point
         # The strips of each element of each lifting part (`Outputs.loads`, design 6.4).
         self.elements = part_elements(lay, context.mesh)
         self.joint_things = tuple(t for t in craft.things() if isinstance(t, Joint))
@@ -454,6 +458,7 @@ class StepTable:
         self.joints = MappingProxyType({s: tuple(v) for s, v in joints.items()})
         used = {load.frame for load in (*self.point_masses, *self.lofts)}
         used |= {joint.frame for group in self.joints.values() for joint in group}
+        used |= set(self.lifting_frames)
         # The frames of the terms of design 19.36: `terms_of` reads their poses of the step.
         used |= {frame_of(item.prop) for item in context.propellers}
         if items is not None:
@@ -806,6 +811,27 @@ class _StepLoads(NamedTuple):
 
 
 @dataclass(frozen=True, eq=False)
+class FrameLoads:
+    """The loads of the lifting parts of a step in the axes of the frame of each part
+    (`Outputs.frame_loads`; live desk design 6.3). A load is the lattice load plus the viscous
+    load, N and N m. It has no buoyancy, no weight and no inertia. Read-only arrays.
+
+    - `rotation` (P, 3, 3), `origin_m` (P, 3): the motion of the frame of each part at the angles
+      of the step: a point `x0` of the craft at zero angles is at `rotation @ x0 + origin_m`. The
+      parts are in the order of the lattice (`Layout.part_names`).
+    - `part_wrench` (P, 6): the force and the moment of each part, with the junction drag and the
+      strut drag at the waterline, about the origin of its frame (`origin_m`).
+    - `strip_wrench` (S, 6): the force of each strip with its section drag, and the moment about
+      the quarter chord of the strip (`Layout.strip_point`), in the axes of the frame of its part.
+      It has no junction drag and no waterline drag: these are not loads of a strip."""
+
+    rotation: NDArray[np.float64]
+    origin_m: NDArray[np.float64]
+    part_wrench: NDArray[np.float64]
+    strip_wrench: NDArray[np.float64]
+
+
+@dataclass(frozen=True, eq=False)
 class Outputs:
     """What one step of `Simulator.advance` gives (design 19.34, "The interface"; section 6,
     rule 8: always this type).
@@ -988,6 +1014,36 @@ class Outputs:
         order of the layout (`strip_point` of `hs.export.scene`): the rows that `loads` gives by
         part. Read only. `UnknownKeys` when no step was made."""
         return _read_only(self._made("loads").strip_force_n)
+
+    def frame_loads(self) -> FrameLoads:
+        """The loads of each lifting part and of each strip in the axes of the frame of the part
+        (`FrameLoads`), made at each call. `UnknownKeys` when no step was made; `MissingKeys` from
+        an engine that gives no moments of the strips."""
+        step = self._made("loads")
+        if step.strip_moment is None:
+            raise MissingKeys("outputs: frame_loads: the engine gives no moments of the strips",
+                              data={"keys": ["strip_moment_nm"]})
+        table = step.table
+        rotation = np.array([step.poses[f][0] for f in table.lifting_frames]).reshape(-1, 3, 3)
+        origin = np.array([step.poses[f][1] for f in table.lifting_frames]).reshape(-1, 3)
+        part = np.array(step.part_wrench, dtype=np.float64)
+        if step.viscous is not None:
+            part += step.viscous
+        strip = np.concatenate((step.strip_force_n, step.strip_moment), axis=1, dtype=np.float64)
+        if step.strip_drag is not None and step.strip_drag_moment is not None:
+            strip += np.concatenate((step.strip_drag, step.strip_drag_moment), axis=1)
+        turn, at = rotation[table.strip_part], origin[table.strip_part]
+        place = np.einsum("sij,sj->si", turn, table.strip_points) + at
+
+        def in_frame(wrench: NDArray[np.float64], about: NDArray[np.float64],
+                     axes: NDArray[np.float64]) -> NDArray[np.float64]:
+            force = wrench[:, :3]
+            moment = wrench[:, 3:] - np.cross(about, force)
+            return _read_only(np.concatenate((np.einsum("nji,nj->ni", axes, force),
+                                              np.einsum("nji,nj->ni", axes, moment)), axis=1))
+
+        return FrameLoads(_read_only(rotation), _read_only(origin),
+                          in_frame(part, origin, rotation), in_frame(strip, place, turn))
 
     def joint_load_of(self, joint: Joint) -> JointLoad:
         """The `JointLoad` of the joint `joint` (design 19.34, "The joint load"; design 6.9:

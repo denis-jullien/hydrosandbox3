@@ -234,6 +234,9 @@ line 324; no other source).
   step. The strip lift coefficient is not in `Outputs`: it is in the drag of the engine, only
   for a part with section tables (`device/drag.py:98-104`); the message has it for those parts.
   The shift of the moment to the frame origin uses `frame_motion`.
+  Note 2026-12-30: built for the parts and the strips (`Outputs.frame_loads`): the pose of the
+  frame of each part, the wrench of each part about the origin of its frame and the wrench of each
+  strip about its quarter chord, all in the axes of the frame of the part. The flaps, the joints, the propellers and the pods are not in the message.
 - `/fcs/view/flow` (`hs_interfaces/ViewFlow`): the circulation of each ring, the corners and the
   circulation of the wake rings and of the patches. This needs a public read of the engine
   fields from a flight state (today `DeviceEngine.fields` is called only by `march`). The wake
@@ -377,7 +380,9 @@ bridge. Section 12, item 3.
 
 ### 7.6 Loads, paint, vortices, wake
 
-- Force arrows (key F) read `/fcs/view/loads`.
+- Force arrows (key F) read `/fcs/view/loads`. Note 2026-12-30: built, one arrow for each part. The
+  load is that of the lattice and the section drag, with no buoyancy, weight or inertia. The scale
+  goes with the size of the craft (`arrowScale`).
 - Hinge torques (Actuators pane) read the flap moments of `/fcs/view/loads`.
 - Panel paint (key G) colours each triangle by its strip (strip force, strip lift coefficient)
   or by its ring (circulation). A load by ring is not published: the lift corrections of HS act
@@ -400,6 +405,10 @@ strip, the reference point and the two ends. Not checked: whether the core has a
 each strip (it has the strip force). If it has none, the tool gets the force only and says so.
 The names `elevator_P`, `elevator_C`, `elevator_S` are fixed in the tool; the copy takes the
 parts from the scene. The frame preview hangs below the frame group of the part.
+
+Note 2026-12-30: built. The core has a moment for each strip, so the tool has the force and the
+moment. The scene gives the reference point and the two ends of each strip. The tool shows the
+elevator parts that the lattice has: `elevator`, or port, centre and starboard.
 
 ### 7.7 Controller and Inspector panes
 

@@ -4,7 +4,7 @@ import { StructuralRecorder, add, rotate, cross, structuralCsv, compactStructura
 const identity: Mat = [[1, 0, 0], [0, 1, 0], [0, 0, 1]];
 const turn: Mat = [[0, -1, 0], [1, 0, 0], [0, 0, 1]];
 export function sample(t = 1, z = [10, 20]): StructuralSample {
-    return { schema: 'fcs.structural_loads.v1', epoch: '9007199254740993', time_s: t,
+    return { epoch: '9007199254740993', time_s: t,
         frames: [{ wing_link: 'foil', frame_id: 'foil/quarter_chord_datum', datum_link_m: [0, 0, 0], origin_body_m: [10, 20, 30], rotation_to_body: identity }],
         strips: z.map((f, i) => ({ panel_index: i, strip_index: i, wing_link: 'foil', s_start_m: i/2, s_end_m: (i+1)/2,
             a_m: [0, i/2, 0], b_m: [0, (i+1)/2, 0], reference_m: [0, (i+0.5)/2, 0],
@@ -124,7 +124,7 @@ describe('structural loads in CAD and vessel frames', () => {
 describe('compact elevator exports', () => {
     function recorded() {
         const recorder = new StructuralRecorder();
-        const names = ['main', 'elevator_C', 'elevator_P', 'elevator_S'];
+        const names = ['main', 'elevator_centre', 'elevator_port', 'elevator_stbd'];
         for (const [t, main, elevator] of [[1, 0, 10], [2, 1000, 15], [3, 0, 20]]) {
             const wire = sample(t, [main, elevator, elevator/2, elevator/5]);
             wire.frames = names.map((wing_link) => ({ ...wire.frames[0], wing_link, frame_id: `${wing_link}/default` }));
@@ -135,7 +135,7 @@ describe('compact elevator exports', () => {
     }
     it('keeps all elevator parts and excludes events critical only to main/mast', () => {
         const { recorder, links } = recorded();
-        expect(links).toEqual(['elevator_C', 'elevator_P', 'elevator_S']);
+        expect(links).toEqual(['elevator_centre', 'elevator_port', 'elevator_stbd']);
         const { lines, data } = csvRows(compactStructuralCsv(recorder.wing, 'cases', links));
         expect(lines[0]).toEqual(['record_type', 'case_id', 'time_s', 'surface', 'frame_id', 'strip', 's_m', 'x_m', 'y_m', 'z_m', 'Fx_N', 'Fy_N', 'Fz_N', 'Mx_Nm', 'My_Nm', 'Mz_Nm']);
         expect(data).toHaveLength(6);

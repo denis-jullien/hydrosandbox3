@@ -47,7 +47,7 @@ function scene(over: Partial<CraftSceneMsg> = {}): CraftSceneMsg {
         shape_id: 'a'.repeat(16), mechanism_id: 'b'.repeat(16), mesh_id: 'c'.repeat(16),
         frames: [frame('body', 'body'), frame('rake', 'joint', 'rake'), frame('wing.flaps[0]', 'surface', 'flap_port')],
         meshes: [square('body'), square('wing.flaps[0]', 'foil', [5, -1], [9, -1]), square('rake', 'pod', [-1, -1], [-1, -1])],
-        lattice: { ring_corners: new Float32Array(), ring_strip: new Int32Array(), ring_part: new Int32Array(), part_names: [], strip_points: new Float32Array() },
+        lattice: { ring_corners: new Float32Array(), ring_strip: new Int32Array(), ring_part: new Int32Array(), part_names: [], part_frames: [], strip_points: new Float32Array(), strip_ends: new Float32Array() },
         controls: [], radars: [], propellers: [], displays: [],
         ...over,
     };

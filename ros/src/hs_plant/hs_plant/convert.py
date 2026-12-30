@@ -127,13 +127,22 @@ def truth_msg(record: StepRecord) -> PlantTruth:
 
 def view_loads_msg(record: StepRecord, hull_lift_n: NDArray[np.float64],
                    hull_place: NDArray[np.float64]) -> ViewLoads:
-    """The strip forces of the record (live desk design 6.3); a record with none gives an empty
-    array. `hull_lift_n` (V,) and `hull_place` (V, 4): those of `HullWaves.take`."""
+    """The strip forces and the loads by frame of the record (live desk design 6.3); a record with
+    none gives empty arrays. `hull_lift_n` (V,) and `hull_place` (V, 4): those of
+    `HullWaves.take`."""
     force = record.strip_force_n
     values = array("f") if force is None else array("f", force.astype(np.float32).tobytes())
+    pose = part = strip = np.empty((0, 12))
+    if record.outputs is not None:
+        loads = record.outputs.frame_loads()
+        pose = np.concatenate((loads.rotation.reshape(-1, 9), loads.origin_m), axis=1)
+        part, strip = loads.part_wrench, loads.strip_wrench
     lift, point, width = (array("f", a.astype(np.float32).tobytes()) for a in (
         hull_lift_n, hull_place[:, :3], hull_place[:, 3]))
     return ViewLoads(stamp=stamp(record.time_s), epoch=record.epoch, strip_force_n=values,
+                     part_pose=array("d", pose.tobytes()),
+                     part_wrench=array("f", part.astype(np.float32).tobytes()),
+                     strip_wrench=array("f", strip.astype(np.float32).tobytes()),
                      hull_lift_n=lift, hull_point_m=point, hull_width_m=width)
 
 

@@ -1,21 +1,33 @@
 // Frame-locked overlays, parented to the links of the vessel (the frames of `/fcs/scene`) so link-frame data needs no transform:
-// `/fcs/forces/<wing>` (WrenchStamped about the wing link origin, in its frame) → an arrow on
-// the line of action (p = F × M / |F|² + t·F), drawn at the surface (the point of that line nearest the
-// link's visual), 1 m per 500 N (the Studio markers' scale), with a body: a 2.5 cm shaft and a 12 cm
-// tip (three's ArrowHelper shaft is a line, 1 px in WebGPU);
+// the load of each part (viewLoads.ts: force and moment about the link origin, in its axes) → an arrow on
+// the line of action (p = F × M / |F|² + t·F), drawn at the point of that line nearest the mean quarter
+// chord of the part. Its scale and its body follow the size of the craft (arrowScale); the body is a
+// shaft with a tip (three's ArrowHelper shaft is a line, 1 px in WebGPU);
 // a range cone for each radar: `/fcs/sensors/<name>` (hs_interfaces/RadarSample: the distance), its
 // place and boresight from `/fcs/scene` (SceneRadar, in the frame of the radar: the links have their
 // origin at the body origin with the body axes), its half angle from `/fcs/plant/run` (the beam is in
 // the run, not in the craft) → a cone from the radar point along the boresight out to the distance.
 
 import { derived, readable, type Readable } from 'svelte/store';
-import { Box3, ConeGeometry, CylinderGeometry, Group, Matrix4, Mesh, MeshStandardMaterial, Quaternion, Vector3, type Object3D } from 'three';
+import { Box3, ConeGeometry, CylinderGeometry, Group, Mesh, MeshStandardMaterial, Quaternion, Vector3, type Object3D } from 'three';
 import { messageType, watchTopics } from '$lib/ros/topics';
 import { SENSOR_PREFIX } from './vn300';
 import { plantRun, type PlantRunMsg } from './plantRun';
 import { vesselScene } from './scene';
 
-export const NEWTONS_PER_METRE = 500;
+/** The arrows of fcs-webgui were made for the SiFly: 1 m for 500 N, a 2.5 cm shaft, a 12 cm tip and no
+ *  arrow below 5 N, on a lattice of 0.8 m. A weight goes as the cube of the size, so 1 m of arrow is for a
+ *  force that goes as its square: the arrows of each craft then have about the same length against it. */
+const REFERENCE = { extent: 0.8, newtonsPerMetre: 500, minNewtons: 5 };
+export interface ArrowScale { newtonsPerMetre: number; minNewtons: number; size: number }
+/** The scale for the lattice points of a craft (3 S, m): `size` against the SiFly, the force of 1 m
+ *  with one digit. */
+export function arrowScale(points: ArrayLike<number>): ArrowScale {
+    const box = new Box3().setFromArray(points);
+    const size = points.length ? Math.max(...box.getSize(_rel).toArray()) / REFERENCE.extent : 1;
+    const newtonsPerMetre = Number((REFERENCE.newtonsPerMetre * size * size).toPrecision(1));
+    return { newtonsPerMetre, minNewtons: newtonsPerMetre * REFERENCE.minNewtons / REFERENCE.newtonsPerMetre, size };
+}
 
 export function lineOfAction(F: Vector3, M: Vector3, out = new Vector3()): Vector3 | null {
     const f2 = F.lengthSq();
@@ -33,24 +45,15 @@ export function arrowAnchor(F: Vector3, M: Vector3, centre: Vector3, out = new V
 const _dir = new Vector3();
 const _rel = new Vector3();
 
-/** Below this a surface shows no arrow (a fixed-size tip would point anywhere at trim). */
-export const MIN_ARROW_N = 5;
 const SHAFT_RADIUS = 0.025;
 const TIP_RADIUS = 0.06;
 const TIP_LENGTH = 0.12;
-/** One colour per surface (the first four the Godot viewer's), cycled beyond eight. */
+/** One colour per part, in the order of the lattice (the first four the Godot viewer's), cycled beyond eight. */
 export const ARROW_PALETTE = [0xffd24a, 0x5bd1ff, 0xff7a5b, 0xa3ff5b, 0xc77dff, 0xff5bb0, 0x5bffd1, 0xffa83b];
 
-/** Each wing's arrow colour, the wings ranked by the frame order of the scene (stable whatever message
- *  arrives first). */
-export function wingColours(wings: Iterable<string>, linkOrder: readonly string[]): Map<string, number> {
-    const rank = (w: string) => { const i = linkOrder.indexOf(w); return i < 0 ? Infinity : i; };
-    const sorted = [...wings].sort((a, b) => rank(a) - rank(b) || a.localeCompare(b));
-    return new Map(sorted.map((w, i) => [w, ARROW_PALETTE[i % ARROW_PALETTE.length]]));
-}
 const UP = new Vector3(0, 1, 0);
 
-/** A force arrow along +y from its origin: a unit shaft (scaled to the length) and a fixed tip. Lit like
+/** A force arrow along +y from its origin: a unit shaft (scaled to the length) and a tip. Lit like
  *  the boat: a flat colour under the takram sky's exposure (≈ 3–12×) saturated to white. */
 export function createForceArrow(colour = ARROW_PALETTE[0]): Group {
     const material = new MeshStandardMaterial({ color: colour, roughness: 0.5, metalness: 0 });
@@ -64,43 +67,24 @@ export function createForceArrow(colour = ARROW_PALETTE[0]): Group {
 }
 
 /** Places the arrow for a wrench (link frame) at the surface centre's point of its line; false: none
- *  (below MIN_ARROW_N). */
-export function setForceArrow(arrow: Group, F: Vector3, M: Vector3, centre: Vector3): boolean {
+ *  (below `minNewtons`: a tip with no shaft would point anywhere at trim). */
+export function setForceArrow(arrow: Group, F: Vector3, M: Vector3, centre: Vector3, scale: ArrowScale): boolean {
     const n = F.length();
-    if (n < MIN_ARROW_N || !arrowAnchor(F, M, centre, arrow.position)) return false;
+    if (n < scale.minNewtons || !arrowAnchor(F, M, centre, arrow.position)) return false;
     arrow.quaternion.copy(_q.setFromUnitVectors(UP, _dir.copy(F).divideScalar(n)));
-    const length = n / NEWTONS_PER_METRE;
+    arrow.scale.setScalar(scale.size);
+    const length = n / scale.newtonsPerMetre / scale.size;
     arrow.getObjectByName('shaft')!.scale.y = length;
     arrow.getObjectByName('tip')!.position.y = length;
     return true;
 }
 const _q = new Quaternion();
 
-export function setArrowColour(arrow: Group, colour: number): void {
-    ((arrow.getObjectByName('shaft') as Mesh).material as MeshStandardMaterial).color.setHex(colour);
-}
-
 export function disposeForceArrow(arrow: Group): void {
     arrow.removeFromParent();
     arrow.traverse((o) => { if ((o as Mesh).isMesh) (o as Mesh).geometry.dispose(); });
     ((arrow.getObjectByName('shaft') as Mesh).material as MeshStandardMaterial).dispose();
 }
-
-/** The centre of a link's own vessel meshes (scene.ts marks them `userData.vesselPart`; not the
- *  overlays hung on the link), in the link's frame; null for a link with no mesh. The links of the
- *  scene are siblings, so no other link's meshes are below it. World matrices must be current. */
-export function visualCentre(link: Object3D, out = new Vector3()): Vector3 | null {
-    const box = new Box3();
-    const toLink = new Matrix4().copy(link.matrixWorld).invert();
-    link.traverse((o) => {
-        const m = o as Mesh;
-        if (!m.isMesh || !m.userData.vesselPart) return;
-        if (!m.geometry.boundingBox) m.geometry.computeBoundingBox();
-        box.union(m.geometry.boundingBox!.clone().applyMatrix4(_m.multiplyMatrices(toLink, m.matrixWorld)));
-    });
-    return box.isEmpty() ? null : box.getCenter(out);
-}
-const _m = new Matrix4();
 
 /** The cone of a beam: out to the distance, its radius by the half angle; null with no distance (a
  *  sample with status INVALID has NaN: HS sends no largest range to draw a cone to). */
@@ -166,20 +150,6 @@ export function placeCone(cone: Object3D, beam: Pick<RadarBeam, 'point' | 'bores
     cone.scale.set(shape.length, shape.radius, shape.radius);
 }
 
-type Xyz = { x: number; y: number; z: number };
-
-export const wrenches = readable(new Map<string, { force: Vector3; torque: Vector3 }>(), (set) => {
-    const latest = new Map<string, { force: Vector3; torque: Vector3 }>();
-    return watchTopics((topic) => topic.startsWith('/fcs/forces/'),
-        (_topic, message: { header: { frame_id: string }; wrench: { force: Xyz; torque: Xyz } }) => {
-            const { force: f, torque: m } = message.wrench;
-            latest.set(message.header.frame_id, {
-                force: new Vector3(f.x, f.y, f.z), torque: new Vector3(m.x, m.y, m.z),
-            });
-            set(new Map(latest));
-        });
-});
-
 /** The latest sample of each radar by its name (the topic `/fcs/sensors/<name>` of type RadarSample). */
 export const radarReadings: Readable<Map<string, RadarReading>> = readable(new Map<string, RadarReading>(), (set) => {
     const latest = new Map<string, RadarReading>();
@@ -189,6 +159,10 @@ export const radarReadings: Readable<Map<string, RadarReading>> = readable(new M
             set(new Map(latest));
         });
 });
+
+/** The arrow scale of the craft of the scene. */
+export const vesselArrowScale: Readable<ArrowScale | null> = derived(vesselScene,
+    ($scene) => ($scene.vessel ? arrowScale($scene.vessel.scene.lattice.strip_points) : null));
 
 /** The beam of each radar: the scene, the run and the readings. */
 export const radars: Readable<RadarBeam[]> = derived([vesselScene, plantRun, radarReadings],

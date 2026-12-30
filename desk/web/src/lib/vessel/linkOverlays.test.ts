@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'vitest';
-import { Box3, BoxGeometry, Group, Mesh, Vector3 } from 'three';
-import { ARROW_PALETTE, arrowAnchor, coneShape, createForceArrow, disposeForceArrow, lineOfAction, placeCone, radarBeams, setForceArrow, visualCentre, wingColours } from './linkOverlays';
+import { Box3, Group, Mesh, Vector3 } from 'three';
+import { arrowAnchor, arrowScale, coneShape, createForceArrow, disposeForceArrow, lineOfAction, placeCone, radarBeams, setForceArrow } from './linkOverlays';
 
 describe('lineOfAction', () => {
     it('is the point of the wrench line closest to the link origin', () => {
@@ -77,6 +77,7 @@ describe('arrowAnchor', () => {
 });
 
 describe('the force arrow', () => {
+    const SIFLY = { newtonsPerMetre: 500, minNewtons: 5, size: 1 };
     const shaftRadius = (a: Group) => {
         const shaft = a.getObjectByName('shaft') as Mesh;
         a.updateMatrixWorld(true);
@@ -86,7 +87,7 @@ describe('the force arrow', () => {
     it('keeps its width whatever its length (a 2.5 cm shaft, a fixed tip)', () => {
         const a = createForceArrow();
         for (const n of [50, 400, 2000]) {
-            expect(setForceArrow(a, new Vector3(0, n, 0), new Vector3(), new Vector3())).toBe(true);
+            expect(setForceArrow(a, new Vector3(0, n, 0), new Vector3(), new Vector3(), SIFLY)).toBe(true);
             expect(shaftRadius(a)).toBeCloseTo(0.025, 3);
         }
         disposeForceArrow(a);
@@ -94,47 +95,37 @@ describe('the force arrow', () => {
     it('points along the force from the anchor, |F| / 500 N per metre to the tip\'s base', () => {
         const a = createForceArrow();
         const F = new Vector3(300, 0, 400);               // 500 N
-        setForceArrow(a, F, new Vector3(), new Vector3(0, 0, 0));
+        setForceArrow(a, F, new Vector3(), new Vector3(0, 0, 0), SIFLY);
         a.updateMatrixWorld(true);
         const tip = (a.getObjectByName('tip') as Mesh).getWorldPosition(new Vector3());
         expect(tip.distanceTo(a.position)).toBeCloseTo(1, 6);
         expect(tip.clone().sub(a.position).normalize().distanceTo(F.clone().normalize())).toBeLessThan(1e-6);
         disposeForceArrow(a);
     });
+    it('is larger on a larger craft: the body by the size, the length by the force of 1 m', () => {
+        const a = createForceArrow();
+        setForceArrow(a, new Vector3(0, 100000, 0), new Vector3(), new Vector3(), { newtonsPerMetre: 50000, minNewtons: 500, size: 10 });
+        expect(shaftRadius(a)).toBeCloseTo(0.25, 2);
+        const tip = (a.getObjectByName('tip') as Mesh).getWorldPosition(new Vector3());
+        expect(tip.y).toBeCloseTo(2, 6);
+        disposeForceArrow(a);
+    });
     it('shows nothing below 5 N (no stray tips on unloaded surfaces)', () => {
         const a = createForceArrow();
-        expect(setForceArrow(a, new Vector3(0, 4, 0), new Vector3(), new Vector3())).toBe(false);
+        expect(setForceArrow(a, new Vector3(0, 4, 0), new Vector3(), new Vector3(), SIFLY)).toBe(false);
         disposeForceArrow(a);
     });
 });
 
-describe('visualCentre', () => {
-    it('is the centre of the link\'s own vessel meshes in its frame (not the overlays)', () => {
-        const link = new Group();
-        link.position.set(5, 1, 0);
-        const foil = new Mesh(new BoxGeometry(0.6, 0.02, 0.1));
-        foil.position.set(0.1, -0.8, 0);
-        foil.userData.vesselPart = 'surface';
-        link.add(foil, new Mesh(new BoxGeometry(9, 9, 9)));   // the last: an overlay
-        link.updateMatrixWorld(true);
-        expect(visualCentre(link)!.distanceTo(new Vector3(0.1, -0.8, 0))).toBeLessThan(1e-9);
-        expect(visualCentre(new Group())).toBeNull();
-    });
-});
-
-describe('wingColours', () => {
-    const links = ['base_link', 'hull', 'mast', 'main', 'pod', 'elevator_P', 'elevator_C', 'elevator_S'];
-    it('one colour per surface, ranked by the frame order of the scene (not by which message came first)', () => {
-        const a = wingColours(['elevator_S', 'main', 'mast', 'elevator_P', 'elevator_C'], links);
-        const b = wingColours(['main', 'elevator_C', 'mast', 'elevator_S', 'elevator_P'], links);
-        expect([...a]).toEqual([...b]);
-        expect(new Set(a.values()).size).toBe(5);
-        expect(a.get('mast')).toBe(ARROW_PALETTE[0]);           // the first wing in link order
-        expect(a.get('main')).toBe(ARROW_PALETTE[1]);
-    });
-    it('cycles the palette beyond its length', () => {
-        const many = Array.from({ length: 10 }, (_, i) => `w${i}`);
-        const c = wingColours(many, many);
-        expect(c.get('w8')).toBe(ARROW_PALETTE[0]);
+describe('arrowScale', () => {
+    // two strips `extent` m apart
+    const of = (extent: number) => arrowScale([0, 0, 0, 0, extent, 0]);
+    it('is that of the SiFly for its size, and goes as the square of the size', () => {
+        expect(of(0.8)).toEqual({ newtonsPerMetre: 500, minNewtons: 5, size: 1 });
+        expect(of(1.03).newtonsPerMetre).toBe(800);            // MiniPOC, 55 kg: 0.7 m of arrow for its weight
+        const poc = of(7.72);                                  // POC, 30 t: 5.9 m
+        expect(poc.newtonsPerMetre).toBe(50000);
+        expect(poc.minNewtons).toBe(500);
+        expect(poc.size).toBeCloseTo(9.65, 2);
     });
 });

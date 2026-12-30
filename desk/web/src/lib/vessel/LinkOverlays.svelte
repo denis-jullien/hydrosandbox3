@@ -3,16 +3,17 @@
   vessel (`vessel.links[frame]`, the frames of `/fcs/scene`: origin at the body origin, body axes);
   geometry lives in link frames, so the vessel's pose and the `/tf` frames carry them. A cone has its
   apex at the radar point and opens along its boresight (SceneRadar), with the half angle of the run. Objects are added imperatively (Threlte's <T is> would re-parent the link itself).
-  Each arrow sits on its wrench's line of action at the surface (the link's visual centre).
+  Each arrow is on the line of action of the load of its part, near the quarter chord of the part.
 -->
 <script lang="ts">
     import { onDestroy } from 'svelte';
     import WingLoadFrames from './WingLoadFrames.svelte';
-    import { ConeGeometry, DoubleSide, Group, Mesh, MeshBasicMaterial, Vector3, type Object3D } from 'three';
+    import { ConeGeometry, DoubleSide, Group, Mesh, MeshBasicMaterial, type Object3D } from 'three';
+    import { vesselLoads } from '$lib/vessel/viewLoads';
     import type { VesselModel } from '$lib/vessel/scene';
     import { OVERLAY_LAYER } from '$lib/sim/layers';
     import { viewerOptions } from '$lib/sim/stores/viewerOptions';
-    import { coneShape, createForceArrow, disposeForceArrow, measuredNow, placeCone, radars, setArrowColour, setForceArrow, visualCentre, wingColours, wrenches } from '$lib/vessel/linkOverlays';
+    import { ARROW_PALETTE, coneShape, createForceArrow, disposeForceArrow, measuredNow, placeCone, radars, setForceArrow, vesselArrowScale } from '$lib/vessel/linkOverlays';
 
     let { vessel }: { vessel: VesselModel } = $props();
 
@@ -22,21 +23,6 @@
     const coneGeometry = new ConeGeometry(1, 1, 24, 1, true).translate(0, -0.5, 0).rotateZ(Math.PI / 2);
     const arrows = new Map<string, Group>();
     const cones = new Map<string, Mesh<ConeGeometry, MeshBasicMaterial>>();
-    /** Each surface's visual centre in its link frame, once its meshes have loaded. */
-    const centres = new Map<string, Vector3>();
-    const ORIGIN = new Vector3();
-
-    function centreOf(frame: string): Vector3 {
-        let c = centres.get(frame);
-        if (!c) {
-            const link = vessel.links[frame];
-            link?.updateWorldMatrix(true, true);
-            const found = link ? visualCentre(link) : null;
-            if (!found) return ORIGIN;                         // until the meshes load: nearest the origin
-            centres.set(frame, (c = found));
-        }
-        return c;
-    }
 
     /** The object of `key` below the link of `frame`, made on first use. */
     function attach<T extends Object3D>(frame: string, make: () => T, into: Map<string, T>, key = frame): T | null {
@@ -51,20 +37,15 @@
         return object;
     }
 
-    // One colour per surface, re-ranked when a new wing reports (the frame order of the scene).
-    let coloured = '';
+    // One arrow per part (two parts can be on one frame), its colour by the order of the lattice.
     $effect(() => {
-        const show = $viewerOptions.showArrows;
-        for (const [frame, { force, torque }] of $wrenches) {
-            const arrow = attach(frame, createForceArrow, arrows);
-            if (!arrow) continue;
-            arrow.visible = show && setForceArrow(arrow, force, torque, centreOf(frame));
-        }
-        const wings = [...arrows.keys()].sort().join();
-        if (wings !== coloured) {
-            coloured = wings;
-            for (const [frame, colour] of wingColours(arrows.keys(), Object.keys(vessel.links))) setArrowColour(arrows.get(frame)!, colour);
-        }
+        const show = $viewerOptions.showArrows, scale = $vesselArrowScale;
+        const loads = show && scale ? $vesselLoads : [];
+        for (const arrow of arrows.values()) arrow.visible = false;
+        loads.forEach(({ part, frame, centre, force, torque }, i) => {
+            const arrow = attach(frame, () => createForceArrow(ARROW_PALETTE[i % ARROW_PALETTE.length]), arrows, part);
+            if (arrow) arrow.visible = setForceArrow(arrow, force, torque, centre, scale!);
+        });
     });
 
     // One cone per radar, by its name (two radars can be on one frame). A sample with no distance shows

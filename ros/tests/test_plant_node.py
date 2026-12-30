@@ -480,12 +480,13 @@ def test_the_sea_in_use_is_latched_at_the_start_after_a_change_and_after_a_reset
 
 def test_the_strip_forces_go_out_each_50_ms_and_only_with_a_reader(loop, monkeypatch):
     lp = loop(realtime_factor=2.0)
-    core, forces, sent = lp.plant.plant, {}, []
+    core, forces, outputs, sent = lp.plant.plant, {}, {}, []
     real_step, real_send = core.step, lp.plant._view_loads.publish
 
     def step() -> Any:
         record = real_step()
         forces[record.step] = record.strip_force_n
+        outputs[record.step] = record.outputs
         return record
 
     monkeypatch.setattr(core, "step", step)
@@ -500,6 +501,13 @@ def test_the_strip_forces_go_out_each_50_ms_and_only_with_a_reader(loop, monkeyp
     assert np.diff(times) == pytest.approx(0.05, abs=1e-6)
     want = forces[round(times[0] / core.dt_s)]
     assert np.asarray(got[0].strip_force_n).reshape(-1, 3) == pytest.approx(want, rel=1e-6)
+    loads = outputs[round(times[0] / core.dt_s)].frame_loads()
+    pose = np.asarray(got[0].part_pose).reshape(-1, 12)
+    assert np.array_equal(pose[:, :9].reshape(-1, 3, 3), loads.rotation)
+    assert np.array_equal(pose[:, 9:], loads.origin_m)
+    for name in ("part_wrench", "strip_wrench"):
+        values = np.asarray(getattr(got[0], name)).reshape(-1, 6)
+        assert values == pytest.approx(getattr(loads, name), rel=1e-6)
 
 
 def test_each_sensor_of_the_suite_has_its_topic_and_the_stamp_is_the_sample_time(loop,

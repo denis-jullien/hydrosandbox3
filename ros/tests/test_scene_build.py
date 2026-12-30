@@ -153,6 +153,13 @@ def test_build_triangle_cells_match_face_cells(minipoc, small):
     assert minipoc.lattice.part_names == tuple(lay.part_names)
     np.testing.assert_array_equal(minipoc.lattice.strip_points,
                                   lay.strip_point.astype(np.float32).ravel())
+    np.testing.assert_array_equal(minipoc.lattice.strip_ends,
+                                  lay.strip_ends.astype(np.float32).ravel())
+    frames = dict(zip(minipoc.lattice.part_names, minipoc.lattice.part_frames, strict=True))
+    assert frames["front_foil"] == "body" and frames["elevator_port"] == frames["rudder_port"]
+    for mesh in minipoc.meshes:  # the frame of the mesh of the part (its flaps have their own)
+        if mesh.part in frames and ".flaps[" not in mesh.frame:
+            assert mesh.frame == frames[mesh.part]
 
 
 def test_build_controls_map_control_to_thing_and_kind(sifly, minipoc):
@@ -247,6 +254,8 @@ def test_scene_msg_round_trip_lengths(minipoc, sifly):
         assert len(message.lattice.ring_corners) == 12 * rings
         assert len(message.lattice.ring_part) == rings
         assert len(message.lattice.strip_points) == 3 * len(data.scene.layout.strip_part)
+        assert len(message.lattice.strip_ends) == 6 * len(data.scene.layout.strip_part)
+        assert len(message.lattice.part_frames) == len(message.lattice.part_names)
         assert [(c.control, c.thing, c.kind) for c in message.controls] == [
             (c.control, c.thing, c.kind) for c in data.controls]
         assert len(message.radars) == len(data.radars)

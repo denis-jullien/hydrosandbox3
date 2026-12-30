@@ -8,13 +8,16 @@ const cell = (v: string | number) => typeof v === 'number' ? Number.isFinite(v) 
 const csv = <T>(fields: Field<T>[], rows: T[]) => [fields.map((f) => f.name), ...rows.map((r) => fields.map((f) => f.read(r)))]
     .map((r) => r.map(cell).join(',')).join('\r\n')+'\r\n';
 export const ELEVATOR_ANALYSIS_SCHEMA = 'fcs.elevator_analysis.v1';
-export const ELEVATOR_ORDER = ['elevator_P', 'elevator_C', 'elevator_S'];
-export function elevatorLabel(link: string): string {
-    return ({ elevator_P: 'Port', elevator_C: 'Centre', elevator_S: 'Starboard' } as Record<string, string>)[link] ?? link;
-}
+/** The elevator parts of the crafts, port to starboard (the part names of `vessels/`). */
+const ELEVATORS: Record<string, string> = {
+    elevator_port: 'Port', elevator_panel_p: 'Port', elevator: 'Elevator', elevator_centre: 'Centre',
+    elevator_stbd: 'Starboard', elevator_panel_s: 'Starboard',
+};
+const ELEVATOR_ORDER = Object.keys(ELEVATORS);
+export const elevatorLabel = (link: string): string => ELEVATORS[link] ?? link;
 export function elevatorRows(snapshot: StripSnapshot): { link: string; label: string; rows: StripRow[] }[] {
     const links = elevatorLinks([...new Set(snapshot.rows.map((r) => r.link))]);
-    const rank = (name: string) => ELEVATOR_ORDER.includes(name) ? ELEVATOR_ORDER.indexOf(name) : 3;
+    const rank = (name: string) => ELEVATOR_ORDER.includes(name) ? ELEVATOR_ORDER.indexOf(name) : ELEVATOR_ORDER.length;
     return links.sort((a, b) => rank(a)-rank(b) || a.localeCompare(b)).map((link) => ({ link, label: elevatorLabel(link),
         rows: snapshot.rows.filter((r) => r.link === link).sort((a, b) => a.start-b.start) }));
 }
@@ -71,7 +74,7 @@ export function elevatorAnalysisFiles(envelope: FrameEnvelope, rejectedSamples =
         field('strip', '', 'Zero-based index within the surface.', (s) => s.row.strip),
     ];
     for (let i = 0; i < 3; i++) loadFields.push(field(`F${'xyz'[i]}_N`, 'N', 'Integrated strip force component in its wing/CAD frame; apply at geometry.reference_x/y/z_m.', (s) => s.row.current[i]));
-    for (let i = 0; i < 3; i++) loadFields.push(field(`M${'xyz'[i]}_Nm`, 'N*m', 'Residual moment about geometry.reference_x/y/z_m in the same frame; apply WITH the force. Includes section couples and redistributed lever-arm effects.', (s) => s.row.current[4+i]));
+    for (let i = 0; i < 3; i++) loadFields.push(field(`M${'xyz'[i]}_Nm`, 'N*m', 'Moment about geometry.reference_x/y/z_m in the same frame; apply WITH the force.', (s) => s.row.current[4+i]));
     files.push(file('loads.csv', loadFields, samples));
     const frameFields: Field<Frame>[] = [
         field('case_id', '', 'Join to cases.csv. Transform is evaluated at this sample time.', (f) => f.caseId),
@@ -101,10 +104,10 @@ export function elevatorAnalysisFiles(envelope: FrameEnvelope, rejectedSamples =
         surfaces: groups.map((g) => ({ link: g.link, label: g.label, strips: g.rows.length })),
         recording: { epoch: latest.epoch, first_time_s: latest.first, last_time_s: latest.last, accepted_samples: latest.count, rejected_samples: rejectedSamples },
         case_count: cases.length, strip_count: geometry.length,
-        load_scope: 'Sampled lifting-line panel forces and section couples. Includes flap-rate lift when enabled.',
-        exclusions: ['body added-mass reaction', 'appendage buoyancy', 'wave/junction drag', 'structural inertia'],
+        load_scope: 'Sampled lattice loads and section drag of each strip.',
+        exclusions: ['buoyancy', 'weight and structural inertia', 'junction drag', 'strut drag at the waterline'],
         limitations: ['Normally 20 Hz telemetry; faster peaks may be missed.', 'Recording covers only samples observed by the viewer since connection/reset/calibration change.',
-            'Remeshed loads are conservatively redistributed; no sub-panel pressure reconstruction.', 'CAD datum is not automatically an attachment/root.', 'No material, stress, buckling, fatigue or design-factor assessment.'],
+            'One load for each strip; no pressure over the chord.', 'CAD datum is not automatically an attachment/root.', 'No material, stress, buckling, fatigue or design-factor assessment.'],
     }, null, 2)+'\n' });
     files.push({ name: 'README.txt', text: `Elevator analysis archive — ${ELEVATOR_ANALYSIS_SCHEMA}
 
@@ -132,7 +135,7 @@ Moment about another origin adds the force lever arm: M_origin=M_reference+p×F.
 For an assembly resultant transform every section into the same frame/reference.
 
 The default datum is the first quarter-chord station, not necessarily the attachment.
-This is a sampled LL load export, not a complete structural design load case.
+This is a sampled export of the strip loads, not a complete structural design load case.
 Read metadata.json for excluded loads and recording limits before material sizing.
 ` });
     definitions.push(...[

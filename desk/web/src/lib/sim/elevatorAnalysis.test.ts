@@ -3,8 +3,8 @@ import { StructuralRecorder, type StructuralSample } from './stripLoads';
 import { elevatorAnalysisFiles, elevatorRows, zipTextFiles, ELEVATOR_ANALYSIS_SCHEMA } from './elevatorAnalysis';
 
 function wire(t: number, main: number, z: number): StructuralSample {
-    const names = ['main', 'elevator_C', 'elevator_P', 'elevator_S'];
-    return { schema: 'fcs.structural_loads.v1', epoch: '9007199254740993', time_s: t,
+    const names = ['main', 'elevator_centre', 'elevator_port', 'elevator_stbd'];
+    return { epoch: '9007199254740993', time_s: t,
         frames: names.map((wing_link) => ({ wing_link, frame_id: `${wing_link}/default`, datum_link_m: [0, 0, 0], origin_body_m: [1, 2, 3], rotation_to_body: [[1, 0, 0], [0, 1, 0], [0, 0, 1]] })),
         strips: names.map((wing_link, i) => ({ panel_index: i, strip_index: 0, wing_link, s_start_m: 0, s_end_m: 0.2,
             a_m: [0, 0, 0], b_m: [0, 0.2, 0], reference_m: [0, 0.1, 0], valid: true,
@@ -33,7 +33,7 @@ describe('fixed elevator analysis archive', () => {
         expect(cases.map((c) => c.time_s)).toEqual(['1', '3', '4']);
         expect(cases[2].is_latest).toBe('1');
         const geometry = parse(byName.get('geometry.csv')!).rows;
-        expect(geometry.map((r) => r.surface)).toEqual(['elevator_P', 'elevator_C', 'elevator_S']);
+        expect(geometry.map((r) => r.surface)).toEqual(['elevator_port', 'elevator_centre', 'elevator_stbd']);
         expect(geometry.every((r) => r.width_m === '0.2' && r.reference_y_m === '0.1')).toBe(true);
         const loads = parse(byName.get('loads.csv')!);
         expect(loads.header).toEqual(['case_id', 'surface', 'strip', 'Fx_N', 'Fy_N', 'Fz_N', 'Mx_Nm', 'My_Nm', 'Mz_Nm']);

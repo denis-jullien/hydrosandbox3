@@ -10,6 +10,7 @@
     import { drawers } from '$lib/stores/drawers';
     import { viewerOptions } from '$lib/sim/stores/viewerOptions';
     import { simReset } from '$lib/sim/stores/simReset';
+    import { vesselArrowScale } from '$lib/vessel/linkOverlays';
     import WingStripLoads from './WingStripLoads.svelte';
     import StartAir from './StartAir.svelte';
     import StartAirReason from './StartAirReason.svelte';
@@ -54,7 +55,8 @@
             </button>
         {/if}
         <StartAir />
-        <button type="button" class={chip($viewerOptions.showArrows)} onclick={viewerOptions.toggleArrows} title="Force arrows (F)">
+        <button type="button" class={chip($viewerOptions.showArrows)} onclick={viewerOptions.toggleArrows}
+            title="Force arrows: the water load of each foil and strut{$vesselArrowScale ? `, 1 m for ${$vesselArrowScale.newtonsPerMetre} N` : ''} (F)">
             <span class="text-slate-500">F</span> arrows
         </button>
         <button type="button" class={chip(loadsOpen)} onclick={() => loadsOpen = !loadsOpen} title="Elevator load envelope and fixed analysis export" aria-expanded={loadsOpen}>

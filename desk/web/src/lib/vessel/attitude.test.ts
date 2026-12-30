@@ -11,7 +11,7 @@ const scene: CraftSceneMsg = {
     stamp: { sec: 0, nanosec: 0 }, craft_file: '/c/t.py', craft_name: 't', shape_id: 'a', mechanism_id: 'b', mesh_id: 'c',
     frames: [{ name: 'body', parent: '', kind: 'body', pivot: [0, 0, 0], axis: [0, 0, 0], lower_rad: 0, upper_rad: 0, signal: '' }],
     meshes: [{ part: 'board', kind: 'foil', frame: 'body', points, triangles: new Uint32Array([0, 1, 2, 0, 2, 3, 4, 5, 6, 4, 6, 7]), strip: new Int32Array(4), ring: new Int32Array(4) }],
-    lattice: { ring_corners: [], ring_strip: [], ring_part: [], part_names: [], strip_points: [] },
+    lattice: { ring_corners: [], ring_strip: [], ring_part: [], part_names: [], part_frames: [], strip_points: [], strip_ends: [] },
     controls: [], radars: [], propellers: [], displays: [],
 };
 

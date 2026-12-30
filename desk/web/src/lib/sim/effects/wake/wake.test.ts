@@ -1,6 +1,7 @@
 import { describe, expect, it, vi } from 'vitest';
 import { Group, Matrix4, Vector3 } from 'three';
-import { EPOCH_TOPIC, LOADS_TOPIC, SpectralWake, shouldClear, wakeForSpray, wakeIdle, watchEpoch, type WakeInput } from './wake';
+import { LOADS_TOPIC } from '$lib/vessel/viewLoads';
+import { EPOCH_TOPIC, SpectralWake, shouldClear, wakeForSpray, wakeIdle, watchEpoch, type WakeInput } from './wake';
 import { GpuBand } from './band';
 import { FFT, GlobalFFT } from './fft';
 import { get } from 'svelte/store';
@@ -106,7 +107,7 @@ describe('SpectralWake on a fake renderer (review fixes)', () => {
         };
         on(EPOCH_TOPIC).onMessage(EPOCH_TOPIC, { epoch: 1 });
         expect(elements()).toBe(0);
-        on(LOADS_TOPIC).onMessage(LOADS_TOPIC, { stamp: { sec: 10, nanosec: 0 }, epoch: 1, strip_force_n: new Float32Array([0, 0, -50]) });
+        on(LOADS_TOPIC).onMessage(LOADS_TOPIC, { stamp: { sec: 10, nanosec: 0 }, epoch: 1, strip_force_n: new Float32Array([0, 0, -50]), hull_lift_n: new Float32Array(0) });
         expect(elements()).toBe(1);
         expect((w as any).els[0]).toMatchObject({ h: 0.5, s: 50, kind: 'P' });
         const wet = { stamp: { sec: 10, nanosec: 0 }, epoch: 1, strip_force_n: new Float32Array([0, 0, -50]), hull_lift_n: new Float32Array([300]), hull_point_m: new Float32Array([1, 0, 0]), hull_width_m: new Float32Array([1]) };

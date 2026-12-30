@@ -7,28 +7,33 @@ vi.mock('$lib/ros/topics', () => ({ watchTopics: (_match: unknown, handler: type
     handlers.topic = handler; return () => { handlers.topic = null; };
 } }));
 vi.mock('$lib/stores/ros-connection', () => ({ rosConnection: { subscribe: (fn: any) => connection.subscribe(fn) } }));
-import { stripLoadsTracker, STRUCTURAL_TOPIC } from './stripLoadsTracker';
+const vessel = vi.hoisted(() => ({ lattice: null as any }));
+vi.mock('$lib/vessel/scene', () => ({ vesselScene: { subscribe: (fn: any) => { fn({ vessel: { scene: { lattice: vessel.lattice } } }); return () => {}; } } }));
+import { stripLoadsTracker } from './stripLoadsTracker';
+import { LOADS_TOPIC } from '$lib/vessel/viewLoads';
+import { loadsLattice, loadsMessage } from '$lib/vessel/testing/viewLoads';
 
-function send(t: number, f: number, epoch = '1') {
-    handlers.topic?.(STRUCTURAL_TOPIC, { data: JSON.stringify({ schema: 'fcs.structural_loads.v1', epoch, time_s: t,
-        frames: [{ wing_link: 'foil', frame_id: 'foil/default', datum_link_m: [0, 0, 0], origin_body_m: [0, 0, 0], rotation_to_body: [[1, 0, 0], [0, 1, 0], [0, 0, 1]] }],
-        strips: [{ panel_index: 0, strip_index: 0, wing_link: 'foil', s_start_m: 0, s_end_m: 1, a_m: [0, 0, 0], b_m: [0, 1, 0], reference_m: [0, 0.5, 0], valid: true, force_N: [0, 0, f], moment_at_reference_Nm: [1, 2, 3] }] }) });
-}
+vessel.lattice = loadsLattice(['foil']);
+const send = (time: number, f: number, epoch = 1, parts = 1) =>
+    handlers.topic?.(LOADS_TOPIC, loadsMessage(parts, { force: () => [0, 0, f], time, epoch }));
 describe('atomic structural-load recording lifecycle', () => {
     beforeEach(() => { connection.set({ connected: true }); });
     it('handles epoch resets, reconnects, malformed messages and explicit reset', () => {
         const release = stripLoadsTracker.acquire();
-        send(10, 100); send(0, 2, '2');
+        send(10, 100); send(0, 2, 2);
         expect(get(stripLoadsTracker).wing.rows[0].max[2]).toBe(2);
         connection.set({ connected: false });
         expect(get(stripLoadsTracker).latest).toBeNull();
         connection.set({ connected: true });
-        handlers.topic?.(STRUCTURAL_TOPIC, { data: 'broken' });
+        send(1, 5, 2, 3);                                 // the loads of another craft
         expect(get(stripLoadsTracker).rejected).toBe(1);
-        send(2, 3, '2');
+        send(2, 3, 2);
         expect(get(stripLoadsTracker).wing.rows[0].max[2]).toBe(3);
         stripLoadsTracker.reset();
         expect(get(stripLoadsTracker).wingCases).toBe(0);
+        // step 0 has no loads: it is not an invalid sample
+        handlers.topic?.(LOADS_TOPIC, { ...loadsMessage(1, {}), part_pose: [], part_wrench: [], strip_wrench: [] });
+        expect(get(stripLoadsTracker).rejected).toBe(0);
         release();
     });
     it('continues across two viewer consumers and releases when both unmount', () => {

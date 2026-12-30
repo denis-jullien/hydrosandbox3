@@ -203,6 +203,11 @@ def test_strip_point_is_the_quarter_chord_at_the_middle():
     np.testing.assert_allclose(lay.strip_point[:, 1],
                                0.5 * (lattice.nodes[:-1, 0, 1] + lattice.nodes[1:, 0, 1]))
     np.testing.assert_allclose(lay.strip_point[:, 2], 0.0, atol=1e-12)
+    # the two ends of the strips are the quarter chord at the node lines, in the order of the span
+    assert lay.strip_ends.shape == (6, 2, 3)
+    np.testing.assert_allclose(lay.strip_ends.mean(axis=1), lay.strip_point, atol=1e-15)
+    np.testing.assert_allclose(lay.strip_ends[:, 0, 1], lattice.nodes[:-1, 0, 1], atol=1e-15)
+    np.testing.assert_allclose(lay.strip_ends[:, 1, 1], lattice.nodes[1:, 0, 1], atol=1e-15)
     assert (lay.strip_flap == -1).all()
     np.testing.assert_allclose(lay.strip_eta, 0.5 * (lattice.eta[:-1] + lattice.eta[1:]))
     assert not lay.strip_point.flags.writeable and not lay.strip_eta.flags.writeable

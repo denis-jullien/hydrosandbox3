@@ -139,6 +139,34 @@ def test_a_refused_command_does_not_start_the_plant(made):
     assert plant.step().step == 0
 
 
+def _check_frame_loads(sim: hs.Simulator, out: hs.Outputs) -> None:
+    """`Outputs.frame_loads`, turned back to the body axes here, against `Outputs.loads` and
+    `hs.export.frame_motion`."""
+    loads, lay = out.frame_loads(), sim.layout
+    angles = {str(t.angle): out[t.angle] for t in sim.craft.things() if isinstance(t, hs.Joint)}
+    moved = hs.export.frame_motion(sim.craft, angles)
+    for p, name in enumerate(lay.part_names):
+        part = sim.craft.part(name)
+        assert isinstance(part, hs.Foil | hs.Strut)
+        rotation, origin = moved["body" if part.on is None else part.on.name]
+        assert loads.rotation[p] == pytest.approx(rotation, abs=1e-12)
+        assert loads.origin_m[p] == pytest.approx(origin, abs=1e-12)
+        held = out.loads.of(part)
+        force = rotation @ loads.part_wrench[p, :3]
+        moment = rotation @ loads.part_wrench[p, 3:] + np.cross(origin, force)
+        want = held.wrench_body + held.viscous_wrench_body
+        assert np.concatenate((force, moment)) == pytest.approx(want, abs=1e-9)
+        # the strips of the part: with the lattice part of the wrench and the section drag
+        rows = np.flatnonzero(lay.strip_part == p)
+        forces = loads.strip_wrench[rows, :3] @ rotation.T
+        assert forces == pytest.approx(held.strip_force_n + held.strip_drag_n, abs=1e-9)
+        places = lay.strip_point[rows] @ rotation.T + origin
+        moments = loads.strip_wrench[rows, 3:] @ rotation.T + np.cross(places, forces)
+        drag = np.cross(places, held.strip_drag_n).sum(axis=0)  # it acts at the quarter chord
+        # sums of f32 values of the device
+        assert moments.sum(axis=0) - drag == pytest.approx(held.wrench_body[3:], abs=5e-3)
+
+
 def test_a_flight_through_the_core_equals_advance_with_the_same_commands(made):
     sim, trim = made
     plant = Plant(Run(sim, trim))
@@ -168,6 +196,8 @@ def test_a_flight_through_the_core_equals_advance_with_the_same_commands(made):
         assert sum(len(load.strip_force_n) for load in held) == len(record.strip_force_n)
         assert record.strip_force_n.sum(axis=0) == pytest.approx(
             sum(load.wrench_body[:3] for load in held), abs=1e-3)  # sums of f32 values of the device
+        assert record.outputs is not None
+        _check_frame_loads(sim, record.outputs)
     assert plant.record.actuators[str(sim.craft.thing("rake_port", hs.Joint).angle)] == \
         reference[sim.craft.thing("rake_port", hs.Joint).angle]
 

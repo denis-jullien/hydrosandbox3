@@ -59,7 +59,8 @@ export interface SceneMeshMsg {
 }
 export interface SceneDisplayMsg { uri: string; frame: string; matrix: Numbers }
 export interface SceneLatticeMsg {
-    ring_corners: Numbers; ring_strip: Numbers; ring_part: Numbers; part_names: string[]; strip_points: Numbers;
+    ring_corners: Numbers; ring_strip: Numbers; ring_part: Numbers; part_names: string[]; part_frames: string[];
+    strip_points: Numbers; strip_ends: Numbers;
 }
 export interface CraftSceneMsg {
     stamp: { sec: number; nanosec: number };

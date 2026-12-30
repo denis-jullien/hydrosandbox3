@@ -10,14 +10,17 @@ vi.mock('$lib/ros/topics', () => ({ watchTopics: (_match: unknown, handler: type
     handlers.topic = handler; return () => { handlers.topic = null; };
 } }));
 vi.mock('$lib/stores/ros-connection', () => ({ rosConnection: { subscribe: (fn: any) => connection.subscribe(fn) } }));
+const vessel = vi.hoisted(() => ({ lattice: null as any }));
+vi.mock('$lib/vessel/scene', () => ({ vesselScene: { subscribe: (fn: any) => { fn({ vessel: { scene: { lattice: vessel.lattice } } }); return () => {}; } } }));
 import WingStripLoads from './WingStripLoads.svelte';
+import { LOADS_TOPIC } from '$lib/vessel/viewLoads';
+import { loadsLattice, loadsMessage } from '$lib/vessel/testing/viewLoads';
 import WingLoadFrames from '$lib/vessel/WingLoadFrames.svelte';
 
+const names = ['main', 'elevator_centre', 'elevator_port', 'elevator_stbd'];
+vessel.lattice = loadsLattice(names);
 function send() {
-    const names=['main','elevator_C','elevator_P','elevator_S'];
-    handlers.topic?.('/fcs/structural_loads', { data: JSON.stringify({ schema:'fcs.structural_loads.v1',epoch:'1',time_s:1,
-        frames:names.map((wing_link)=>({wing_link,frame_id:`${wing_link}/default`,datum_link_m:[4,5,6],origin_body_m:[4,5,6],rotation_to_body:[[1,0,0],[0,1,0],[0,0,1]]})),
-        strips:names.map((wing_link,i)=>({panel_index:i,strip_index:0,wing_link,s_start_m:0,s_end_m:1,a_m:[0,0,0],b_m:[0,1,0],reference_m:[0,0.5,0],valid:true,force_N:[1,2,3+i],moment_at_reference_Nm:[4,5,6]})) }) });
+    handlers.topic?.(LOADS_TOPIC, loadsMessage(names.length, { force: (i) => [1, 2, 3 + i] }));
     flushSync();
 }
 
@@ -25,13 +28,13 @@ it('shows all three elevator sections with shared scale and keeps CAD setup fold
     const target=document.body.appendChild(document.createElement('div'));
     const panel=mount(WingStripLoads,{target,props:{open:true}});
     const link=new Group();
-    const axesComponent=mount(WingLoadFrames,{target,props:{vessel:{links:{elevator_C:link}} as any}});
+    const axesComponent=mount(WingLoadFrames,{target,props:{vessel:{links:{elevator_centre_frame:link},scene:{lattice:vessel.lattice}} as any}});
     flushSync();send();
     expect([...target.querySelectorAll('figure')].map((f)=>f.getAttribute('aria-label'))).toEqual(['Port elevator loads','Centre elevator loads','Starboard elevator loads']);
     expect(target.querySelector('select[aria-label="Wing"]')).toBeNull();
     expect(target.querySelector('select[aria-label="Load frame"]')).toBeNull();
     expect(target.querySelector('select[aria-label="CSV export type"]')).toBeNull();
-    expect(target.textContent).toContain('All three plots share a vertical scale');
+    expect(target.textContent).toContain('The plots share a vertical scale');
     const components=target.querySelector('[role="group"][aria-label="Force component"]')!;
     expect(components.querySelectorAll('button')).toHaveLength(4);
     const fx=[...components.querySelectorAll('button')].find((b)=>b.textContent==='Fx')!;
@@ -40,13 +43,13 @@ it('shows all three elevator sections with shared scale and keeps CAD setup fold
     const show=[...target.querySelectorAll('label')].find((l)=>l.textContent?.includes('Show selected datum'))!.querySelector('input')!;
     show.click();flushSync();
     const axes=link.children.find((c)=>c instanceof AxesHelper)!;
-    expect(axes.position.toArray()).toEqual([4,5,6]);
+    expect(axes.position.toArray()).toEqual([-1,0,1]);
     const origin=target.querySelector<HTMLInputElement>('input[aria-label="Origin X (m)"]')!;
     origin.value='1';origin.dispatchEvent(new Event('input',{bubbles:true}));
     const yaw=target.querySelector<HTMLInputElement>('input[aria-label="Yaw (°)"]')!;
     yaw.value='90';yaw.dispatchEvent(new Event('input',{bubbles:true}));flushSync();
     [...target.querySelectorAll('button')].find((b)=>b.textContent?.includes('Apply datum'))!.click();flushSync();
-    expect(axes.position.toArray()).toEqual([5,5,6]);
+    expect(axes.position.toArray()).toEqual([0,0,1]);
     expect(axes.quaternion.z).toBeCloseTo(Math.SQRT1_2);
     unmount(axesComponent);unmount(panel);target.remove();
 });

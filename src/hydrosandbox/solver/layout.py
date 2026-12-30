@@ -131,6 +131,8 @@ class Layout:
       of the strip acts there (design 19.36). `strip_flap` (S,): the flap of the strip
       (`ring_flap` of `te_ring`: the last ring is behind the hinge), or -1; -1 also for a strip
       of a moving panel: the section tables read it as a strip with no flap (SiFly design 8.4).
+      `strip_ends` (S, 2, 3): the quarter chord of each strip at its two node lines, at span
+      index i and i + 1, at zero joint angles; their mean is `strip_point`.
       `strip_hinge_cos` (S,): for a strip of a flap, the scalar product of the unit direction
       between its two hinge nodes (from span index i to i + 1) and `hinge_axis` of its flap; 0.0
       for a strip with no flap. The strip direction is oriented like `hinge_axis` (the sign of
@@ -195,6 +197,7 @@ class Layout:
     strip_width_m: NDArray[np.float64]
     strip_chord_m: NDArray[np.float64]
     strip_point: NDArray[np.float64]
+    strip_ends: NDArray[np.float64]
     strip_flap: NDArray[np.int64]
     strip_hinge_cos: NDArray[np.float64]
     strip_eta: NDArray[np.float64]
@@ -359,7 +362,8 @@ def layout(craft: Craft, mesh: Mesh) -> Layout:
         name: []
         for name in (
             "corners", "collocation", "normals", "area", "te_nodes", "width", "chord",
-            "side_start", "side_end", "point", "eta", "hinge_cos", "arm_sign",
+            "side_start", "side_end", "point", "ends", "eta", "hinge_cos",
+            "arm_sign",
         )
     }
     flap_signals: list[Signal] = []
@@ -406,6 +410,8 @@ def layout(craft: Craft, mesh: Mesh) -> Layout:
         front = 0.5 * (nodes[:-1, 0] + nodes[1:, 0])
         back = 0.5 * (nodes[:-1, -1] + nodes[1:, -1])
         floats["point"].append(front + 0.25 * (back - front))
+        quarter = nodes[:, 0] + 0.25 * (nodes[:, -1] - nodes[:, 0])
+        floats["ends"].append(np.stack((quarter[:-1], quarter[1:]), axis=1))
         floats["eta"].append(0.5 * (lattice.eta[:-1] + lattice.eta[1:]))
         side = side_segments(nodes, ring, rings)
         for name, values in zip(("side_start", "side_end"), side[:2], strict=True):
@@ -495,6 +501,7 @@ def layout(craft: Craft, mesh: Mesh) -> Layout:
         strip_width_m=joined("width", (0,)),
         strip_chord_m=joined("chord", (0,)),
         strip_point=joined("point", (0, 3)),
+        strip_ends=joined("ends", (0, 2, 3)),
         strip_flap=read_only(strip_flap, np.int64),
         strip_hinge_cos=joined("hinge_cos", (0,)),
         strip_eta=joined("eta", (0,)),

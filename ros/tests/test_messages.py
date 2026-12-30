@@ -85,6 +85,8 @@ EXPECTED = {
         "strip_unit": "sequence<int32>",
     },
     ViewLoads: {"stamp": TIME, "epoch": "uint32", "strip_force_n": "sequence<float>",
+                "part_pose": "sequence<double>", "part_wrench": "sequence<float>",
+                "strip_wrench": "sequence<float>",
                 "hull_lift_n": "sequence<float>", "hull_point_m": "sequence<float>",
                 "hull_width_m": "sequence<float>"},
     SeaTable: {

@@ -12,7 +12,7 @@ export interface WireStrip {
     a_m: Vec; b_m: Vec; reference_m: Vec; valid: boolean; force_N: Vec; moment_at_reference_Nm: Vec;
 }
 export interface StructuralSample {
-    schema: 'fcs.structural_loads.v1'; epoch: string; time_s: number; frames: WingFrame[]; strips: WireStrip[];
+    epoch: string; time_s: number; frames: WingFrame[]; strips: WireStrip[];
 }
 export interface ExportFrame { id: string; origin: Vec; rotation: Mat; calibration: Calibration }
 export interface StripRow {
@@ -44,7 +44,7 @@ export function calibrationRotation(c: Calibration): Mat {
 const vector = (v: unknown): v is Vec => Array.isArray(v) && v.length === 3 && v.every(Number.isFinite);
 /** Reject incomplete/nonfinite cases rather than manufacturing a simultaneous case with gaps. */
 export function validSample(s: StructuralSample): boolean {
-    if (!s || s.schema !== 'fcs.structural_loads.v1' || typeof s.epoch !== 'string'
+    if (!s || typeof s.epoch !== 'string'
         || !Number.isFinite(s.time_s) || !Array.isArray(s.frames) || !Array.isArray(s.strips) || !s.strips.length) return false;
     const links = new Set<string>();
     for (const f of s.frames) {
@@ -181,7 +181,7 @@ function columns(cases: boolean): Column[] {
     const col = (name: string, unit: string, description: string, value: Column['value']) => cols.push({ name, unit, description, value });
     col('record_type', '', 'column_description and column_unit rows describe columns; only data rows are loads.', () => 'data');
     col('schema_version', '', 'Export format version.', () => 'fcs.structural_csv.v1');
-    col('load_scope', '', 'Solver panel loads including section couples; excludes body added-mass reaction, buoyancy, wave/junction drag and structural inertia. Sampled, normally 20 Hz; faster peaks may be missed. Not a complete design load case.', () => 'LL_panel_wrench_only');
+    col('load_scope', '', 'Lattice loads and section drag of each strip; excludes buoyancy, weight, structural inertia, junction drag and strut drag at the waterline. Sampled, normally 20 Hz; faster peaks may be missed. Not a complete design load case.', () => 'lattice_and_section_drag');
     col('epoch', '', 'Simulation run identifier stored as text without integer precision loss.', (_r, s) => s.epoch);
     col('frame_id', '', 'Coordinate system for points and vectors in this row. Wing CAD frame is fixed to the part; base_link_fsd is the vessel frame.', (r) => r.frame.id);
     col('wing_link', '', 'Wing link identifier in the simulator and viewer.', (r) => r.link);
@@ -209,12 +209,12 @@ function columns(cases: boolean): Column[] {
     }
     COMPONENT_KEYS.forEach((key, c) => {
         const force = c < 4, unit = force ? 'N' : 'Nm';
-        const meaning = force ? 'Integrated strip force' : 'Residual strip moment about reference_x/y/z_m; includes redistributed lever-arm and section-couple effects. Apply together with force';
+        const meaning = force ? 'Integrated strip force' : 'Strip moment about reference_x/y/z_m. Apply together with force';
         const prefix = force ? key : `${key}_at_reference`;
         const stats = cases ? ['current'] as const : ['current', 'min', 'max'] as const;
         for (const stat of stats) col(`${prefix}_${stat}_${unit}`, unit, `${meaning}. ${stat === 'current' ? 'Value at time_s.' : `Signed ${stat} in this output frame; may occur at another time than other extrema. Screening envelope, not a simultaneous case.`} ${key.endsWith('mag') ? 'Euclidean magnitude from simultaneous components.' : 'Component along the named output-frame axis.'}`, (r) => r[stat][c]);
         if (!cases) for (const stat of ['min', 'max'] as const) col(`${prefix}_${stat}_time_s`, 's', `Simulation time of ${prefix} ${stat}; critical-case export contains simultaneous strips at retained extrema.`, (r) => r[`${stat}Time`][c]);
-        if (force) for (const stat of stats) col(`${key}_${stat}_N_per_m`, 'N/m', `Integrated ${key} ${stat} divided by this fixed strip's arc width; assumes piecewise-constant panel wrench redistribution.`, (r) => r[stat][c]/(r.end-r.start));
+        if (force) for (const stat of stats) col(`${key}_${stat}_N_per_m`, 'N/m', `Integrated ${key} ${stat} divided by this fixed strip's arc width.`, (r) => r[stat][c]/(r.end-r.start));
     });
     return cols;
 }
@@ -265,7 +265,7 @@ export function compactStructuralCsv(envelope: FrameEnvelope, kind: 'envelope' |
         cols = caseCompactNames.map((name, i) => caseCompactSource[i] ? get(caseCompactSource[i], name) : station);
         for (const col of cols) col.description = col.description.replaceAll('reference_x/y/z_m', 'x_m/y_m/z_m');
         cols.find((c) => c.name === 'frame_id')!.description += ' Transform and datum settings are in the companion frame-info CSV, joined by case_id and surface/wing_link.';
-        cols.find((c) => c.name === 'Fx_N')!.description += ' Solver panel loads only; excludes body added-mass reaction, buoyancy, wave/junction drag and structural inertia. Normally sampled at 20 Hz; faster peaks may be missed.';
+        cols.find((c) => c.name === 'Fx_N')!.description += ' Lattice loads and section drag only; excludes buoyancy, weight, structural inertia, junction drag and strut drag at the waterline. Normally sampled at 20 Hz; faster peaks may be missed.';
     }
     else {
         const c = Math.max(0, Math.min(7, Math.trunc(component)));

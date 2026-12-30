@@ -1,5 +1,6 @@
 {
  "file_sifly": {
+  "layout/strip_ends": "68ceef60f6daf88475652d05a8b5f3f6f421624849b6adef88a3d97b022b362a",
   "describe/parts/4/torque_limit_nm": "11.592",
   "describe/parts/4/power_limit_w": "5000.0",
   "describe/controls/2/rate_limit": "100.0",
@@ -578,6 +579,7 @@
   "captive/moved/wrench/elevator": "01c6323680462637f782b7fdd59b9b7f64f644f0ad201fb903344e03b3361eb4"
  },
  "file_minipoc_gomboc": {
+  "layout/strip_ends": "940f68b9501ef4ef9a85ea4741a53a3104c9f2f7ec31141799f021a38f9a55cc",
   "describe/parts/4/faired_ends/0": "last",
   "describe/parts/9/faired_ends/0": "last",
   "layout/ring_arm_sign": "893969a131f6f55e8efc1bb9587f0c4c1976b601de965552980c0162b82f5aa0",
@@ -1820,6 +1822,7 @@
   "sim/warp/trim/lines": 3
  },
  "file_kitefoil": {
+  "layout/strip_ends": "3c2cf3e5501be88beb6511a80fd0befd967c8ce6f236ea6229330887f7cd339c",
   "layout/ring_arm_sign": "1a23cbaae49eb6b8c18280e74cbaa9b1b4c31b1c2fcb0a5848ed7ae05885f80b",
   "layout/flap_whole": "9ec7e6b2ea4de1828717ab053b723d6fd8cc850cdb9e264d53a8a3ada120926b",
   "mesh/lattice/front_wing/pivot": "55bc2b4dc593f5690442d766ff5c07627e7ca723aa6387d0bba4e9661f351280",
@@ -2301,6 +2304,7 @@
   "captive/moved/wrench/mast": "e1f9a6445a71e4fa62eb61781f7cb1706e31f9d91b4b47c160f2367268a2f230"
  },
  "tilted_propeller": {
+  "layout/strip_ends": "d25e5f42566a7dd74e202cd06329a5777278eb015888fbffb3f32455bebea46d",
   "layout/ring_arm_sign": "47aee13f6c8b54192bb4508c8a80549067c66eb6a4f3387f67b50433fe2c6fcc",
   "layout/flap_whole": "e90c285d0ae23971f7bb6ae86f812e0fd81798b0ce411378c6ccfacd05db28ed",
   "mesh/lattice/mast/pivot": "55bc2b4dc593f5690442d766ff5c07627e7ca723aa6387d0bba4e9661f351280",
@@ -2616,6 +2620,7 @@
   "captive/moved/wrench/mast": "4ddddbc6e97dcd0d19532ca186af446df159fc7a97d0575325079d4c7c80c42d"
  },
  "mass_on_joint": {
+  "layout/strip_ends": "99135ba46ed16fd1dadf83810844636bce14b187d384796643caccea1afe684c",
   "layout/ring_arm_sign": "ff802ce9519d44c622df8cc4ae0d91b19096ff473d42131a506474c03139ff3d",
   "layout/flap_whole": "0388aecc2ccac50e0cf2af402fd8c819038374d44278dba4fa684a74db125767",
   "mesh/lattice/front_foil/pivot": "55bc2b4dc593f5690442d766ff5c07627e7ca723aa6387d0bba4e9661f351280",
@@ -3744,6 +3749,7 @@
   "captive/plain/wrench/rudder": "8631eb7de34d2b307ecd361af3e2cf733a1f5bbaebca91ca540186ee5b42017a"
  },
  "reference_boat": {
+  "layout/strip_ends": "99135ba46ed16fd1dadf83810844636bce14b187d384796643caccea1afe684c",
   "layout/ring_arm_sign": "ff802ce9519d44c622df8cc4ae0d91b19096ff473d42131a506474c03139ff3d",
   "layout/flap_whole": "0388aecc2ccac50e0cf2af402fd8c819038374d44278dba4fa684a74db125767",
   "mesh/lattice/front_foil/pivot": "55bc2b4dc593f5690442d766ff5c07627e7ca723aa6387d0bba4e9661f351280",
@@ -5117,6 +5123,7 @@
   "captive/tables/wrench/rudder": "a96cf35b1e5bcf6cf97229f4e9c3c195851ca5d2d4876cb6d421dfd2e644bded"
  },
  "small_reference_boat": {
+  "layout/strip_ends": "962a868c65e695cec2b786c4f58094aecc365051a7d581af8a2b034d1971a346",
   "layout/ring_arm_sign": "814134e9bb357139d28df3ed95ebd19955ebf8bd6f150b509d539639ded42382",
   "layout/flap_whole": "0388aecc2ccac50e0cf2af402fd8c819038374d44278dba4fa684a74db125767",
   "mesh/lattice/front_foil/pivot": "55bc2b4dc593f5690442d766ff5c07627e7ca723aa6387d0bba4e9661f351280",
@@ -5827,6 +5834,7 @@
   "captive/plain/wrench/rudder": "950f1f50c008d6e7c3d407ce7b4a5abf5b71d15bac4e3772f6836c6146ef1a04"
  },
  "user_boat": {
+  "layout/strip_ends": "bf6986c5b8841f2969daaad34b102e88479dcc2100a25477df7880e0575e09a6",
   "layout/ring_arm_sign": "72f4eb8996ce7dbcaa277850b3a167f65d65f6f7062e55625439009aaa3368e3",
   "layout/flap_whole": "0388aecc2ccac50e0cf2af402fd8c819038374d44278dba4fa684a74db125767",
   "mesh/lattice/main_foil/pivot": "55bc2b4dc593f5690442d766ff5c07627e7ca723aa6387d0bba4e9661f351280",
@@ -7004,6 +7012,7 @@
   "captive/tables/wrench/rudder": "11d935dff308b926e1753d707f8417198d6df732b32e319809f6b3644b396f7a"
  },
  "tee": {
+  "layout/strip_ends": "aea53805637fbe92d46280f6f12da46f0554985fed93c0beb07c37bbfe02c110",
   "layout/ring_arm_sign": "17134cb4a240cd52defc8f772c288fd26efdd12b6661e5e0d2649cf675e01dd1",
   "layout/flap_whole": "e90c285d0ae23971f7bb6ae86f812e0fd81798b0ce411378c6ccfacd05db28ed",
   "mesh/lattice/foil/pivot": "55bc2b4dc593f5690442d766ff5c07627e7ca723aa6387d0bba4e9661f351280",
@@ -7335,6 +7344,7 @@
   "captive/plain/wrench/strut": "dcdf85d7d85dec0f2c65706d9a449821191179b46e7f3b004a2c3a1ceff31b49"
  },
  "tip_plates": {
+  "layout/strip_ends": "50edaf1891f3ae140a78958fba4626e213ad595667797d878a9d28b0caeeff5a",
   "layout/ring_arm_sign": "7ac8876e67a7b4bb89cf2e0a3e2d8a32cebaeb463b3e46dc466ab2fc9f1ae582",
   "layout/flap_whole": "e90c285d0ae23971f7bb6ae86f812e0fd81798b0ce411378c6ccfacd05db28ed",
   "mesh/lattice/wing/pivot": "55bc2b4dc593f5690442d766ff5c07627e7ca723aa6387d0bba4e9661f351280",
@@ -7775,6 +7785,7 @@
   "captive/plain/wrench/plate_stbd": "7da0ec57c7c1ee77610897d9fedb52201ca6a42ede370e0e5bb3c1cffb12a778"
  },
  "two_masses": {
+  "layout/strip_ends": "14370567398bec61ab2d0aba45e1f1beb4b45118161f8c6f6babc14c9a3cd353",
   "layout/ring_arm_sign": "f46ce00427d675a5b15a64bebbdae03e1890cd4f471991b6df433594215b9a2f",
   "layout/flap_whole": "e90c285d0ae23971f7bb6ae86f812e0fd81798b0ce411378c6ccfacd05db28ed",
   "mesh/lattice/rudder_stbd/pivot": "55bc2b4dc593f5690442d766ff5c07627e7ca723aa6387d0bba4e9661f351280",
@@ -8377,6 +8388,7 @@
   "captive/plain/wrench/rudder_port": "f12d0ab8a3456d2a8cc8c16c4c5dacc0b6d104319d1d8f3a143e2569243b3b26"
  },
  "twin_elevators": {
+  "layout/strip_ends": "7ffceec57c2c71e0296b6dee1da2c70605df7d5d00ad120fa7ed083bf91d7ed1",
   "layout/ring_arm_sign": "bf999616cfbd451999e6c65dc0a4c3b4dcafc2eca76a5ebfa1d02c36571ce3a0",
   "layout/flap_whole": "0388aecc2ccac50e0cf2af402fd8c819038374d44278dba4fa684a74db125767",
   "mesh/lattice/rudder_stbd/pivot": "55bc2b4dc593f5690442d766ff5c07627e7ca723aa6387d0bba4e9661f351280",
@@ -9258,6 +9270,7 @@
   "captive/plain/wrench/elevator_port": "9d5fa2f369728fe23774450082ba03a7cb127acc8c921fbf0f47e18f7bb85a87"
  },
  "saved_minipoc": {
+  "layout/strip_ends": "4bdf69669c700154b060ab2d256efc750d9900fe154ac496f6d51b9271d9efdd",
   "layout/ring_arm_sign": "65a04d3b6451b7af0e458237af0a024b02641e6ff715074f6a3e967b6fd80897",
   "layout/flap_whole": "0388aecc2ccac50e0cf2af402fd8c819038374d44278dba4fa684a74db125767",
   "mesh/lattice/front_foil/pivot": "55bc2b4dc593f5690442d766ff5c07627e7ca723aa6387d0bba4e9661f351280",
@@ -11775,6 +11788,7 @@
   "captive/tables/wrench/elevator_stbd": "5a9c440a4a871e6cf29ec103dc8ed2492776fc43a1f72bf66f6303123ca9e244"
  },
  "saved_kitefoil": {
+  "layout/strip_ends": "df24bba9741be2f737fcc87f57442dd03a7146eb7021a06bc4183e75dc1a3c91",
   "layout/ring_arm_sign": "1a23cbaae49eb6b8c18280e74cbaa9b1b4c31b1c2fcb0a5848ed7ae05885f80b",
   "layout/flap_whole": "9ec7e6b2ea4de1828717ab053b723d6fd8cc850cdb9e264d53a8a3ada120926b",
   "mesh/lattice/front_wing/pivot": "55bc2b4dc593f5690442d766ff5c07627e7ca723aa6387d0bba4e9661f351280",
@@ -12718,6 +12732,7 @@
   "captive/tables/wrench/mast": "e44d6b2d5cb8fd16e9595d77718e42f62343059228f048df4d1d6abb8b1eb26f"
  },
  "rectangular": {
+  "layout/strip_ends": "8703c1d6753887045cd1aef6b8a5bbc21d7c2dfd1ae1bfcd300951795cfeb0e1",
   "layout/ring_arm_sign": "b02cfb891c63687eb73f1ee008bdc26bfeb805231fa50845de3b8e21f1b73e6c",
   "layout/flap_whole": "e90c285d0ae23971f7bb6ae86f812e0fd81798b0ce411378c6ccfacd05db28ed",
   "mesh/lattice/wing/pivot": "55bc2b4dc593f5690442d766ff5c07627e7ca723aa6387d0bba4e9661f351280",
@@ -12930,6 +12945,7 @@
   "captive/plain/wrench/wing": "09d4c228fdb6318ad35f1fc36e12eef93e69c5c72a376e1eb70b45409c919867"
  },
  "elliptic": {
+  "layout/strip_ends": "3904d4e723455644b5481529332a7808fe8abdb703110f9d3999ee912461a7ed",
   "layout/ring_arm_sign": "b02cfb891c63687eb73f1ee008bdc26bfeb805231fa50845de3b8e21f1b73e6c",
   "layout/flap_whole": "e90c285d0ae23971f7bb6ae86f812e0fd81798b0ce411378c6ccfacd05db28ed",
   "mesh/lattice/wing/pivot": "55bc2b4dc593f5690442d766ff5c07627e7ca723aa6387d0bba4e9661f351280",
@@ -13142,6 +13158,7 @@
   "captive/plain/wrench/wing": "9ad04f1ab400b1c516ef2d36ee66a9fd8573e5ecec04e189485d09bc4dcf45db"
  },
  "hard_part": {
+  "layout/strip_ends": "ce32c6d678965f7b9476a8068a6b19048d309affdf785b34089b932553b06da4",
   "layout/ring_arm_sign": "17134cb4a240cd52defc8f772c288fd26efdd12b6661e5e0d2649cf675e01dd1",
   "layout/flap_whole": "e90c285d0ae23971f7bb6ae86f812e0fd81798b0ce411378c6ccfacd05db28ed",
   "mesh/lattice/wing/pivot": "55bc2b4dc593f5690442d766ff5c07627e7ca723aa6387d0bba4e9661f351280",

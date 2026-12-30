@@ -103,7 +103,7 @@ from hydrosandbox.sensors.radar_echoes import Footprint
 from hydrosandbox.sensors.suite import SensorSuite
 from hydrosandbox.sensors.vn300 import Vn300Model
 from hydrosandbox.sim.actuators import Command
-from hydrosandbox.sim.advance import FlapLoad, JointLoad, Outputs, State, WrenchMatrix
+from hydrosandbox.sim.advance import FlapLoad, FrameLoads, JointLoad, Outputs, State, WrenchMatrix
 from hydrosandbox.sim.hulls import HullContact
 from hydrosandbox.sim.linear import LinearModel
 from hydrosandbox.sim.linearize import Jacobian
@@ -142,6 +142,7 @@ __all__ = [
     "Foil",
     "FoilFile",
     "Footprint",
+    "FrameLoads",
     "GateFailed",
     "GateReport",
     "GateResult",

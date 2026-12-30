@@ -165,7 +165,7 @@
             <FlightCard />
             <SeaCard />
         </div>
-        <div class="pointer-events-auto ml-auto">
+        <div class="pointer-events-auto ml-auto max-w-full">
             <ViewerToolbar />
         </div>
     </div>

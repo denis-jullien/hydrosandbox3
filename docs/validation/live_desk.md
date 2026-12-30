@@ -1367,3 +1367,27 @@ The plant refused no sea and the page gave no error.
 **Time.** The node does not change the late steps. The MiniPOC with the page at medium quality, 30 s in the sea
 `gate450`, one run each: 426 late steps of about 6000 with the node and 440 without it. These late steps
 are from the sea and the page. The plant step has 5 ms.
+
+### 8.8 The force arrows and the elevator loads (2026-12-30)
+
+`/fcs/view/loads` has the force and the moment of each part and of each strip in the frame of the part.
+The page draws one arrow for each part (key F) and fills the panel "elevator loads" from it. A script
+used both in the real page, with the plant alone, in calm water:
+
+| Craft | Force for 1 m of arrow | Fz of the elevators in the panel | Late steps | Time to publish, mean |
+| --- | --- | --- | --- | --- |
+| SiFly | 500 N | 121 N (one elevator) | 4 | 0.34 ms |
+| MiniPOC (with no controller it falls to the water) | 800 N | -34 N and -39 N | 60 | 0.35 ms |
+| POC | 50 000 N | -3667 N and -3669 N | 0 | 0.32 ms |
+
+The page gave no error and the panel refused no sample. The analysis file of the MiniPOC has 32 strips and
+six components for each strip.
+
+**Scale.** A choice, with no source: 500 N for 1 m on the SiFly, as in fcs-webgui. The force for 1 m goes as the
+square of the size of the craft and the body of the arrow goes as the size.
+
+**Time.** MiniPOC with the page at medium quality, 30 s in the sea `gate450`: 476 and 453 late steps with
+this change. Section 8.7 has 426 and 440 before it, one run each. The time to publish is the same
+(0.31 and 0.34 ms, 0.32 before). The runs do not show if the small difference is real. With the panel open, a
+larger window and a near view: 503. In the page a sample of 84 strips takes about 1.9 ms, 20 times each
+second (50 with a wet hull), also with the panel closed.

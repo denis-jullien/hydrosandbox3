@@ -22,7 +22,7 @@ describe('lift elements (the strip forces of the solver)', () => {
     const strips = stripsOfScene({
         frames: [frame('body', 'body'), frame('flap', 'surface'), frame('panel', 'surface')],
         meshes: [mesh('body', [0, 0, -1]), mesh('flap', [0]), mesh('panel', [1])],
-        lattice: { ring_corners: [...ring(0, 0.2), ...ring(0.2, 0.1)], ring_strip: [0, 1], ring_part: [0, 0], part_names: ['foil'], strip_points: [1, 0.1, 0.5, 1, 0.25, 0.5] },
+        lattice: { ring_corners: [...ring(0, 0.2), ...ring(0.2, 0.1)], ring_strip: [0, 1], ring_part: [0, 0], part_names: ['foil'], part_frames: ['body'], strip_points: [1, 0.1, 0.5, 1, 0.25, 0.5], strip_ends: [] },
     });
     // The body frame of the scene (x forward, y starboard, z down), level: forward → x, down → −y.
     const level = new Matrix4().makeBasis(new Vector3(1, 0, 0), new Vector3(0, 0, 1), new Vector3(0, -1, 0));

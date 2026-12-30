@@ -7,6 +7,7 @@ import { Matrix4, Vector3, type Object3D } from 'three';
 import type { WebGPURenderer } from 'three/webgpu';
 import type { QualityLevel } from '$lib/sim/stores/renderQuality';
 import type { CraftSceneMsg } from '$lib/vessel/scene';
+import { LOADS_TOPIC, type ViewLoadsMsg } from '$lib/vessel/viewLoads';
 import { watchTopics } from '$lib/ros/topics';
 import { BLANK_BAND, wakeBands, type BandSlot } from '$lib/sim/effects/waterHooks';
 import { get } from 'svelte/store';
@@ -26,8 +27,6 @@ export const shouldClear = (jumped: boolean, epoch: number, lastEpoch: number): 
  *  at each reset with the new epoch (hs_plant/plant_node.py `_on_reset` → `_publish_run`), so the
  *  page does not decode PlantTruth at the plant rate for it (ruling R-T11c). */
 export const EPOCH_TOPIC = '/fcs/plant/run';
-/** The strip forces of the solver (hs_interfaces/ViewLoads). */
-export const LOADS_TOPIC = '/fcs/view/loads';
 /** Each epoch of the plant to `onEpoch`; the returned stop ends the watch. */
 export const watchEpoch = (onEpoch: (epoch: number) => void): (() => void) =>
     watchTopics((t) => t === EPOCH_TOPIC, (_t, m: { epoch: number }) => onEpoch(Number(m.epoch)));
@@ -39,8 +38,6 @@ export const wakeForSpray = <T extends { ready: boolean }>(level: number, w: T |
 
 /** Stopped below 0.2 m/s for 5 / γ0 = 250 s: the field has decayed (e^{−5}); until then its waves still move. */
 export const wakeIdle = (speed: number, stoppedFor: number): boolean => speed < 0.2 && stoppedFor > 250;
-
-interface ViewLoadsMsg { stamp: { sec: number; nanosec: number }; epoch: number; strip_force_n: Float32Array; hull_lift_n?: Float32Array; hull_point_m?: Float32Array; hull_width_m?: Float32Array }
 
 export interface WakeInput {
     dt: number; boat: Vector3; velocity: Vector3; angular: Vector3; vessel: Object3D;
@@ -92,7 +89,7 @@ export class SpectralWake {
         this.build(bandsFor(quality, { workgroupStorage: get(deviceWorkgroupStorage), workgroupFFT: true }, strut), (n, lanes) => new FFT(n, lanes), false);
         this.stopLoads = watchTopics((t) => t === LOADS_TOPIC, (_t, m: ViewLoadsMsg) => {
             this.loads = { t: m.stamp.sec + m.stamp.nanosec * 1e-9, epoch: m.epoch, force: m.strip_force_n,
-                hull: m.hull_lift_n?.length && m.hull_point_m && m.hull_width_m ? { lift: m.hull_lift_n, point: m.hull_point_m, width: m.hull_width_m } : null };
+                hull: m.hull_lift_n.length ? { lift: m.hull_lift_n, point: m.hull_point_m, width: m.hull_width_m } : null };
         });
         this.stopEpoch = watchEpoch((epoch) => { this.epoch = epoch; });
     }

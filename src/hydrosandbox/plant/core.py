@@ -146,6 +146,8 @@ class StepRecord:
     - `strip_force_n`: the lattice force of every strip in the step
       (`Outputs.strip_force_n`: (S, 3), N, body axes); None at step 0 and in the record of a
       fault. `==` of two records leaves it out.
+    - `outputs`: the `Outputs` of the step, for the values that a reader asks for (`frame_loads`);
+      None at step 0 and in the record of a fault. `==` leaves it out.
     - `hulls`: the contact of each hull with the water in the step (`Outputs.hulls`), by name; empty
       for a craft with none, at step 0 and in the record of a fault. `==` leaves it out.
     - `health_lines`: the health lines of the drive and of the call of `advance` (also those of a
@@ -174,6 +176,7 @@ class StepRecord:
     command_active: bool
     notes: tuple[str, ...]
     strip_force_n: NDArray[np.float64] | None = field(default=None, compare=False, repr=False)
+    outputs: Outputs | None = field(default=None, compare=False, repr=False)
     hulls: Mapping[str, HullContact] = field(default=_NO_HULLS, compare=False, repr=False)
     ventilation: Mapping[str, UnitAir] = _NO_AIR
     air_since_s: Mapping[str, float] = _NO_TIMES
@@ -528,6 +531,7 @@ class Plant:
             command_active=active,
             notes=notes,
             strip_force_n=None if made is None else made.strip_force_n,
+            outputs=made,
             hulls=_NO_HULLS if made is None else made.hulls,
             ventilation=ventilation,
             air_since_s=MappingProxyType({name: since.get(name, state.time_s)

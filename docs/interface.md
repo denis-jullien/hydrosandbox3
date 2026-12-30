@@ -106,6 +106,7 @@ and `hs.write_params`).
   - `def foil(self, name: str, elements: str | Sequence[str], *, incidence_deg: float = 0.0, flaps: Sequence[Flap] = (), on: Joint | Mount | None = None, ends_on: Mapping[str, Foil | Strut] | None = None, end_gap_m: Mapping[str, float] | None = None, joint_gap_m: float = 1e-09, joint_angle_deg: float = 0.0) -> Foil`
   - `def strut(self, name: str, elements: str | Sequence[str], *, on: Joint | Mount | None = None, ends_on: Mapping[str, Foil | Strut] | None = None, end_gap_m: Mapping[str, float] | None = None, faired_ends: tuple[str, ...] = (), joint_gap_m: float = 1e-09, joint_angle_deg: float = 0.0) -> Strut`
 - `class Footprint(half_angle_deg: float, rays: int = 12, iterations: int = 4, max_from_vertical_deg: float = 50.0)`
+- `class FrameLoads(rotation: NDArray[np.float64], origin_m: NDArray[np.float64], part_wrench: NDArray[np.float64], strip_wrench: NDArray[np.float64])`
 - `class GateFailed(message: str, *, data: dict[str, object] | None = None)`
   - `property kind: str`
   - `def document(self) -> dict[str, object]`
@@ -197,6 +198,7 @@ and `hs.write_params`).
   - `def acceleration_of(self, quantity: Quantity) -> float`
   - `property loads: LoadsView`
   - `property strip_force_n: NDArray[np.float64]`
+  - `def frame_loads(self) -> FrameLoads`
   - `def joint_load_of(self, joint: Joint) -> JointLoad`
   - `def flap_load_of(self, flap: Flap | MovingPanel) -> FlapLoad`
 - `class OutsideFile(path: Path, sha256: str, kind: Literal['foil_file', 'solid_file', 'reference', 'hull'], parts: tuple[str, ...], references: tuple[str, ...], hulls: tuple[str, ...] = ())`
@@ -621,7 +623,7 @@ and `hs.write_params`).
 - `class Run(simulator: Simulator, trim: Trim, sea: Sea | None = None, controller_period_s: float = 0.02, controller_point_m: tuple[float, float, float] = (0.0, 0.0, 0.0), drive: Callable[[], Drive] | None = None, rest: Rest | None = None)`
   - `def start_state(self) -> State`
   - `def start_command(self) -> Command`
-- `class StepRecord(epoch: int, step: int, time_s: float, truth: Truth, actuators: Mapping[str, float], command: Mapping[str, float], drive: Mapping[str, float], samples: tuple[Sample, ...], health_lines: tuple[HealthLine, ...], command_active: bool, notes: tuple[str, ...], strip_force_n: NDArray[np.float64] | None = None, hulls: Mapping[str, HullContact] = mappingproxy({}), ventilation: Mapping[str, UnitAir] = mappingproxy({}), air_since_s: Mapping[str, float] = mappingproxy({}))`
+- `class StepRecord(epoch: int, step: int, time_s: float, truth: Truth, actuators: Mapping[str, float], command: Mapping[str, float], drive: Mapping[str, float], samples: tuple[Sample, ...], health_lines: tuple[HealthLine, ...], command_active: bool, notes: tuple[str, ...], strip_force_n: NDArray[np.float64] | None = None, outputs: Outputs | None = None, hulls: Mapping[str, HullContact] = mappingproxy({}), ventilation: Mapping[str, UnitAir] = mappingproxy({}), air_since_s: Mapping[str, float] = mappingproxy({}))`
 - `class Truth(position_ned_m: tuple[float, float, float], quaternion_wxyz: tuple[float, float, float, float], velocity_body_ms: tuple[float, float, float], rate_body_rads: tuple[float, float, float])`
 - `def checked(message: CommandMessage, *, epoch: int, now_s: float, timeout_s: float, base: Command) -> Command | Refusal`
 - `def findings_of(found: Trim | Jacobian) -> Findings`

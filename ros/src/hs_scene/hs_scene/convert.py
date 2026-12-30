@@ -66,7 +66,9 @@ def scene_msg(data: SceneData) -> CraftScene:
                              ring_strip=_array("i", lattice.ring_strip),
                              ring_part=_array("i", lattice.ring_part),
                              part_names=list(lattice.part_names),
-                             strip_points=_array("f", lattice.strip_points)),
+                             part_frames=list(lattice.part_frames),
+                             strip_points=_array("f", lattice.strip_points),
+                             strip_ends=_array("f", lattice.strip_ends)),
         controls=[SceneControl(control=c.control, thing=c.thing, kind=c.kind)
                   for c in data.controls],
         radars=[SceneRadar(name=r.name, frame=r.frame, point=_vec(r.point),
