@@ -1,9 +1,10 @@
 // The sea of the plant shared by the water, the spray and the wake field: sea.ts's sum of all
-// components, at full height near the vessel and faded out far from it, as a TSL function over a
-// uniform array, plus its CPU twin waterHeight(). NED {n}: X_n north, Y_n east; three.js → NED: X_n = −z, Y_n = +x.
+// components, at full height near the vessel and faded out far from it, as a TSL function that reads the
+// sea's grid (grid.ts, made by seaGridKernel once a frame), plus its CPU twin waterHeight(). NED {n}: X_n north, Y_n east; three.js → NED: X_n = −z, Y_n = +x.
 /* eslint-disable @typescript-eslint/no-explicit-any */
 import { Vector2, Vector4 } from 'three';
-import { Fn, If, Loop, clamp, cos, float, int, length, normalize, sin, uniform, uniformArray, vec3 } from 'three/tsl';
+import { Fn, If, Loop, Return, attributeArray, clamp, cos, float, floor, instanceIndex, int, length, max, normalize, sin, uint, uniform, uniformArray, vec2, vec3, vec4 } from 'three/tsl';
+import { MAX_SIDE, planGrid, splineShare } from './grid';
 import { SEA_ROWS, elevation, fadeWeight, heightBound, type SeaData } from './sea';
 
 /** The sea has its full height to WAVE_FULL_RADIUS (m) from the vessel, then goes linearly to zero at
@@ -11,11 +12,12 @@ import { SEA_ROWS, elevation, fadeWeight, heightBound, type SeaData } from './se
 export const WAVE_FULL_RADIUS = 45;
 export const WAVE_FADE_RADIUS = 85;
 
-// SEA_ROWS slots of vec4 (16 kB, a uniform array for the TSL sum; the spray has its own copy): for each
-// component (amplitude × its weight in the fade, k cos χ, k sin χ, its phase ψ at the vessel now).
-// The phase is made here each frame in float64, so a shader does one fetch, one cosine and one sine for
-// each component, and its float32 sum keeps its precision hours into a run and far from the origin.
-// The live slots are [0, n): in a fade the sea before, then the sea after; else the sea in use.
+// SEA_ROWS slots of vec4 (seaTexel, the spray's copy): for each component (amplitude × its weight in the
+// fade, k cos χ, k sin χ, its phase ψ at the vessel now). The phase is made here each frame in float64, so
+// a float32 sum keeps its precision hours into a run and far from the origin. The live slots are [0, n):
+// in a fade the sea before, then the sea after; else the sea in use. For the page's shaders the same
+// components are in two uniform arrays: those on the grid, with their phase at its first node, and the
+// others, which each reader sums.
 const SLOTS = SEA_ROWS;
 
 const distanceFade = (d: number): number =>
@@ -28,15 +30,25 @@ export function waterHeight(sea: SeaData, x: number, z: number, t: number, cx: n
 }
 
 export const seaTexel = new Float32Array(SLOTS * 4);
-const slots = Array.from({ length: SLOTS }, () => new Vector4());
-const seaSlots: any = uniformArray(slots, 'vec4');
+const directSlots = Array.from({ length: SLOTS }, () => new Vector4());
+const directNodes: any = uniformArray(directSlots, 'vec4');
+/** (amplitude / the spline's share, k along three's +x, k along three's +z, the phase at node (0, 0)). */
+export const gridSlots = Array.from({ length: SLOTS }, () => new Vector4());
+const gridNodes: any = uniformArray(gridSlots, 'vec4');
+const gridHeights: any = attributeArray(MAX_SIDE * MAX_SIDE, 'float');
 
 export const waveUniforms = {
     /** The vessel's world x/z of writeSea: the fade centre and the origin of the phases. */
     center: uniform(new Vector2()),
     fadeRadius: uniform(WAVE_FADE_RADIUS),
-    // Live slots (≤ SLOTS): the sum loops over [0, n) only, so a calm sea costs zero iterations.
+    // Live slots (≤ SLOTS): all, those that a reader sums, those on the grid. A calm sea has none.
     n: uniform(0, 'int'),
+    direct: uniform(0, 'int'),
+    grid: uniform(0, 'int'),
+    side: uniform(256, 'uint'),
+    cell: uniform(1),
+    /** Node (0, 0) from the vessel (three's x, z). */
+    first: uniform(new Vector2()),
 };
 
 /** The height bound of the sea in the slots (`heightBound`, m), for the spray. */
@@ -46,7 +58,18 @@ export const seaBound = { value: 0 };
 export function writeSea(sea: SeaData, t: number, cx: number, cz: number): void {
     waveUniforms.center.value.set(cx, cz);
     const weight = fadeWeight(sea, t);
-    let n = 0;
+    const plan = planGrid(sea, WAVE_FADE_RADIUS);
+    let firstX = 0, firstZ = 0;
+    if (plan) {
+        // The nodes stay on the same points of the world: what the spline leaves does not move with the boat.
+        const { side, cell } = plan.spec;
+        firstX = (Math.round(cx / cell) - side / 2) * cell - cx;
+        firstZ = (Math.round(cz / cell) - side / 2) * cell - cz;
+        waveUniforms.side.value = side;
+        waveUniforms.cell.value = cell;
+        waveUniforms.first.value.set(firstX, firstZ);
+    }
+    let n = 0, direct = 0, grid = 0;
     for (const [set, w] of [[sea.before, 1 - weight], [sea.after, weight]] as const) {
         if (w === 0) continue;
         const count = Math.min(set.amplitude.length, SLOTS - n);
@@ -57,16 +80,72 @@ export function writeSea(sea: SeaData, t: number, cx: number, cz: number): void 
             seaTexel[4 * n]     = w * set.amplitude[i];
             seaTexel[4 * n + 1] = set.kN[i];
             seaTexel[4 * n + 2] = set.kE[i];
-            seaTexel[4 * n + 3] = (set.kN[i] * -cz + set.kE[i] * cx - set.omega[i] * t + set.phase[i]) % (2 * Math.PI);
+            const psi = (set.kN[i] * -cz + set.kE[i] * cx - set.omega[i] * t + set.phase[i]) % (2 * Math.PI);
+            seaTexel[4 * n + 3] = psi;
+            if (plan && set.k[i] <= plan.kMax) {
+                const kx = set.kE[i], kz = -set.kN[i], c = plan.spec.cell;
+                gridSlots[grid++].set((w * set.amplitude[i]) / (splineShare(kx * c) * splineShare(kz * c)), kx, kz,
+                    (psi + kx * firstX + kz * firstZ) % (2 * Math.PI));
+            } else {
+                directSlots[direct++].fromArray(seaTexel, 4 * n);
+            }
         }
     }
-    for (let i = 0; i < n; i++) slots[i].fromArray(seaTexel, 4 * i);
     waveUniforms.n.value = n;
+    waveUniforms.direct.value = direct;
+    waveUniforms.grid.value = grid;
     seaBound.value = heightBound(sea);
 }
 
-// One-pass sea: returns vec3(η, ∂η/∂X_n, ∂η/∂Y_n) at three.js world xz, with the vessel-centred fade on
-// all three. The sum is sea.ts's elevation() term by term, from the vessel; the gradient is analytic.
+const RUN = 16;
+/** The heights of the grid's nodes: each invocation makes RUN nodes of a row, only within the reach of the
+ *  fade. Along the row a component is cos(ψ + iθ), made from the two nodes before: 2 cos θ · cₙ − cₙ₋₁. */
+const gridKernel = Fn(() => {
+    const u = waveUniforms;
+    const perRow = u.side.div(uint(RUN));
+    const row = instanceIndex.div(perRow).toVar(), at = instanceIndex.mod(perRow).mul(uint(RUN)).toVar();
+    const p: any = vec2(float(at), float(row)).mul(u.cell).toVar();        // from node (0, 0)
+    // The nearest point of the run to the vessel: past the reach nobody reads it.
+    const q: any = p.add(u.first), end = u.cell.mul(RUN - 1);
+    const dx = max(max(q.x, q.x.add(end).negate()), 0);
+    If(length(vec2(dx, q.y)).greaterThan(u.fadeRadius.add(u.cell.mul(3))), () => { Return(); });
+    const sums = Array.from({ length: RUN }, () => float(0).toVar());
+    Loop({ start: int(0), end: u.grid, condition: '<' }, ({ i }: { i: any }) => {
+        const c: any = gridNodes.element(i).toVar();
+        const psi = c.y.mul(p.x).add(c.z.mul(p.y)).add(c.w).toVar(), theta = c.y.mul(u.cell).toVar();
+        const twice = cos(theta).mul(2).toVar();
+        const a: any = c.x.mul(cos(psi)).toVar(), b: any = c.x.mul(cos(psi.add(theta))).toVar();
+        for (let k = 0; k < RUN; k += 2) {
+            sums[k].addAssign(a);
+            sums[k + 1].addAssign(b);
+            if (k + 2 < RUN) {
+                a.assign(twice.mul(b).sub(a));
+                b.assign(twice.mul(a).sub(b));
+            }
+        }
+    });
+    const base = row.mul(u.side).add(at).toVar();
+    sums.forEach((s, k) => gridHeights.element(base.add(uint(k))).assign(s));
+})().compute((MAX_SIDE * MAX_SIDE) / RUN);
+
+/** The grid of this frame's sea on the GPU: after writeSea, before anything of the frame reads the sea. */
+export function makeSeaGrid(renderer: { compute(node: unknown, count: number): unknown }): void {
+    if ((waveUniforms.grid.value as number) === 0) return;
+    const side = waveUniforms.side.value as number;
+    void renderer.compute(gridKernel, (side * side) / RUN);
+}
+
+/** The weights of the cubic B-spline and of its derivative (× the cell) at t in [0, 1) of a cell. */
+const spline = (t: any): { w: any; d: any } => {
+    const t2 = t.mul(t), t3 = t2.mul(t), s = t.oneMinus();
+    return {
+        w: vec4(s.mul(s).mul(s), t3.mul(3).sub(t2.mul(6)).add(4), t3.mul(-3).add(t2.mul(3)).add(t.mul(3)).add(1), t3).div(6).toVar(),
+        d: vec4(s.mul(s).mul(-0.5), t2.mul(1.5).sub(t.mul(2)), t2.mul(-1.5).add(t).add(0.5), t2.mul(0.5)).toVar(),
+    };
+};
+
+// The sea: returns vec3(η, ∂η/∂X_n, ∂η/∂Y_n) at three.js world xz, with the vessel-centred fade on all
+// three: the spline of the grid, plus the components that are not on it, from the vessel.
 export const waveSurface = Fn(([xz]: [any]) => {
     const u = waveUniforms;
     const fromVessel: any = xz.sub(u.center).toVar();
@@ -74,11 +153,25 @@ export const waveSurface = Fn(([xz]: [any]) => {
     const xN = fromVessel.y.negate().toVar(), yE = fromVessel.x.toVar();
     const acc = vec3(0, 0, 0).toVar();
     const fade = clamp(u.fadeRadius.sub(length(fromVessel)).div(u.fadeRadius.sub(WAVE_FULL_RADIUS)), 0, 1).toVar();
-    // Slots [0, n), summed only where the fade leaves something: beyond it (most of the visible water
-    // from a low camera) the sum was computed, then × 0.
+    // Only where the fade leaves something: beyond it is most of the visible water from a low camera.
     If(fade.greaterThan(0), () => {
-        Loop({ start: int(0), end: u.n, condition: '<' }, ({ i }: { i: any }) => {
-            const c: any = seaSlots.element(i).toVar();   // (a, kN, kE, ψ at the vessel)
+        If(u.grid.greaterThan(int(0)), () => {
+            const c: any = fromVessel.sub(u.first).div(u.cell).toVar(), c0: any = floor(c).toVar();
+            const x = spline(c.x.sub(c0.x)), z = spline(c.y.sub(c0.y));
+            const corner = uint(c0.y).sub(uint(1)).mul(u.side).add(uint(c0.x)).sub(uint(1)).toVar();
+            const h = float(0).toVar(), hx = float(0).toVar(), hz = float(0).toVar();
+            (['x', 'y', 'z', 'w'] as const).forEach((lane, k) => {
+                const o = corner.add(u.side.mul(uint(k))).toVar();
+                const nodes: any = vec4(...[0, 1, 2, 3].map((i) => gridHeights.element(o.add(uint(i))) as any) as [any, any, any, any]).toVar();
+                const along = nodes.dot(x.w).toVar();
+                h.addAssign(along.mul(z.w[lane]));
+                hx.addAssign(nodes.dot(x.d).mul(z.w[lane]));
+                hz.addAssign(along.mul(z.d[lane]));
+            });
+            acc.assign(vec3(h, hz.div(u.cell).negate(), hx.div(u.cell)));
+        });
+        Loop({ start: int(0), end: u.direct, condition: '<' }, ({ i }: { i: any }) => {
+            const c: any = directNodes.element(i).toVar();   // (a, kN, kE, ψ at the vessel)
             const psi = c.y.mul(xN).add(c.z.mul(yE)).add(c.w).toVar();
             // η += a cos ψ; ∂η/∂X_n −= a kN sin ψ; ∂η/∂Y_n −= a kE sin ψ.
             const s = c.x.mul(sin(psi)).negate().toVar();

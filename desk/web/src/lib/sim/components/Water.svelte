@@ -68,7 +68,7 @@
     import { mirrorEnvironment } from '$lib/sim/effects/waterReflection';
     import { makeGodotNoiseNormal } from '$lib/sim/noiseTexture';
     import { sea } from '$lib/waves/store';
-    import { macroNormal, waveSurface, waveUniforms, writeSea } from '$lib/waves/surface';
+    import { macroNormal, makeSeaGrid, waveSurface, writeSea } from '$lib/waves/surface';
     import { bandSample, detail, optics, prepassDepth, runup, trail, trailSample, trailSampleFine, wakeBands } from '$lib/sim/effects/waterHooks';
     import { FURROW_DEPTH, TILT_T } from '$lib/sim/effects/trail/params';
     import { FINE_RIPPLE_NOISE, furrowRippleNode, normalMapSlopeRms } from '$lib/sim/effects/trail/furrowShading';
@@ -459,6 +459,7 @@
             group.position.x = target.position.x;
             group.position.z = target.position.z;
             writeSea(get(sea), poseTracker.currentSimT(), group.position.x, group.position.z);
+            makeSeaGrid(ctx.renderer as never);
         }
         if (fineMesh && target && fineOn) {
             const [fx, fz] = fineTileCentre(target.position, (wakeBands.strut.on.value as number) > 0.5 ? wakeBands.forwardF64 : null, FINE_SPACING);
