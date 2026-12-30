@@ -1904,12 +1904,13 @@ class Simulator:
             else:
                 lines.extend(check.step_lines(drag, flap, run.lift_incidence, run.lift_stall))
         pods = np.zeros((count, len(items.pods), 6))
+        water = np.zeros((count, len(items.pods), 3))  # the water at each pod
         for k in range(count):
             joints = {signal: float(steps[k].get(signal, 0.0)) for signal in lay.joint_signals}
             sea = None if seas is None else seas[k]
             loads = appendage_loads(
                 items, lay.frames, velocity[k], joints, viscous, self._solve.density_kgm3,
-                sea=sea,
+                pose=None if poses is None else poses[k], sea=sea,
             )
             for row, junction in enumerate(items.junctions):
                 wrench[k, junction.part_index] += loads.junction_wrench[row]
@@ -1919,7 +1920,12 @@ class Simulator:
                 for row, waterline in enumerate(self._waterlines):
                     wrench[k, waterline.part_index] += struts.wrench[row]
                 lines.extend(struts.health_lines if settled else at_step(struts.health_lines, k))
-            pods[k] = loads.pod_wrench
+            pods[k], water[k] = loads.pod_wrench, loads.pod_water
+            if k > 0:
+                # The force of the acceleration of the body and of the water over the last step.
+                change = np.tile(velocity[k] - velocity[k - 1], (len(items.pods), 1))
+                change[:, :3] -= water[k] - water[k - 1]
+                pods[k] -= np.einsum("pij,pj->pi", loads.pod_added, change) / self._solve.dt_s
         if settled:
             return _ViscousLoads(wrench[0], strip[0], pods[0], tuple(lines))
         return _ViscousLoads(wrench, strip, pods, tuple(lines))

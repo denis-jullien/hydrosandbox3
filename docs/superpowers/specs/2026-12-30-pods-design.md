@@ -161,3 +161,20 @@ on its panels; item 5 uses the added mass, so the pressure that the foil puts on
 
 1. Panels, added mass, spheroid check. 2. Moment and viscous side force, airship checks. 3. The flow on the
 lattice, reference first, then GPU; B against C. 4. Propeller side force. 5. Step time, flights, record.
+
+## 9. Record of the build
+
+**Added mass** (step 1): spheroids L/D 4 and 6 with 48 x 24 panels: axial -0.03 %, lateral +0.45 %,
+rotation +0.2 %. Limit 2 %: passed.
+
+**Airship hulls** (step 2; `tests/data/airship_hulls.py`, `tests/sim/test_pod_hulls.py`). Computed over
+measured:
+
+| Hull | Angle, deg | Lift | Moment |
+|---|---|---|---|
+| R-101 | 5, 10, 15, 20 | 0.63, 1.03, 1.27, 1.20 | 1.08, 1.11, 1.19, 1.24 |
+| Akron | 6.4, 9.5, 12.3, 15.4, 18.4, 20.5 | 0.71, 0.80, 0.92, 0.97, 1.01, 1.03 | 1.23, 1.27, 1.30, 1.36, 1.40, 1.41 |
+
+The 20 % limit on the lift is **missed** at R-101 5 and 15 degrees and at Akron 6.4 degrees. The two small
+angles have a small lift: the reading error of the figure is about 0.01, which is 20 % of the R-101 value
+at 5 degrees. The moment is too large by 8 to 41 %, as gap 1 says. No factor was added.

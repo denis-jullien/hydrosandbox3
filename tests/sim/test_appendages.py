@@ -30,7 +30,7 @@ from hydrosandbox.sim.appendages import (
 )
 from hydrosandbox.solver.layout import layout
 from hydrosandbox.solver.sea_step import sea_steps, water_velocity
-from hydrosandbox.solver.surface import pose_of
+from hydrosandbox.solver.surface import Pose, pose_of
 
 RHO, NU = 1025.0, 1.189e-6
 FORWARD = np.array([6.0, 0.0, 0.0, 0.0, 0.0, 0.0])
@@ -234,11 +234,41 @@ def _pod_centre(pod):
     return np.array(pod.nose_m) - np.array([moment / volume, 0.0, 0.0])
 
 
+def _side_loads(vessel, items, nu, angles, pose=None):
+    """The side load of each pod by another path: the kinetic energy of the water. With `T` half of
+    `nu . A nu`, the force is `-omega x dT/dv` and the moment `-omega x dT/domega - v x dT/dv`
+    (`newman2018` section 4.13), and the viscous part is a sum over the slices of the axis."""
+    out = []
+    for item in items.pods:
+        frame = frame_tree_of(vessel).motion(item.frame, angles)
+        rotation, position = np.array(frame.rotation), np.array(frame.position_m)
+        centre = rotation @ item.point_m + position
+
+        def energy(value, rotation=rotation, centre=centre, item=item):
+            local = np.concatenate([rotation.T @ (value[:3] + np.cross(value[3:], centre)),
+                                    rotation.T @ value[3:]])
+            return 0.5 * RHO * local @ item.added @ local
+
+        slope = np.array([(energy(nu + e) - energy(nu - e)) / 2.0 for e in np.eye(6)])
+        wrench = -np.concatenate([np.cross(nu[3:], slope[:3]),
+                                  np.cross(nu[3:], slope[3:]) + np.cross(nu[:3], slope[:3])])
+        for middle, radius in zip(item.slice_m, item.slice_radius_m, strict=True):
+            point = rotation @ middle + position
+            onset = -(nu[:3] + np.cross(nu[3:], point))
+            across = onset - (onset @ rotation[:, 0]) * rotation[:, 0]
+            force = (0.5 * RHO * np.linalg.norm(across) * across * 2.0 * radius
+                     * item.length_m / 12 * 1.2 * item.eta)
+            wrench += np.concatenate([force, np.cross(point, force)])
+        out.append(wrench)
+    return np.array(out)
+
+
 def test_the_points_of_the_pod_and_the_junction_drag(minipoc):
     """M8 of the final review: the point of each pod and junction force by another path. The
     point at zero joint angles comes from the vessel (the centre of volume of the pod stations;
     the middle of the chord of the welded end of the strut, which has no twist), it is moved by
-    `FrameTree.motion` (a `Pose`), and then the force is the formula and the moment `p x F`."""
+    `FrameTree.motion` (a `Pose`), and then the force is the formula and the moment `p x F`. The
+    side load of a pod in an oblique flow is taken out (`_side_loads`)."""
     vessel, items = minipoc
     nu = np.array([6.0, 0.2, -0.28, 0.0, 0.1, 0.05])
     angles = {signal: 0.03 for signal in frame_tree_of(vessel).joint_signals()}
@@ -249,7 +279,8 @@ def test_the_points_of_the_pod_and_the_junction_drag(minipoc):
         assert end.twist_rad == 0.0
         places.append((item.frame, np.array(end.le_m) - np.array([0.5 * end.chord_m, 0.0, 0.0])))
     places += [(item.frame, _pod_centre(item.pod)) for item in items.pods]
-    wrench = np.concatenate((loads.junction_wrench, loads.pod_wrench))
+    wrench = np.concatenate((loads.junction_wrench,
+                             loads.pod_wrench - _side_loads(vessel, items, nu, angles)))
     moved = 0
     for (frame, rest), (force, moment), item in zip(
         places, wrench.reshape(-1, 2, 3), (*items.junctions, *items.pods), strict=True
@@ -266,10 +297,47 @@ def test_the_points_of_the_pod_and_the_junction_drag(minipoc):
             size = (item.wetted_m2 * _ittc(speed * item.length_m / NU)
                     * (1.0 + 1.5 * d_l**1.5 + 7.0 * d_l**3))
         want = 0.5 * RHO * speed**2 * size * onset / speed
-        np.testing.assert_allclose(force, want, rtol=1e-12)
-        np.testing.assert_allclose(moment, np.cross(point, force), rtol=1e-12, atol=1e-14)
+        np.testing.assert_allclose(force, want, rtol=1e-9)
+        np.testing.assert_allclose(moment, np.cross(point, force), rtol=1e-9, atol=1e-12)
     print(f"\n{len(places)} points, {moved} moved by a joint")
     assert moved >= 2
+
+
+def test_a_pod_in_an_oblique_flow_turns_away_from_the_flow(minipoc):
+    """The turning moment of ideal flow, `U^2 (m_side - m_axial) sin(a) cos(a)`, makes the angle of
+    attack larger: with the flow from below (heave down) the nose goes up."""
+    vessel, items = minipoc
+    angle = np.radians(2.0)
+    nu = np.array([6.0 * np.cos(angle), 0.0, 6.0 * np.sin(angle), 0.0, 0.0, 0.0])
+    angles = _zero_angles(vessel)
+    tree = frame_tree_of(vessel)
+    loads = appendage_loads(items, tree, nu, angles, _viscous(), RHO)
+    item = items.pods[0]
+    turn = RHO * (item.added[2, 2] - item.added[0, 0]) * 36.0 * np.sin(angle) * np.cos(angle)
+    drag = loads.pod_wrench[0]
+    about_centre = drag[4] - np.cross(item.point_m, drag[:3])[1]
+    viscous = _side_loads(vessel, items, nu, angles)[0]
+    want = viscous[4] - np.cross(item.point_m, viscous[:3])[1]
+    assert turn == pytest.approx(0.87, rel=0.05)
+    assert about_centre == pytest.approx(want, rel=1e-6)
+    assert about_centre > 0.8 * turn
+
+
+def test_the_part_of_a_pod_above_the_water_has_no_side_load(minipoc):
+    vessel, items = minipoc
+    angles, tree = _zero_angles(vessel), frame_tree_of(vessel)
+    nu = np.array([6.0, 0.0, 0.3, 0.0, 0.0, 0.0])
+    down = np.array([0.0, 0.0, 1.0])
+    depth = float(items.pods[0].slice_m[0, 2])
+
+    def added(z0):
+        return appendage_loads(items, tree, nu, angles, _viscous(), RHO,
+                               pose=Pose(z0, down)).pod_added[0, 2, 2]
+
+    full = appendage_loads(items, tree, nu, angles, _viscous(), RHO).pod_added[0, 2, 2]
+    assert added(1.0) == pytest.approx(full)
+    assert added(-depth) == pytest.approx(0.5 * full)
+    assert added(-depth - 1.0) == 0.0
 
 
 def test_the_kitefoil_has_no_junction_and_one_pod(kitefoil):

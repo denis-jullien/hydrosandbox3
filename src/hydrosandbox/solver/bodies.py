@@ -143,7 +143,8 @@ def body_of(stations: tuple[tuple[float, float], ...]) -> Body:
     # 0.5 and misses the curvature: 4 % too much added mass with 24 panels around.
     np.fill_diagonal(through, 0.0)
     np.fill_diagonal(through, 1.0 - (areas @ through) / areas)
-    factors = lu_factor(through)
+    lu, pivot = lu_factor(through)
+    factors = np.asarray(lu, dtype=np.float64), np.asarray(pivot, dtype=np.int32)
     for array in (corners, centres, normals, areas, centre, *factors):
         array.setflags(write=False)
     return Body(corners, centres, normals, areas, volume, centre, length, factors)

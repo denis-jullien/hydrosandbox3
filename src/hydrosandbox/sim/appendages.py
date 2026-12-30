@@ -20,7 +20,15 @@ The captive and prescribed results, the trim (its rows), `linearize` (each diffe
   `C_D = C_F (1 + 1.5 (d/l)^1.5 + 7 (d/l)^3)` on the wetted area. `C_F` is the ITTC 57 line
   (tripped) or the Prandtl-Schlichting transition line (free), the lines of `walree1999`
   section 2.7. The Reynolds number is `|V| l / nu`. The wetted area is that of the surface of
-  revolution of the stations (frusta). There is no cross-flow term.
+  revolution of the stations (frusta).
+- Pod in an oblique flow (pods design, items 5, 6 and 8; `_pod_side`): the force of ideal flow on
+  a rigid body from its added mass (`newman2018` section 4.13; `bodies.added_mass`), which is a
+  turning moment in a steady flow, and the viscous side force of `allen1951` eq. 1 on each slice
+  of the axis, `2 eta c_dc r q sin(a)^2` for each metre. The force of an acceleration is not in
+  the wrench: `AppendageLoads.pod_added` has the added mass of each pod, and the caller adds it to
+  the matrix that it solves. A part above the plane has neither. The measured moment of two
+  airship hulls is 70 to 80 % of that of ideal flow (`allen1951` fig. 2 and 7); there is no
+  factor for it (Denis, 2026-12-30).
 - Strut drag at the waterline (free-surface design 5.6; `strut_loads`, only with a pose, that is
   with `free_surface` not `"none"`): on each strut that the plane crosses, the spray drag of
   `walree1999` eq. 2.111 and the wave drag of eq. 2.112 (`strut_waterline_drag`), with `t` the
@@ -41,6 +49,7 @@ from typing import NamedTuple
 import numpy as np
 from numpy.typing import NDArray
 
+from hydrosandbox._cross import cross
 from hydrosandbox.definition.craft import Craft
 from hydrosandbox.definition.frames import FrameTree
 from hydrosandbox.definition.parts import Pod, Strut, frame_of
@@ -49,6 +58,7 @@ from hydrosandbox.health import HealthLine, Kind
 from hydrosandbox.mesh.mesh import Mesh
 from hydrosandbox.mesh.solve import Solve
 from hydrosandbox.sim.statics import G_MS2
+from hydrosandbox.solver.bodies import Body, added_mass, body_of
 from hydrosandbox.solver.layout import Layout
 from hydrosandbox.solver.reference.step import onset_of_body
 from hydrosandbox.solver.sea_step import SeaStep, water_velocity
@@ -59,6 +69,17 @@ THIN_STRUT = 0.054
 """Below this `t/c` the junction formula is negative (design 19.36)."""
 
 _Array = NDArray[np.float64]
+
+CROSS_FLOW_DRAG = 1.2
+"""`c_dc` of a circular cylinder below the critical Reynolds number (`allen1951`: it also agrees
+better with the hull of the Akron above that number, fig. 7)."""
+
+CROSS_FLOW_LENGTH = ((1.0, 2.0, 5.0, 10.0, 20.0, 40.0), (0.53, 0.57, 0.62, 0.68, 0.76, 0.82))
+"""`eta` against length / diameter: the drag of a cylinder of finite length over that of an
+infinite one (`allen1951` fig. 14, the points on its curve)."""
+
+POD_SLICES = 12
+"""The slices of a pod axis with a side force and a wet part each (a choice)."""
 
 
 TRIPPED_FLOOR_RE = 1.0e4
@@ -197,7 +218,10 @@ class JunctionItem:
 class PodItem:
     """One pod. `point_m` (3,) is its centre of volume, body axes at zero joint angles.
     `slender` is `d/l` and `factor` is `1 + 1.5 (d/l)^1.5 + 7 (d/l)^3` (`walree1999` eq. 2.116):
-    constants of the build."""
+    constants of the build. `body` is its net of panels, `added` (6, 6) the added mass about
+    `point_m` for a water density of 1, and `eta` that of `CROSS_FLOW_LENGTH`. The slices of the
+    axis: `slice_m` (N, 3) the middles in body axes at zero joint angles, `slice_radius_m` (N,),
+    `slice_length_m` and `slice_share` (N,), the part of the volume in each."""
 
     pod: Pod
     point_m: _Array
@@ -207,6 +231,22 @@ class PodItem:
     diameter_m: float
     slender: float
     factor: float
+    body: Body
+    added: _Array
+    eta: float
+    slice_m: _Array
+    slice_radius_m: _Array
+    slice_length_m: float
+    slice_share: _Array
+
+    def wet_share(self, rotation: _Array, position: _Array, pose: Pose | None) -> _Array:
+        """The wet part (N,) of the section of each slice, 1 with no plane: the part of a circle
+        below the plane."""
+        if pose is None:
+            return np.ones(len(self.slice_m))
+        depth = pose.z0_m + (self.slice_m @ rotation.T + position) @ pose.down
+        s = np.clip(depth / self.slice_radius_m, -1.0, 1.0)
+        return 0.5 + (np.arcsin(s) + s * np.sqrt(1.0 - s * s)) / np.pi
 
 
 @dataclass(frozen=True, eq=False)
@@ -248,11 +288,16 @@ class Appendages:
 
 class AppendageLoads(NamedTuple):
     """The wrenches (force, moment) in body axes: `junction_wrench` (J, 6), `pod_wrench` (P, 6)
-    and their sum `total` (6,)."""
+    and their sum `total` (6,). `pod_added` (P, 6, 6): the added mass of the wet part of each pod
+    about the body origin, body axes. `pod_water` (P, 3): the velocity of the water at each pod,
+    body axes (zeros with no sea). The force of an acceleration `a` of the body is not in
+    `pod_wrench`: it is `-pod_added @ (a - d(pod_water)/dt)`."""
 
     junction_wrench: _Array
     pod_wrench: _Array
     total: _Array
+    pod_added: _Array
+    pod_water: _Array
 
 
 class StrutLoads(NamedTuple):
@@ -272,6 +317,36 @@ def _wetted_m2(stations: tuple[tuple[float, float], ...]) -> float:
     for (x0, r0), (x1, r1) in pairwise(stations):
         area += np.pi * (r0 + r1) * float(np.hypot(x1 - x0, r1 - r0))
     return float(area)
+
+
+def pod_item(pod: Pod, centre_m: _Array) -> PodItem:
+    """The item of `pod`, with its centre of volume `centre_m` in body axes at zero joint
+    angles."""
+    stations = pod.stations
+    length = stations[-1][0] - stations[0][0]
+    diameter = 2.0 * max(radius for _, radius in stations)
+    slender = diameter / length
+    body = body_of(stations)
+    cut = np.linspace(stations[0][0], stations[-1][0], POD_SLICES + 1)
+    middle = 0.5 * (cut[1:] + cut[:-1])
+    radius = np.interp(middle, *np.array(stations).T)
+    return PodItem(
+        pod=pod,
+        point_m=centre_m,
+        frame=frame_of(pod),
+        wetted_m2=_wetted_m2(stations),
+        length_m=length,
+        diameter_m=diameter,
+        slender=slender,
+        factor=1.0 + 1.5 * slender**1.5 + 7.0 * slender**3,
+        body=body,
+        added=added_mass(body),
+        eta=float(np.interp(1.0 / slender, *CROSS_FLOW_LENGTH)),
+        slice_m=np.array(pod.nose_m) - np.outer(middle, [1.0, 0.0, 0.0]),
+        slice_radius_m=radius,
+        slice_length_m=length / POD_SLICES,
+        slice_share=radius**2 / float(np.sum(radius**2)),
+    )
 
 
 def appendages(craft: Craft, mesh: Mesh, lay: Layout) -> Appendages:
@@ -318,22 +393,7 @@ def appendages(craft: Craft, mesh: Mesh, lay: Layout) -> Appendages:
         pod = craft.part(name)
         if not isinstance(pod, Pod):
             continue
-        stations = pod.stations
-        length = stations[-1][0] - stations[0][0]
-        diameter = 2.0 * max(radius for _, radius in stations)
-        slender = diameter / length
-        pods.append(
-            PodItem(
-                pod=pod,
-                point_m=mesh.lofts[pod.name].centroid_m(),
-                frame=frame_of(pod),
-                wetted_m2=_wetted_m2(stations),
-                length_m=length,
-                diameter_m=diameter,
-                slender=slender,
-                factor=1.0 + 1.5 * slender**1.5 + 7.0 * slender**3,
-            )
-        )
+        pods.append(pod_item(pod, mesh.lofts[pod.name].centroid_m()))
     return Appendages(tuple(junctions), tuple(pods), tuple(notes))
 
 
@@ -460,6 +520,35 @@ def _wrench(point: _Array, onset: _Array, drag: float, speed: float) -> _Array:
     return Wrench._at(drag * onset / speed, point).as_array()
 
 
+def _pod_side(item: PodItem, rotation: _Array, position: _Array, nu: _Array, density: float,
+              pose: Pose | None) -> tuple[_Array, _Array]:
+    """The wrench (6,) of a pod in an oblique flow and its added mass (6, 6), about the body
+    origin, body axes (module docstring). `nu` (6,): the body velocity relative to the water."""
+    wet = item.wet_share(rotation, position, pose)
+    share = float(wet @ item.slice_share)
+    if share == 0.0:
+        return np.zeros(6), np.zeros((6, 6))
+    x, y, z = (rotation @ item.point_m + position).tolist()
+    # The velocity of the centre and the turn rate in pod axes, from `nu`.
+    to_pod = np.zeros((6, 6))
+    to_pod[:3, :3] = to_pod[3:, 3:] = rotation.T
+    to_pod[:3, 3:] = rotation.T @ np.array([[0.0, z, -y], [-z, 0.0, x], [y, -x, 0.0]])
+    added = density * share * (to_pod.T @ item.added @ to_pod)
+    momentum = added @ nu
+    push, turn = momentum[:3], momentum[3:]
+    wrench = -np.concatenate([cross(nu[3:], push), cross(nu[3:], turn) + cross(nu[:3], push)])
+    points = item.slice_m @ rotation.T + position
+    axis = rotation[:, 0]
+    onset = onset_of_body(nu, points)
+    across = onset - (onset @ axis)[:, None] * axis
+    size = (item.eta * CROSS_FLOW_DRAG * density * item.slice_length_m
+            * item.slice_radius_m * wet * np.sqrt(np.sum(across * across, axis=1)))
+    force = size[:, None] * across
+    wrench[:3] += force.sum(axis=0)
+    wrench[3:] += cross(points, force).sum(axis=0)
+    return wrench, added
+
+
 def appendage_loads(
     items: Appendages,
     frames: FrameTree,
@@ -469,6 +558,7 @@ def appendage_loads(
     density_kgm3: float,
     poses: Mapping[Frame, tuple[_Array, _Array]] | None = None,
     *,
+    pose: Pose | None = None,
     sea: SeaStep | None = None,
 ) -> AppendageLoads:
     """The wrenches of the junction and pod items for the body velocity `nu` (6,) and the joint
@@ -476,7 +566,8 @@ def appendage_loads(
 
     `solve` gives the transition setting and the viscosity. A point with
     `|V| = 0` gives no force. `poses`: the motion of the frames at `angles`
-    (`advance.StepTable.poses`), or None to compute it with `frames`.
+    (`advance.StepTable.poses`), or None to compute it with `frames`. `pose`: the plane of the
+    water, or None (each pod wet in full): the part of a pod above it has no side load.
 
     `sea`: the sea of the step, or None for calm water. In a sea the onset at a point is
     the onset of the body motion plus the water velocity of the sea at that point (a relative
@@ -505,7 +596,15 @@ def appendage_loads(
         drag = 0.5 * density_kgm3 * speed**2 * item.thickness_m**2 * item.coefficient
         junction[row] = _wrench(point, onset, drag, speed)
     pod = np.zeros((len(items.pods), 6))
+    added = np.zeros((len(items.pods), 6, 6))
+    pod_water = (np.zeros((len(items.pods), 3)) if water is None
+                 else np.asarray(water[len(junction_points):], dtype=np.float64))
     for row, item in enumerate(items.pods):
+        relative = nu.copy()
+        relative[:3] -= pod_water[row]
+        side, added[row] = _pod_side(item, *_motion(frames, item.frame, angles, motions, poses),
+                                     relative, density_kgm3, pose)
+        pod[row] = side
         point = pod_points[row]
         onset = onset_of_body(nu, point)
         if water is not None:
@@ -515,8 +614,8 @@ def appendage_loads(
             continue
         re = speed * item.length_m / solve.viscosity_m2s
         drag = 0.5 * density_kgm3 * speed**2 * item.wetted_m2 * line(re) * item.factor
-        pod[row] = _wrench(point, onset, drag, speed)
-    return AppendageLoads(junction, pod, junction.sum(axis=0) + pod.sum(axis=0))
+        pod[row] += _wrench(point, onset, drag, speed)
+    return AppendageLoads(junction, pod, junction.sum(axis=0) + pod.sum(axis=0), added, pod_water)
 
 
 def strut_loads(

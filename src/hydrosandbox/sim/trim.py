@@ -465,7 +465,7 @@ def terms_of(
     if context.drag_solve is not None and context.appendages is not None:
         appendages = appendage_loads(
             context.appendages, context.frames, nu, joints, context.drag_solve,
-            context.density_kgm3, poses, sea=sea,
+            context.density_kgm3, poses, pose=pose, sea=sea,
         )
         if pose is not None:
             struts = strut_loads(context.waterlines, context.frames, nu, joints,

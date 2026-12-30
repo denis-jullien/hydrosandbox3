@@ -317,8 +317,12 @@ def test_the_loads_of_a_step_add_up(name: str, request: pytest.FixtureRequest) -
                                       _density(craft))
             + np.array([push.get(row, 0.0) for row in ROW_ORDER])
         )
+        # The added mass of the pods is in the wrench of each pod, at the acceleration of the step
+        # (pods design, item 5), so the inertia of the hand sum is that of the lattice.
+        terms = appendage_loads(items, lay.frames, nu, joints, record, _density(craft))
+        pod_added = terms.pod_added.sum(axis=0)
         hand = body.body_update(
-            mass=mass, inertia=state.step_inertia.matrix, momentum_before=mass @ nu,
+            mass=mass, inertia=state.step_inertia.matrix - pod_added, momentum_before=mass @ nu,
             relative_now=np.zeros(6), nu=nu, accel_before=accel_before, wrench=wrench, held=(),
             dt_s=sim.solve.dt_s,
         )
@@ -330,7 +334,6 @@ def test_the_loads_of_a_step_add_up(name: str, request: pytest.FixtureRequest) -
         # junction force; the GPU engine sums the strips in fp32, so the band is 1e-5 N (a call
         # of this test; the change of the junction force in one step after the kick is about
         # 1e-4 N).
-        terms = appendage_loads(items, lay.frames, nu, joints, record, _density(craft))
         for row, item in enumerate(items.junctions):
             loads = out.loads.of(item.part)
             np.testing.assert_allclose(
@@ -338,8 +341,8 @@ def test_the_loads_of_a_step_add_up(name: str, request: pytest.FixtureRequest) -
                 terms.junction_wrench[row, :3], rtol=0, atol=1e-5,
             )
         junction = terms.junction_wrench.sum(axis=0)
-        np.testing.assert_allclose(pod_wrench, terms.pod_wrench.sum(axis=0), rtol=1e-12,
-                                   atol=1e-12)
+        np.testing.assert_allclose(pod_wrench, terms.pod_wrench.sum(axis=0) - pod_added @ got,
+                                   rtol=1e-9, atol=1e-9)
         if recorded:
             for prop in props:
                 assert out[prop.speed] == speeds[prop.speed]

@@ -635,6 +635,10 @@ class State:
         self._faulted: HealthLine | None = None
         self._k = _matrix(np.zeros((6, 6)))
         self._ma = _matrix(np.zeros((6, 6)))
+        # The added mass of the pods (6, 6) at the last measurement or step, and the water at each
+        # pod in the last step (P, 3), None before the first one (pods design, item 5).
+        self._pods = np.zeros((6, 6))
+        self._pod_water: NDArray[np.float64] | None = None
         self._sensors: SuiteState | None = None
         self._hulls: FlightHulls | None = None
         self._hull_step: HullStep | None = None
@@ -678,13 +682,14 @@ class State:
 
     @property
     def step_inertia(self) -> WrenchMatrix:
-        """`K`, the whole inertia of one step (kg, kg m, kg m2)."""
-        return self._k
+        """`K`, the whole inertia of one step (kg, kg m, kg m2), with the added mass of the
+        pods."""
+        return _matrix(self._k.matrix + self._pods)
 
     @property
     def mass_added(self) -> WrenchMatrix:
-        """`Ma`, the part of `K` that needs an acceleration."""
-        return self._ma
+        """`Ma`, the part of `K` that needs an acceleration, with the added mass of the pods."""
+        return _matrix(self._ma.matrix + self._pods)
 
     @property
     def faulted(self) -> bool:
@@ -765,6 +770,7 @@ class State:
         out._places, out._mass_speeds = self._places.copy(), self._mass_speeds.copy()
         out._time_s, out._steps, out._faulted = self._time_s, self._steps, self._faulted
         out._k, out._ma = self._k, self._ma
+        out._pods, out._pod_water = self._pods, self._pod_water
         out._sensors = None if self._sensors is None else self._sensors.copy()
         out._hulls, out._hull_step = self._hulls, self._hull_step
         out._straight, out._air, out._loss = self._straight, self._air, self._loss
@@ -1380,6 +1386,9 @@ def measure_inertia(state: State) -> None:
         k_matrix[:, j] = -(plus[0] - minus[0]) * scale
         ma_matrix[:, j] = -((plus[0] - minus[0]) - (plus[1] - minus[1])) * scale
     state._k, state._ma = _matrix(k_matrix), _matrix(ma_matrix)
+    found = terms_of(context, own, state._angles, state._speeds, pose=pose).appendages
+    if found is not None:
+        state._pods = found.pod_added.sum(axis=0)
 
 
 # One step
@@ -1528,7 +1537,7 @@ def _no_step(state: State, health_lines: tuple[HealthLine, ...], flow_step_s: fl
         step=state._steps,
         held_wrench=_ZERO_WRENCH,
         mass_rigid=_matrix(state._table.mass_matrix(state._places)),
-        mass_added=state._ma,
+        mass_added=state.mass_added,
         health_lines=health_lines,
         flow_step_s=flow_step_s,
         stepped=False,
@@ -1753,7 +1762,8 @@ def advance(
             flow_s, sea_out)
     part_wrench = np.asarray(flow.part_wrench, dtype=np.float64)
     flow_wrench = part_wrench.sum(axis=0)
-    viscous = strip_drag = pod_wrench = flap_section_nm = None
+    viscous = strip_drag = flap_section_nm = None
+    pod_wrench: NDArray[np.float64] | None = None
     table_lines: tuple[HealthLine, ...] = ()
     if terms is not None:
         # Design 19.36, "Where the terms enter": the section drag of the engine step, then the
@@ -1784,7 +1794,6 @@ def advance(
             np.add.at(viscous, table.junction_parts, terms.appendages.junction_wrench)
             if terms.struts is not None:  # the strut drag at the waterline (design 5.6)
                 np.add.at(viscous, table.waterline_parts, terms.struts.wrench)
-            pod_wrench = terms.appendages.pod_wrench
         strut_lines = () if terms.struts is None else terms.struts.health_lines
         table_lines = (*table_lines, *strut_lines, *terms.health_lines)
     if sea_line is not None:
@@ -1807,6 +1816,17 @@ def advance(
         # the last acceleration too, so that part goes out of the wrench here.
         inertia = inertia + hull_step.added
         wrench = wrench + hull_step.wrench - hull_step.added @ state._accel
+    pods = None if terms is None else terms.appendages
+    pod_added, pod_push = np.zeros((6, 6)), np.zeros((0, 6))
+    if pods is not None:
+        # The added mass of the pods, as the hulls: its force `-added @ (a - dw/dt)` is not in the
+        # wrench of the terms, with `w` the water at the pod in body axes.
+        pod_added = pods.pod_added.sum(axis=0)
+        inertia = inertia + pod_added
+        wrench = wrench - pod_added @ state._accel
+        was = pods.pod_water if state._pod_water is None else state._pod_water
+        pod_push = np.einsum("pij,pj->pi", pods.pod_added[:, :, :3], pods.pod_water - was) / dt
+        wrench = wrench + pod_push.sum(axis=0)
     step = body_step(
         mass=mass, inertia=inertia, momentum_before=state._momentum,
         relative_now=relative, nu=state._nu, accel_before=state._accel, wrench=wrench,
@@ -1842,6 +1862,9 @@ def advance(
     state._time_s = number * dt
     state._steps = number
     state._hull_step = hull_step
+    if pods is not None:
+        state._pods, state._pod_water = pod_added, pods.pod_water
+        pod_wrench = pods.pod_wrench + pod_push - pods.pod_added @ step.accel
     if air_state is not None and not straight:
         air_state = replace(air_state, last=flow, wet=wet_step)
     state._air, state._wet_flow, state._loss = air_state, wet_flow, loss_state
@@ -1851,7 +1874,7 @@ def advance(
         held_wrench=MappingProxyType(dict(zip(ROW_ORDER, map(float, step.held_wrench),
                                               strict=True))),
         mass_rigid=_matrix(mass),
-        mass_added=state._ma,
+        mass_added=state.mass_added,
         health_lines=(*step_lines, *notes),
         flow_step_s=flow_s,
         stepped=True,
