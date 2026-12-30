@@ -1223,7 +1223,9 @@ def drive(side: str, y_m: float) -> tuple[hs.Propeller, hs.Pod]:
 ```
 
 - `hs.OpenWater.read(path)` reads the columns `J`, `KT` and `KQ` (or `10KQ`) of a CSV file and
-  fits a cubic in `J` to each. A relative path is read from the folder of the craft file.
+  fits a cubic in `J` to each. A relative path is read from the folder of the craft file. The
+  propeller gives a thrust along its axis only: its side force in water that comes at an angle is
+  left out.
 - `hs.Pod(name, nose_m, stations)` is a body of revolution: each station is a distance from the
   nose, aft, and a radius, in metres. With the section tables a pod has its axial drag, the added
   mass and the turning moment of its shape, and a viscous side force. It also changes the flow at

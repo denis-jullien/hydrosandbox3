@@ -28,6 +28,9 @@ record, with the constants of its hub and axis. `propeller_loads` gives their lo
   gives the two: turbines and diesel engines). Not modelled: the inertia of the shaft, the
   friction, a change of the torque limit with the speed. The speed state of the actuator stays
   the reference of the drive: it is not lowered.
+- The side force of a propeller in water that comes at an angle (`lewandowski2004` eq. 3.94) is
+  left out: a decision of Denis (2026-12-30), with its reasons in section 9 of
+  `docs/superpowers/specs/2026-12-30-pods-design.md`.
 - The torque is not applied to the craft: the definition has no direction of rotation.
 - The thrust is not in the load of a joint that carries the propeller (`advance.JointLoad`; a
   limit of this build, ruling F13 of the plan `2026-11-27-force-balance`).

@@ -1693,8 +1693,14 @@ The limits of 19.36:
   direction of rotation). The motor limits have no inertia of the shaft, and the torque limit does
   not change with the speed. A stopped propeller gives no thrust and a line; a propeller that turns
   backward is out of the range.
-- A pod has a drag along the onset only: no side force, no moment and no added mass. The pod
-  formula is for an axial flow; the junction formula is for aircraft junctions with no fairing.
+- The side force of a propeller in water that comes at an angle is left out (Denis, 2026-12-30).
+  It is 0.7 % of the foil loads or less on the MiniPOC, the POC and the SiFly. It needs the flow of
+  the foils at the hub: with the motion of the boat only, its sign is wrong on the POC in pitch. The
+  equation, the values and what a build needs are in section 9 of `docs/superpowers/specs/2026-12-30-pods-design.md`.
+- A pod has its drag along the axis, the added mass and the turning moment of its shape, a viscous
+  side force, and an effect on the flow at the foils and the struts (same design). The pressure of
+  the foils on the pod is not in its load. The formula of the pod drag is for an axial flow; the
+  junction formula is for aircraft junctions with no fairing.
 - The wake fraction and the thrust deduction of the typed MiniPOC are 0 (the craft file takes a
   wake fraction of 0.09 since 2026-12-07). The struts are wet over their full span.
 - The cubic of the MiniPOC propeller is within the fit band of the design (0.19 % of the largest

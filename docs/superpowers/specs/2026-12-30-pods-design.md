@@ -157,7 +157,8 @@ on its panels; item 5 uses the added mass, so the pressure that the foil puts on
 2. No factor on the turning moment (recommended), or 0.75 as a mean of the airship tests.
 3. The wake fractions stay (recommended). Does the CFD of the POC propeller have the torpedo in it? If it
    does not, 0.07 is a better value than 0.02 for the POC.
-4. The side force of the propeller in the same build (recommended: it is small and cheap).
+4. The side force of the propeller in the same build (recommended: it is small and cheap). **Changed: Denis
+   decided on 2026-12-30, after the build, to leave it out (section 9).**
 
 ## 8. Order of the build
 
@@ -206,7 +207,7 @@ at 5 degrees. The moment is too large by 8 to 41 %, as gap 1 says. No factor was
   0.10: passed). POC 2.630 -> 2.787 ms (+0.157, limit 0.15: **missed** by 0.007 ms).
 - The build of a boat takes 0.5 s more for the bodies and 0.5 to 3.2 s for the tables.
 
-**Propeller side force: not built.** The angle of the water at the hub needs the flow of the foils there:
+**Propeller side force: left out (decision of Denis, 2026-12-30).** The equation is item 7 of the build. The angle of the water at the hub needs the flow of the foils there:
 
 | Boat | Force for 1 degree, each | Angle from the foils | Force of one propeller with it, against all foil loads |
 |---|---|---|---|
@@ -221,6 +222,8 @@ at 5 degrees. The moment is too large by 8 to 41 %, as gap 1 says. No factor was
   trim and `linearize`. The POC step is already at its limit.
 - The hub of the MiniPOC is on the tail point of its pod, where the flow of the panels has no meaning.
 - Decision 4 said "small and cheap". It is small, but not cheap.
+- No measured case of a propeller behind a pod in oblique flow was found, so a build could not be checked.
+- Look at this again if a boat has a larger propeller for its foils, or if such a measurement is found.
 
 **Before and after, in flight** (the loads and the flow of the pods against main 4c448f76).
 
