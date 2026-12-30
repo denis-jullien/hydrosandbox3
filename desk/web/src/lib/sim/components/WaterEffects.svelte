@@ -37,7 +37,7 @@
     import { MAX_EMITTERS, SPRAY_BUDGET, sprayRate } from '$lib/sim/effects/sprayMath';
     import { EmissionHistory, INLINE_LAUNCH, feedHistories, spawnGrid } from '$lib/sim/effects/sheet';
     import { HullMap, hullTriangles, vesselPose } from '$lib/sim/effects/hullMap';
-    import { FluidSim, SIDE_FLOATS, checkDevice, resumed, sheetLayers, withValidation } from '$lib/sim/effects/fluid/fluid';
+    import { FluidSim, SIDE_FLOATS, checkDevice, resumed, sheetLayers, sprayD, withValidation } from '$lib/sim/effects/fluid/fluid';
     import { SpectralWake, wakeForSpray } from '$lib/sim/effects/wake/wake';
     import { hullWet } from '$lib/sim/effects/wake/forcing';
     import { RHO } from '$lib/sim/effects/wake/params';
@@ -151,12 +151,15 @@
         fluid?.dispose();
         fluid = null;
     }
+    /** The chords of the vessel's struts: they set the size of the spray's particles (sprayD). */
+    let strutChords = $state.raw<readonly number[]>([]);
+    const spacing = $derived(sprayD(strutChords, SPRAY_BUDGET[$renderQuality] || 1));
     $effect(() => {
         const budget = SPRAY_BUDGET[$renderQuality];
         disposeFluid();
         if (budget === 0 || dropped.has('spray')) return;
         try {
-            fluid = new FluidSim(budget);
+            fluid = new FluidSim(budget, spacing);
             surface = new FluidSurface(fluid, untrack(() => atmosphere).illuminanceAt as Illuminance);
             fluidComposite.surface = surface;       // the render pipeline composites it (on / off by a uniform)
         } catch (e) {
@@ -313,6 +316,7 @@
             if (n >= 2 && (n !== meshCount || !emitters?.attachedTo(t))) {
                 meshCount = n;
                 emitters = new Emitters(t);
+                strutChords = emitters.strutChords();
                 histories.length = 0;
                 // The hull as the spray sees it.
                 const built = hullTriangles(t);

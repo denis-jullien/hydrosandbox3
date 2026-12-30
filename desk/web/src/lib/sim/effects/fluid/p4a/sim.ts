@@ -73,16 +73,20 @@ export function calibrate(d: number, rho0: number): { mass: number; denomRest: n
 /** The spectral wake's height bound (m): a hull-borne wake stays well under it. */
 export const WAKE_BOUND = 0.5;
 
-/** The longest sub-step (s): the surface tension is an explicit force, and above it the sheet starts to
+/** The longest sub-step (s) of 5 mm particles: the surface tension is an explicit force, and above it the sheet starts to
  *  oscillate (`desk/scripts/spray_bench.py`; at 60 frames/s a sub-step is 1/240 s, also when a frame is a
  *  little late). It does not
  *  depend on the speed of the spray: the particles of a sheet move together. */
 export const SUBSTEP_S = 1 / 200;
-export const substepsFor = (frameDt: number): number => Math.max(1, Math.ceil(frameDt / SUBSTEP_S - 1e-6));
+/** That of particles with the spacing `d` (m): time goes as the root of length (Froude), so a sheet of
+ *  large particles moves as the small one. With the step of the small ones a correction, which goes as d,
+ *  gave a speed that threw large particles out of the sheet. */
+export const substepOf = (d: number): number => SUBSTEP_S * Math.sqrt(d / DEFAULTS.spacing);
+export const substepsFor = (frameDt: number, d = DEFAULTS.spacing): number => Math.max(1, Math.ceil(frameDt / substepOf(d) - 1e-6));
 
 /** The share of the density correction in a sub-step of `dt`: a correction Δ gives the speed Δ / dt, so in a
  *  very short step it threw the particles out. As a force it goes as dt². */
-export const correctionShare = (dt: number): number => Math.min(1, (dt / SUBSTEP_S) ** 2);
+export const correctionShare = (dt: number, d = DEFAULTS.spacing): number => Math.min(1, (dt / substepOf(d)) ** 2);
 
 /** The hash table's size for this frame: a power of two at least twice the live and new particles,
  *  between 4096 and the allocated `max`. Any size hashes correctly (a smaller table only collides
@@ -161,6 +165,10 @@ export class P4ASim {
     readonly nCells = 1 << 18;
     readonly params: P4AParams;
     readonly mass: number;
+    /** The water (kg) that a landing particle gives to the wave solver and to the trail: its area of a layer
+     *  as thick as that of the small particles. The sheet has two layers at each spacing, so with its own
+     *  mass a large particle gave the water of a sheet that is too thick. */
+    readonly landingMass: number;
     private readonly denomRest: number;
     private readonly dev: GPUDevice;
     private readonly buf: Record<string, GPUBuffer> = {};
@@ -189,6 +197,7 @@ export class P4ASim {
         this.params = { ...DEFAULTS, ...params };
         const cal = calibrate(this.params.spacing, this.params.rho0);
         this.mass = cal.mass;
+        this.landingMass = (cal.mass * DEFAULTS.spacing) / this.params.spacing;
         this.denomRest = cal.denomRest;
         const make = (name: string, src: string) => {
             const module = device.createShaderModule({ code: S.prelude + src.replace(/SPAWN_K/g, `${SPAWN_K_WGSL}u`).replace(/SPAWN_A0/g, `${SPAWN_A0.toFixed(6)}`)
@@ -331,14 +340,14 @@ export class P4ASim {
         F[4] = -45 / (Math.PI * h ** 6); F[5] = p.gravity; F[6] = this.mass; F[7] = p.rho0;
         F[8] = 1 / p.rho0; F[9] = Math.max(1e-9, p.cfmEpsilonRel * this.denomRest); F[10] = p.xsphC; F[11] = p.omega;
         F[12] = dt > 0 ? 1 / dt : 0; F[13] = this.mass / p.rho0; F[14] = p.surfaceTensionK; F[15] = 32 / (Math.PI * h ** 9);
-        F[16] = h ** 6 / 64; F[18] = p.maxAge; F[19] = frameDt;
+        F[16] = h ** 6 / 64; F[17] = this.landingMass; F[18] = p.maxAge; F[19] = frameDt;
         U[20] = this.cap; U[21] = this.cells; U[22] = nEmit; U[23] = this.tick;
         const rq = p.sCorrDq * h, wq = poly6 * (h * h - rq * rq) ** 3;
         F[24] = p.sCorrK / (this.denomRest * Math.max(1, p.iterations)); F[25] = wq > 0 ? 1 / wq : 0; F[26] = d; F[27] = this.hull ? 1 : 0;
         F[28] = this.hull?.x0 ?? 0; F[29] = this.hull?.z0 ?? 0; F[30] = this.hull?.cell ?? 1; F[31] = 160;
         F.set(this.toBoat, 32);
         F.set(this.toWorld, 48);
-        F[64] = shift[0]; F[65] = shift[1]; F[66] = shift[2]; F[67] = correctionShare(dt); F[69] = this.nEmitters; F[70] = this.prevCells;
+        F[64] = shift[0]; F[65] = shift[1]; F[66] = shift[2]; F[67] = correctionShare(dt, d); F[69] = this.nEmitters; F[70] = this.prevCells;
         F.set(this.wave, 72);
         if (this.wakeH[3] > 0 || this.wakeH[7] > 0) F[74] += WAKE_BOUND;   // wave0.z: the wake raises the bound
         F.set(this.wake, 84);
@@ -369,7 +378,7 @@ export class P4ASim {
         this.prevCells = this.cells;
         this.cells = activeCells(this.liveCount, spawn ? nEmit : 0, this.nCells);
         const nC = this.cells;
-        const sub = substepsFor(frameDt);
+        const sub = substepsFor(frameDt, p.spacing);
         this.lastSubsteps = sub;
         const dt = frameDt / sub;
         this.tick++;

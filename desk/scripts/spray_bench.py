@@ -3,10 +3,11 @@
     pixi run -e ros python desk/scripts/spray_bench.py --folder <folder> ['<JSON list of runs>']
 
 A run: {"dt": a pattern of frame times (d144, d60, d30, jit, tiny, rnd), "U": speed (m/s),
-"chord": m, "struts": 1 to 8, "count": the pool, "boost": the intensity, "edit": "ball" for a free
-flight}. The values of a line: the sub-steps of the last frame, the GPU time of a frame (ms), the
-live particles (median), and the largest of the samples of: the sideways speed (rms, 99 %, largest,
-m/s), the rms width (m), the height (m), and the count of particles faster than 0.5 m/s sideways.
+"chord": m, "struts": 1 to 8, "count": the pool, "boost": the intensity, "d": the spacing (m),
+"edit": "ball" for a free flight}. The values of a line: the sub-steps of the last frame, the GPU
+time of a frame (ms), the live particles (median), and the largest of the samples of: the sideways
+speed (rms, 99 %, largest, m/s), the rms width (m), the height (m), and the count of particles
+faster than 0.5 m/s sideways.
 """
 import argparse
 import functools

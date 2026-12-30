@@ -1,6 +1,20 @@
 import { describe, expect, it } from 'vitest';
-import { D0, FluidSim, anchorFor, checkDevice, edgeFromRow, emitterPlan, idle, poolScale, resumed, sheetLayers, simDt, withValidation, wakeSlots } from './fluid';
+import { D0, FluidSim, anchorFor, checkDevice, edgeFromRow, emitterPlan, idle, poolScale, resumed, sheetLayers, sprayD, simDt, withValidation, wakeSlots } from './fluid';
 import { Vector3 } from 'three';
+
+describe('the spacing for a vessel (a full sheet fits in the pool)', () => {
+    it('is 5 mm for the struts of the MiniPOC and of the SiFly, and 36 mm for those of the POC at medium quality', () => {
+        expect(sprayD([0.085, 0.085, 0.093, 0.093], 16384)).toBe(D0);
+        expect(sprayD([0.13], 16384)).toBe(D0);
+        expect(sprayD([], 16384)).toBe(D0);
+        expect(sprayD([0.898, 0.898, 0.695, 0.695], 16384)).toBeCloseTo(0.0361, 3);
+        expect(sprayD([0.898, 0.898, 0.695, 0.695], 65536)).toBeCloseTo(0.0361 / 2, 3);
+    });
+    it('gives the plan its columns and rows', () => {
+        const p = emitterPlan([{ band: 0.3, flowSpeed: 12.9 }], 1 / 60, 2, [0], 1, Infinity, 0.04);
+        expect(Array.from(p.table.slice(1, 3))).toEqual([6, 3]);
+    });
+});
 
 describe('fluid emitter plan (sheet area as a lattice)', () => {
     const a = 1.25 * D0;

@@ -47,7 +47,7 @@ struct Params {
   b : vec4f,     // spikyGrad, gravity, mass, rho0
   c : vec4f,     // invRho0, cfmEps, xsphC, omega
   d : vec4f,     // invDt, volume, tension, cohes
-  e : vec4f,     // cohesTerm, 0, maxAge, frameDt
+  e : vec4f,     // cohesTerm, landing mass (kg: sim.ts landingMass), maxAge, frameDt
   f : vec4u,     // cap, nCells, nEmit, tick
   g : vec4f,     // sCorrK, sCorrWq, spacing, hullOn
   hullMap : vec4f,   // x0, z0, cell, cells per side
@@ -410,13 +410,18 @@ ${head}
   let alive = age < 0.0 || (pred[i].w > 0.5 && !landed && age < P.e.z && abs(p.x) < 60.0 && abs(p.z) < 60.0);
   vel[i] = vec4f(v, age);
   pos[i] = vec4f(p, select(0.0, 1.0, alive));
-  // Landing momentum into the strut band (band-relative cell): the wave solver's splash impulse.
+  // Landing momentum into the strut band (band-relative cells): the wave solver's splash impulse, over the
+  // square of cells that the particle covers in its sheet (one cell for small particles).
   if (landed && P.wakeB1.w > 0.5) {
     let s = P.wakeB1;
-    let cs = (p.xz - s.xy) / s.z;
-    if (cs.x >= 0.0 && cs.y >= 0.0 && cs.x < s.w && cs.y < s.w) {
-      let idx = u32(cs.y) * u32(s.w) + u32(cs.x);
-      atomicAdd(&splashDep[idx], u32(P.b.z * abs(v.y) * 1.0e6));
+    let side = max(1.0, floor(1.25 * P.g.z / s.z + 0.5));
+    let c0 = floor((p.xz - s.xy) / s.z - 0.5 * (side - 1.0));
+    let part = u32(P.e.y * abs(v.y) * 1.0e6 / (side * side));
+    for (var q = 0u; q < u32(side * side); q++) {
+      let cs = c0 + vec2f(f32(q % u32(side)), f32(q / u32(side)));
+      if (cs.x >= 0.0 && cs.y >= 0.0 && cs.x < s.w && cs.y < s.w) {
+        atomicAdd(&splashDep[u32(cs.y) * u32(s.w) + u32(cs.x)], part);
+      }
     }
   }
   // Landing: bubbles and ripple intensity into the trail (trail/sources landingDeposits), at the toroidal

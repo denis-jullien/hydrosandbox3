@@ -9,6 +9,9 @@ describe('the sub-steps of the spray solver', () => {
         expect(substepsFor(1 / 30)).toBe(7);
         expect(substepsFor(1 / 144)).toBe(2);
         expect(substepsFor(0.0004)).toBe(1);
+        // Particles four times as large: a step two times as long.
+        expect(substepsFor(1 / 60, 0.02)).toBe(2);
+        expect(correctionShare(SUBSTEP_S, 0.02)).toBeCloseTo(0.25, 12);
     });
     it('a short step takes a share of the density correction as dt²: the speed it gives goes to zero with the step', () => {
         expect(correctionShare(SUBSTEP_S)).toBe(1);

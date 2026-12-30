@@ -19,7 +19,7 @@ import {
     int, max, min, mix, normalize, perspectiveDepthToViewZ, positionGeometry, pow, screenUV, select, smoothstep, texture, uniform, uv, vec2, vec3, vec4,
 } from 'three/tsl';
 import { perspectiveDepth } from '$lib/sim/depthBuffer';
-import { D0, type FluidSim } from './fluid';
+import type { FluidSim } from './fluid';
 import { createSunShadowSampler } from '../sunShadowSampler';
 import {
     D_DROP, R_BLEND, R_MIN, SCATTER_ALBEDO, THICKNESS_BLEND, sprayLook, tslFootprint, tslGlintScale, tslSafeNormal, tslSprayAlpha,
@@ -33,11 +33,12 @@ export type Illuminance = (pointWorld: any) => { direct: any; indirect: any; moo
 /** The active fluid surface, composited by the render pipeline. */
 export const fluidComposite: { surface: FluidSurface | null } = { surface: null };
 
-/** Narrow-range filter parameters in the particle radius r (Particles4All). */
-const R_P = 0.5 * D0, SIGMA = 0.71 * R_P, DELTA = 8.6 * R_P, MU = 1.04 * R_P;
 /** Water absorption (1/m) and the refraction offset (uv per unit normal). */
 const ABSORB = [0.45, 0.09, 0.06] as const;
 const REFRACT = 0.012;
+
+/** Narrow-range filter parameters in the particle radius (Particles4All). */
+const FILTER = { sigma: 0.71, delta: 8.6, mu: 1.04 };
 
 export class FluidSurface {
     readonly u = {
@@ -145,6 +146,7 @@ export class FluidSurface {
     /** Truong & Yuksel's narrow-range filter along `u.dir` (Particles4All's separable mode): closer
      *  samples dropped with their mirror, farther / empty ones clamped μ behind the centre. */
     private narrowRange(src: any): any {
+        const r = 0.5 * this.sim.spacing, SIGMA = FILTER.sigma * r, DELTA = FILTER.delta * r, MU = FILTER.mu * r;
         return Fn(() => {
             const d0 = texture(src, screenUV).r;
             const out = vec4(0, 0, 0, 1).toVar();

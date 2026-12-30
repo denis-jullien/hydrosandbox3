@@ -10,18 +10,31 @@ import { Matrix4, Vector3 } from 'three';
 import type { WebGPURenderer } from 'three/webgpu';
 import { instancedArray, uniform } from 'three/tsl';
 import { MAX_EMITTERS, P4ASim, SPAWN_K_WGSL } from './p4a/sim';
-import { SPAWN_AGES, SPAWN_K } from '../sheet';
+import { INLINE_LAUNCH, SPAWN_AGES, SPAWN_K } from '../sheet';
 import type { HullMap } from '../hullMap';
 import { landingDeposits } from '../trail/sources';
 import { DEPOSIT_SCALE } from '../trail/params';
 import { directTexel, gridHeights, seaBound, waveUniforms } from '$lib/waves/surface';
 
-/** Particle spacing (m); the kernel radius is 2·D0. */
+/** The smallest particle spacing (m); the kernel radius is two spacings. */
 export const D0 = 0.005;
+/** The spacing (m) at which full sheets of these strut chords fit in 70 % of a pool of `count`
+ *  particles (above that share the plan thins them, poolScale), D0 at least. The need is the sheet
+ *  area of a strut (its band × 0.8·U for the time of flight of its top) by the lattice × the two
+ *  layers, at chord Froude number 5 (a choice: the POC at 25 kt has 4.3, the MiniPOC at 6 m/s 6.6). */
+export function sprayD(chords: readonly number[], count: number): number {
+    let need = 0;                                                   // particles × spacing² (m²)
+    for (const c of chords) {
+        const u = 5 * Math.sqrt(9.81 * c);
+        const flight = (2 * 0.64 * u * Math.sin((INLINE_LAUNCH.theta1 * Math.PI) / 180)) / 9.81;
+        need += (2 * Math.min(0.5 * c, 0.3) * 0.8 * u * flight) / 1.25 ** 2;
+    }
+    return Math.max(D0, Math.sqrt(need / (0.7 * count)));
+}
 /** Floats per emitter side in the sheet spawn grids (sheet.spawnGrid). */
 export const SIDE_FLOATS = SPAWN_K * SPAWN_AGES.length * 6;
-/** Lattice spacing of new particles: slightly under-dense (Particles4All's hose). */
-const LATTICE = 1.25 * D0;
+/** Lattice spacing of new particles, in spacings: slightly under-dense (Particles4All's hose). */
+const LATTICE = 1.25;
 /** Anchor cell and the distance that re-anchors (m). */
 const ANCHOR_CELL = 32, ANCHOR_REACH = 16;
 /** New particles per frame at most. */
@@ -38,13 +51,13 @@ export interface EmitterPlan { table: Uint32Array; nEmit: number; emitters: numb
  *  together by `scale` (the spray level, a filling pool) and to fit `maxTotal` — thinned, none dropped;
  *  the table (start, columns, rows, layers) for the emit kernel, the input index and the frame's path in
  *  rows (`path`) of each entry, the total. */
-export function emitterPlan(inputs: readonly { band: number; flowSpeed: number }[], dt: number, layers: number, carry: readonly number[], scale = 1, maxTotal = Infinity): EmitterPlan {
+export function emitterPlan(inputs: readonly { band: number; flowSpeed: number }[], dt: number, layers: number, carry: readonly number[], scale = 1, maxTotal = Infinity, d = D0): EmitterPlan {
     const table = new Uint32Array(MAX_EMITTERS * 4);
     const next = inputs.map((_, k) => carry[k] ?? 0);
     const index: number[] = [], path: number[] = [];
     const n = Math.min(inputs.length, MAX_EMITTERS);
-    const cols = inputs.map((e) => (e.flowSpeed > 0 && e.band > 0 ? Math.max(1, Math.round(e.band / LATTICE)) : 0));
-    const raw = inputs.map((e) => (e.flowSpeed > 0 && e.band > 0 ? (0.8 * e.flowSpeed * dt) / LATTICE : 0));
+    const cols = inputs.map((e) => (e.flowSpeed > 0 && e.band > 0 ? Math.max(1, Math.round(e.band / (LATTICE * d))) : 0));
+    const raw = inputs.map((e) => (e.flowSpeed > 0 && e.band > 0 ? (0.8 * e.flowSpeed * dt) / (LATTICE * d) : 0));
     let want = 0, carryRoom = 0;
     for (let k = 0; k < n; k++) {
         want += cols[k] * raw[k] * layers;
@@ -154,7 +167,7 @@ export class FluidSim {
     private readonly m = new Matrix4();
     private readonly mInv = new Matrix4();
 
-    constructor(count: number) {
+    constructor(count: number, readonly spacing = D0) {
         this.count = count;
         this.pos = instancedArray(count, 'vec4');
         this.nrm = instancedArray(count * 2, 'vec4');   // ellipsoid G: G00 G01 G02 G11 | G12 G22 bound n
@@ -183,7 +196,7 @@ export class FluidSim {
         if (!this.sim) {
             checkDevice(device, backend.compatibilityMode === true);
             const profile = typeof location !== 'undefined' && location.search.includes('fluidprof');
-            this.sim = withValidation(device, () => new P4ASim(device, this.count, { spacing: D0 }, profile), (m) => { this.failure = `fluid spray: ${m}`; });
+            this.sim = withValidation(device, () => new P4ASim(device, this.count, { spacing: this.spacing }, profile), (m) => { this.failure = `fluid spray: ${m}`; });
             if (profile) (globalThis as any).__fluidProfile = this;
             if (this.hullMap) this.sim.setHull(this.hullMap.data, this.hullMap.x0, this.hullMap.z0, this.hullMap.cell);
         }
@@ -208,7 +221,7 @@ export class FluidSim {
             return { band: Math.hypot(grids[f1] - grids[f0], grids[f1 + 1] - grids[f0 + 1], grids[f1 + 2] - grids[f0 + 2]), flowSpeed: e.flowSpeed };
         });
         const h = simDt(dt);
-        const plan = emitterPlan(inputs, h, layers, this.carry, Math.min(1, level) * poolScale(this.sim.liveCount, this.count), MAX_EMIT);
+        const plan = emitterPlan(inputs, h, layers, this.carry, Math.min(1, level) * poolScale(this.sim.liveCount, this.count), MAX_EMIT, this.spacing);
         this.carry = plan.carry;
         plan.index.forEach((k, slot) => {
             for (let j = 0; j < SPAWN_K; j++) {
@@ -223,7 +236,7 @@ export class FluidSim {
         if (this.deposits) {
             const d = this.deposits;
             const bubbles = d.on ? backend.get(d.bubbles.value)?.buffer ?? null : null, ripple = d.on ? backend.get(d.ripple.value)?.buffer ?? null : null;
-            const per = landingDeposits(this.sim.mass, d.dx);
+            const per = landingDeposits(this.sim.landingMass, d.dx);
             this.sim.setWake(bubbles, ripple, d.dx, d.n, per.bubbles / DEPOSIT_SCALE, per.ripple / DEPOSIT_SCALE);
         }
         if (this.wakeHeights) {

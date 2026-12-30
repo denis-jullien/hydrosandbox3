@@ -185,6 +185,14 @@ export class Emitters {
         return this.parts.length;
     }
 
+    /** The chords (m) of the struts: the parts whose span is more up than across in the vessel's frame. */
+    strutChords(): number[] {
+        this.root.updateMatrixWorld(true);
+        const up = new Vector3(0, 1, 0).applyQuaternion(this.root.getWorldQuaternion(new Quaternion()));
+        return this.parts.filter((p) => Math.abs(p.axes.span.clone().divide(p.scale).transformDirection(p.mesh.matrixWorld).dot(up)) > Math.SQRT1_2)
+            .map((p) => p.axes.chordLength);
+    }
+
     /** Forget the previous contact points (after a teleport: no stamp across the jump). */
     reset(): void {
         for (const p of this.parts) p.prev = null;

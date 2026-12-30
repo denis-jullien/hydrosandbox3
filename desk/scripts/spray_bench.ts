@@ -16,7 +16,7 @@ const edits: Record<string, (c: string) => string> = { base: (c) => c,
   ball: (c) => c.replace('d = d * P.d.y * P.shift.w;', 'd = d * P.shift.w * 0.0;').replace('P.c.z * visc + P.a.x * acc', '0.0 * visc + 0.0 * acc'), };
 let adapter: any;
 async function run(o: any) {
-  const { U = 6.4, dt = 'd60', edit = 'base', seconds = 1.6, struts = 1, boost = 1, chord = 0.15, count = 16384, opt = {} } = o;
+  const { U = 6.4, dt = 'd60', edit = 'base', seconds = 1.6, struts = 1, boost = 1, chord = 0.15, count = 16384, d = undefined as number | undefined, opt = {} } = o;
   adapter = await (navigator as any).gpu.requestAdapter();
   const l = adapter.limits, device = await adapter.requestDevice({ requiredFeatures: ['timestamp-query'], requiredLimits: { maxStorageBuffersPerShaderStage: Math.min(10, l.maxStorageBuffersPerShaderStage) } });
   const errs: string[] = []; device.addEventListener('uncapturederror', (e: any) => errs.push(e.error.message));
@@ -24,7 +24,7 @@ async function run(o: any) {
   device.createShaderModule = (d: any) => mk({ ...d, code: edits[edit](d.code) });
   const renderer: any = { backend: { device, compatibilityMode: false, get: (v: any) => (v === gridHeights.value ? { buffer: sea } : undefined) } };
   const sea = device.createBuffer({ size: 4 * gridHeights.value.count, usage: 0x88 });   // calm
-  const sim = new FluidSim(count), hist = Array.from({ length: struts }, () => new EmissionHistory());
+  const sim = new FluidSim(count, d), hist = Array.from({ length: struts }, () => new EmissionHistory());
   const grids = new Float32Array(8 * 2 * SIDE_FLOATS), live = new Array(8).fill(false);
   let t = 0, x = 0; const P = (globalThis as any).DEF ??= { ...DEFAULTS }; Object.assign(DEFAULTS, P, opt); const out: any[] = [], ems: any[] = [];
   for (let k = 0; k < struts; k++) ems.push({ flowSpeed: U, rate: 1, velocity: { x: U, y: 0, z: 0 } });
