@@ -877,3 +877,32 @@ The page run with the early loads: 8,019 to 9,079 steps, 1.5 to 1.6 % late (7 to
 step 2.06 ms.
 
 Scripts: `gcsite/sitecustomize.py`, `deskgc.sh`, `clientgc.sh`, `gcflight.py`.
+
+## The laptop with an RTX A2000 (2026-12-30)
+
+Denis, 2026-12-30: a goal is that the simulator also works on a slower laptop with an A2000. Not
+measured on the laptop since the changes of 2026-12-30. An **estimate** from its records of
+2026-12-24 (`hull.md` 6 and 7.5: MiniPOC 9.6 ms, POC 14.7 ms) against the record machine before the
+changes (3.41 and 5.26 ms): the laptop is 2.8 times slower. So now, with no page: MiniPOC calm about
+4.3 ms (limit 5), POC calm about 7.2 ms (limit 12.5). The page alone takes 7.5 to 8.0 ms of that GPU
+for a frame (`live_desk.md` 8.3), so 60 frames a second take almost half of it: with the page the
+MiniPOC does not keep real time there by this estimate, and the POC is at its limit.
+
+**The time step of the MiniPOC (measured on the record machine, no change of the craft file).** The
+lattice of each step is that of the rule of `Solve.part`; 1 s of flight with the command of the trim
+held, `Sea.jonswap` 0.3 m, 2.7 s, seed 1. The difference is that of the height from the flight at
+2.5 ms, the largest at 0.25, 0.5, 0.75 and 1.0 s.
+
+| Time step, ms | Rings | Step, calm / sea, ms | Share of real time, calm / sea | Difference of the height, mm | Rake of the trim, deg |
+|---|---|---|---|---|---|
+| 2.5 | 440 | 4.41 / 4.78 | 1.76 / 1.91 | - | 0.669 |
+| 5 (now) | 224 | 1.51 / 1.89 | 0.30 / 0.38 | 2.6 | 0.741 |
+| 6.25 | 188 | 1.36 / 1.81 | 0.22 / 0.29 | 2.9 | 0.971 |
+
+At 8.33 and 10 ms the gate `step_ratio` of the elevators fails at 8 m/s (2.63 and 3.16, limit 2).
+
+The GPU time of a step by kernel, us (`nsys.sh`): MiniPOC 1410, of it the wake sums 654 (the two
+that move the free wake 398); POC 2510, of it 1174 (644).
+
+Scripts: `dt/` (`dt.sh`, `run.py`, `dtset.py`), `nsys.sh`.
+
