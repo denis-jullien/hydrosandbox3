@@ -127,7 +127,7 @@ and `hs.write_params`).
 - `class Hull(name: str, path: str | os.PathLike[str], placement: Placement = Placement(at_m=(0.0, 0.0, 0.0), axes=Axes(forward='+x', starboard='+y', down='+z'), unit='m'), *, stern_edge_x_m: float | None = None, wave_drag: bool = False, sha256: str = '', located: str = '', declared_at: str | None = None)`
   - `property file: Path`
   - `def turned(self, axes: Axes, site: str) -> Hull`
-- `class HullContact(wrench_body: Array, immersion_m: Array, clearance_m: float)`
+- `class HullContact(wrench_body: Array, immersion_m: Array, clearance_m: float, place: Array, extra_lift_n: Array)`
 - `class IllPosedTrim(message: str, *, data: dict[str, object] | None = None)`
   - `property kind: str`
   - `def document(self) -> dict[str, object]`
@@ -621,7 +621,7 @@ and `hs.write_params`).
 - `class Run(simulator: Simulator, trim: Trim, sea: Sea | None = None, controller_period_s: float = 0.02, controller_point_m: tuple[float, float, float] = (0.0, 0.0, 0.0), drive: Callable[[], Drive] | None = None, rest: Rest | None = None)`
   - `def start_state(self) -> State`
   - `def start_command(self) -> Command`
-- `class StepRecord(epoch: int, step: int, time_s: float, truth: Truth, actuators: Mapping[str, float], command: Mapping[str, float], drive: Mapping[str, float], samples: tuple[Sample, ...], health_lines: tuple[HealthLine, ...], command_active: bool, notes: tuple[str, ...], strip_force_n: NDArray[np.float64] | None = None, ventilation: Mapping[str, UnitAir] = mappingproxy({}), air_since_s: Mapping[str, float] = mappingproxy({}))`
+- `class StepRecord(epoch: int, step: int, time_s: float, truth: Truth, actuators: Mapping[str, float], command: Mapping[str, float], drive: Mapping[str, float], samples: tuple[Sample, ...], health_lines: tuple[HealthLine, ...], command_active: bool, notes: tuple[str, ...], strip_force_n: NDArray[np.float64] | None = None, hulls: Mapping[str, HullContact] = mappingproxy({}), ventilation: Mapping[str, UnitAir] = mappingproxy({}), air_since_s: Mapping[str, float] = mappingproxy({}))`
 - `class Truth(position_ned_m: tuple[float, float, float], quaternion_wxyz: tuple[float, float, float, float], velocity_body_ms: tuple[float, float, float], rate_body_rads: tuple[float, float, float])`
 - `def checked(message: CommandMessage, *, epoch: int, now_s: float, timeout_s: float, base: Command) -> Command | Refusal`
 - `def findings_of(found: Trim | Jacobian) -> Findings`
