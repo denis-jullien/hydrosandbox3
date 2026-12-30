@@ -642,3 +642,126 @@ worst residual 4.43e-7 (base 4.45e-7)). The S2 record on clean d7c0171: record s
 `band-v1-vs-base.txt`, `band-v1-vs-t5.txt`, `keys/v1`, `rec.json` and `rec.log` (the baseline
 record), `run_one.sh` and `ab_gate.sh` (the gate, `ab/`). The study tools are in
 `~/claude-scratch/2026-12-10/fast-math/`.
+
+## Step time 2 (2026-12-30)
+
+Denis, 2026-12-30: "a, b and e" of the options for the step time (A: compile the slow Python parts;
+B: a faster wake on the GPU with the same results; E: a prototype of another engine), and "i want to
+keep ability to run on single gpu". Branch `step-time-2` from `main` 99f8c9ee.
+
+### Before and after
+
+One plant step (`Plant.step`), median and 99 % value of 200 steps in ms, each case alone on the
+machine (Ryzen 9 5900X, RTX 5060 Ti, environment `ros`, Warp 1.20.1), main and branch one after the
+other. Seas: `Sea.jonswap`, from 0 deg, seed 1.
+
+| Case | Limit | main, median / 99 % | Branch, median / 99 % | Change |
+|---|---|---|---|---|
+| MiniPOC, calm | 5.0 | 3.41 / 3.45 | 2.24 / 2.28 | -34 % |
+| MiniPOC, 0.1 m sea, 2.0 s | 5.0 | 3.92 / 3.97 | 2.64 / 2.69 | -33 % |
+| MiniPOC, 0.3 m sea, 2.7 s, hulls in the water | 5.0 | 6.53 / 6.63 | 3.12 / 3.20 | -52 % |
+| POC, calm | 12.5 | 5.26 / 5.29 | 3.20 / 3.22 | -39 % |
+| POC, 1.0 m sea, 5 s | 12.5 | 5.74 / 5.88 | 3.54 / 3.64 | -38 % |
+| POC, calm, loss of lift by cavitation on | 12.5 | 5.55 / 5.60 | 3.48 / 3.51 | -37 % |
+| POC with hydraulics, calm | 12.5 | 7.17 / 7.37 | 4.94 / 5.09 | -31 % |
+| POC with hydraulics, 1.0 m sea | 12.5 | 7.63 / 7.89 | 5.30 / 5.52 | -30 % |
+| POC with hydraulics and six radars, calm | 12.5 | 7.54 / 7.70 | 5.19 / 5.39 | -31 % |
+| POC with hydraulics and six radars, 1.0 m sea | 12.5 | 9.29 / 10.75 | 5.65 / 5.92 | -39 % |
+
+The GPU part alone (the graphs run one by one): MiniPOC calm 2.61 to 1.46 ms, POC calm 4.62 to 2.57
+ms (-44 %).
+
+### The desk on the same GPU
+
+`ros/scripts/desk_gate.py --desk vessels/minipoc/minipoc.py` (the MiniPOC plant in real time, calm
+water, the bridge, Chrome with the page at quality medium and 60 frames a second), 40 s of sim time,
+one GPU for the two. `main` is the package of `main` with the same nodes and the same page. The
+screen of the machine was locked; the page drew 53 to 54 frames a second in each run, with no error.
+
+| Run | Steps | Late steps | Mean step, ms | Largest step, ms | Sim s / wall s |
+|---|---|---|---|---|---|
+| main, page 1 | 8,083 | 7,330 | 4.79 | 14.1 | 40.4 / 43.4 |
+| main, page 2 | 8,083 | 7,219 | 4.77 | 14.6 | 40.4 / 43.3 |
+| Branch, page 1 | 8,166 | 668 | 3.18 | 96.6 | 40.9 / 41.0 |
+| Branch, page 2 | 8,166 | 591 | 3.17 | 83.9 | 40.9 / 41.0 |
+| main, no page (25 s) | 5,171 | 151 | 3.60 | 8.6 | 25.9 / 25.9 |
+| Branch, no page (25 s) | 5,003 | 15 | 2.50 | 7.1 | 25.0 / 25.1 |
+
+With the page, `main` does not keep real time (7 % slow); the branch does, with 7 to 8 % late steps.
+**Open:** one step of 84 and 97 ms in the two page runs of the branch, at another sim time in each
+(10.2 and 22.8 s), so it is not a step of the plant that is always slow. The runs with a page of
+2026-12-18 have such steps too (45 and 57 ms, `live_desk.md` 4.2). The cause was not looked for.
+
+### What changed on the GPU
+
+1. `wake_lines` writes one record of two `vec4` for each wake segment (start corner and net
+   circulation, end corner and core radius); `wake_chunks` reads only the records.
+2. `load_vec4` and `inverse_sqrt`: two CUDA snippets, one load of 16 bytes in place of four of 4,
+   and the reciprocal square root in one instruction. Warp has no form for them.
+3. `segment_scaled`: one form of Biot-Savart with no division by `4 pi`; the sum is divided one time.
+   Against fp64 on 2 million pairs its accuracy is that of the form before it.
+4. The pairs that are not one line are in a loop of their own; at most 2048 threads along the points;
+   blocks of 128 threads.
+5. `row_distance` and `cut_fraction` run one thread for each strip; the first loop of `cut_parts`
+   stops when the two answers are known.
+
+### What changed on the host
+
+1. `hydrosandbox/kernels.py` (before: `sensors/kernels.py`) has all the Numba kernels: also the sums
+   of the sea (`sea_heights`, `sea_velocities`), the volume of a loft below the water
+   (`clip_volume`) and the reading of an A212 radar (`nearest_water`). It is the one module that
+   imports Numba; the others import it inside their functions.
+2. `_cross.cross` in place of `np.cross` in the step: the same bits, 0.7 us in place of 14.6 us for
+   two vectors.
+3. `Plant.warm` makes a second throwaway step in a small sea when the run starts in calm water. With
+   no such step the first step in a sea took 784 ms with an empty cache of Numba.
+
+### The results
+
+1232 keys of the baseline moved (`tests/baseline/rulings.md`, 2026-12-30), all in the band of 19.40
+item 3: at most 0.29 of the limit of its row. 1152 are below `sim/warp`. The other 80 are values of
+the CPU engine of `reference_boat`: 2e-15 at most, from the other order of the sum in `clip_volume`.
+A height of the sea is now not the same bits as the formula in NumPy, but the same to 1e-12 m.
+
+**One test fails, and waits for a decision of Denis:**
+`test_the_free_far_end_distances_stay_near_their_measured_values` (`free_wake_m=math.inf`, a setting
+that is not the default; the stated limit of design 19.35). Its guard is 3 times the measured
+distance from a cubic: 0.0199 N. The branch gives 0.0586 N, from one speed (6.10 m/s). The same
+sweep with all the speeds moved by some millionths of a m/s, distance of the vertical force in N:
+
+| Shift, 1e-6 m/s | 0 | +1 | -1 | +2 | -2 | +3 | -3 | +5 |
+|---|---|---|---|---|---|---|---|---|
+| main | 0.0065 | 0.0053 | 0.0066 | **0.0262** | 0.0072 | **0.0388** | 0.0078 | 0.0129 |
+| Branch | **0.0586** | 0.0058 | 0.0066 | 0.0056 | 0.0079 | 0.0056 | **0.0301** | 0.0055 |
+
+Bold: above the guard. So `main` is also above it with a change of the size of a round-off, at two of
+the eight shifts, as the branch is; the largest value is on the branch. The other tests of that file
+pass, and with `free_wake_m=None` the two agree (0.00029 and 0.00027 N). The guard is not changed.
+Script: `far2.py`.
+
+### The prototype of another engine (option E)
+
+The six wake sums of one step, on the data of a real step, with no Warp:
+
+| Engine | MiniPOC, ms | POC, ms |
+|---|---|---|
+| Warp, main | 1.24 | 2.19 |
+| Warp, branch | 0.66 | 1.18 |
+| C++ CUDA | 0.53 to 0.61 | 0.95 to 1.08 |
+| Rust on the CPU, 12 cores, AVX2 (from its rate, 11 G pairs a second) | 6.6 | 12.6 |
+
+So the language was not the cause of the slow sums; the form of the data was. A C++ engine would win
+about 0.1 to 0.2 ms of a step now. The engine stays in Warp (as decided on 2026-11-26).
+
+### What limits a step now
+
+- MiniPOC in a sea with its hulls in the water: the host (3.1 ms; the GPU needs 1.6 ms of it). The
+  two loads of the hulls are the largest part and are still NumPy.
+- POC with hydraulics: the model of the hydraulics takes about 1.4 ms: 250 inner steps of 50 us. It
+  is compiled with `-O2` already.
+
+### Scripts (`~/claude-scratch/2026-12-30/step2/`)
+
+`bench.py` and `pair.sh` (the table), `desk.sh` and `dt.py` (the desk), `nsys.sh` (the split of the
+kernels), `seg.py` (the accuracy of the segment), `keys.sh` and `cmpkeys.py` (the baseline),
+`native/` (the C++ prototype), `firstsea.py`.
