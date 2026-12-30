@@ -789,7 +789,8 @@ class _StepLoads(NamedTuple):
     `flap_section_nm` (F,): the moment of each flap from the section tables, in the order of
     `Layout.flap_signals`; None with no section tables or no flap. `flap_lattice_nm` (F,): the
     check value of the lattice of each flap (`EngineStep.flap_moment_nm`), in the same order;
-    None from an engine that gives none (a test seam)."""
+    None from an engine that gives none (a test seam). `strip_cl` (S,): the lift coefficient of
+    each strip (`StripDrag.strip_cl`), None with no section tables."""
 
     table: StepTable
     part_wrench: NDArray[np.float64]
@@ -808,6 +809,7 @@ class _StepLoads(NamedTuple):
     strip_drag_moment: NDArray[np.float64] | None
     flap_section_nm: NDArray[np.float64] | None
     flap_lattice_nm: NDArray[np.float64] | None
+    strip_cl: NDArray[np.float64] | None
 
 
 @dataclass(frozen=True, eq=False)
@@ -1014,6 +1016,14 @@ class Outputs:
         order of the layout (`strip_point` of `hs.export.scene`): the rows that `loads` gives by
         part. Read only. `UnknownKeys` when no step was made."""
         return _read_only(self._made("loads").strip_force_n)
+
+    @property
+    def strip_cl(self) -> NDArray[np.float64] | None:
+        """The lift coefficient of every strip of the step, (S,), in the strip order of the layout:
+        `2 Gamma / (|V| c)`, the value that the section tables read (`StripDrag.strip_cl`). None
+        with no section tables. Read only. `UnknownKeys` when no step was made."""
+        value = self._made("strip lift coefficients").strip_cl
+        return None if value is None else _read_only(value)
 
     def frame_loads(self) -> FrameLoads:
         """The loads of each lifting part and of each strip in the axes of the frame of the part
@@ -1852,7 +1862,7 @@ def advance(
             loft_places, loft_volumes, viscous, strip_drag, pod_wrench,
             () if terms is None else terms.propellers,
             flow.strip_moment_nm, flow.strip_drag_moment_nm, flap_section_nm,
-            flow.flap_moment_nm,
+            flow.flap_moment_nm, None if flow.drag is None else flow.drag.strip_cl,
         ),
     )
 

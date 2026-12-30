@@ -1,96 +1,85 @@
-// What each painted mesh shows for the selected aux signal: a per-panel signal paints every
-// mesh from the shared panel-colour texture (mode 1) unless the mesh has strips beyond the
-// sample; a per-flap signal tints each flap mesh with its own value by signal name (mode 2);
-// anything else, and no selection, leaves the base colour (mode 0).
-//
-// The ramp and the normalisation are the old Wing.svelte's: regime/sequential signals with a
-// finite, non-degenerate declared range map absolutely, (v − min)/(max − min); everything else
-// auto-ranges by |v| / max|v| over the finite values of the sample. Non-finite values paint grey.
-// Colours are linear RGB, as the old vertex colours were.
+// The load that key G paints on the foils (live desk design 7.6), one colour for each strip from
+// `/fcs/view/loads` (viewLoads.ts): the force of a strip per metre of its span, or its lift
+// coefficient (hs_interfaces/ViewLoads.strip_cl). A load by ring is not here: the lift corrections of
+// the plant act on a strip. Robot.svelte paints it, LoadLegend.svelte shows its colours and its range.
+import { Color } from 'three';
+import { derived, type Readable } from 'svelte/store';
+import { viewerOptions, type OverlaySignal } from '$lib/sim/stores/viewerOptions';
+import { vesselScene } from './scene';
+import { loadsGeometry, viewLoads, type LoadsLattice, type ViewLoadsMsg } from './viewLoads';
 
-export type RampHint = 'auto' | 'sequential' | 'diverging' | 'regime';
+export type LoadSignal = NonNullable<OverlaySignal>;
 
-const GREY = 128;
+/** 1: each triangle has the colour of its strip (paint.ts); 0: the colour of the part. */
+export type PaintMode = 0 | 1;
+export interface PaintTarget { maxPanel: number }
 
-/** Green (0) → yellow (0.5) → red (1), clamped. */
-export function colourRamp(t: number): [number, number, number] {
-    const v = Math.max(0, Math.min(1, t));
-    return v < 0.5 ? [v * 2, 1, 0] : [1, 1 - (v - 0.5) * 2, 0];
+export interface LoadPaint {
+    signal: LoadSignal;
+    /** One RGBA for each strip (linear, alpha 255); null while no value came. */
+    rgba: Uint8Array | null;
+    /** The value of the last colour. */
+    range: number;
+    /** True when the plant has no such value: a craft with no section tables has no lift coefficient. */
+    missing: boolean;
 }
 
-function normaliser(values: ArrayLike<number>, rampHint: RampHint, rangeMin: number,
-                    rangeMax: number): (v: number) => number {
-    const span = rangeMax - rangeMin;
-    if ((rampHint === 'regime' || rampHint === 'sequential')
-        && Number.isFinite(rangeMin) && Number.isFinite(rangeMax) && span > 1e-9) {
-        return (v) => (v - rangeMin) / span;
-    }
-    let maxAbs = 1e-9;
-    for (let i = 0; i < values.length; i++) {
-        const a = Math.abs(values[i]);
-        if (Number.isFinite(a) && a > maxAbs) maxAbs = a;
-    }
-    return (v) => Math.abs(v) / maxAbs;
+type Rgb = [number, number, number];
+/** The colours from 0 to the range (a force), and from minus to plus the range (a coefficient, as Γ of
+ *  the vortex layer), sRGB. */
+export const LOAD_COLOURS: Record<LoadSignal, Rgb[]> = {
+    force: [[40, 190, 80], [250, 215, 50], [230, 50, 40]],
+    cl: [[70, 145, 255], [150, 150, 150], [245, 80, 60]],
+};
+const GREY: Rgb = [90, 90, 90];
+const linear = ([r, g, b]: Rgb): Color => new Color().setRGB(r / 255, g / 255, b / 255, 'srgb');
+
+/** The values of the strips, N/m or no unit; null when the message has none for this lattice. */
+export function loadValues(lattice: LoadsLattice, m: ViewLoadsMsg, signal: LoadSignal): number[] | null {
+    const { strips } = loadsGeometry(lattice);
+    if (signal === 'cl') return m.strip_cl.length === strips.length && strips.length > 0 ? Array.from(m.strip_cl) : null;
+    if (m.strip_wrench.length !== 6 * strips.length || strips.length === 0) return null;
+    return strips.map(({ s_start_m, s_end_m }, s) =>
+        Math.hypot(m.strip_wrench[6 * s], m.strip_wrench[6 * s + 1], m.strip_wrench[6 * s + 2]) / (s_end_m - s_start_m));
 }
 
-/** RGBA8 per value (alpha 255). */
-export function panelColours(values: ArrayLike<number>, rampHint: RampHint, rangeMin: number,
-                             rangeMax: number): Uint8Array {
-    const normalise = normaliser(values, rampHint, rangeMin, rangeMax);
-    const rgba = new Uint8Array(values.length * 4);
-    for (let i = 0; i < values.length; i++) {
-        const v = values[i];
-        const [r, g, b] = Number.isFinite(v)
-            ? colourRamp(normalise(v)).map((c) => Math.round(c * 255))
-            : [GREY, GREY, GREY];
-        rgba.set([r, g, b, 255], 4 * i);
-    }
+/** The range for these values: 1, 2 or 5 times a power of ten, at least the largest size. A larger
+ *  range from the message before (`held`) stays while the largest size is above 0.4 of it, so that
+ *  the colours do not jump at a limit. */
+export function loadRange(values: readonly number[], held = 0): number {
+    const top = values.reduce((most, v) => (Number.isFinite(v) ? Math.max(most, Math.abs(v)) : most), 0);
+    if (top <= held && top > 0.4 * held) return held;
+    if (top === 0) return held || 1;
+    const decade = 10 ** Math.floor(Math.log10(top));
+    return Number(([1, 2, 5, 10].find((k) => top <= k * decade * (1 + 1e-9))! * decade).toPrecision(1));
+}
+
+/** One RGBA for each value; a value that is not a number is dark grey. */
+export function loadRgba(values: readonly number[], signal: LoadSignal, range: number): Uint8Array {
+    const [low, middle, high] = LOAD_COLOURS[signal].map(linear);
+    const grey = linear(GREY), colour = new Color();
+    const rgba = new Uint8Array(4 * values.length);
+    values.forEach((v, s) => {
+        const t = Math.max(0, Math.min(1, signal === 'cl' ? (v / range + 1) / 2 : v / range));
+        if (!Number.isFinite(v)) colour.copy(grey);
+        else if (t < 0.5) colour.copy(low).lerp(middle, 2 * t);
+        else colour.copy(middle).lerp(high, 2 * t - 1);
+        rgba.set([colour.r, colour.g, colour.b, 1].map((c) => Math.round(c * 255)), 4 * s);
+    });
     return rgba;
 }
 
-export type PaintMode = 0 | 1 | 2;
+const signal: Readable<OverlaySignal> = derived(viewerOptions, ($options) => $options.overlaySignal);
 
-export interface PaintTarget {
-    joint: string;
-    flap: boolean;
-    maxPanel: number;
-}
-
-export interface OverlaySample {
-    kind: string;
-    names: string[];
-    values: ArrayLike<number>;
-    rampHint: RampHint;
-    rangeMin: number;
-    rangeMax: number;
-}
-
-export interface OverlayPlan {
-    panelRgba: Uint8Array | null;
-    modes: { mode: PaintMode; rgb: [number, number, number] }[];
-}
-
-const BASE = { mode: 0 as PaintMode, rgb: [0, 0, 0] as [number, number, number] };
-
-export function planOverlay(sample: OverlaySample | null, targets: PaintTarget[]): OverlayPlan {
-    if (sample?.kind === 'per_panel') {
-        const panelRgba = panelColours(sample.values, sample.rampHint, sample.rangeMin, sample.rangeMax);
-        const n = sample.values.length;
-        return {
-            panelRgba,
-            modes: targets.map((t) => (t.maxPanel < n ? { mode: 1 as PaintMode, rgb: BASE.rgb } : BASE)),
-        };
-    }
-    if (sample?.kind === 'per_flap') {
-        const rgba = panelColours(sample.values, sample.rampHint, sample.rangeMin, sample.rangeMax);
-        return {
-            panelRgba: null,
-            modes: targets.map((t) => {
-                const i = t.flap ? sample.names.indexOf(t.joint) : -1;
-                if (i < 0) return BASE;
-                return { mode: 2 as PaintMode, rgb: [rgba[4 * i] / 255, rgba[4 * i + 1] / 255, rgba[4 * i + 2] / 255] };
-            }),
-        };
-    }
-    return { panelRgba: null, modes: targets.map(() => BASE) };
-}
+/** The load paint; null while it is off. It reads the loads only while it is on. */
+export const loadPaint: Readable<LoadPaint | null> = derived([vesselScene, signal], ([$scene, $signal], set) => {
+    if ($signal === null) { set(null); return; }
+    const lattice = $scene.vessel?.scene.lattice;
+    let range = 0;
+    return viewLoads.subscribe((m) => {
+        const values = lattice && m ? loadValues(lattice, m, $signal) : null;
+        if (values) range = loadRange(values, range);
+        set({ signal: $signal, rgba: values && loadRgba(values, $signal, range), range,
+            missing: $signal === 'cl' && !!m && m.strip_wrench.length > 0 && m.strip_cl.length === 0 });
+    });
+}, null as LoadPaint | null);

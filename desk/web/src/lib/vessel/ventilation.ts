@@ -6,7 +6,7 @@ import { Color } from 'three';
 import { watchTopics } from '$lib/ros/topics';
 import { rosConnection } from '$lib/stores/ros-connection';
 import { STALE_AFTER_MS } from '$lib/sim/stores/diagnostics';
-import { planOverlay, type OverlayPlan, type OverlaySample, type PaintTarget } from './overlay';
+import type { LoadPaint, PaintMode, PaintTarget } from './overlay';
 
 export const VENTILATION_TOPIC = '/fcs/plant/ventilation';
 
@@ -111,14 +111,11 @@ export function airLabels(v: Ventilation): { text: string; warn: boolean }[] {
     return [...[...byUser, ...other].map((text) => ({ text, warn: false })), ...near.map((text) => ({ text, warn: true }))];
 }
 
-/** What the painted meshes show: the load overlay (overlay.ts) while a signal is selected, else the
- *  air, else the base colour. */
-export function paintPlan(overlaySignal: string | null, sample: OverlaySample | null, v: Ventilation | null,
-                          targets: PaintTarget[]): OverlayPlan {
-    const strips = v?.strip_unit.length ?? 0;
-    if (overlaySignal !== null || !v || strips === 0) return planOverlay(sample, targets);
-    return {
-        panelRgba: airRgba(v),
-        modes: targets.map((t) => ({ mode: t.maxPanel < strips ? 1 : 0, rgb: [0, 0, 0] })),
-    };
+/** What the painted meshes show: with the load paint on (`load`, overlay.ts) its colours, also while it
+ *  has none; else the air; else the colour of the part. No colours: no upload. */
+export function paintPlan(load: LoadPaint | null, v: Ventilation | null, targets: PaintTarget[]):
+{ rgba: Uint8Array | null; modes: PaintMode[] } {
+    const rgba = load ? load.rgba : v && v.strip_unit.length > 0 ? airRgba(v) : null;
+    const strips = rgba ? rgba.length / 4 : 0;
+    return { rgba, modes: targets.map((t) => (t.maxPanel < strips ? 1 : 0)) };
 }

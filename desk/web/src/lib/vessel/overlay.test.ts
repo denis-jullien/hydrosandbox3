@@ -1,69 +1,97 @@
-import { describe, expect, it } from 'vitest';
-import { colourRamp, panelColours, planOverlay, type OverlaySample } from './overlay';
+import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
+import { get, writable } from 'svelte/store';
+import { loadsLattice, loadsMessage } from './testing/viewLoads';
 
-const rgb = (rgba: Uint8Array, i: number) => Array.from(rgba.slice(4 * i, 4 * i + 3));
-const GREEN = [0, 255, 0], YELLOW = [255, 255, 0], RED = [255, 0, 0], GREY = [128, 128, 128];
+const loads = writable<ReturnType<typeof loadsMessage> | null>(null);
+const scene = writable<unknown>({ vessel: { scene: { lattice: loadsLattice(['a', 'b']) } } });
+vi.mock('./scene', () => ({ vesselScene: scene }));
+vi.mock('./viewLoads', async (original) => ({ ...(await original<object>()), viewLoads: loads }));
+const { loadPaint, loadRange, loadRgba, loadValues } = await import('./overlay');
+const { viewerOptions } = await import('$lib/sim/stores/viewerOptions');
 
-describe('colourRamp', () => {
-    it('runs green → yellow → red and clamps', () => {
-        expect(colourRamp(-1)).toEqual([0, 1, 0]);
-        expect(colourRamp(0.5)).toEqual([1, 1, 0]);
-        expect(colourRamp(2)).toEqual([1, 0, 0]);
+const rgb = (rgba: Uint8Array, i: number) => Array.from(rgba.slice(4 * i, 4 * i + 4));
+const lattice = loadsLattice(['a', 'b']);
+
+describe('the values', () => {
+    it('the size of the force of each strip per metre of its span (0.5 m)', () => {
+        const m = loadsMessage(2, { force: (s) => [3 * s, 0, -4 * s] });
+        expect(loadValues(lattice, m, 'force')).toEqual([0, 10, 20, 30]);
+    });
+    it('the lift coefficients as they are; none for a craft with no section tables', () => {
+        expect(loadValues(lattice, loadsMessage(2, { cl: [0.5, -0.25, 0, 1] }), 'cl')).toEqual([0.5, -0.25, 0, 1]);
+        expect(loadValues(lattice, loadsMessage(2, {}), 'cl')).toBeNull();
+    });
+    it('none when the message is of another craft', () => {
+        expect(loadValues(lattice, loadsMessage(3, { cl: Array(6).fill(1) }), 'force')).toBeNull();
+        expect(loadValues(lattice, loadsMessage(3, { cl: Array(6).fill(1) }), 'cl')).toBeNull();
     });
 });
 
-describe('panelColours', () => {
-    it('maps a declared regime range absolutely', () => {
-        const c = panelColours([0, 0.5, 1], 'regime', 0, 1);
-        expect([rgb(c, 0), rgb(c, 1), rgb(c, 2)]).toEqual([GREEN, YELLOW, RED]);
-        expect(c[3]).toBe(255);
+describe('the range', () => {
+    it.each([[0.3, 0.5], [1, 1], [1.2, 2], [47, 50], [-6200, 10000], [20000, 20000]])('of %f is %f', (v, range) => {
+        expect(loadRange([0, v, Number.NaN])).toBe(range);
     });
-    it('uses a sequential declared range, but auto-ranges a degenerate one', () => {
-        expect(rgb(panelColours([2, 4], 'sequential', 0, 8), 1)).toEqual(YELLOW);
-        const auto = panelColours([2, 4], 'sequential', 3, 3);
-        expect([rgb(auto, 0), rgb(auto, 1)]).toEqual([YELLOW, RED]);
+    it('goes up at once, and down only below 0.4 of itself', () => {
+        expect(loadRange([51], 50)).toBe(100);
+        expect(loadRange([49], 100)).toBe(100);
+        expect(loadRange([39], 100)).toBe(50);
     });
-    it('auto-ranges diverging and auto signals by max |v|', () => {
-        const c = panelColours([-2, 1, 0], 'diverging', -1, 1);
-        expect([rgb(c, 0), rgb(c, 1), rgb(c, 2)]).toEqual([RED, YELLOW, GREEN]);
-    });
-    it('paints an all-zero sample green', () => {
-        expect(rgb(panelColours([0, 0], 'auto', 0, 0), 1)).toEqual(GREEN);
-    });
-    it('paints non-finite values grey and ranges the finite ones', () => {
-        const c = panelColours([2, Number.NaN, Number.POSITIVE_INFINITY, 1], 'auto', 0, 0);
-        expect([rgb(c, 0), rgb(c, 1), rgb(c, 2), rgb(c, 3)]).toEqual([RED, GREY, GREY, YELLOW]);
+    it('of no load is the range before, or 1', () => {
+        expect(loadRange([0, 0])).toBe(1);
+        expect(loadRange([0], 50)).toBe(50);
     });
 });
 
-const wing = { joint: 'front_foil_joint', flap: false, maxPanel: 15 };
-const flapP = { joint: 'flap_P', flap: true, maxPanel: 7 };
-const flapS = { joint: 'flap_S', flap: true, maxPanel: 15 };
-const sample = (kind: string, values: number[], names: string[] = []): OverlaySample =>
-    ({ kind, names, values, rampHint: 'auto', rangeMin: 0, rangeMax: 0 });
+describe('the colours (linear, opaque)', () => {
+    it('a force from green over yellow to red, and red above the range', () => {
+        const c = loadRgba([0, 5, 10, 20], 'force', 10);
+        expect(rgb(c, 0)[1]).toBeGreaterThan(rgb(c, 0)[0]);
+        expect(rgb(c, 1)[0]).toBeGreaterThan(200);
+        expect(rgb(c, 1)[1]).toBeGreaterThan(150);
+        expect(rgb(c, 2)[1]).toBeLessThan(20);
+        expect(rgb(c, 3)).toEqual(rgb(c, 2));
+        expect(rgb(c, 0)[3]).toBe(255);
+    });
+    it('a lift coefficient from blue (minus) over grey (0) to red (plus)', () => {
+        const c = loadRgba([-1, 0, 1], 'cl', 1);
+        expect(rgb(c, 0)[2]).toBe(255);
+        expect(new Set(rgb(c, 1).slice(0, 3)).size).toBe(1);
+        expect(rgb(c, 2)[0]).toBeGreaterThan(rgb(c, 2)[2]);
+    });
+    it('a value that is not a number is dark grey', () => {
+        const c = rgb(loadRgba([Number.NaN], 'force', 1), 0);
+        expect(new Set(c.slice(0, 3)).size).toBe(1);
+        expect(c[0]).toBeLessThan(40);
+    });
+});
 
-describe('planOverlay', () => {
-    it('paints nothing without a sample or for kinds that are not per panel or per flap', () => {
-        for (const s of [null, sample('scalar', [1])]) {
-            const plan = planOverlay(s, [wing, flapP]);
-            expect(plan.panelRgba).toBeNull();
-            expect(plan.modes.map((m) => m.mode)).toEqual([0, 0]);
-        }
+describe('the store', () => {
+    beforeEach(() => loads.set(null));
+    afterEach(() => { while (get(viewerOptions).overlaySignal !== null) viewerOptions.cycleOverlay(); });
+
+    it('off: null; then the force, then the lift coefficient, each with its range', () => {
+        loads.set(loadsMessage(2, { force: () => [0, 0, -30], cl: [0.1, 0.2, 0.3, 0.4] }));
+        expect(get(loadPaint)).toBeNull();
+        viewerOptions.cycleOverlay();
+        expect(get(loadPaint)).toMatchObject({ signal: 'force', range: 100, missing: false });
+        viewerOptions.cycleOverlay();
+        expect(get(loadPaint)).toMatchObject({ signal: 'cl', range: 0.5, missing: false });
+        viewerOptions.cycleOverlay();
+        expect(get(loadPaint)).toBeNull();
     });
-    it('samples the panel texture on every mesh for a per-panel signal', () => {
-        const plan = planOverlay(sample('per_panel', Array.from({ length: 16 }, (_, i) => i)), [wing, flapP, flapS]);
-        expect(plan.panelRgba?.length).toBe(64);
-        expect(plan.modes.map((m) => m.mode)).toEqual([1, 1, 1]);
+    it('no message yet: on, with no colours; no section tables: missing', () => {
+        viewerOptions.cycleOverlay();
+        expect(get(loadPaint)).toMatchObject({ rgba: null, missing: false });
+        viewerOptions.cycleOverlay();
+        loads.set(loadsMessage(2, {}));
+        expect(get(loadPaint)).toMatchObject({ signal: 'cl', rgba: null, missing: true });
     });
-    it('keeps meshes whose panels exceed the sample in base colour', () => {
-        const plan = planOverlay(sample('per_panel', Array(10).fill(1)), [wing, flapP]);
-        expect(plan.modes.map((m) => m.mode)).toEqual([0, 1]);
-    });
-    it('tints each flap with its own value for a per-flap signal, by joint name', () => {
-        const plan = planOverlay(sample('per_flap', [4, -2], ['flap_S', 'flap_P']), [wing, flapP, flapS]);
-        expect(plan.panelRgba).toBeNull();
-        expect(plan.modes.map((m) => m.mode)).toEqual([0, 2, 2]);
-        expect(plan.modes[2].rgb).toEqual([1, 0, 0]);         // |4| is the max → red
-        expect(plan.modes[1].rgb).toEqual([1, 1, 0]);         // |−2|/4 → yellow
+    it('the range is kept from one message to the next', () => {
+        viewerOptions.cycleOverlay();
+        const ranges: number[] = [];
+        const stop = loadPaint.subscribe((p) => ranges.push(p!.range));
+        for (const f of [30, 24, 15]) loads.set(loadsMessage(2, { force: () => [0, 0, f] }));
+        stop();
+        expect(ranges).toEqual([0, 100, 100, 50]);
     });
 });

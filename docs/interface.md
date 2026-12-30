@@ -198,6 +198,7 @@ and `hs.write_params`).
   - `def acceleration_of(self, quantity: Quantity) -> float`
   - `property loads: LoadsView`
   - `property strip_force_n: NDArray[np.float64]`
+  - `property strip_cl: NDArray[np.float64] | None`
   - `def frame_loads(self) -> FrameLoads`
   - `def joint_load_of(self, joint: Joint) -> JointLoad`
   - `def flap_load_of(self, flap: Flap | MovingPanel) -> FlapLoad`

@@ -36,7 +36,7 @@ from hs_interfaces.msg import (
 )
 from hs_interfaces.srv import StartAir, Step
 from hs_plant import plant_node
-from hs_plant.convert import plant_ventilation_msg, sea_of, seconds, stamp
+from hs_plant.convert import part_loads_msg, plant_ventilation_msg, sea_of, seconds, stamp
 from hs_plant.diagnostics import DIAGNOSTICS_MIN_INTERVAL_NS, DIAGNOSTICS_PERIOD_NS, DiagnosticsPace
 from hs_plant.plant_node import MAX_STEPS_PER_CALL, POSE_REPEAT_S, PlantNode, StartFailure
 from rclpy.executors import SingleThreadedExecutor
@@ -506,12 +506,17 @@ def test_the_strip_forces_go_out_each_50_ms_and_only_with_a_reader(loop, monkeyp
     pose = np.asarray(got[0].part_pose).reshape(-1, 12)
     assert np.array_equal(pose[:, :9].reshape(-1, 3, 3), loads.rotation)
     assert np.array_equal(pose[:, 9:], loads.origin_m)
+    assert list(got[0].strip_cl) == []  # the test craft has no section tables
+    cl = np.linspace(-0.5, 1.0, len(want))
+    monkeypatch.setattr(hs.Outputs, "strip_cl", property(lambda _: cl))
+    lp.spin_until(lambda: len(got[-1].strip_cl) > 0)
+    assert np.asarray(got[-1].strip_cl) == pytest.approx(cl, rel=1e-6)
     for name in ("part_wrench", "strip_wrench"):
         values = np.asarray(getattr(got[0], name)).reshape(-1, 6)
         assert values == pytest.approx(getattr(loads, name), rel=1e-6)
 
 
-def test_the_hinge_loads_go_out_each_50_ms_and_only_with_a_reader(loop, monkeypatch):
+def test_the_hinge_and_part_loads_go_out_each_50_ms_and_only_with_a_reader(loop, monkeypatch):
     lp = loop(realtime_factor=2.0)
     core, outputs, sent = lp.plant.plant, {}, []
     real_step, real_send = core.step, lp.plant._hinge_loads.publish
@@ -523,6 +528,7 @@ def test_the_hinge_loads_go_out_each_50_ms_and_only_with_a_reader(loop, monkeypa
 
     monkeypatch.setattr(core, "step", step)
     monkeypatch.setattr(lp.plant._hinge_loads, "publish", lambda m: (sent.append(m), real_send(m)))
+    monkeypatch.setattr(lp.plant._part_loads, "publish", sent.append)
     lp.command()
     lp.spin_until(lambda: any(t.step >= 40 for t in lp.truths))
     assert sent == []  # no reader, no message
@@ -531,6 +537,7 @@ def test_the_hinge_loads_go_out_each_50_ms_and_only_with_a_reader(loop, monkeypa
     lp.spin_until(lambda: len(got) >= 4)
     times = [seconds(m.stamp) for m in got]
     assert np.diff(times) == pytest.approx(0.05, abs=1e-6)
+    assert all(isinstance(m, HingeLoads) for m in sent)  # the other topic has no reader
     craft, out = made()[0].craft, outputs[round(times[0] / core.dt_s)]
     assert set(got[0].names) == {
         n.removesuffix(".angle") for n in core.record.actuators if n.endswith(".angle")}
@@ -543,6 +550,21 @@ def test_the_hinge_loads_go_out_each_50_ms_and_only_with_a_reader(loop, monkeypa
             want = out.flap_load_of(thing)
             assert lattice == want.lattice_nm != 0.0
             assert math.isnan(load) if want.section_nm is None else load == want.section_nm
+
+
+def test_the_force_of_each_part_is_in_body_axes(loop):
+    lp = loop(realtime_factor=2.0)
+    lp.command()
+    lp.spin_until(lambda: any(t.step >= 10 for t in lp.truths))
+    record = lp.plant.plant.record
+    message = part_loads_msg(record, made()[0].craft)
+    assert tuple(message.names) == tuple(made()[0].layout.part_names)
+    loads = record.outputs.frame_loads()
+    want = np.einsum("pij,pj->pi", loads.rotation, loads.part_wrench[:, :3])
+    got = np.transpose((message.force_x_n, message.force_y_n, message.force_z_n))
+    assert got == pytest.approx(want, abs=1e-9)
+    foil = message.names.index("front_foil")
+    assert message.force_z_n[foil] < 0.0 < abs(message.force_x_n[foil])  # lift is up
 
 
 def test_each_sensor_of_the_suite_has_its_topic_and_the_stamp_is_the_sample_time(loop,

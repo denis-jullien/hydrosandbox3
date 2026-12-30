@@ -26,6 +26,7 @@ from hs_interfaces.msg import (
     ActuatorState,
     DriveState,
     HingeLoads,
+    PartLoads,
     PlantRun,
     PlantSea,
     PlantTruth,
@@ -62,6 +63,7 @@ __all__ = [
     "drive_state_msg",
     "hinge_loads_msg",
     "joint_state_msg",
+    "part_loads_msg",
     "plant_run_msg",
     "plant_ventilation_msg",
     "sample_msg",
@@ -136,16 +138,19 @@ def view_loads_msg(record: StepRecord, hull_lift_n: NDArray[np.float64],
     force = record.strip_force_n
     values = array("f") if force is None else array("f", force.astype(np.float32).tobytes())
     pose = part = strip = np.empty((0, 12))
+    cl = None
     if record.outputs is not None:
         loads = record.outputs.frame_loads()
         pose = np.concatenate((loads.rotation.reshape(-1, 9), loads.origin_m), axis=1)
         part, strip = loads.part_wrench, loads.strip_wrench
+        cl = record.outputs.strip_cl
     lift, point, width = (array("f", a.astype(np.float32).tobytes()) for a in (
         hull_lift_n, hull_place[:, :3], hull_place[:, 3]))
     return ViewLoads(stamp=stamp(record.time_s), epoch=record.epoch, strip_force_n=values,
                      part_pose=array("d", pose.tobytes()),
                      part_wrench=array("f", part.astype(np.float32).tobytes()),
                      strip_wrench=array("f", strip.astype(np.float32).tobytes()),
+                     strip_cl=array("f", b"" if cl is None else cl.astype(np.float32).tobytes()),
                      hull_lift_n=lift, hull_point_m=point, hull_width_m=width)
 
 
@@ -202,6 +207,19 @@ def hinge_loads_msg(record: StepRecord, craft: hs.Craft) -> HingeLoads:
     message.load_nm = [math.nan if v is None else v for v in load]
     message.lattice_nm = [math.nan if isinstance(t, hs.Joint) else out.flap_load_of(t).lattice_nm
                           for t in things]
+    return message
+
+
+def part_loads_msg(record: StepRecord, craft: hs.Craft) -> PartLoads:
+    """The force of each lifting part of `craft` in body axes in the step of the record
+    (`hs_interfaces/PartLoads`). A record with no step gives empty arrays."""
+    message = PartLoads(stamp=stamp(record.time_s), epoch=record.epoch)
+    if record.outputs is None:
+        return message
+    loads = [record.outputs.loads.of(part) for part in craft.lifting_parts()]
+    force = np.array([p.wrench_body[:3] + p.viscous_wrench_body[:3] for p in loads])
+    message.names = [p.part.name for p in loads]
+    message.force_x_n, message.force_y_n, message.force_z_n = force.T.tolist()
     return message
 
 

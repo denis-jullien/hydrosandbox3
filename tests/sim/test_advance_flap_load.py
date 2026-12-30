@@ -73,6 +73,8 @@ def test_the_flap_load_is_the_section_moment_of_the_step(
     step = engine.step(flow, trim.nu, wired, Calm(None))
     tables = flap_tables(craft, lay, sim.solve)
     assert tables is not None and step.drag is not None
+    assert out.strip_cl is not None and not out.strip_cl.flags.writeable
+    assert np.array_equal(out.strip_cl, step.drag.strip_cl)
     angles = [out[signal] for signal in lay.flap_signals]
     want = flap_section_moments(lay, tables, step.drag, angles, sim.solve.density_kgm3)
     for index, signal in enumerate(lay.flap_signals):
@@ -129,6 +131,22 @@ def test_a_larger_flap_angle_gives_a_more_negative_moment(
 
 
 @pytest.mark.gpu
+@pytest.mark.gpu
+def test_the_strip_lift_coefficient_is_that_of_the_strip_force(
+    propelled: TrimSetup, propelled_solved: Solved
+) -> None:
+    """At the trim the force of a strip of the front foil is about `0.5 rho V^2 c b c_l`, with the
+    speed of the boat (the wake adds a small part to the speed of a strip)."""
+    out, lay = _step(propelled, propelled_solved, 0.0), propelled.sim.layout
+    assert out.strip_cl is not None
+    rows = lay.strip_part == lay.part_names.index("front_foil")
+    speed = np.linalg.norm(propelled_solved.trim.nu[:3])
+    force = np.linalg.norm(out.strip_force_n[rows], axis=1)
+    want = force / (0.5 * propelled.sim.solve.density_kgm3 * speed**2
+                    * lay.strip_chord_m[rows] * lay.strip_width_m[rows])
+    assert np.abs(out.strip_cl[rows]) == pytest.approx(want, rel=0.1)
+
+
 def test_no_section_tables_gives_none(boat: TrimSetup, boat_solved: Solved) -> None:
     out = _step(boat, boat_solved, FLAP_STEP_RAD)
     load = out.flap_load_of(boat.craft.thing("flap_port", hs.Flap))

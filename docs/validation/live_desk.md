@@ -1410,3 +1410,29 @@ The page gave no error. The mean time to publish all topics of a step is 0.34 to
 **Limits.** The load of a flap is for a sealed hinge gap, and the gaps of the POC and the MiniPOC are open. It
 has no friction and no part from the rate of the flap. The desk shows no torque limit: the project has no limit of
 the servos.
+
+### 8.10 The load paint and the plot "Fz by part" (2026-12-30)
+
+Key G paints each strip of the foils with its force per metre of span, then with its lift coefficient. A colour
+key shows the range. The plot "Fz by part" is a default plot and reads `/fcs/view/parts`. A script pressed the
+button in the real page, with the plant alone in calm water. The page gave no error.
+
+| Craft | Range, force | Range, lift coefficient | Fz of the front or main foil | Fz of an elevator |
+| --- | --- | --- | --- | --- |
+| MiniPOC | 1 kN/m | -0.5 to 0.5 | -446 N | -37 and -33 N |
+| POC | 50 kN/m | -1 to 1 | -280.5 kN | -3.66 kN (each) |
+| SiFly | 1 kN/m | -0.5 to 0.5 | -436 N | +121 N (one part) |
+
+The MiniPOC in the sea `gate450`, 30 s, with the same build and with or without the plot:
+
+| | Late steps | Mean publish time |
+| --- | --- | --- |
+| Without the plot | 506 and 477 | 0.345 and 0.337 ms |
+| With the plot | 498 and 498 | 0.366 and 0.366 ms |
+
+The plot adds approximately 0.025 ms for each step and shows no more late steps.
+
+**Choices.** The range is 1, 2 or 5 times a power of ten. It goes up at once and down below 0.4 of itself. These
+rules and the colours have no source. **Limits.** The sign of a lift coefficient is that of the normal of the
+strip, so on a strut it gives a side and not "up". The load paint hides the air of the ventilation while it is on.
+The circulation by ring is not painted.

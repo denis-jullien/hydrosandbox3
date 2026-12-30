@@ -139,7 +139,7 @@ The viewer panel (`/viewer` opens the workspace's 3D preset) renders the vessel 
 vessel:=<name>`): the URDF from `/robot_description` with meshes (and per-panel `.panels`
 sidecars) fetched through foxglove_bridge's asset service, the pose from `/tf` `map → base_link`,
 joints from `/joint_states`. It connects to `ws://<host>:8865` (`?port=` to change). Keys: G
-cycles the per-panel / per-flap signal painted on the foil surfaces, F toggles the force arrows (one for each
+paints the loads on the foils (off, force of each strip per metre of span, lift coefficient of each strip), F toggles the force arrows (one for each
 part: lattice and section drag; the title of the button gives the scale), V the graphics settings (a drawer), H (or ?)
 the help (with the manual-input keys and gamepad buttons) — these keys only while the viewer panel is
 visible, never while typing in a field; while the bridge offers the simulator's

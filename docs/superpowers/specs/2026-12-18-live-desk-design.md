@@ -392,6 +392,9 @@ bridge. Section 12, item 3.
 - Panel paint (key G) colours each triangle by its strip (strip force, strip lift coefficient)
   or by its ring (circulation). A load by ring is not published: the lift corrections of HS act
   on a strip, so a ring load is not a value that the simulator uses.
+  Note 2026-12-30: built. Key G goes through off, the force of each strip per metre of span, and the lift
+  coefficient of each strip (`ViewLoads.strip_cl`, the value that the section tables read). A flap has the
+  colour of its strip, so there is no tint for each flap. The circulation by ring comes with the vortex layer.
 - The vortex layer (key B) draws the edges of the rings of the lattice and of the wake, with the
   colour from the circulation. The kinds of FS2 (bound, joint, trailing leg, buffer) do not
   exist in a ring lattice; the legend becomes: lattice, wake, patch.
@@ -454,6 +457,8 @@ Denis). The message `ControllerStep` must be in a package that the HS environmen
   item 6).
 - The default plots and stat cards name FS2 topics (`graph-config.ts:12-50`). The copy names the
   HS topics. The plot "Fz by part" reads `/fcs/view/loads`.
+  Note 2026-12-30: it reads `/fcs/view/parts` (`hs_interfaces/PartLoads`: the force of each part in body axes,
+  each 50 ms, only with a reader), because the plots take no array above 64 values.
 - The plots keep 6000 rows (`telemetry.ts:27`): 30 s at the 200 per s of the HS plant. The copy
   keeps the rows of the largest window (60 s) at the row rate.
   Note 2026-12-18 (block 14): the rows come at most each 20 ms (`ROW_PERIOD_S`), not for each step: rows kept =

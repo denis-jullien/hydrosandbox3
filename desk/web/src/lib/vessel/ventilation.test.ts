@@ -112,22 +112,21 @@ describe('the ventilation store', () => {
     });
 });
 
-describe('paintPlan: the load overlay has priority', () => {
-    const targets = [{ joint: '', flap: false, maxPanel: 1 }, { joint: '', flap: false, maxPanel: 5 }];
+describe('paintPlan: the load paint has priority', () => {
+    const targets = [{ maxPanel: 1 }, { maxPanel: 5 }];
     const air = message([{ name: 'a' }, { name: 'b', air: 1 }]);
-    it('with no overlay signal, the air paints each mesh that the strips cover', () => {
-        const plan = paintPlan(null, null, air, targets);
-        expect(plan.panelRgba).toEqual(airRgba(air));
-        expect(plan.modes.map((m) => m.mode)).toEqual([1, 0]);
+    const load = (rgba: Uint8Array | null) => ({ signal: 'cl' as const, rgba, range: 1, missing: false });
+    it('with no load paint, the air paints each mesh that the strips cover', () => {
+        expect(paintPlan(null, air, targets)).toEqual({ rgba: airRgba(air), modes: [1, 0] });
     });
-    it('with an overlay signal, the air changes nothing', () => {
-        expect(paintPlan('cl', null, air, targets)).toEqual(paintPlan('cl', null, null, targets));
+    it('with the load paint, its colours; the air changes nothing', () => {
+        const rgba = new Uint8Array(4 * 6);
+        expect(paintPlan(load(rgba), air, targets)).toEqual({ rgba, modes: [1, 1] });
+        expect(paintPlan(load(null), air, targets)).toEqual({ rgba: null, modes: [0, 0] });
     });
     it('no message, or a message with no strips, gives the base colour and no upload', () => {
         for (const v of [null, message([], { on: false })]) {
-            const plan = paintPlan(null, null, v, targets);
-            expect(plan.panelRgba).toBeNull();
-            expect(plan.modes.map((m) => m.mode)).toEqual([0, 0]);
+            expect(paintPlan(null, v, targets)).toEqual({ rgba: null, modes: [0, 0] });
         }
     });
 });

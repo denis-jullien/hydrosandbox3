@@ -14,6 +14,8 @@ float32[] part_wrench           # 6 P, N and N m: the force, and the moment abou
 float32[] strip_wrench          # 6 S, N and N m: the force with the section drag, and the moment about the
                                 # quarter chord of the strip (SceneLattice.strip_points). With no
                                 # junction drag and no waterline drag.
+float32[] strip_cl              # S: the lift coefficient of each strip (Outputs.strip_cl); empty with no
+                                # section tables
 # The hulls in the water, for their waves (desk hull waves design). V values, 2 stations of a hull in
 # one; empty with no hull in the water. The page already has the static pressure of the hull.
 float32[] hull_lift_n           # V, N: the upward force on the hull less the weight of the water that

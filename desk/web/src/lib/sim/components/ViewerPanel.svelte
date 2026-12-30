@@ -30,6 +30,7 @@
     import FlightCard from '$lib/sim/components/hud/FlightCard.svelte';
     import SeaCard from '$lib/sim/components/hud/SeaCard.svelte';
     import GoogleAttribution from '$lib/sim/components/hud/GoogleAttribution.svelte';
+    import LoadLegend from '$lib/vessel/LoadLegend.svelte';
     import VortexLegend from '$lib/vessel/VortexLegend.svelte';
     import VesselWarnings from '$lib/vessel/VesselWarnings.svelte';
     import ActuatorStrip from '$lib/sim/components/hud/ActuatorStrip.svelte';
@@ -176,9 +177,10 @@
         <ActuatorStrip />
     </div>
 
-    <!-- Bottom-right: the vortex layer's colour key while it is on; Google's attribution while their 3D
+    <!-- Bottom-right: the colour keys of the load paint and the vortex layer while they are on; Google's attribution while their 3D
          tiles are the terrain -->
     <div class="absolute right-3 bottom-3 z-10 flex flex-col items-end gap-2">
+        <LoadLegend />
         <VortexLegend />
         <GoogleAttribution />
     </div>

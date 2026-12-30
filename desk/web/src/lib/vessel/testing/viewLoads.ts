@@ -15,8 +15,8 @@ export function loadsLattice(names: string[]) {
 const REST = [1, 0, 0, 0, 1, 0, 0, 0, 1, 0, 0, 0];
 
 /** `force(strip)`: the force of each strip; each moment is [1, 2, 3]. */
-export function loadsMessage(parts: number, { force = () => [0, 0, 0], pose = REST, time = 1, epoch = 1 }: {
-    force?: (strip: number) => number[]; pose?: number[]; time?: number; epoch?: number;
+export function loadsMessage(parts: number, { force = () => [0, 0, 0], cl = [], pose = REST, time = 1, epoch = 1 }: {
+    force?: (strip: number) => number[]; cl?: number[]; pose?: number[]; time?: number; epoch?: number;
 }): ViewLoadsMsg {
     const forces = Array.from({ length: 2 * parts }, (_, s) => force(s));
     return {
@@ -25,6 +25,7 @@ export function loadsMessage(parts: number, { force = () => [0, 0, 0], pose = RE
         part_pose: Array.from({ length: parts }, () => pose).flat(),
         part_wrench: Array.from({ length: parts }, (_, p) => [...forces[2 * p].map((v, i) => v + forces[2 * p + 1][i]), 1, 2, 3]).flat(),
         strip_wrench: forces.flatMap((f) => [...f, 1, 2, 3]),
+        strip_cl: cl,
         hull_lift_n: [], hull_point_m: [], hull_width_m: [],
     };
 }

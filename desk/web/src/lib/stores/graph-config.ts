@@ -13,8 +13,8 @@ const STORAGE_KEY = 'hs-desk-dashboard-config';
 // (hs_plant/plant_node.py): /tf map → base_link (ENU: z up), /fcs/sensors/<name> (Vn300Sample: body
 // FSD, NED; RadarSample), /fcs/actuators/state ("<thing>.angle" rad, "<thing>.speed" rev/s).
 // Not in the defaults: the commands (/fcs/actuators/command has one list of rad and rev/s by control
-// name, so a plot of it mixes units and a band cannot pair a control with a thing by name), and "Fz
-// by part" (/fcs/view/loads comes in slice 2).
+// name, so a plot of it mixes units and a band cannot pair a control with a thing by name).
+// "Fz by part" is /fcs/view/parts (body FSD: lift is negative): the plant sends it while a plot reads it.
 const HEIGHT = 'tf_transforms_base_link_transform_translation_z';
 // The HS sample status of a sensor (not the VN-300 register ins_status).
 const STATUS = 'fcs_sensors_*_status';
@@ -47,6 +47,11 @@ const DEFAULT_CONFIG: GraphConfigState = {
         {
             id: 3,
             series: [{ key: 'fcs_actuators_state_values_*_speed', label: 'Shaft', units: 'rev/s' }]
+        },
+        {
+            id: 4,
+            title: 'Fz by part',
+            series: [{ key: 'fcs_view_parts_force_z_n_*', label: 'Fz', units: 'N' }]
         }
     ],
     // A stat card's key may be a pattern: the first field that it matches (graphFields.statField).

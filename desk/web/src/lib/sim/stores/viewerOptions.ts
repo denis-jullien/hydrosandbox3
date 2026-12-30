@@ -5,11 +5,12 @@
 // the current value to mirror it back to the user.
 
 import { writable } from 'svelte/store';
-import { auxOutputsTracker } from './auxOutputsTracker';
 import { nextCameraMode, type CameraMode } from '$lib/sim/cameraFollow';
 
-/** null = overlay off; string = aux_outputs key (e.g. "lifting_system/gamma"). */
-export type OverlaySignal = string | null;
+/** The load painted on the foils (vessel/overlay.ts): off, the force of each strip per metre of span, its lift
+ *  coefficient. */
+export type OverlaySignal = null | 'force' | 'cl';
+const OVERLAYS: OverlaySignal[] = [null, 'force', 'cl'];
 /** The strut band's grid: the quality's default, or 1024² / 2048² (2 cm cells). */
 export type StrutGrid = 'auto' | 1024 | 2048;
 
@@ -22,12 +23,7 @@ export interface ViewerOptions {
     vortexRaw: boolean;
     /** A fixed colour range for Γ (m²/s), or null: from each frame's max |Γ|. Session only. */
     vortexFixedRange: number | null;
-    /**
-     * Active per_panel / per_flap overlay selection. `null` hides the overlay;
-     * otherwise the value is an aux_outputs key such as
-     * `"lifting_system/gamma"` matching an `AuxOutputSample` in
-     * `auxOutputsTracker`.
-     */
+    /** The load painted on the foils. Cycle with G. */
     overlaySignal: OverlaySignal;
     /** Key / camera help popover under the toolbar. Toggle with H or ?. */
     helpOpen: boolean;
@@ -57,12 +53,6 @@ const INITIAL: ViewerOptions = {
 
 function createViewerOptions() {
     const { subscribe, update } = writable<ViewerOptions>({ ...INITIAL });
-    let cancelOverlayProbe: (() => void) | null = null;
-
-    /** Signals the panel paint can show: per-panel, then per-flap. */
-    function paintable(): string[] {
-        return [...auxOutputsTracker.getAvailable('per_panel'), ...auxOutputsTracker.getAvailable('per_flap')];
-    }
 
     function toggleArrows() {
         update((s) => ({ ...s, showArrows: !s.showArrows }));
@@ -82,53 +72,10 @@ function createViewerOptions() {
         update((s) => ({ ...s, vortexFixedRange: range }));
     }
 
-    /** G-key cycle. Derives the list from the tracker (per_panel, then
-     *  per_flap). New signals on the sandbox appear in the cycle
-     *  automatically — no hardcoded list. */
+    /** Key G: off, the strip force, the strip lift coefficient. */
     function cycleOverlay() {
-        const available = paintable();
-        if (available.length === 0) {
-            probeForFirstOverlay();
-            return;
-        }
-        update((s) => {
-            const cycle: OverlaySignal[] = [null, ...available];
-            const idx = cycle.indexOf(s.overlaySignal);
-            const next = cycle[(idx + 1) % cycle.length];
-            return { ...s, overlaySignal: next };
-        });
+        update((s) => ({ ...s, overlaySignal: OVERLAYS[(OVERLAYS.indexOf(s.overlaySignal) + 1) % OVERLAYS.length] }));
     }
-
-    /** Briefly subscribe when G is pressed before the Plant tab has
-     *  discovered any aux channels. Selecting the first per-panel or
-     *  per-flap sample activates the normal overlay consumer; no
-     *  diagnostic subscription is left running when no such sample
-     *  arrives. */
-    function probeForFirstOverlay() {
-        if (cancelOverlayProbe !== null) return;
-        const release = auxOutputsTracker.acquire();
-        let unsubscribe = () => {};
-        let timeout: ReturnType<typeof setTimeout> | null = null;
-        let finished = false;
-
-        const finish = () => {
-            if (finished) return;
-            finished = true;
-            unsubscribe();
-            if (timeout !== null) clearTimeout(timeout);
-            release();
-            cancelOverlayProbe = null;
-        };
-        cancelOverlayProbe = finish;
-        unsubscribe = auxOutputsTracker.subscribe(() => {
-            const discovered = paintable();
-            if (discovered.length === 0) return;
-            update((s) => ({ ...s, overlaySignal: discovered[0] }));
-            queueMicrotask(finish);
-        });
-        timeout = setTimeout(finish, 1000);
-    }
-
 
     function toggleTrail() {
         update((s) => ({ ...s, showTrail: !s.showTrail }));

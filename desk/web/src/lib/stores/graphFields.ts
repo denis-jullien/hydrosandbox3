@@ -96,7 +96,7 @@ export function topicWanted(schema: Pick<SchemaFields, 'fields' | 'lists'>, keys
 }
 
 /** Unit tokens in a field name (the contract's names carry them: distances_m, vel_body_ms). */
-const UNIT_TOKENS: Record<string, string> = { m: 'm', rad: 'rad', deg: 'deg', ms: 'm/s', ms2: 'm/s²', rads: 'rad/s', revps: 'rev/s', nm: 'N·m' };
+const UNIT_TOKENS: Record<string, string> = { m: 'm', rad: 'rad', deg: 'deg', ms: 'm/s', ms2: 'm/s²', rads: 'rad/s', revps: 'rev/s', nm: 'N·m', n: 'N' };
 /** Else the standard ROS message field names. */
 const FIELD_UNITS: Array<[RegExp, string]> = [
     [/_force_[xyz]$/, 'N'],

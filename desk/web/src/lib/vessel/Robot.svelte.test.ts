@@ -1,13 +1,13 @@
 // @vitest-environment happy-dom
-// The paint of the Robot: the air of /fcs/plant/ventilation, and the load overlay above it. The 3D
+// The paint of the Robot: the air of /fcs/plant/ventilation, and the load paint above it. The 3D
 // parts are stubs: only the calls of the paint are read.
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { flushSync, mount, unmount } from 'svelte';
 import { writable } from 'svelte/store';
 
 const painted = vi.hoisted(() => ({ colours: [] as number[][], modes: [] as number[] }));
-const options = writable({ overlaySignal: null as string | null });
-vi.mock('$lib/sim/stores/viewerOptions', () => ({ viewerOptions: options }));
+const load = writable<unknown>(null);
+vi.mock('$lib/vessel/overlay', () => ({ loadPaint: load }));
 vi.mock('@threlte/core', () => ({ T: () => {}, useTask: () => {} }));
 vi.mock('$lib/vessel/LinkOverlays.svelte', () => ({ default: () => {} }));
 vi.mock('$lib/vessel/VortexLayer.svelte', () => ({ default: () => {} }));
@@ -36,7 +36,7 @@ describe('Robot: the paint of the air', () => {
     });
     afterEach(() => vi.useRealTimers());
 
-    it('a message paints the strips; with a load overlay it does not change the colours', () => {
+    it('a message paints the strips; with the load paint it does not change the colours', () => {
         const target = document.body.appendChild(document.createElement('div'));
         const c = mount(Robot, { target });
         flushSync();
@@ -45,15 +45,18 @@ describe('Robot: the paint of the air', () => {
         expect(painted.colours.at(-1)?.[3]).toBe(255);
         expect(painted.modes.at(-1)).toBe(1);
 
-        options.set({ overlaySignal: 'cl' });
+        load.set({ signal: 'cl', rgba: new Uint8Array([9, 9, 9, 255]), range: 1, missing: false });
         flushSync();
+        expect(painted.colours.at(-1)).toEqual([9, 9, 9, 255]);
         const calls = painted.colours.length + painted.modes.length;
         sendVentilation(message([{ name: 'a', air: -0.5 }]));
         flushSync();
         expect(painted.colours.length + painted.modes.length).toBe(calls);
+        load.set({ signal: 'cl', rgba: null, range: 1, missing: true });
+        flushSync();
         expect(painted.modes.at(-1)).toBe(0);
 
-        options.set({ overlaySignal: null });
+        load.set(null);
         flushSync();
         expect(painted.colours.at(-1)?.[3]).toBe(128);
         unmount(c);

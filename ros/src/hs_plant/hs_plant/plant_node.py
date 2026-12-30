@@ -64,7 +64,7 @@ also at most each `VIEW_PERIOD_S` of sim time);
 `/fcs/view/loads`
 (the loads of the strips and the parts, at most each `VIEW_PERIOD_S` of sim time and only while it
 has a reader); `/fcs/view/hinges` (the load of each joint and flap about its axis, by the same
-rule);
+rule); `/fcs/view/parts` (the force of each foil and strut in body axes, by the same rule);
 `/fcs/plant/drive` (only for a run with a drive: the signals of the drive, same stamp and epoch
 as the truth of the step);
 `/fcs/actuators/command` (in);
@@ -75,6 +75,7 @@ the response has the reason of a refusal).
 """
 
 import math
+from collections.abc import Callable
 from dataclasses import replace
 from pathlib import Path
 from typing import Any
@@ -85,6 +86,7 @@ from hs_interfaces.msg import (
     ActuatorState,
     DriveState,
     HingeLoads,
+    PartLoads,
     PlantRun,
     PlantSea,
     PlantTruth,
@@ -115,6 +117,7 @@ from hs_plant.convert import (
     drive_state_msg,
     hinge_loads_msg,
     joint_state_msg,
+    part_loads_msg,
     plant_run_msg,
     plant_sea_msg,
     plant_ventilation_msg,
@@ -149,8 +152,9 @@ task 8 of the plan: a 400 Hz sensor; no source for the limit). A step of 12.5 ms
 it: with depth 1 about half of them were lost."""
 
 VIEW_PERIOD_S = 0.050
-"""The least sim time between two messages of `/fcs/view/loads` and of `/fcs/view/hinges` (live
-desk design 6.3), and between two periodic messages of `/fcs/plant/ventilation`."""
+"""The least sim time between two messages of `/fcs/view/loads`, `/fcs/view/hinges` and
+`/fcs/view/parts` (live desk design 6.3), and between two periodic messages of
+`/fcs/plant/ventilation`."""
 
 MAX_STEPS_PER_CALL = 2000
 """The largest count of steps of one call of `/fcs/plant/step` (ruling P16): 10 s of sim time at
@@ -169,7 +173,7 @@ _LATCHED = QoSProfile(depth=1, reliability=ReliabilityPolicy.RELIABLE,
 """The QoS of `/fcs/sea` (in), `/fcs/plant/run`, `/fcs/plant/sea` and `/fcs/plant/ventilation`
 (out): a reader that starts later gets the last message."""
 _VIEW = QoSProfile(depth=1, reliability=ReliabilityPolicy.RELIABLE)
-"""The QoS of `/fcs/view/loads` and `/fcs/view/hinges`: a slow page gets the newest message only."""
+"""The QoS of the topics `/fcs/view/*`: a slow page gets the newest message only."""
 _MODES = ("realtime", "lockstep")
 _SEA_REFUSED = "sea refused: "
 """The start of the note of a refused sea, of the core (`Plant.set_sea`) and of the node."""
@@ -238,7 +242,6 @@ class PlantNode(Node):
                             lockstep=self._lockstep)
 
         self._sensors: dict[str, tuple[Publisher[Any], type[SampleMessage]]] = {}
-        self._craft = run.simulator.craft
         suite = run.simulator.sensors
         for model in suite.models if suite is not None else ():
             try:
@@ -265,7 +268,12 @@ class PlantNode(Node):
         self._view_loads = self.create_publisher(ViewLoads, "/fcs/view/loads", _VIEW)
         self._viewed: tuple[int, float] | None = None  # (epoch, time) of its last message
         self._hinge_loads = self.create_publisher(HingeLoads, "/fcs/view/hinges", _VIEW)
-        self._hinged: tuple[int, float] | None = None  # (epoch, time) of its last message
+        self._part_loads = self.create_publisher(PartLoads, "/fcs/view/parts", _VIEW)
+        craft = run.simulator.craft
+        self._small_views: tuple[tuple[Publisher, Callable[[StepRecord], Any]], ...] = (
+            (self._hinge_loads, lambda record: hinge_loads_msg(record, craft)),
+            (self._part_loads, lambda record: part_loads_msg(record, craft)))
+        self._small_viewed: dict[Publisher, tuple[int, float]] = {}  # (epoch, time) of the last
         self._hull_waves = HullWaves(self._plant.dt_s)  # the hull forces of its next message
         self._diagnostics = self.create_publisher(DiagnosticArray, "/diagnostics", RELIABLE_QOS)
         self._tf = self.create_publisher(TFMessage, "/tf", RELIABLE_QOS)
@@ -418,18 +426,20 @@ class PlantNode(Node):
         if self._view_is_due(record):
             self._view_loads.publish(view_loads_msg(record, *self._hull_waves.take()))
             self._viewed = (record.epoch, record.time_s)
-        if self._hinges_are_due(record):
-            self._hinge_loads.publish(hinge_loads_msg(record, self._craft))
-            self._hinged = (record.epoch, record.time_s)
+        for publisher, make in self._small_views:
+            if self._small_view_is_due(record, publisher):
+                publisher.publish(make(record))
+                self._small_viewed[publisher] = (record.epoch, record.time_s)
 
-    def _hinges_are_due(self, record: StepRecord) -> bool:
-        """True when `/fcs/view/hinges` has a reader and its last message is of another epoch or
-        `VIEW_PERIOD_S` old (less half a step, as `_view_is_due`)."""
-        if record.outputs is None or self._hinge_loads.get_subscription_count() == 0:
+    def _small_view_is_due(self, record: StepRecord, publisher: Publisher) -> bool:
+        """True when the topic of `publisher` has a reader and its last message is of another epoch
+        or `VIEW_PERIOD_S` old (less half a step, as `_view_is_due`)."""
+        if record.outputs is None or publisher.get_subscription_count() == 0:
             return False
-        if self._hinged is None or self._hinged[0] != record.epoch:
+        last = self._small_viewed.get(publisher)
+        if last is None or last[0] != record.epoch:
             return True
-        return record.time_s - self._hinged[1] >= VIEW_PERIOD_S - 0.5 * self._plant.dt_s
+        return record.time_s - last[1] >= VIEW_PERIOD_S - 0.5 * self._plant.dt_s
 
     def _view_is_due(self, record: StepRecord) -> bool:
         """True when `/fcs/view/loads` has a reader and its last message is of another epoch or

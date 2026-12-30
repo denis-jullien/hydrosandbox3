@@ -1,6 +1,6 @@
 // The loads of the plant (`/fcs/view/loads`, hs_interfaces/ViewLoads) on the lattice of `/fcs/scene`.
-// The force arrows (linkOverlays.ts), the elevator loads (stores/stripLoadsTracker.ts) and the wake
-// (effects/wake) read them. The solver computes each load; this file only gives it its part and
+// The force arrows (linkOverlays.ts), the paint of key G (overlay.ts), the elevator loads
+// (stores/stripLoadsTracker.ts) and the wake (effects/wake) read them. The solver computes each load; this file only gives it its part and
 // its strip. A load is in the axes of the frame of its part: the axes of the link of the scene
 // (scene.ts), whose origin is the body origin at zero angles.
 import { derived, readable, type Readable } from 'svelte/store';
@@ -23,10 +23,12 @@ export interface ViewLoadsMsg {
     part_wrench: Numbers;
     /** 6 S: the force and the moment about the quarter chord of the strip. */
     strip_wrench: Numbers;
+    /** S: the lift coefficient of each strip; empty for a craft with no section tables. */
+    strip_cl: Numbers;
     hull_lift_n: Numbers; hull_point_m: Numbers; hull_width_m: Numbers;
 }
 
-type LoadsLattice = Pick<SceneLatticeMsg, 'ring_strip' | 'ring_part' | 'part_names' | 'part_frames' | 'strip_points' | 'strip_ends'>;
+export type LoadsLattice = Pick<SceneLatticeMsg, 'ring_strip' | 'ring_part' | 'part_names' | 'part_frames' | 'strip_points' | 'strip_ends'>;
 type StripGeometry = Omit<WireStrip, 'force_N' | 'moment_at_reference_Nm'>;
 interface PartGeometry {
     name: string; frame: string;
