@@ -237,7 +237,7 @@ def test_the_terms_of_a_flight_get_the_plane_and_the_sea_of_the_step(
     state, engine, outs = _flight(boat, trim, SEA, steps=1, held=())
     assert state._table.terms and outs[0].stepped  # pyright: ignore[reportPrivateUsage]
     (sea,) = engine.calls
-    (terms,) = seen
+    _, terms = seen  # the first call is that of the start state (the added mass of the pods)
     assert isinstance(sea, SeaStep)
     assert terms["pose"] is sea.plane and terms["sea"] is sea
 

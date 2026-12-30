@@ -1225,7 +1225,10 @@ def drive(side: str, y_m: float) -> tuple[hs.Propeller, hs.Pod]:
 - `hs.OpenWater.read(path)` reads the columns `J`, `KT` and `KQ` (or `10KQ`) of a CSV file and
   fits a cubic in `J` to each. A relative path is read from the folder of the craft file.
 - `hs.Pod(name, nose_m, stations)` is a body of revolution: each station is a distance from the
-  nose, aft, and a radius, in metres.
+  nose, aft, and a radius, in metres. With the section tables a pod has its axial drag, the added
+  mass and the turning moment of its shape, and a viscous side force. It also changes the flow at
+  the foils and the struts (`docs/superpowers/specs/2026-12-30-pods-design.md`). The build of the
+  craft then takes some seconds more.
 
 The kitefoil: [`vessels/kitefoil/kitefoil.py`](../vessels/kitefoil/kitefoil.py). Its front wing,
 stabiliser and mast are solids of one STEP file, and the craft is at the origin of the CAD file:

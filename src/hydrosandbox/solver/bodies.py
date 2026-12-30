@@ -22,7 +22,6 @@ from functools import lru_cache
 
 import numpy as np
 from numpy.typing import NDArray
-from scipy.linalg import lu_factor, lu_solve
 
 from hydrosandbox.solver.surface import Pose
 
@@ -118,12 +117,13 @@ class Body:
     volume_m3: float
     centre_m: _Array
     length_m: float
-    _factors: tuple[_Array, NDArray[np.int32]]
+    _inverse: _Array
 
     def strength(self, onset: _Array) -> _Array:
         """The source strengths (N,) or (N, C) that stop the `onset` (N, 3) or (N, 3, C) at the
         panel centres."""
-        return lu_solve(self._factors, -np.einsum("nk,nk...->n...", self.normals, onset))
+        through = np.einsum("nk,nk...->n...", self.normals, onset)
+        return -np.asarray(np.tensordot(self._inverse, through, axes=1), dtype=np.float64)
 
 
 @lru_cache(maxsize=16)
@@ -167,21 +167,19 @@ def body_of(stations: tuple[tuple[float, float], ...]) -> Body:
     # 0.5 and misses the curvature: 4 % too much added mass with 24 panels around.
     np.fill_diagonal(through, 0.0)
     np.fill_diagonal(through, 1.0 - (areas @ through) / areas)
-    lu, pivot = lu_factor(through)
-    factors = np.asarray(lu, dtype=np.float64), np.asarray(pivot, dtype=np.int32)
-    for array in (corners, centres, normals, areas, centre, *factors):
+    inverse = np.linalg.inv(through)
+    for array in (corners, centres, normals, areas, centre, inverse):
         array.setflags(write=False)
-    return Body(corners, centres, normals, areas, volume, centre, length, factors)
+    return Body(corners, centres, normals, areas, volume, centre, length, inverse)
 
 
-@lru_cache(maxsize=16)
 def added_mass(body: Body) -> _Array:
     """The added mass (6, 6) of `body` about the centre of its volume, pod axes, divided by the
     water density (`newman2018` section 4.13: `m_ij = rho * integral(phi_i n_j)` with the
     normal of that source out of the water): m^3, m^4 and m^5. Symmetric."""
     arm = body.centres - body.centre_m
     motion = np.concatenate([body.normals, np.cross(arm, body.normals)], axis=1)  # (N, 6)
-    strength = lu_solve(body._factors, motion)
+    strength = body._inverse @ motion
     potential = _on_threads(_potential, body.centres, body.corners) @ strength
     matrix = -(potential * body.areas_m2[:, None]).T @ motion
     matrix = 0.5 * (matrix + matrix.T)

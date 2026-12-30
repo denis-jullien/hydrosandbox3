@@ -90,8 +90,10 @@ moment, the added mass and the flow. They cannot give a side force: a closed bod
    the lattice inside the pod stay as they are. The trial tried two other rules (section 5, gap 2).
 3. **Elimination.** With `S` the panels and `V` the rings: `(A_vv - A_vs A_ss^-1 A_sv) g = ...`. The
    bracket is made again only when a joint moves, as the lattice matrix is today.
-4. **Wake, waves and gust on a pod.** Their velocity is read at 12 points on the axis (a choice) and is
-   linear between them. The free wake that passes a pod does not see the panels.
+4. **Wake, waves and gust on a pod.** Their velocity is read at 12 stations with 8 points around the
+   surface at each (a choice) and is linear between them. The free wake that passes a pod does not see the
+   panels. (The first text said 12 points on the axis. On the MiniPOC a wake line passes 2.6 mm from the
+   axis: the error of the foil loads was 30 %. See section 9.)
 5. **Added mass and moment.** The 6 x 6 matrix of the pod from its panels, moved to the body origin. The
    force is that of a rigid body in ideal flow (`newman2018` section 4.13), with the velocity of the pod
    relative to the water at its centre. The turning moment comes out of the same matrix.
@@ -100,7 +102,7 @@ moment, the added mass and the flow. They cannot give a side force: a closed bod
    the Akron and RM-10 tests agree better with it. The force acts at the station, along the cross flow.
 7. **Propeller side force.** `F = rho Ua^2 D^2 f (K_Q / J - 0.5 dK_Q/dJ) a`, `f` 1.3
    (`lewandowski2004` eq. 3.94, after Glauert). `a` is the angle of the water at the hub, with the flow of
-   the foils and the pod in it.
+   the foils and the pod in it. **Not built: see section 9.**
 8. **Part of a pod above the water.** Items 5 and 6 use the wet stations only. Item 2 is multiplied by the
    wet part of the volume (a choice, no source).
 
@@ -178,3 +180,69 @@ measured:
 The 20 % limit on the lift is **missed** at R-101 5 and 15 degrees and at Akron 6.4 degrees. The two small
 angles have a small lift: the reading error of the figure is about 0.01, which is 20 % of the R-101 value
 at 5 degrees. The moment is too large by 8 to 41 %, as gap 1 says. No factor was added.
+
+**Flow on the foils** (step 3; `solver/pod_flow.py`, `solver/device/pods.py`, `tests/solver/test_pod_flow.py`,
+`tests/solver/device/test_pod_twin.py`).
+
+- The tables are the full panel solve (C) at rest, less what the points read from the same straight wake.
+  Thus the straight wake of a steady flight has no error from the reading.
+- B against C, largest difference of a part, in % of the foil loads (limit 0.5 %):
+
+| Case | With the tables | With no pods |
+|---|---|---|
+| MiniPOC, level, pitch, leeway, yaw rate, joints at 5 degrees | 0.004 or less | 0.8 to 4.3 |
+| MiniPOC, heave 4 Hz, 4 degrees, step 5 ms | 0.03 | - |
+| The same, step 10 ms | 0.12 (0.21 in the test, with the settings of its craft) | 3.2 |
+| POC, heave 4 Hz, 4 degrees, step 12.5 ms | 0.10 | 1.6 |
+| SiFly, heave 4 Hz, 4 degrees, step 5 ms | 0.12 | - |
+
+- Four points at a station gave up to 0.96 %, 6 or 10 stations up to 1.0 %: the count is not cut to gain time.
+- Device against reference: 3e-7 in a march and with a gust, 4.5e-5 in a sea with the pods half out of the
+  water (band 1e-4), 6e-8 captive.
+- A wing with a body of 1/10 of the span: +6.55 % lift (limit +2 to +7 %; tests about +4 %).
+- The smallest vortex core at the panels (0.25 of a panel, no source): a value 2.5 times smaller or 2 times
+  larger moves the foil loads by 0.1 % or less.
+- Step time, alone on the machine, `measure_step.py`, two runs each: MiniPOC 1.515 -> 1.585 ms (+0.07, limit
+  0.10: passed). POC 2.630 -> 2.787 ms (+0.157, limit 0.15: **missed** by 0.007 ms).
+- The build of a boat takes 0.5 s more for the bodies and 0.5 to 3.2 s for the tables.
+
+**Propeller side force: not built.** The angle of the water at the hub needs the flow of the foils there:
+
+| Boat | Force for 1 degree, each | Angle from the foils | Force of one propeller with it, against all foil loads |
+|---|---|---|---|
+| MiniPOC, 6 m/s | 0.51 N | 1.3 to 2.7 degrees | 0.2 % or less |
+| POC, 12.86 m/s | 107 N | 2.3 to 5.0 degrees | 0.1 % |
+| SiFly, 6 m/s | 1.3 N | 0.5 to 1.4 degrees | 0.7 % |
+
+- The foils turn the water about as much as the pitch of the boat does, with the opposite sign. With the
+  motion of the boat only, the force of the POC at 3 degrees of pitch is -322 N in place of +93 N. So a simple
+  form is worse than none.
+- The full form needs a new output of the GPU step, a new field of the flight state, and the same value in
+  trim and `linearize`. The POC step is already at its limit.
+- The hub of the MiniPOC is on the tail point of its pod, where the flow of the panels has no meaning.
+- Decision 4 said "small and cheap". It is small, but not cheap.
+
+**Before and after, in flight** (the loads and the flow of the pods against main 4c448f76).
+
+| Item | Before | After |
+|---|---|---|
+| MiniPOC, 6 m/s, trim of the run file: flap, rake, shaft | -4.248, 0.741 degrees, 52.06 rev/s | -4.219, 0.732, 52.14 |
+| MiniPOC, real poles above 0 | 0.84, 0.62, 0.38 | 0.99, 0.69, 0.29 |
+| MiniPOC, trim with free pitch, tripped: pitch, rake, shaft | -2.111, 1.550 degrees, 55.99 rev/s | -1.768, 1.280, 56.58 |
+| POC, 25 kt, trim: flap, rake, shaft | 1.220, 0.433 degrees, 23.25 rev/s | 1.221, 0.367, 23.30 |
+| POC, slowest poles | 0.00, -0.06, -0.22 +- 0.30j | +0.07, -0.14, -0.17 +- 0.41j |
+| SiFly, 6 m/s, trim: pitch, elevators, shaft | 1.35, -3.82 degrees, 36.6 rev/s | 1.95, -5.74, 36.9 |
+| SiFly, poles above 0 | 0.31, 0.27 | 0.27, 0.27 |
+| MiniPOC, turn with `lqi`, 20 degrees/s: slip, roll at 12 s | -2.60, 10.62 degrees | -2.66, 10.61 |
+| POC, turn with `lqi`, 7.9 degrees/s: slip, roll at 12 s | -3.51, 10.06 degrees | -3.71, 10.14 |
+| MiniPOC, crash landing: largest up acceleration, depth | 0.64 g, 0.175 m | 0.57 g, 0.175 m |
+| POC, crash landing: largest up acceleration, depth | 0.56 g, 1.116 m | 0.55 g, 1.096 m |
+
+- After the take-off the MiniPOC of the crash case touches the water for 1.4 s longer (its last wet step is
+  at 5.81 s, before 4.38 s), and its height in the last 5 s goes down to 0.052 m (before 0.071 m). The
+  controller was tuned on the boat without pods and is not changed.
+- The SiFly changes most. Its pod is near the front foil: 20 % less lift at the same attitude (-216 to
+  -173 N, level). No measurement of the SiFly was compared.
+- The slowest pole of the POC goes a little above 0. The turning moment of the pods pushes away from a
+  straight course. That moment is 8 to 41 % too large on the airship hulls (above).
+

@@ -196,3 +196,26 @@ The keys that `--remove` deleted from or `--change` wrote again in `typed_crafts
 - prefixes: `layout/strip_ends`
 - keys added: 17, one for each craft
 - ruling: the loads of the desk (live desk design 6.3 and 7.6.1; Denis 2026-12-30 "yes" to the force arrows and the elevator loads): the new field `Layout.strip_ends` (S, 2, 3), the quarter chord of each strip at its two node lines, adds one key to each craft; no old value changed. The solver does not read the field
+
+## 2026-12-30: saved_minipoc, user_boat
+
+- kind: change
+- prefixes: `captive`, `sim/result`, `sim/trim`, `sim/advance`, `sim/warp`, `sim/appendage_loads`
+- keys changed: 523
+- digest saved_minipoc: 75ecf563d003e697e4fa15af0f8c130c1a759d6ce40c844dd9e1a9d008675123
+- digest user_boat: 35ef9cca68a39f372f912d6790a4f5d8427d731e791ab20aa38cba552344050c
+- ruling: pods (Denis 2026-12-30 "yes" to the pods design): a pod has the added mass and the turning moment of its panels, a viscous side force, and changes the flow at the foils; saved_minipoc 519 keys changed, user_boat 4 (the wrench of its pod); the panels and the slices of a pod are not recorded, their result (added, eta) is; crafts with no pod keep each value
+
+## 2026-12-30: file_minipoc_gomboc, file_sifly, saved_kitefoil, saved_minipoc, user_boat
+
+- kind: add
+- prefixes: `appendages/pods`
+- keys added: 14, two for each pod
+- ruling: the pods (Denis 2026-12-30 "yes" to the pods design): the added mass and the length factor of each pod
+
+## 2026-12-30: reference_boat, saved_minipoc, user_boat
+
+- kind: add
+- prefixes: `sim/appendage_loads`
+- keys added: 10, two for each case
+- ruling: the pods (Denis 2026-12-30 "yes" to the pods design): the added mass and the water of the pods in the loads

@@ -106,9 +106,10 @@ ENGINES = (ENGINE, WARP)
 
 OBJECT_FIELDS: dict[type, tuple[str, ...]] = {
     JunctionItem: ("part", "frame"),
-    PodItem: ("pod", "frame"),
+    PodItem: ("pod", "frame", "body", "slices"),
 }
-"""Fields that hold a part or a frame of the definition, not a computed value: not recorded."""
+"""Fields that hold a part or a frame of the definition, not a computed value: not recorded. Also not
+recorded: the panels and the slices of a pod (their result, the added mass, is recorded)."""
 
 SITE_FIELDS: dict[type, tuple[str, ...]] = {
     hs.Solve: ("declared_at",),

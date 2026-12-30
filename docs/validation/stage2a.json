@@ -1778,30 +1778,30 @@
             "tables": 1
           }
         },
-        "drag_n": 70.2448315929,
+        "drag_n": 75.2202479669,
         "force_x_n": {
-          "junction": -5.7753731602,
+          "junction": -5.77720862193,
           "lattice": {
-            "elevator_port": -0.050753736496,
-            "elevator_stbd": -0.050751371868,
-            "front_foil": -40.3571313858,
-            "front_strut_port": 0.445435217023,
-            "front_strut_stbd": 0.445428587496,
-            "rudder_port": 0.281409648061,
-            "rudder_stbd": 0.281405830383
+            "elevator_port": -0.0577935421839,
+            "elevator_stbd": -0.0577909389511,
+            "front_foil": -40.3405403137,
+            "front_strut_port": 0.393116950989,
+            "front_strut_stbd": 0.393110884726,
+            "rudder_port": 0.247170297056,
+            "rudder_stbd": 0.247166536748
           },
-          "pod": -7.78506658176,
-          "propeller": 70.2443108563,
+          "pod": -7.78754074081,
+          "propeller": 75.220223918,
           "section": {
-            "elevator_port": -4.59394884109,
-            "elevator_stbd": -4.59394836426,
-            "front_foil": -17.9755153656,
-            "front_strut_port": -5.53621101379,
-            "front_strut_stbd": -5.53620672226,
-            "rudder_port": -5.23739814758,
-            "rudder_stbd": -5.23739480972
+            "elevator_port": -4.59779241085,
+            "elevator_stbd": -4.59779262543,
+            "front_foil": -17.9763431549,
+            "front_strut_port": -5.53841114044,
+            "front_strut_stbd": -5.53840732574,
+            "rudder_port": -5.24051771164,
+            "rudder_stbd": -5.24051475525
           },
-          "statics": 31.0311886246
+          "statics": 26.2498406455
         },
         "health": [
           "viscous: the free setting, viscosity 1.189e-06 m2/s, 4 tables",
@@ -1815,38 +1815,38 @@
           "hinge: the solve has the free setting; the hinge value is that of the tripped setting (the hinge value has one setting)"
         ],
         "linear": {
-          "a_surge_surge": -0.843473320699,
+          "a_surge_surge": -0.840471668729,
           "eigenvalues": [
             [
-              -39.5122501455,
+              -39.3156093717,
               0.0
             ],
             [
-              -25.861681928,
+              -26.6655188476,
               0.0
             ],
             [
-              -21.2533586509,
+              -21.0314803883,
               0.0
             ],
             [
-              -19.2604888844,
+              -19.7912201511,
               0.0
             ],
             [
-              -10.6658078564,
+              -10.6589742618,
               0.0
             ],
             [
-              -1.2701324712,
+              -1.37976145727,
               0.0
             ],
             [
-              0.5476789117,
+              0.63331047266,
               0.0
             ],
             [
-              0.638940960866,
+              0.668407852728,
               0.0
             ]
           ],
@@ -1861,7 +1861,7 @@
             "viscous: part 'elevator_stbd', section 'minipoc_aft_elev_v3_root_top' (39bf66c5503591e8): the incidence sweep is open low in 2 of 7 cells; it does not reach the stall on that side and the drag outside it is the end value",
             "hinge: the solve has the free setting; the hinge value is that of the tripped setting (the hinge value has one setting)"
           ],
-          "thrust_slope_nsm": -31.306137736
+          "thrust_slope_nsm": -31.754040906
         },
         "made_by": {
           "engine": "warp-fp32",
@@ -1870,36 +1870,36 @@
           "vessel": "dcd46566f4f4c9f7",
           "viscous": "df45d3108b38b950"
         },
-        "pitch_deg": -2.70675750611,
+        "pitch_deg": -2.2894524773,
         "propellers": {
           "prop_port": {
-            "advance_ratio": 1.14164948011,
-            "power_w": 309.82809577,
-            "thrust_n": 35.1221554282,
-            "torque_nm": 0.939306374916
+            "advance_ratio": 1.12494407168,
+            "power_w": 332.909855659,
+            "thrust_n": 37.610111959,
+            "torque_nm": 0.994198885907
           },
           "prop_stbd": {
-            "advance_ratio": 1.14164948011,
-            "power_w": 309.82809577,
-            "thrust_n": 35.1221554282,
-            "torque_nm": 0.939306374916
+            "advance_ratio": 1.12494407168,
+            "power_w": 332.909855659,
+            "thrust_n": 37.610111959,
+            "torque_nm": 0.994198885907
           }
         },
-        "rake_deg": 1.71171120158,
+        "rake_deg": 1.36924712623,
         "rows_left": {
-          "force_x": -0.000520890403635,
-          "force_z": -0.00194488299146,
-          "moment_y": -0.00457149741243
+          "force_x": -2.65053728299e-05,
+          "force_z": -0.000200473584289,
+          "moment_y": -7.18931911585e-05
         },
         "shaft_revps": {
-          "prop_port.speed": 52.4969001247,
-          "prop_stbd.speed": 52.4969001247
+          "prop_port.speed": 53.2934102856,
+          "prop_stbd.speed": 53.2934102856
         },
-        "solve_s": 0.794650155003,
-        "speed_back_ms": 6.00000201924,
-        "speed_back_steps": 328,
+        "solve_s": 0.536683627986,
+        "speed_back_ms": 6.0000000279,
+        "speed_back_steps": 387,
         "speed_ms": 6.0,
-        "steps": 329,
+        "steps": 379,
         "tolerance": {
           "force_x": 0.00697252815,
           "force_z": 0.00697252815,
@@ -1908,43 +1908,43 @@
       },
       "none": {
         "linear": {
-          "a_surge_surge": -0.545506491147,
+          "a_surge_surge": -0.545513564636,
           "eigenvalues": [
             [
-              -38.1405186642,
+              -38.1406440154,
               0.0
             ],
             [
-              -24.0674917867,
+              -24.0679744547,
               0.0
             ],
             [
-              -20.0006313867,
+              -20.000553742,
               0.0
             ],
             [
-              -18.4531635441,
+              -18.4533346642,
               0.0
             ],
             [
-              -10.3916408126,
+              -10.3918432505,
               0.0
             ],
             [
-              -0.743343415181,
+              -0.743267794361,
               0.0
             ],
             [
-              0.303219332729,
+              0.303144597111,
               0.0
             ],
             [
-              0.666525672881,
+              0.666498791728,
               0.0
             ]
           ],
           "health": [],
-          "thrust_slope_nsm": -25.7279008177
+          "thrust_slope_nsm": -25.7279005006
         },
         "made_by": {
           "engine": "warp-fp32",
@@ -1953,11 +1953,11 @@
           "vessel": "dcd46566f4f4c9f7",
           "viscous": "27aebdfc665980d3"
         },
-        "pitch_deg": -2.72775313925,
-        "rake_deg": 1.74577125009,
+        "pitch_deg": -2.72775451262,
+        "rake_deg": 1.74577058639,
         "shaft_revps": {
-          "prop_port.speed": 40.4794714235,
-          "prop_stbd.speed": 40.4794714235
+          "prop_port.speed": 40.4794705404,
+          "prop_stbd.speed": 40.4794705404
         },
         "speed_ms": 6.0
       },
@@ -2083,30 +2083,30 @@
             "tables": 1
           }
         },
-        "drag_n": 93.1442928023,
+        "drag_n": 97.175484699,
         "force_x_n": {
-          "junction": -5.77790017207,
+          "junction": -5.77907023271,
           "lattice": {
-            "elevator_port": -0.195756947994,
-            "elevator_stbd": -0.195754992962,
-            "front_foil": -32.1972299576,
-            "front_strut_port": 0.219590617716,
-            "front_strut_stbd": 0.219585330784,
-            "rudder_port": 0.221944625676,
-            "rudder_stbd": 0.221942320466
+            "elevator_port": -0.1867652677,
+            "elevator_stbd": -0.186763765663,
+            "front_foil": -32.2057901382,
+            "front_strut_port": 0.196409061551,
+            "front_strut_stbd": 0.196403959394,
+            "rudder_port": 0.194576285034,
+            "rudder_stbd": 0.194574139267
           },
-          "pod": -9.92874197692,
-          "propeller": 93.1437660267,
+          "pod": -9.93075260879,
+          "propeller": 97.1754550248,
           "section": {
-            "elevator_port": -4.64189434052,
-            "elevator_stbd": -4.64189434052,
-            "front_foil": -29.8580760956,
-            "front_strut_port": -8.43761730194,
-            "front_strut_stbd": -8.43761634827,
-            "rudder_port": -6.95951414108,
-            "rudder_stbd": -6.95951392651
+            "elevator_port": -4.64247941971,
+            "elevator_stbd": -4.64247894287,
+            "front_foil": -29.8622779846,
+            "front_strut_port": -8.43926906586,
+            "front_strut_stbd": -8.43926906586,
+            "rudder_port": -6.96008777618,
+            "rudder_stbd": -6.96008777618
           },
-          "statics": 24.204154845
+          "statics": 20.2776439001
         },
         "health": [
           "viscous: the tripped setting, viscosity 1.189e-06 m2/s, 4 tables",
@@ -2120,44 +2120,42 @@
           "viscous: part 'elevator_stbd', section 'minipoc_aft_elev_v3_root_top' (39bf66c5503591e8): the incidence sweep is open low in 2 of 7 cells; it does not reach the stall on that side and the drag outside it is the end value"
         ],
         "linear": {
-          "a_surge_surge": -0.975616553596,
+          "a_surge_surge": -0.974580437543,
           "eigenvalues": [
             [
-              -29.7879007463,
+              -29.5429282331,
               0.0
             ],
             [
-              -25.3660547063,
+              -26.2598820162,
               0.0
             ],
             [
-              -21.2232101067,
+              -20.9251924923,
               0.0
             ],
             [
-              -17.4038876521,
+              -17.9029282573,
               0.0
             ],
             [
-              -10.0378199771,
+              -9.88297461218,
               0.0
             ],
             [
-              -1.47502620676,
+              -1.57096919118,
               0.0
             ],
             [
-              0.564951181618,
+              0.638977973788,
               0.0
             ],
             [
-              0.626033552608,
+              0.674579738685,
               0.0
             ]
           ],
           "health": [
-            "the spread of force_y over sway is -2.488 (value -879.042 at h, -876.554 at 2 h), above 0.1 % of the largest entry of the row, 1355.5",
-            "the spread of moment_z over sway is 1.906 (value 255.678 at h, 253.772 at 2 h), above 0.1 % of the largest entry of the row, 1045.41",
             "viscous: the tripped setting, viscosity 1.189e-06 m2/s, 4 tables",
             "viscous: part 'front_foil', section 'YAN_Minipoc_v6' (8a77d3465f72688d): the confidence of the tripped setting is 0.228 at flap 15.0 deg, Re 3.21e+05, below 0.5; the section drag there is not reliable",
             "viscous: part 'front_foil', section 'YAN_Minipoc_v6' (8a77d3465f72688d): the incidence sweep is open low in 23 of 24 cells; it does not reach the stall on that side and the drag outside it is the end value",
@@ -2168,7 +2166,7 @@
             "viscous: part 'elevator_port', section 'minipoc_aft_elev_v3_root_top' (39bf66c5503591e8): the incidence sweep is open low in 2 of 7 cells; it does not reach the stall on that side and the drag outside it is the end value",
             "viscous: part 'elevator_stbd', section 'minipoc_aft_elev_v3_root_top' (39bf66c5503591e8): the incidence sweep is open low in 2 of 7 cells; it does not reach the stall on that side and the drag outside it is the end value"
           ],
-          "thrust_slope_nsm": -33.3227319081
+          "thrust_slope_nsm": -33.672798546
         },
         "made_by": {
           "engine": "warp-fp32",
@@ -2177,36 +2175,36 @@
           "vessel": "dcd46566f4f4c9f7",
           "viscous": "565a4b60d4032bf6"
         },
-        "pitch_deg": -2.11094813791,
+        "pitch_deg": -1.76838095593,
         "propellers": {
           "prop_port": {
-            "advance_ratio": 1.07080702437,
-            "power_w": 418.26638599,
-            "thrust_n": 46.5718830133,
-            "torque_nm": 1.18885223977
+            "advance_ratio": 1.05993154041,
+            "power_w": 438.054410697,
+            "thrust_n": 48.5877275124,
+            "torque_nm": 1.23220123508
           },
           "prop_stbd": {
-            "advance_ratio": 1.07080702437,
-            "power_w": 418.26638599,
-            "thrust_n": 46.5718830133,
-            "torque_nm": 1.18885223977
+            "advance_ratio": 1.05993154041,
+            "power_w": 438.054410697,
+            "thrust_n": 48.5877275124,
+            "torque_nm": 1.23220123508
           }
         },
-        "rake_deg": 1.55040701275,
+        "rake_deg": 1.27996001238,
         "rows_left": {
-          "force_x": -0.000529384036156,
-          "force_z": -0.00538342458315,
-          "moment_y": -0.00647646529723
+          "force_x": -3.15152734345e-05,
+          "force_z": -0.0001425676018,
+          "moment_y": -7.31999880301e-05
         },
         "shaft_revps": {
-          "prop_port.speed": 55.9944799132,
-          "prop_stbd.speed": 55.9944799132
+          "prop_port.speed": 56.5804698296,
+          "prop_stbd.speed": 56.5804698296
         },
-        "solve_s": 0.776764401991,
-        "speed_back_ms": 6.00000016749,
-        "speed_back_steps": 326,
+        "solve_s": 0.728676538914,
+        "speed_back_ms": 5.99999984337,
+        "speed_back_steps": 388,
         "speed_ms": 6.0,
-        "steps": 322,
+        "steps": 381,
         "tolerance": {
           "force_x": 0.00697252815,
           "force_z": 0.00697252815,
@@ -2286,24 +2284,24 @@
             "tables": 1
           }
         },
-        "drag_n": 40.2233922784,
+        "drag_n": 40.2233961951,
         "force_x_n": {
-          "junction": -0.847956381963,
+          "junction": -0.847956382176,
           "lattice": {
-            "elevator": 0.915417256951,
-            "front_foil": -3.07293204069,
-            "front_strut": 1.28894340625e-14,
-            "rudder": 1.70296336787e-14
+            "elevator": 0.915419924259,
+            "front_foil": -3.07294868231,
+            "front_strut": -7.12247349068e-15,
+            "rudder": 1.32759308169e-15
           },
           "pod": 0.0,
-          "propeller": 40.2234168722,
+          "propeller": 40.223417723,
           "section": {
-            "elevator": -4.4900575161,
+            "elevator": -4.49005746841,
             "front_foil": -12.2552595139,
             "front_strut": -4.91648769379,
             "rudder": -4.33959436417
           },
-          "statics": -11.2165220248
+          "statics": -11.2165120146
         },
         "health": [
           "viscous: the free setting, viscosity 1.189e-06 m2/s, 2 tables",
@@ -2322,29 +2320,29 @@
           "vessel": "9b678f34b818b1d4",
           "viscous": "553890b56318ed59"
         },
-        "pitch_deg": 0.961197163902,
+        "pitch_deg": 0.961196306,
         "propellers": {
           "prop": {
-            "advance_ratio": 1.1084763355,
-            "power_w": 357.59065374,
-            "thrust_n": 40.2234168722,
-            "torque_nm": 1.05158064087
+            "advance_ratio": 1.1084763303,
+            "power_w": 357.590661846,
+            "thrust_n": 40.223417723,
+            "torque_nm": 1.05158065952
           }
         },
-        "rake_deg": -0.818830442213,
+        "rake_deg": -0.818828669748,
         "rows_left": {
-          "force_x": 2.02992393099e-05,
-          "force_z": 0.000281570939936,
-          "moment_y": 0.000167800416974
+          "force_x": 1.84314435216e-05,
+          "force_z": 0.00031910879498,
+          "moment_y": 0.000171650787263
         },
         "shaft_revps": {
-          "prop.speed": 54.1207378056
+          "prop.speed": 54.120738073
         },
-        "solve_s": 0.485964722,
-        "speed_back_ms": 5.99999823699,
+        "solve_s": 0.612484380021,
+        "speed_back_ms": 5.99999828675,
         "speed_back_steps": 328,
         "speed_ms": 6.0,
-        "steps": 323,
+        "steps": 324,
         "tolerance": {
           "force_x": 0.006864655,
           "force_z": 0.006864655,
@@ -2422,24 +2420,24 @@
             "tables": 1
           }
         },
-        "drag_n": 63.7178881121,
+        "drag_n": 63.7178889677,
         "force_x_n": {
-          "junction": -0.847680198749,
+          "junction": -0.847680199398,
           "lattice": {
-            "elevator": -0.223600614816,
-            "front_foil": 7.30860693455,
-            "front_strut": -2.68887167187e-14,
-            "rudder": 9.67222337904e-16
+            "elevator": -0.223597170413,
+            "front_foil": 7.30858588219,
+            "front_strut": -1.57876768185e-14,
+            "rudder": 4.35358253422e-14
           },
           "pod": 0.0,
-          "propeller": 63.7178977325,
+          "propeller": 63.7178971601,
           "section": {
             "elevator": -8.45572376251,
             "front_foil": -22.3727054596,
             "front_strut": -10.1205005646,
             "rudder": -8.58796596527
           },
-          "statics": -20.4183184811
+          "statics": -20.4183017281
         },
         "health": [
           "viscous: the tripped setting, viscosity 1.189e-06 m2/s, 2 tables",
@@ -2457,26 +2455,26 @@
           "vessel": "9b678f34b818b1d4",
           "viscous": "72e3b03040a9a019"
         },
-        "pitch_deg": 1.74993288045,
+        "pitch_deg": 1.7499314442,
         "propellers": {
           "prop": {
-            "advance_ratio": 0.98840856349,
-            "power_w": 591.871897836,
-            "thrust_n": 63.7178977325,
-            "torque_nm": 1.55251459432
+            "advance_ratio": 0.988408566296,
+            "power_w": 591.871892165,
+            "thrust_n": 63.7178971601,
+            "torque_nm": 1.55251458266
           }
         },
-        "rake_deg": -1.61412502448,
+        "rake_deg": -1.61412287893,
         "rows_left": {
-          "force_x": 2.83509869092e-06,
-          "force_z": 0.000646692387494,
-          "moment_y": 0.000441932619402
+          "force_x": -6.73798204787e-07,
+          "force_z": 0.000550741938768,
+          "moment_y": 0.000417271647093
         },
         "shaft_revps": {
-          "prop.speed": 60.6753318535
+          "prop.speed": 60.6753317278
         },
-        "solve_s": 0.492040140001,
-        "speed_back_ms": 5.99999987966,
+        "solve_s": 0.311922524008,
+        "speed_back_ms": 5.99999985645,
         "speed_back_steps": 329,
         "speed_ms": 6.0,
         "steps": 328,

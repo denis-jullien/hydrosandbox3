@@ -54,8 +54,10 @@ FREE = (0.9612, -0.8188, 54.12)
 # command (deg), shaft speed (rev/s). With the lift of the lattice (Task 11): (-2.7504, 1.9626,
 # 56.06) tripped and (-2.7435, 1.8998, 52.50) free. The probe of design 19.36 (no junction term):
 # 55.3 rev/s tripped, 51.9 rev/s free.
-MINIPOC_TRIPPED = (-2.1109, 1.5504, 55.99)
-MINIPOC_FREE = (-2.7068, 1.7117, 52.50)
+# Since 2026-12-30 with the moment, the side force and the flow of the pods (pods design). Before:
+# (-2.1109, 1.5504, 55.99) tripped and (-2.7068, 1.7117, 52.50) free.
+MINIPOC_TRIPPED = (-1.7684, 1.2800, 56.58)
+MINIPOC_FREE = (-2.2895, 1.3692, 53.29)
 # The boat with the tripped tables and no open-water record: the thrust needed (N), measured as
 # above. The comparison: 13.12 N (the lattice) + 49.50 N (the section drag of Task 7 at the trim
 # point of today) + 0.85 N (the two junctions) = 63.47 N. The build gives 0.44 N (0.70 %) more:
