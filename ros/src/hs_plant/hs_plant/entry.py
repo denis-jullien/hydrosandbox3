@@ -2,6 +2,7 @@
 the node, spin, stop). One SIGTERM stops the node as SIGINT does (`sigterm_as_interrupt`).
 """
 
+import gc
 import signal
 from collections.abc import Callable
 
@@ -34,7 +35,11 @@ def run_node(make: Callable[[], Node], logger: str, what: str,
     """Run one node in this process: 0 after a normal stop (one signal, SIGINT or SIGTERM, or a
     context shut down from outside), 1 when `make` raises one of `refused` (a fatal log line of
     `logger`: "<what> stops at start: <reason>"). A KeyboardInterrupt at any point (also while the
-    node is made or destroyed) gives 0 with no traceback; `rclpy.try_shutdown` runs first."""
+    node is made or destroyed) gives 0 with no traceback; `rclpy.try_shutdown` runs first.
+
+    The objects that exist when the spin starts stay out of the passes of Python's garbage collector
+    until the spin ends (`gc.freeze`). They live as long as the node, and a full pass over those of
+    a plant takes 64 to 146 ms: many steps late (docs/validation/step_time.md)."""
     sigterm_as_interrupt()
     try:
         rclpy.init(args=args)
@@ -44,11 +49,14 @@ def run_node(make: Callable[[], Node], logger: str, what: str,
             except refused as error:
                 get_logger(logger).fatal(f"{what} stops at start: {error}")
                 return 1
+            gc.collect()
+            gc.freeze()
             try:
                 rclpy.spin(node)
             except ExternalShutdownException:
                 pass
             finally:
+                gc.unfreeze()
                 node.destroy_node()
             return 0
         finally:

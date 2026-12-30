@@ -8,6 +8,7 @@ run file in `tmp_path`. The other tests start the controller or the launch file 
 in processes of their own. Each test spins until a condition, with a time limit.
 """
 
+import gc
 import importlib.util
 import os
 import re
@@ -628,3 +629,23 @@ def test_run_node_gives_0_with_no_traceback_for_an_interrupt_while_the_node_is_m
     assert run_node(interrupted, "hs_test", "the test node", (ValueError,)) == 0
     assert run_node(refused, "hs_test", "the test node", (ValueError,)) == 1
     assert shutdowns == [True, True]
+
+
+def test_run_node_spins_with_the_objects_of_the_start_out_of_the_garbage_collector(
+        monkeypatch, sigterm_kept):
+    # A full pass over the objects of a plant takes 64 to 146 ms (docs/validation/step_time.md).
+    at_spin: list[tuple[bool, int]] = []
+
+    class Made:
+        def destroy_node(self) -> None:
+            pass
+
+    made: Any = Made()
+    monkeypatch.setattr(rclpy, "init", lambda args=None: None)
+    monkeypatch.setattr(rclpy, "try_shutdown", lambda: None)
+    monkeypatch.setattr(rclpy, "spin", lambda node: at_spin.append(
+        (any(item is node for item in gc.get_objects()), gc.get_freeze_count())))
+    assert run_node(lambda: made, "hs_test", "the test node", (ValueError,)) == 0
+    [(collected, frozen)] = at_spin
+    assert not collected and frozen > 0
+    assert gc.get_freeze_count() == 0  # after the spin the collector has them again

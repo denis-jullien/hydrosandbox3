@@ -855,3 +855,25 @@ in `test_kept_trim.py` (two new items, now named). The other,
 reference engine must give the same bits), did not come back: 0 of 531 repeats in 12 processes, on
 main and on the branch, and 7 runs of the test. The place of the arrays of its solve in memory does not
 change the result. The branch does not change the code that it runs. The cause is not known.
+
+## One long step in a flight (2026-12-30)
+
+Two flights of 2026-12-30 with the desk page had one step of 84 and 97 ms, at another time in each.
+The probable cause is a full pass of Python's garbage collector: it reads all the objects of the
+process (339,000 in the plant node) and holds the interpreter for 58 to 146 ms.
+
+- In a flight the count of new objects does not move. It stood at 1,781 to 1,837 for 38 s, and a pass
+  starts at 2,000. So a small burst of objects starts a pass, at any time, and the pass can be a full
+  one.
+- **Not seen directly:** four more flights of 40 to 45 s (one with the code of the two flights) had
+  no pass and no long step. So the cause is probable, not proved.
+
+`hs_plant.entry.run_node` now makes one full pass before the spin and takes the objects of the start
+out of the later passes (`gc.freeze`); they live as long as the node. A full pass that a test thread
+started in a flight took 65.0 ms before the change and 0.13 ms after it. The start of a node is about
+0.06 s longer. A test flight with no node (`Plant` in a script) does not have this change.
+
+The page run with the early loads: 8,019 to 9,079 steps, 1.5 to 1.6 % late (7 to 8 % before), mean
+step 2.06 ms.
+
+Scripts: `gcsite/sitecustomize.py`, `deskgc.sh`, `clientgc.sh`, `gcflight.py`.
