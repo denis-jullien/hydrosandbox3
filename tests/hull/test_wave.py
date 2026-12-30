@@ -83,7 +83,7 @@ def test_a_steady_hull_has_the_friction_and_the_wave_drag_only(hull, trim_deg):
     loads = [h.load(start=pose, end=pose, nu=nu, dt_s=1e-3).wrench for h in hull]
     change = turn @ (loads[1] - loads[0])[:3]
     assert abs(change[2]) < 1e-9 * abs(loads[0][2])  # level: the lift is as before
-    tables = with_wave._wave
+    tables = with_wave.wave
     assert tables is not None
     strips = plain.steady_pressure_drag(speed, slope, deepest)
     u = int(np.argmin(abs(tables.speed_ms - speed)))
@@ -95,7 +95,7 @@ def test_a_steady_hull_has_the_friction_and_the_wave_drag_only(hull, trim_deg):
 
 
 def test_a_hull_that_is_dry_or_goes_backward_has_no_wave_drag(hull):
-    tables = hull[1]._wave
+    tables = hull[1].wave
     assert tables is not None
     assert tables.added(3.0, 0.0, 0.0) == tables.added(-1.0, 0.0, 0.1) == 0.0
     # Outside the grid: the value at its edge.

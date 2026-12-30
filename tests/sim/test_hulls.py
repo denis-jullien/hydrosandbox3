@@ -7,7 +7,7 @@ from trim_craft import boat_craft, coarse_boat_solve
 from trim_craft import solve as solved_trim
 
 import hydrosandbox as hs
-from hydrosandbox.hull.forces import Fluid, HullStrips
+from hydrosandbox.hull.forces import Fluid, HullStrips, Pose
 from hydrosandbox.hull.tables import station_tables
 from hydrosandbox.project.document import from_document, to_document
 from hydrosandbox.sim.body import quaternion
@@ -132,3 +132,46 @@ def test_advance_with_hulls(hulls: FlightHulls):
     twin = wet.copy()
     a, b = setup.sim.advance(wet, command), setup.sim.advance(twin, command)
     assert a.hulls["stbd"].wrench_body.tobytes() == b.hulls["stbd"].wrench_body.tobytes()
+
+
+def test_the_first_touch_of_a_hull_reads_the_same_water_as_the_next_one(hulls: FlightHulls):
+    # A hull that was dry gets the height of its water first and the velocity only for its load; a
+    # hull that was wet gets the two in one read. The loads are the same bits.
+    sea = hs.Sea.jonswap(significant_height_m=0.2, peak_period_s=2.5, from_deg=30.0, seed=2)
+    nu = [5.0, 0.2, 0.4, 0.05, 0.02, 0.1]
+    fresh = _step(hulls, 0.08, nu, sea=sea)
+    after_dry = _step(hulls, 0.08, nu, sea=sea, last=_step(hulls, -5.0, nu))
+    assert fresh.wet and after_dry.wet and fresh.clearance_m == after_dry.clearance_m
+    assert np.array_equal(fresh.wrench, after_dry.wrench)
+    assert np.array_equal(fresh.added, after_dry.added)
+    points = hulls._strips[0].points_ned(Pose(np.eye(3), np.array([0.0, 0.0, 0.08])))[:, :2]
+    height, velocity = sea._surface(points, 0.7)
+    assert np.array_equal(height, sea._height(points, 0.7))
+    assert np.array_equal(velocity, sea._velocity(points, 0.0, 0.7))
+
+
+def test_the_warm_step_of_the_hulls_makes_a_load_in_a_sea(hulls: FlightHulls, monkeypatch):
+    made = []
+    real = HullStrips.load
+
+    def load(self, **given):
+        made.append(given)
+        return real(self, **given)
+
+    monkeypatch.setattr(HullStrips, "load", load)
+    hulls.warm(hs.Sea.regular(height_m=0.01, period_s=2.0, from_deg=0.0))
+    assert made and all(given["water_end"].velocity_ms.any() for given in made)
+
+
+def test_a_value_that_is_not_a_number_gives_a_load_that_is_not_a_number(hulls: FlightHulls):
+    # The gate of the body update reads the wrench. The kernel has no check of its indices, so the
+    # infinite values are here too: no read outside a table.
+    strips, turn = hulls._strips[0], np.eye(3)
+    good = Pose(turn, np.array([0.0, 0.0, 0.1]))
+    nu = np.array([5.0, 0.0, 0.1, 0.0, 0.0, 0.0])
+    for bad in (np.nan, np.inf, -np.inf):
+        there = Pose(turn, np.array([0.0, 0.0, bad]))
+        lost = strips.load(start=there, end=there, nu=nu, dt_s=DT).wrench
+        fast = strips.load(start=good, end=good, nu=nu * [bad, 1, 1, 1, 1, 1], dt_s=DT).wrench
+        assert not np.isfinite(fast).all()
+        assert not np.isnan(bad) or np.isnan(lost).all()

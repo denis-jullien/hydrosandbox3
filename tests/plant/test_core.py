@@ -473,6 +473,16 @@ def test_a_calm_plant_warms_a_step_in_a_sea_too(made, monkeypatch):
     assert len(seas) == 2 and seas[0] is None and seas[1] is not None
 
 
+def test_a_plant_warms_the_load_of_its_hulls(made, monkeypatch):
+    # The first touch of the water loads the kernel of the hull load (2.25 s with an empty cache of
+    # Numba, 5.2 ms with a full one, against 0.1 ms): a landing must not pay for it.
+    sim, trim = made
+    seas: list[Any] = []
+    monkeypatch.setattr(sim, "warm_hulls", seas.append)
+    Plant(Run(sim, trim)).warm()
+    assert len(seas) == 1 and seas[0] is not None
+
+
 @pytest.mark.plant_run
 @pytest.mark.skipif("HS_STORE" not in os.environ,
                     reason="needs HS_STORE: the folder of a store with the kept drag tables")

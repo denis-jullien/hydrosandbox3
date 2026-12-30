@@ -1468,6 +1468,12 @@ class Simulator:
         return rest_state(self._trim_context(), made_by, float(height_m), float(pitch_rad),
                           sensors, self._hulls)
 
+    def warm_hulls(self, sea: Sea) -> None:
+        """Load the compiled code of the hull load with a throwaway load in `sea`
+        (`sim.hulls.FlightHulls.warm`); nothing for a flight with no hull. No state changes."""
+        if self._hulls is not None:
+            self._hulls.warm(sea)
+
     def _check_hulls(self, caller: str, site: str) -> None:
         """No flight starts when a hull has no tables in the store (`hs.build`, `hulls`)."""
         if self._no_hull_tables:

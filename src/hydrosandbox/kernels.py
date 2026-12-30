@@ -3,9 +3,12 @@ components of a sea and the clip of a loft by the water. All of them are in this
 disk cache of Numba sees only the file of a function, so a kernel that called a kernel of another
 file could keep old machine code of it.
 
-- `sea_heights`, `sea_velocities`, `nearest_water`: the height, the slope and the water velocity
-  of a sea (`sea.sea.Sea`), and the water that is nearest to a point (the A212 radar).
+- `sea_heights`, `sea_velocities`, `sea_surface`, `nearest_water`: the height, the slope and the
+  water velocity of a sea (`sea.sea.Sea`), and the water that is nearest to a point (the A212
+  radar).
 - `clip_volume`: the volume of a loft below a plane (`mesh.loft.LoftClip.wet`).
+- `hull_load`, `hull_immersion`: the load of one hull over one step (`hull.forces`), with its
+  factors `pile_up` and `side_drag_coefficient`.
 
 The sensor modules keep the objects (`Sample`, the values, `DelayQueue`, `NoiseSource`, the
 statuses and the reasons) and give plain arrays and numbers to these functions:
@@ -44,7 +47,8 @@ The other modules import this module inside their functions (`import numba` cost
 
 No number with a source in another file is written here: the constants (gravity, the limits of
 the echoes) come in as arguments, so that the disk cache, which sees only this file, cannot keep
-an old value. The constants of the sea sine and cosine (`_cos_sin_row`) have their source here.
+an old value. The constants of the sea sine and cosine (`_cos_sin_row`) and of the hull load
+(`hull_load`) have their source here.
 
 The trajectory array `packed` (34,): t0, t1, q0 (4, scalar first, body to NED), q1 (4), nu0 (6:
 u v w p q r), nu1 (6), p0 (3, NED), p1 (3), the acceleration of the step a_n (6).
@@ -58,9 +62,10 @@ import numpy as np
 from numba import njit, types
 from numba.extending import intrinsic
 
-__all__ = ["clip_volume", "echo_set", "imu_errors_into", "nearest_water", "point_motion",
-           "quaternion_xyzw", "radar_frame", "radar_measure", "sea_heights", "sea_velocities",
-           "track", "vn300_step"]
+__all__ = ["clip_volume", "echo_set", "hull_immersion", "hull_load", "imu_errors_into",
+           "nearest_water", "pile_up", "point_motion", "quaternion_xyzw", "radar_frame",
+           "radar_measure", "sea_heights", "sea_surface", "sea_velocities",
+           "side_drag_coefficient", "track", "vn300_step", "wave_read"]
 
 def _jit(function):
     """Compile with the settings of this module: no fast-math, NumPy error model, disk cache."""
@@ -534,6 +539,22 @@ def _cos_sin_row(psi, c, s, with_sin):
 
 
 @_jit
+def _height_sum(amplitude, c):
+    """`sum a cos(psi)` in the order of `_sea_read`; `c` = `cos(psi)`."""
+    n = amplitude.shape[0]
+    e0, e1, e2, e3 = 0.0, 0.0, 0.0, 0.0
+    q = n - n % 4
+    for j in range(0, q, 4):
+        e0 += amplitude[j] * c[j]
+        e1 += amplitude[j + 1] * c[j + 1]
+        e2 += amplitude[j + 2] * c[j + 2]
+        e3 += amplitude[j + 3] * c[j + 3]
+    for j in range(q, n):
+        e0 += amplitude[j] * c[j]
+    return (e0 + e1) + (e2 + e3)
+
+
+@_jit
 def _sea_read(north, east, waves, timed, amplitude, slope_weight, psi, c, s, with_slope):
     """The sea height at (north, east) and, when `with_slope`, the two slope sums: `psi = (north
     kn + east ke) + timed` (`timed = phase - omega t`), `eta = sum a cos(psi)`, `sn = sum
@@ -545,16 +566,8 @@ def _sea_read(north, east, waves, timed, amplitude, slope_weight, psi, c, s, wit
     for j in range(n):
         psi[j] = (north * waves[0, j] + east * waves[1, j]) + timed[j]
     _cos_sin_row(psi, c, s, with_slope)
-    e0, e1, e2, e3 = 0.0, 0.0, 0.0, 0.0
+    eta = _height_sum(amplitude, c)
     q = n - n % 4
-    for j in range(0, q, 4):
-        e0 += amplitude[j] * c[j]
-        e1 += amplitude[j + 1] * c[j + 1]
-        e2 += amplitude[j + 2] * c[j + 2]
-        e3 += amplitude[j + 3] * c[j + 3]
-    for j in range(q, n):
-        e0 += amplitude[j] * c[j]
-    eta = (e0 + e1) + (e2 + e3)
     sn, se = 0.0, 0.0
     if with_slope:
         n0, n1, n2, n3 = 0.0, 0.0, 0.0, 0.0
@@ -610,6 +623,13 @@ def _velocity_read(north, east, depth, waves, timed, still, k, cos_chi, sin_chi,
     else:
         for j in range(n):
             speed[j] = still[j] * math.exp(-k[j] * depth)
+    return _velocity_sums(speed, c, s, cos_chi, sin_chi)
+
+
+@_jit
+def _velocity_sums(speed, c, s, cos_chi, sin_chi):
+    """The three sums of `_velocity_read`; `c` = `cos(psi)`, `s` = `sin(psi)`."""
+    n = speed.shape[0]
     x0, x1, x2, x3 = 0.0, 0.0, 0.0, 0.0
     y0, y1, y2, y3 = 0.0, 0.0, 0.0, 0.0
     z0, z1, z2, z3 = 0.0, 0.0, 0.0, 0.0
@@ -652,6 +672,26 @@ def sea_velocities(points, depth, time_s, waves, k, cos_chi, sin_chi, phase, ome
         out[i, 0], out[i, 1], out[i, 2] = _velocity_read(
             points[i, 0], points[i, 1], depth[i], waves, timed, still, k, cos_chi, sin_chi, speed,
             psi, c, s)
+
+
+@_jit
+def sea_surface(points, time_s, waves, cos_chi, sin_chi, phase, omega, amplitude, height, out):
+    """The height of the sea in `height` (P,) and the velocity of the water at its surface in `out`
+    (P, 3) at the `points` (P, 2) at `time_s`: the bits of `sea_heights` and of `sea_velocities` at
+    the depth 0, with one sine and cosine for the two."""
+    n = amplitude.shape[0]
+    timed, still = np.empty(n), np.empty(n)
+    psi, c, s = np.empty(n), np.empty(n), np.empty(n)
+    for j in range(n):
+        timed[j] = phase[j] - omega[j] * time_s
+        still[j] = amplitude[j] * omega[j]
+    for i in range(points.shape[0]):
+        north, east = points[i, 0], points[i, 1]
+        for j in range(n):
+            psi[j] = (north * waves[0, j] + east * waves[1, j]) + timed[j]
+        _cos_sin_row(psi, c, s, True)
+        height[i] = _height_sum(amplitude, c)
+        out[i, 0], out[i, 1], out[i, 2] = _velocity_sums(still, c, s, cos_chi, sin_chi)
 
 
 @_jit
@@ -766,6 +806,338 @@ def clip_volume(points, triangles, det, normal, corners, mean, z0_m, down, centr
     for i in range(3):
         centroid[i] = mean[i] + (o[i] * total + sums[1 + i]) / (4.0 * total)
     return 0, total
+
+
+# The load of a hull over one step (`hydrosandbox.hull.forces` has the equations and their sources).
+
+_RE_LEAST = 1e4  # the ITTC line has a pole at 100; below this the friction is some mN
+_CD_TERMS = (2.4805e-7, -3.647e-5, 1.9058e-3, -4.4173e-2, 4.3146e-1, 7.3386e-2)
+_CD_START = 0.351  # no separation before this s (`faltinsen2005` section 10.6.2)
+_CD_LAST = 25.0  # the polynomial is flat here (1.21) and falls without a cause above 30
+_TAN_LAST = math.tan(math.radians(15.0))  # the last trim of `savitsky1964` eq. 15
+HULL_AREA, HULL_SIDEWAYS, HULL_DOWN, HULL_GIRTH, HULL_SIDE, HULL_BEAM, HULL_ADDED = range(7)
+"""The columns of the table of `hull_load`: the wet area (m2), its centroid (across and into the
+water, m), the wet girth, the wet depth of the side, the full water line beam (m), and the first of
+the nine values of the added mass (3, 3)."""
+
+
+@_jit
+def pile_up(immersion_m, beam_m):
+    """`C_pu = pi/2 - beta (1 - 2/pi)`, `beta = atan(immersion / half beam)` (`garme2005` eq. 13);
+    1 for a dry station."""
+    if immersion_m > 0.0:
+        return math.pi / 2 - math.atan2(immersion_m, 0.5 * beam_m) * (1 - 2 / math.pi)
+    return 1.0
+
+
+@_jit
+def side_drag_coefficient(s):
+    """`C_D` of `faltinsen2005` eq. 10.65 at `s = V t / R`; constant above 25."""
+    if s <= _CD_START:
+        return 0.0
+    at, value = min(s, _CD_LAST) - _CD_START, 0.0
+    for term in _CD_TERMS:
+        value = value * at + term
+    return value
+
+
+@_jit
+def _heel_place(grid, down):
+    """The place of the heel of a hull whose vertical in body axes is `down` (3,) in its `grid`: the
+    index below, the share of the next one and True when it is outside. A value that is not a
+    number gives the index 0."""
+    heel = math.atan2(down[1], down[2])
+    last = grid.shape[0] - 1
+    h = 0
+    while h < last - 1 and heel >= grid[h + 1]:
+        h += 1
+    share = min(max((heel - grid[h]) / (grid[h + 1] - grid[h]), 0.0), 1.0)
+    return h, share, not grid[0] <= heel <= grid[last]
+
+
+@_jit
+def _immersion_into(lowest, axis, h, f, down, z, height, level, out):
+    """The level of the lowest point of each station (`level`) and its immersion (`out`), (S,)
+    each, at the place (h, f) of the heel; returns the largest immersion. `z`: the NED z of the body
+    origin."""
+    along, most, check = math.sqrt(down[1] * down[1] + down[2] * down[2]), -math.inf, 0.0
+    for i in range(axis.shape[0]):
+        level[i] = (1 - f) * lowest[i, h] + f * lowest[i, h + 1]
+        depth = (z + (axis[i, 0] * down[0] + axis[i, 1] * down[1] + axis[i, 2] * down[2])
+                 + height[i])
+        out[i] = level[i] + depth / along
+        most = max(most, out[i])
+        check += 0.0 * out[i]  # not a number when one immersion is not finite
+    return most + check
+
+
+@_jit
+def hull_immersion(heels, lowest, axis, down, z, height, out):
+    """The immersion (S,) of the stations of a hull in `out` (negative: above the water); returns
+    the largest. The arguments: `hull_load`."""
+    h, f, _ = _heel_place(heels, down)
+    return _immersion_into(lowest, axis, h, f, down, z, height, np.empty(axis.shape[0]), out)
+
+
+@_jit
+def _read_into(table, depths, i, h, f, immersion, first, last, out):
+    """The columns `first` to `last` of the `table` (S, H, K, C) of station `i` at the place (h, f)
+    of the heel and at an immersion, linear in the two, in `out`. The grid `depths` (K,) goes with
+    the square of its index. An immersion that is not a number gives values that are not numbers."""
+    end = depths.shape[0] - 1
+    depth = min(max(immersion, 0.0), depths[end])
+    k = 0
+    if depth > 0.0:
+        k = min(int(math.sqrt(depth / depths[end]) * end), end - 1)
+    share = (depth - depths[k]) / (depths[k + 1] - depths[k])
+    if math.isnan(immersion):
+        share = immersion
+    for c in range(first, last):
+        low = (1 - share) * table[i, h, k, c] + share * table[i, h, k + 1, c]
+        if f != 0.0:
+            high = (1 - share) * table[i, h + 1, k, c] + share * table[i, h + 1, k + 1, c]
+            low = (1 - f) * low + f * high
+        out[c - first] = low
+
+
+@_jit
+def _added_into(table, depths, h, f, immersion, out):
+    """The added mass (S, 9) of the stations at the immersions with their pile-up."""
+    beam = np.empty(1)
+    for i in range(out.shape[0]):
+        _read_into(table, depths, i, h, f, immersion[i], HULL_BEAM, HULL_BEAM + 1, beam)
+        _read_into(table, depths, i, h, f, immersion[i] * pile_up(immersion[i], beam[0]),
+                   HULL_ADDED, HULL_ADDED + 9, out[i])
+
+
+@_jit
+def _row_into(d0, d1, d2, x, y, z, out):
+    """`out` (6,): the velocity along the direction d of the point (x, y, z) for a unit of each of
+    nu: `d` and `point x d`."""
+    out[0], out[1], out[2] = d0, d1, d2
+    out[3], out[4], out[5] = y * d2 - z * d1, z * d0 - x * d2, x * d1 - y * d0
+
+
+@_jit
+def _dot6(row, nu):
+    return (row[0] * nu[0] + row[1] * nu[1] + row[2] * nu[2] + row[3] * nu[3] + row[4] * nu[4]
+            + row[5] * nu[5])
+
+
+@_jit
+def _add6(wrench, factor, row):
+    for a in range(6):
+        wrench[a] += factor * row[a]
+
+
+@_jit
+def _between(grid, value):
+    """The index below `value` in the increasing `grid` and the share of the next one; the ends
+    outside it."""
+    i = 0
+    while i < grid.shape[0] - 2 and value >= grid[i + 1]:
+        i += 1
+    return i, min(max((value - grid[i]) / (grid[i + 1] - grid[i]), 0.0), 1.0)
+
+
+@_jit
+def wave_read(speeds, slopes, depths, net, speed, slope, deepest):
+    """`hull.wave.WaveTables.added`: `net` (U, T, D) at one point, linear between the grid points,
+    the value of the edge outside; 0 for a dry hull and for a hull that goes backward."""
+    if deepest <= 0.0 or speed <= 0.0:
+        return 0.0
+    u, fu = _between(speeds, speed)
+    t, ft = _between(slopes, slope)
+    d, fd = _between(depths, deepest)
+    value = 0.0
+    for a in range(2):
+        for b in range(2):
+            for c in range(2):
+                value += ((fu if a else 1 - fu) * (ft if b else 1 - ft) * (fd if c else 1 - fd)
+                          * net[u + a, t + b, d + c])
+    return value
+
+
+@_jit
+def hull_load(heels, depths, table, lowest, slopes, x, axis, ends, length, beam, transom,
+              sharp_stern, wave_speeds, wave_slopes, wave_depths, wave_net, density, viscosity,
+              gravity, turn0, z0, turn1, z1, nu, dt, height0, water0, height1, water1, has_last,
+              before, added, wrench, rubbed, immersion, after):
+    """The load of one hull over one step (`hull.forces`, which has the model and its sources).
+
+    The tables: `heels` (H,), `depths` (K,), `table` (S, H, K, 15) with the columns `HULL_AREA` to
+    `HULL_ADDED`, `lowest` and `slopes` (S, H) the lowest line and its slope, `x` (S,) the stations,
+    `axis` (S, 3) their axes in body axes, `ends` (S + 2,) `x` with one more place at each end,
+    `length` of a station, `beam` the largest one, `transom` its x. `wave_*`: the grids and the
+    values of the wave drag, with no value in `wave_net` for a hull without it.
+
+    The step: `turn0`, `turn1` (3, 3) body to NED and `z0`, `z1` the NED z of the body origin at its
+    start and end, `nu` (6,), `dt`, the sea `height0`, `height1` (S,) and the water velocity
+    `water0`, `water1` (S, 3) NED. `before` (S, 9): the added mass at the end of the step before
+    (`has_last`), else a work array.
+
+    The results: `added` (6, 6), `wrench` (6,), `rubbed` (6,) the part of the friction in `wrench`,
+    `immersion` (S,) at the start (0 when dry), `after` (S, 9) the added mass at the end. Returns
+    the beam Froude number and True for a heel outside the tables. A state with a
+    value that is not a number gives results that are not numbers; no state reads a value outside an
+    array."""
+    count = x.shape[0]
+    added[:], wrench[:], rubbed[:], after[:] = 0.0, 0.0, 0.0, 0.0
+    down, speed = turn0[2], nu[0]
+    h, f, out = _heel_place(heels, down)
+    h1, f1, _ = _heel_place(heels, turn1[2])
+    level, imm1 = np.empty(count), np.empty(count)
+    most1 = _immersion_into(lowest, axis, h1, f1, turn1[2], z1, height1, level, imm1)
+    most0 = _immersion_into(lowest, axis, h, f, down, z0, height0, level, immersion)
+    froude = abs(speed) / math.sqrt(gravity * beam)
+    if most0 <= 0.0 and most1 <= 0.0:
+        immersion[:] = 0.0
+        return froude, out
+
+    # The rows of E: sway, heave and roll of each station from nu; the velocities of the stations
+    # against the water of the start (v0) and of the end (v1).
+    heel = math.atan2(down[1], down[2])
+    ch, sh = math.cos(heel), math.sin(heel)
+    e = np.zeros((count, 3, 6))
+    v0, v1, body0 = np.empty((count, 3)), np.empty(3), np.empty((count, 3))
+    forward, body1 = np.empty(6), np.empty((count, 3))
+    for i in range(count):
+        ax, ay, az = axis[i, 0], axis[i, 1], axis[i, 2]
+        _row_into(0.0, ch, -sh, ax, ay, az, e[i, 0])
+        _row_into(0.0, sh, ch, ax, ay, az, e[i, 1])
+        _row_into(1.0, 0.0, 0.0, ax, ay + level[i] * sh, az + level[i] * ch, forward)
+        _add6(e[i, 1], (1 - f) * slopes[i, h] + f * slopes[i, h + 1], forward)
+        e[i, 2, 3] = 1.0
+        for a in range(3):
+            body0[i, a] = (water0[i, 0] * turn0[0, a] + water0[i, 1] * turn0[1, a]
+                           + water0[i, 2] * turn0[2, a])
+            body1[i, a] = (water1[i, 0] * turn0[0, a] + water1[i, 1] * turn0[1, a]
+                           + water1[i, 2] * turn0[2, a])
+        for r in range(3):
+            v0[i, r] = _dot6(e[i, r], nu) - (e[i, r, 0] * body0[i, 0] + e[i, r, 1] * body0[i, 1]
+                                             + e[i, r, 2] * body0[i, 2])
+
+    # The plane of water that is at x at the end of the step was at x + U dt at its start.
+    if not has_last:
+        _added_into(table, depths, h, f, immersion, before)
+    _added_into(table, depths, h1, f1, imm1, after)
+    reach = 0.34 * beam * froude if speed > 0.0 else 0.0
+    weight = np.empty(count)
+    was, start, change, moved = np.empty(9), np.empty(3), np.empty(3), np.empty((3, 6))
+    k = 0
+    for i in range(count):
+        weight[i] = length * (math.tanh(2.5 * (x[i] - transom) / reach) if reach > 0.0 else 1.0)
+        source = x[i] + speed * dt
+        # No hull in front of the bow or behind the transom: the added mass is 0 there, and the
+        # velocity is that of the last station.
+        while k < count and source >= ends[k + 1]:
+            k += 1
+        while k > 0 and source < ends[k]:
+            k -= 1
+        share = min(max((source - ends[k]) / length, 0.0), 1.0)
+        for a in range(9):
+            low = before[k - 1, a] if k > 0 else 0.0
+            high = before[k, a] if k < count else 0.0
+            was[a] = (1 - share) * low + share * high
+        j, share = _between(x, source)
+        for r in range(3):
+            start[r] = (1 - share) * v0[j, r] + share * v0[j + 1, r]
+            v1[r] = _dot6(e[i, r], nu) - (e[i, r, 0] * body1[i, 0] + e[i, r, 1] * body1[i, 1]
+                                          + e[i, r, 2] * body1[i, 2])
+        entry = after[i, 4] > was[4]  # the added mass in heave grows
+        for r in range(3):
+            change[r] = 0.0
+            for c in range(3):
+                kept = was[3 * r + c] if entry else after[i, 3 * r + c]
+                change[r] += after[i, 3 * r + c] * v1[c] - kept * start[c]
+            for a in range(6):
+                moved[r, a] = (after[i, 3 * r] * e[i, 0, a] + after[i, 3 * r + 1] * e[i, 1, a]
+                               + after[i, 3 * r + 2] * e[i, 2, a])
+        for r in range(3):
+            _add6(wrench, -density / dt * weight[i] * change[r], e[i, r])
+            for a in range(6):
+                for b in range(6):
+                    added[a, b] += density * weight[i] * e[i, r, a] * moved[r, b]
+    if not most0 <= 0.0:
+        _still_load(depths, table, h, f, x, axis, length, sharp_stern, wave_speeds, wave_slopes,
+                    wave_depths, wave_net, density, viscosity, gravity, down, nu, body0, level,
+                    immersion, weight, ch, sh, wrench, rubbed)
+    for i in range(count):
+        immersion[i] = max(immersion[i], 0.0)
+    return froude, out
+
+
+@_jit
+def _still_load(depths, table, h, f, x, axis, length, sharp_stern, wave_speeds, wave_slopes,
+                wave_depths, wave_net, density, viscosity, gravity, down, nu, water, level,
+                immersion, weight, ch, sh, wrench, rubbed):
+    """The terms of `hull_load` that the pose and the velocity of the start give, added to `wrench`:
+    the weight of the water, the friction (also in `rubbed`), the side drag, the static pressure on
+    a dry stern and the wave drag. `water` (S, 3): its velocity in body axes; `ch`, `sh`: the cosine
+    and the sine of the heel."""
+    count, speed = x.shape[0], nu[0]
+    at, points = np.empty((count, 5)), np.empty((count, 3))
+    first, last = math.inf, -math.inf
+    for i in range(count):
+        _read_into(table, depths, i, h, f, immersion[i], HULL_AREA, HULL_SIDE + 1, at[i])
+        sideways, into = at[i, HULL_SIDEWAYS], at[i, HULL_DOWN]
+        points[i, 0] = axis[i, 0]
+        points[i, 1] = axis[i, 1] + sideways * ch + into * sh
+        points[i, 2] = axis[i, 2] - sideways * sh + into * ch
+        if immersion[i] > 0.0:
+            first, last = min(first, x[i]), max(last, x[i])
+    row, area = np.empty(6), 0.0
+    mx, my, mz = 0.0, 0.0, 0.0
+    for i in range(count):
+        px, py, pz = points[i, 0], points[i, 1], points[i, 2]
+        area += at[i, HULL_AREA]
+        mx, my, mz = (mx + at[i, HULL_AREA] * px, my + at[i, HULL_AREA] * py,
+                      mz + at[i, HULL_AREA] * pz)
+        _row_into(down[0], down[1], down[2], px, py, pz, row)
+        _add6(wrench, -density * gravity * at[i, HULL_AREA] * weight[i], row)
+
+        _row_into(1.0, 0.0, 0.0, px, py, pz, row)
+        along = _dot6(row, nu) - water[i, 0]
+        reynolds = max(abs(along) * (last - first + length) / viscosity, _RE_LEAST)
+        friction = 0.075 / (math.log10(reynolds) - 2.0) ** 2
+        _add6(rubbed, -0.5 * density * length * friction * at[i, HULL_GIRTH] * along * abs(along),
+              row)
+
+        _row_into(0.0, ch, -sh, px, py, pz, row)
+        side = _dot6(row, nu) - (water[i, 1] * ch - water[i, 2] * sh)
+        run = max(last + 0.5 * length - x[i], 0.0)
+        past = abs(speed) * at[i, HULL_SIDE]  # at rest: the constant value of C_D
+        coefficient = side_drag_coefficient(abs(side) * run / past if past > 0.0 else _CD_LAST)
+        _add6(wrench, -0.5 * density * length * coefficient * at[i, HULL_SIDE] * side * abs(side),
+              row)
+    _add6(wrench, 1.0, rubbed)
+
+    trim = math.sqrt(down[1] * down[1] + down[2] * down[2])  # its cosine
+    ax, ay, az = ((1.0 - down[0] * down[0]) / trim, -down[0] * down[1] / trim,
+                  -down[0] * down[2] / trim)  # ahead, level
+    if sharp_stern and speed > 0.0 and down[0] < 0.0:
+        depth = immersion[0] * trim - 0.5 * length * down[0]
+        dry = min(1.0, speed * speed / (2.0 * gravity * depth)) if depth > 0.0 else 1.0
+        drag = density * gravity * min(-down[0] / trim, _TAN_LAST) * dry
+        for i in range(count):
+            _row_into(ax, ay, az, axis[i, 0], axis[i, 1] + level[i] * sh,
+                      axis[i, 2] + level[i] * ch, row)
+            _add6(wrench, -drag * at[i, HULL_AREA] * weight[i], row)
+    if wave_net.size > 0 and speed > 0.0:
+        middle, mean, up, square = 0.0, 0.0, 0.0, 0.0
+        for i in range(count):
+            middle += x[i] / count
+            mean += (immersion[i] - level[i]) / count
+        for i in range(count):
+            up += (x[i] - middle) * (immersion[i] - level[i])
+            square += (x[i] - middle) ** 2
+        slope, deepest = up / square, -math.inf
+        for i in range(count):
+            deepest = max(deepest, level[i] + mean + slope * (x[i] - middle))
+        drag = density * wave_read(wave_speeds, wave_slopes, wave_depths, wave_net, speed / trim,
+                                    slope, deepest)
+        _row_into(ax, ay, az, mx / area, my / area, mz / area, row)
+        _add6(wrench, -drag, row)
 
 
 @_jit

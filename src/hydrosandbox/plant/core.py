@@ -440,7 +440,8 @@ class Plant:
         accepted command (the command of the trim when there is none) in the sea of the next
         step. In calm water one more, in a small sea: a sea that comes in the flight then finds
         its kernels loaded (without it that step took 784 ms with an empty cache of Numba and
-        7.9 ms with a full one, against 2.8 ms: 2026-12-30). The result and the copy are not
+        7.9 ms with a full one, against 2.8 ms: 2026-12-30). A craft with hulls also makes one
+        throwaway load of them, for its first touch of the water. The result and the copy are not
         kept, so the run does not change (module docstring). Call it before the first real
         step, for example at the end of the start of a node: the first step of a process costs
         about 150 to 165 ms (the record of the gates, `docs/validation/plant_node.md`), and the
@@ -450,6 +451,7 @@ class Plant:
         self._sim.advance(self._state.copy(), command, sea=sea)
         if sea is None:
             self._sim.advance(self._state.copy(), command, sea=_WARM_SEA)
+        self._sim.warm_hulls(_WARM_SEA)
 
     def reset(self) -> StepRecord:
         """Epoch + 1, step 0, the state of the trim, the sea kept, a new drive, the plant

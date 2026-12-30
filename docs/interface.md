@@ -329,6 +329,7 @@ and `hs.write_params`).
   - `def command(self, trim: Trim) -> Command`
   - `def state(self, trim: Trim, *, held: Sequence[Quantity] = ()) -> State`
   - `def rest_state(self, *, height_m: float, pitch_rad: float = 0.0) -> State`
+  - `def warm_hulls(self, sea: Sea) -> None`
   - `def measure_inertia(self, state: State) -> None`
   - `def air_refusal(self, state: State, start: StartAir) -> str | None`
   - `def advance(self, state: State, command: Command, *, outside: Mapping[Quantity, float] | None = None, sea: Sea | None = None, start_air: StartAir | None = None) -> Outputs`

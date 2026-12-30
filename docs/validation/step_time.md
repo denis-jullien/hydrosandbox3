@@ -757,7 +757,7 @@ about 0.1 to 0.2 ms of a step now. The engine stays in Warp (as decided on 2026-
 ### What limits a step now
 
 - MiniPOC in a sea with its hulls in the water: the host (3.1 ms; the GPU needs 1.6 ms of it). The
-  two loads of the hulls are the largest part and are still NumPy.
+  two loads of the hulls were the largest part; they are compiled now (next section).
 - POC with hydraulics: the model of the hydraulics takes about 1.4 ms: 250 inner steps of 50 us. It
   is compiled with `-O2` already.
 
@@ -766,3 +766,42 @@ about 0.1 to 0.2 ms of a step now. The engine stays in Warp (as decided on 2026-
 `bench.py` and `pair.sh` (the table), `desk.sh` and `dt.py` (the desk), `nsys.sh` (the split of the
 kernels), `seg.py` (the accuracy of the segment), `keys.sh` and `cmpkeys.py` (the baseline),
 `native/` (the C++ prototype), `firstsea.py`.
+
+## The hull load (2026-12-30)
+
+Denis, 2026-12-30: "can you optimize hull load ?". Branch `hull-load` from `main` 1d4a2bc9. The load
+of a hull over one step (`HullStrips.load`) is one Numba kernel now (`kernels.hull_load`), with the
+same equations; the height of the sea and the velocity of its surface come from one read
+(`kernels.sea_surface`).
+
+| Part, MiniPOC, 0.3 m sea, two wet hulls | main | Branch |
+|---|---|---|
+| One hull load, us | 503 | 24 |
+| The immersion of one hull, us | 9.1 | 1.9 |
+| All the hull work of a step, us | 1417 | 317 |
+
+One plant step in ms (`bench.py`, 150 to 200 steps, alone on the machine, main and branch one after
+the other):
+
+| Case | main, median / 99 % | Branch, median / 99 % | Host work, main / branch |
+|---|---|---|---|
+| MiniPOC, 0.3 m sea, 2.7 s, hulls in the water | 3.06 / 3.18 | 2.63 / 2.74 | 3.06 / 1.93 |
+| MiniPOC, calm, hulls dry | 2.24 / 2.28 | 2.23 / 2.27 | 1.29 / 1.25 |
+| SiFly, 0.5 m sea, 3.5 s, hull in the water | 1.79 / 2.07 | 1.56 / 1.80 | 1.77 / 1.22 |
+| SiFly, 0.8 m sea, 3.5 s, hull in the water | 1.82 / 3.29 | 1.56 / 2.58 | 1.79 / 1.21 |
+
+The step now waits for the GPU again (0.67 ms, MiniPOC with wet hulls), so a faster host does not
+make this step shorter.
+
+**The results.** 8,000 loads of the two MiniPOC hulls (drawn heel, trim, speed, depth, sea and step;
+with and without a dry stern and the wave drag; with and without the load before) differ from the
+NumPy form by 4e-14 of the largest value at most. The height of the boat after 55 steps is the same
+to 1e-9 m.
+
+**The first touch.** The first load of a process has to load the kernel: 5.2 ms with a full cache of
+Numba, 2.25 s with an empty one, at the moment of a landing. So `Plant.warm` also makes one
+throwaway load of the hulls (`Simulator.warm_hulls`): the first touch then takes 0.15 ms, with a
+full and with an empty cache.
+
+Not timed: the take-off run files (their section tables are not in the stores of this machine's
+scratch folder). Scripts: `hullt.py`, `hullcmp.py`, `firsttouch.py`, `pair2.sh`.

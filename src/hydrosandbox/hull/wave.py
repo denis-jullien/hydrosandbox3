@@ -66,21 +66,17 @@ class WaveTables:
     strips_m4s2: Array
 
     def added(self, speed_ms: float, slope: float, deepest_m: float) -> float:
-        """`wave - strips` at one point, linear between the grid points. Outside the grid: the
-        value at its edge. 0 for a dry hull and for a hull that goes backward."""
-        if deepest_m <= 0.0 or speed_ms <= 0.0:
-            return 0.0
-        value = self._net
-        for grid, at in ((self.speed_ms, speed_ms), (self.slope, slope),
-                         (self.deepest_m, deepest_m)):
-            at = min(max(at, float(grid[0])), float(grid[-1]))
-            i = min(int(np.searchsorted(grid, at, side="right")) - 1, len(grid) - 2)
-            share = (at - float(grid[i])) / float(grid[i + 1] - grid[i])
-            value = (1.0 - share) * value[i] + share * value[i + 1]
-        return float(value)
+        """`wave - strips` at one point, linear between the grid points (`kernels.wave_read`).
+        Outside the grid: the value at its edge. 0 for a dry hull and for a hull that goes
+        backward."""
+        from hydrosandbox.kernels import wave_read
+
+        return wave_read(self.speed_ms, self.slope, self.deepest_m, self.net_m4s2,
+                         float(speed_ms), float(slope), float(deepest_m))
 
     @cached_property
-    def _net(self) -> Array:
+    def net_m4s2(self) -> Array:
+        """(U, T, D): `wave - strips`, divided by the density."""
         return self.wave_m4s2 - self.strips_m4s2
 
 
