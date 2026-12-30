@@ -145,6 +145,7 @@ The topics and their QoS, for a node that subscribes (`hs_plant/plant_node.py`):
 | `/fcs/plant/run` | out | reliable, depth 1, transient local (3) |
 | `/fcs/plant/sea` | out | reliable, depth 1, transient local (4) |
 | `/fcs/view/loads` | out | reliable, depth 1, only with a reader (5) |
+| `/fcs/view/hinges` | out | reliable, depth 1, only with a reader (6) |
 | `/fcs/plant/ventilation` | out | reliable, depth 1, transient local ("The ventilation") |
 | `/diagnostics`, `/tf`, `/joint_states` | out | reliable, depth 10 |
 | `/fcs/actuators/command` | in | reliable, depth 1 (only the newest command counts) |
@@ -168,6 +169,10 @@ body axes, each 50 ms of sim time. The desk makes the waves of the foils with it
 (lattice and section drag) of each part and of each strip in the axes of the frame of the part, with the
 pose of that frame: the desk draws the force arrows and the panel "elevator loads" with these. With a hull in the
 water it comes each 20 ms, with the part of the hull load that is not static, for the hull waves.
+
+(6) `hs_interfaces/HingeLoads`: the load of each joint, flap and moving panel about its axis in N m, at
+most each 50 ms of sim time, by the names of `/joint_states`. It is positive toward a positive angle, and
+the actuator applies minus this load. A moving panel (SiFly elevator) has the lattice value only.
 
 (4) `hs_interfaces/DriveState`: the signals of the drive of the plant. They are the outputs of the
 FMU without `out_`, then `load.<thing>`. The stamp and the epoch are those of the `PlantTruth` of

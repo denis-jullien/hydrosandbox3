@@ -1391,3 +1391,22 @@ this change. Section 8.7 has 426 and 440 before it, one run each. The time to pu
 (0.31 and 0.34 ms, 0.32 before). The runs do not show if the small difference is real. With the panel open, a
 larger window and a near view: 503. In the page a sample of 84 strips takes about 1.9 ms, 20 times each
 second (50 with a wet hull), also with the panel closed.
+
+### 8.9 The hinge and joint loads (2026-12-30)
+
+The pane Actuators shows the load of each joint and flap about its axis, from `/fcs/view/hinges`. The plant
+sends the topic only while the pane is open or a plot uses it. A script opened the pane in the real page, with
+the plant alone:
+
+| Craft, water | Load of a flap or elevator, port and starboard | Lattice value | Load of a rake, port and starboard | Late steps |
+| --- | --- | --- | --- | --- |
+| POC, calm | -6240 and -6240 N m | -7378 and -7378 | -4309 and -4309 N m | 0 in 20 s |
+| MiniPOC, sea `gate450` | -3.7 and -3.7 N m | -4.5 and -4.3 | -2.9 and -2.5 N m | 448 in 25 s |
+| SiFly, calm | no section value | -0.17 and -0.17 | no rake | 0 in 18 s |
+
+The page gave no error. The mean time to publish all topics of a step is 0.34 to 0.37 ms with the pane open
+(0.31 to 0.35 ms in section 8.8, with the pane closed).
+
+**Limits.** The load of a flap is for a sealed hinge gap, and the gaps of the POC and the MiniPOC are open. It
+has no friction and no part from the rate of the flap. The desk shows no torque limit: the project has no limit of
+the servos.

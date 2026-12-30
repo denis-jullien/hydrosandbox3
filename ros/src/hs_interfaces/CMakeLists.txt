@@ -17,6 +17,7 @@ rosidl_generate_interfaces(${PROJECT_NAME}
   "msg/SeaTable.msg"
   "msg/PlantSea.msg"
   "msg/ViewLoads.msg"
+  "msg/HingeLoads.msg"
   "msg/PlantVentilation.msg"
   "msg/SceneFrame.msg"
   "msg/SceneMesh.msg"

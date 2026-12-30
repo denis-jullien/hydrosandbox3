@@ -34,7 +34,7 @@ npm run dev -- --open
 `/` is the workspace: a dock holding the 3D viewer, the stats (attitude visualizer and cards), the time
 window and a panel per plot, arranged freely — side by side, tabbed, floating or hidden at an edge (drag
 a tab; each panel's ⤢ maximizes, ▿ hides it at an edge, ▢ floats it) — and remembered per browser. The
-toolbar's Layout menu has three presets (3D, Plots, Both) and Reset; Panels reopens a closed panel and opens the diagnostics (Actuators, Sensors, Plant — right of the viewer); a
+toolbar's Layout menu has three presets (3D, Plots, Both) and Reset; Panels reopens a closed panel and opens the diagnostics (Actuators, with the load about each hinge and joint axis; Sensors; Plant — right of the viewer); a
 plot panel's ⚙ opens Configure Graphs at that plot (a side drawer, like the Graphics settings: no grey
 overlay, the workspace updates behind it), where each plot's title (its tab) is edited. A
 hidden panel costs nothing: the viewer renders no frame, a plot draws nothing until shown. Tick labels

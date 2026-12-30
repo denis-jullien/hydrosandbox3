@@ -24,6 +24,7 @@ from diagnostic_msgs.msg import DiagnosticArray, DiagnosticStatus
 from hs_interfaces.msg import (
     ActuatorCommand,
     DriveState,
+    HingeLoads,
     PlantRun,
     PlantSea,
     PlantTruth,
@@ -508,6 +509,40 @@ def test_the_strip_forces_go_out_each_50_ms_and_only_with_a_reader(loop, monkeyp
     for name in ("part_wrench", "strip_wrench"):
         values = np.asarray(getattr(got[0], name)).reshape(-1, 6)
         assert values == pytest.approx(getattr(loads, name), rel=1e-6)
+
+
+def test_the_hinge_loads_go_out_each_50_ms_and_only_with_a_reader(loop, monkeypatch):
+    lp = loop(realtime_factor=2.0)
+    core, outputs, sent = lp.plant.plant, {}, []
+    real_step, real_send = core.step, lp.plant._hinge_loads.publish
+
+    def step() -> Any:
+        record = real_step()
+        outputs[record.step] = record.outputs
+        return record
+
+    monkeypatch.setattr(core, "step", step)
+    monkeypatch.setattr(lp.plant._hinge_loads, "publish", lambda m: (sent.append(m), real_send(m)))
+    lp.command()
+    lp.spin_until(lambda: any(t.step >= 40 for t in lp.truths))
+    assert sent == []  # no reader, no message
+    got: list[HingeLoads] = []
+    lp.node.create_subscription(HingeLoads, "/fcs/view/hinges", got.append, RELIABLE)
+    lp.spin_until(lambda: len(got) >= 4)
+    times = [seconds(m.stamp) for m in got]
+    assert np.diff(times) == pytest.approx(0.05, abs=1e-6)
+    craft, out = made()[0].craft, outputs[round(times[0] / core.dt_s)]
+    assert set(got[0].names) == {
+        n.removesuffix(".angle") for n in core.record.actuators if n.endswith(".angle")}
+    for name, load, lattice in zip(got[0].names, got[0].load_nm, got[0].lattice_nm, strict=True):
+        thing = craft.thing(name)
+        if isinstance(thing, hs.Joint):
+            assert load == out.joint_load_of(thing).total_nm != 0.0
+            assert math.isnan(lattice)
+        else:
+            want = out.flap_load_of(thing)
+            assert lattice == want.lattice_nm != 0.0
+            assert math.isnan(load) if want.section_nm is None else load == want.section_nm
 
 
 def test_each_sensor_of_the_suite_has_its_topic_and_the_stamp_is_the_sample_time(loop,

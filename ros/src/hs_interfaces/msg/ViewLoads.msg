@@ -1,6 +1,6 @@
 # The loads of a step for the desk (live desk design 6.3). Reliable, depth 1; at most one for each
 # 50 ms of sim time (20 ms with a hull in the water), and only while the topic has a reader. The
-# hinge moments and the joint loads of the design are not here yet.
+# loads of the joints and the flaps about their axes are in HingeLoads.
 # P parts and S strips, in the order of SceneLattice. The frame of a part: SceneLattice.part_frames.
 builtin_interfaces/Time stamp
 uint32 epoch

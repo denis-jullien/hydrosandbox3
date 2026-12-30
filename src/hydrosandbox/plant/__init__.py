@@ -10,6 +10,7 @@ from hydrosandbox.plant.drive import (
     Drive,
     DriveFault,
     DriveStep,
+    load_of,
     loads_of,
 )
 from hydrosandbox.plant.fade import Fade, joined
@@ -41,6 +42,7 @@ __all__ = [
     "checked",
     "findings_of",
     "joined",
+    "load_of",
     "load_run",
     "loads_of",
     "with_cavitation",

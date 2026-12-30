@@ -10,7 +10,7 @@ with no actuator (`Craft.without_actuators`), which takes its command at once.
 - `DriveStep`: what a drive gives at its start and at each step.
 - `DriveFault`: the error that a drive raises when it cannot give its angles. The plant makes a
   health line of `DRIVE_FAULT_KIND` from it and stops until a reset.
-- `loads_of`: the loads that the plant gives to a drive.
+- `loads_of`: the loads that the plant gives to a drive; `load_of`: the load of one thing.
 """
 
 from __future__ import annotations
@@ -21,14 +21,15 @@ from types import MappingProxyType
 from typing import TYPE_CHECKING, Protocol
 
 from hydrosandbox.definition.craft import Craft
-from hydrosandbox.definition.parts import Joint, Propeller
+from hydrosandbox.definition.parts import Flap, Joint, MovingPanel, Propeller
 from hydrosandbox.errors import HsError, InvalidDefinition
 from hydrosandbox.health import HealthLine, Kind
 
 if TYPE_CHECKING:
     from hydrosandbox.sim.advance import Outputs
 
-__all__ = ["DRIVE_FAULT_KIND", "Drive", "DriveFault", "DriveStep", "loads_of"]
+__all__ = ["DRIVE_FAULT_KIND", "Drive", "DriveFault", "DriveStep", "load_of",
+           "loads_of"]
 
 DRIVE_FAULT_KIND = Kind("drive_fault", fault=True)
 """The kind of the line of a drive that raised `DriveFault`, or gave an angle that is not finite or
@@ -89,18 +90,24 @@ class Drive(Protocol):
         ...
 
 
+def load_of(thing: Joint | Flap | MovingPanel, out: Outputs) -> float | None:
+    """The load in N m of `thing` in the step `out`, positive toward a positive angle: `total_nm` of
+    a joint (`Outputs.joint_load_of`) and `section_nm` of a flap (`Outputs.flap_load_of`). None for
+    a flap of a solve with no section tables and for a moving panel. The actuator applies minus
+    this load."""
+    if isinstance(thing, Joint):
+        return out.joint_load_of(thing).total_nm
+    return out.flap_load_of(thing).section_nm
+
+
 def loads_of(craft: Craft, things: Sequence[str], out: Outputs) -> dict[str, float]:
     """The load in N m of each thing of `things` in the step `out` of `craft`, positive toward a
-    positive angle: `section_nm` of a flap (`Outputs.flap_load_of`) and `total_nm` of a joint
-    (`Outputs.joint_load_of`). A propeller, and a flap or a moving panel with no hinge load from
+    positive angle (`load_of`). A propeller, and a flap or a moving panel with no hinge load from
     section tables, is `InvalidDefinition`; a step that was not made is `UnknownKeys`."""
     loads: dict[str, float] = {}
     for name in things:
         thing = craft.thing(name)
-        if isinstance(thing, Joint):
-            loads[name] = out.joint_load_of(thing).total_nm
-            continue
-        load = None if isinstance(thing, Propeller) else out.flap_load_of(thing).section_nm
+        load = None if isinstance(thing, Propeller) else load_of(thing, out)
         if load is None:
             raise InvalidDefinition(f"loads_of: {name} has no hinge load; give a joint, or a flap "
                                     "of a solve with section tables", data={"thing": name})

@@ -2,7 +2,7 @@
   DiagPane — one diagnostics view as a workspace panel of its own (opened from Panels), drawn only while
   the panel is visible:
 
-    Actuators   /joint_states positions + per-flap LL hinge torque
+    Actuators   /joint_states positions + the load about each axis (/fcs/view/hinges)
     Sensors     /fcs/sensors/<name>: the VN-300 and the A121 radars
     Plant       per-panel aug-state browser (V_vent, Wagner, Sears…)
     Diagnostics the statuses of /diagnostics (DiagnosticsPane)

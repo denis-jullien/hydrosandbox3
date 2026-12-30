@@ -34,6 +34,7 @@ from hydrosandbox.plant import (
     Run,
     StepRecord,
     core,
+    load_of,
     loads_of,
 )
 from hydrosandbox.sim.actuators import COMMAND_LIMITED_KIND
@@ -159,6 +160,8 @@ def test_the_loads_are_those_of_the_step_before(driven, monkeypatch):
     assert at_start["flap_port"] == outs[0].flap_load_of(flap).section_nm != 0.0
     assert at_start["rake_port"] == outs[0].joint_load_of(rake).total_nm != 0.0
     assert {n: plant.record.drive[f"load.{n}"] for n in SIX} == at_start
+    assert {n: load_of(craft_thing, outs[0]) for n in SIX
+            if not isinstance(craft_thing := sim.craft.thing(n), hs.Propeller)} == at_start
     _offer(plant, sim.command(trim), flap_port_cmd=0.03)
     records = [plant.step() for _ in range(4)]
     assert len(outs) == 5  # the throwaway step of the start, then one call for each step

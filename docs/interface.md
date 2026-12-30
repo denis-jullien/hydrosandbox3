@@ -628,6 +628,7 @@ and `hs.write_params`).
 - `def checked(message: CommandMessage, *, epoch: int, now_s: float, timeout_s: float, base: Command) -> Command | Refusal`
 - `def findings_of(found: Trim | Jacobian) -> Findings`
 - `def joined(parts: Sequence[tuple[Sea | None, float]]) -> Sea | None`
+- `def load_of(thing: Joint | Flap | MovingPanel, out: Outputs) -> float | None`
 - `def load_run(path: str | os.PathLike[str]) -> Run`
 - `def loads_of(craft: Craft, things: Sequence[str], out: Outputs) -> dict[str, float]`
 - `def with_cavitation(run: Run, on: bool | None = None, loss: str = '') -> Run`

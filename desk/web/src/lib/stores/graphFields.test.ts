@@ -62,6 +62,7 @@ describe("a new series' units, guessed from its field name", () => {
         expect(guessUnits('fcs_forces_elev_S_wrench_torque_y')).toBe('Nm');
         expect(guessUnits('fcs_velocity_twist_angular_z')).toBe('rad/s');
         expect(guessUnits('fcs_sensor_a121_left_range')).toBe('m');
+        expect(guessUnits('fcs_view_hinges_load_nm_rake_port')).toBe('N·m');
         expect(guessUnits('joint_states_position_flap_P')).toBe('rad');
         expect(guessUnits('fcs_vn300_ins_status')).toBe('');
     });

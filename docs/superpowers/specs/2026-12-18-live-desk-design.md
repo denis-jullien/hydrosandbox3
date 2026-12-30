@@ -237,6 +237,9 @@ line 324; no other source).
   Note 2026-12-30: built for the parts and the strips (`Outputs.frame_loads`): the pose of the
   frame of each part, the wrench of each part about the origin of its frame and the wrench of each
   strip about its quarter chord, all in the axes of the frame of the part. The flaps, the joints, the propellers and the pods are not in the message.
+  The flaps and the joints have a topic of their own, `/fcs/view/hinges` (`hs_interfaces/HingeLoads`:
+  names, load and lattice value in N m). The page makes no plot field from a message with an array
+  above 64 values, so a load in `/fcs/view/loads` cannot be in a plot.
 - `/fcs/view/flow` (`hs_interfaces/ViewFlow`): the circulation of each ring, the corners and the
   circulation of the wake rings and of the patches. This needs a public read of the engine
   fields from a flight state (today `DeviceEngine.fields` is called only by `march`). The wake
@@ -383,7 +386,9 @@ bridge. Section 12, item 3.
 - Force arrows (key F) read `/fcs/view/loads`. Note 2026-12-30: built, one arrow for each part. The
   load is that of the lattice and the section drag, with no buoyancy, weight or inertia. The scale
   goes with the size of the craft (`arrowScale`).
-- Hinge torques (Actuators pane) read the flap moments of `/fcs/view/loads`.
+- Hinge torques (Actuators pane) read the flap moments of `/fcs/view/loads`. Note 2026-12-30: built.
+  The pane reads `/fcs/view/hinges`: the load of each joint, flap and moving panel, its peak, and the
+  lattice value of a flap. It is the load that a drive gets (`hydrosandbox.plant.load_of`).
 - Panel paint (key G) colours each triangle by its strip (strip force, strip lift coefficient)
   or by its ring (circulation). A load by ring is not published: the lift corrections of HS act
   on a strip, so a ring load is not a value that the simulator uses.

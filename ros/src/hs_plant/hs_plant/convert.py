@@ -25,6 +25,7 @@ from hs_interfaces.msg import (
     ActuatorCommand,
     ActuatorState,
     DriveState,
+    HingeLoads,
     PlantRun,
     PlantSea,
     PlantTruth,
@@ -38,8 +39,9 @@ from hs_interfaces.msg import (
 from numpy.typing import NDArray
 from sensor_msgs.msg import JointState
 
+import hydrosandbox as hs
 from hydrosandbox.health import HealthLine
-from hydrosandbox.plant import CommandMessage, Run, StepRecord
+from hydrosandbox.plant import CommandMessage, Run, StepRecord, load_of
 from hydrosandbox.plant.fade import Fade
 from hydrosandbox.sea import Sea
 from hydrosandbox.sensors.a121 import A121Model, A121Value
@@ -58,6 +60,7 @@ __all__ = [
     "command_of",
     "diagnostics_of",
     "drive_state_msg",
+    "hinge_loads_msg",
     "joint_state_msg",
     "plant_run_msg",
     "plant_ventilation_msg",
@@ -183,6 +186,23 @@ def drive_state_msg(record: StepRecord) -> DriveState:
     return DriveState(stamp=stamp(record.time_s), epoch=record.epoch,
                       names=list(record.drive),
                       values=[float(v) for v in record.drive.values()])
+
+
+def hinge_loads_msg(record: StepRecord, craft: hs.Craft) -> HingeLoads:
+    """The load of each joint, flap and moving panel of `craft` about its axis in the step of the
+    record, in the order of the things (`hs_interfaces/HingeLoads`). A record with no step gives
+    empty arrays."""
+    message = HingeLoads(stamp=stamp(record.time_s), epoch=record.epoch)
+    out = record.outputs
+    if out is None:
+        return message
+    things = [t for t in craft.things() if not isinstance(t, hs.Propeller)]
+    load = [load_of(t, out) for t in things]
+    message.names = [t.name for t in things]
+    message.load_nm = [math.nan if v is None else v for v in load]
+    message.lattice_nm = [math.nan if isinstance(t, hs.Joint) else out.flap_load_of(t).lattice_nm
+                          for t in things]
+    return message
 
 
 def joint_state_msg(record: StepRecord) -> JointState:
