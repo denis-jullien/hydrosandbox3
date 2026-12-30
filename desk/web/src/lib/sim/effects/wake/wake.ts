@@ -12,8 +12,8 @@ import { BLANK_BAND, wakeBands, type BandSlot } from '$lib/sim/effects/waterHook
 import { get } from 'svelte/store';
 import { deviceWorkgroupStorage } from '$lib/sim/webgpu';
 import { activeStrut } from '$lib/sim/stores/wakeStatus';
-import { FFT, GlobalFFT, type FftLike } from './fft';
-import { GpuBand, bandOrigin, bandsFor, sigmaFloor, smoothForward, substepsFor, type BandSpec } from './band';
+import { FFT, GlobalFFT, type FftLike, type Lanes } from './fft';
+import { GpuBand, bandOrigin, bandsFor, lanesOf, sigmaFloor, smoothForward, substepsFor, type BandSpec } from './band';
 import { liftElements, offsetF32, packElements, staleFade, stripsOfScene, strutElements, type HullMapLike, type StripSet, type StrutContact, type WakeElement } from './forcing';
 import { MAX_ELEMENTS, SPONGE_RING } from './params';
 
@@ -89,26 +89,27 @@ export class SpectralWake {
     constructor(renderer: WebGPURenderer, quality: QualityLevel, private readonly onGpuError: (message: string) => void, strut?: 1024 | 2048) {
         this.quality = quality;
         this.renderer = renderer;
-        this.build(bandsFor(quality, { workgroupStorage: get(deviceWorkgroupStorage), workgroupFFT: true }, strut), (n) => new FFT(n), false);
+        this.build(bandsFor(quality, { workgroupStorage: get(deviceWorkgroupStorage), workgroupFFT: true }, strut), (n, lanes) => new FFT(n, lanes), false);
         this.stopLoads = watchTopics((t) => t === LOADS_TOPIC, (_t, m: ViewLoadsMsg) => {
             this.loads = { t: m.stamp.sec + m.stamp.nanosec * 1e-9, epoch: m.epoch, force: m.strip_force_n };
         });
         this.stopEpoch = watchEpoch((epoch) => { this.epoch = epoch; });
     }
 
-    /** Builds the bands (one FFT per size), puts their textures in the slots, self-tests the FFTs; a
+    /** Builds the bands (one FFT per size and count of lanes), puts their textures in the slots, self-tests the FFTs; a
      *  failed workgroup FFT rebuilds once on GlobalFFT at the sizes it was costed at. */
-    private build(specs: BandSpec[], makeFft: (n: number) => FftLike, fallback: boolean): void {
+    private build(specs: BandSpec[], makeFft: (n: number, lanes: Lanes) => FftLike, fallback: boolean): void {
         this.ready = false;
         activeStrut.set(null);
         wakeBands.forwardF64 = null;
         this.restoreBlanks();
         for (const b of this.bands) b.dispose();
         this.bands.length = 0; this.slots.length = 0; this.origins.length = 0;
-        const ffts = new Map<number, FftLike>();
+        const ffts = new Map<string, FftLike>();
         for (const spec of specs) {
-            const fft = ffts.get(spec.n) ?? makeFft(spec.n);
-            ffts.set(spec.n, fft);
+            const lanes = lanesOf(spec.split), key = `${spec.n}/${lanes}`;
+            const fft = ffts.get(key) ?? makeFft(spec.n, lanes);
+            ffts.set(key, fft);
             const slot = spec.split === 'broad' ? wakeBands.broad : wakeBands.strut;
             const band = new GpuBand(spec, fft);
             slot.tex.value = band.texture;
@@ -133,7 +134,7 @@ export class SpectralWake {
             }
             if (fallback) { console.error('[wake] FFT self-test failed: the wake stays off'); activeStrut.set('off'); return; }
             console.error('[wake] workgroup FFT self-test failed: the radix-2 FFT at the old sizes');
-            this.build(bandsFor(this.quality, { workgroupStorage: 0, workgroupFFT: false }), (n) => new GlobalFFT(n), true);
+            this.build(bandsFor(this.quality, { workgroupStorage: 0, workgroupFFT: false }), (n, lanes) => new GlobalFFT(n, lanes), true);
         });
     }
 

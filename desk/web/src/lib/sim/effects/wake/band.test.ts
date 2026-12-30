@@ -74,7 +74,7 @@ describe('mode table', () => {
 
 describe('GpuBand frame kernels (the benchmark times what step runs)', () => {
     it('step computes exactly frameKernels(f), and remembers the frame', () => {
-        const band = new GpuBand({ n: 16, dx: 0.1, split: 'strut', ahead: 0.25 }, new FFT(16));
+        const band = new GpuBand({ n: 16, dx: 0.1, split: 'strut', ahead: 0.25 }, new FFT(16, 1));
         const f = { dt: 1 / 60, substeps: 3, shift: [0, 0] as [number, number], velocity: [6, 0] as [number, number], elements: new Float32Array(8 * 96), count: 0, depth: Infinity, hull: null, splash: false };
         // 3 substeps, the sponge once per frame: one call computes the frame's whole list.
         const seen: any[] = [];
@@ -89,7 +89,7 @@ describe('GpuBand dispose (final review minor)', () => {
     it('disposes its FFT kernels with its own', () => {
         const kernels = Array.from({ length: 4 }, () => ({ dispose: vi.fn() }));
         let next = 0;
-        const fft = { N: 16, needsScratch: false, build: () => [kernels[next++], kernels[next++]], selfTest: async () => true };
+        const fft = { N: 16, lanes: 1, needsScratch: false, build: () => [kernels[next++], kernels[next++]], selfTest: async () => true };
         const band = new GpuBand({ n: 16, dx: 0.1, split: 'strut', ahead: 0.25 }, fft as never);
         band.dispose();
         for (const k of kernels) expect(k.dispose).toHaveBeenCalledTimes(1);
@@ -142,7 +142,7 @@ describe('the band frame schedule (strut: 1 FFT a frame, +1 when its sponge is d
         hull: hull ? { data: new Float32Array(160 * 160 * 2), x0: 0, z0: 0, cell: 0.1, toMap: new Matrix4(), fromMap: new Matrix4(), originX: 0, originZ: 0 } : null,
     });
     const STRUT = { n: 16, dx: 0.02, split: 'strut' as const, ahead: 0.25 };
-    const make = (exactOutput = false) => new GpuBand(STRUT, new FFT(16), { exactOutput }) as any;
+    const make = (exactOutput = false) => new GpuBand(STRUT, new FFT(16, exactOutput ? 2 : 1), { exactOutput }) as any;
     const ffts = (b: any, list: any[]) => { const s = new Set([...b.fftInv, ...b.fftFwd]); return list.filter((k) => s.has(k)).length / b.fftInv.length; };
     it('the strut band: its output from the sponge’s inverse transform (1 FFT), the way back every 2nd frame with both frames’ damping', () => {
         const b = make(), seen: any[][] = [], r = { compute: (l: any[]) => seen.push(l) } as any;
@@ -155,6 +155,12 @@ describe('the band frame schedule (strut: 1 FFT a frame, +1 when its sponge is d
         expect(seen[1]).toContain(b.k.mask);
         expect(b.u.spongeBeta.value).toBeCloseTo(spongeBetaPerFrame(SPONGE_BETA_STRUT, 7), 9);
         for (const l of seen) expect(l.filter((k: any) => k === b.k.advance)).toHaveLength(1);
+    });
+    it('one lane carries it; an output with a second lane is refused on one', () => {
+        expect(make().fbuf.value.itemSize).toBe(2);
+        expect(make(true).fbuf.value.itemSize).toBe(4);
+        expect(() => new GpuBand({ ...STRUT, split: 'broad' }, new FFT(16, 1))).toThrow('two lanes');
+        expect(() => new GpuBand(STRUT, new FFT(16, 1), { exactOutput: true })).toThrow('two lanes');
     });
     it('hull-borne: + the pressure raster and its forward FFT (Review Focus 4)', () => {
         const b = make(), list = b.frameKernels(frame(true, false), { due: true, substeps: 4 });

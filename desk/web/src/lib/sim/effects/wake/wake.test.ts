@@ -207,7 +207,7 @@ describe('SpectralWake on a fake renderer (review fixes)', () => {
         const w = new SpectralWake(renderer, 'medium', () => {});
         await flush(); await flush(); await flush();
         expect(w.ready).toBe(false);
-        expect(worse).toHaveBeenCalledTimes(1);
+        expect(worse).toHaveBeenCalledTimes(2);      // one build: the broad band's two lanes, the strut band's one
         expect(err.mock.calls.some(([m]) => /stays off/.test(String(m)))).toBe(true);
         bad.mockRestore(); worse.mockRestore(); err.mockRestore();
         w.dispose();

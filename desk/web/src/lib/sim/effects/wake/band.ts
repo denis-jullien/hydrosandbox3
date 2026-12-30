@@ -20,7 +20,7 @@ import {
     SPONGE_BETA_STRUT, SPONGE_RING, SUBSTEP_LENGTH, spongeBetaPerFrame,
 } from './params';
 import type { QualityLevel } from '$lib/sim/stores/renderQuality';
-import type { FftLike } from './fft';
+import { laneField, type FftLike, type Lanes } from './fft';
 import { plainU32View } from '$lib/sim/effects/storageViews';
 
 export interface BandSpec { n: number; dx: number; split: 'broad' | 'strut'; ahead: number }
@@ -102,6 +102,10 @@ export interface BandFrame {
     splash: boolean;
 }
 
+/** The complex lanes of a band's transforms: the strut band's carry η + iφ (or the hull's pressure) alone;
+ *  the broad band's output has a second (its slopes and fold). */
+export const lanesOf = (split: BandSpec['split']): Lanes => (split === 'strut' ? 1 : 2);
+
 /** The strut band's sponge (its inverse transform → mask → back) goes all the way back every
  *  SPONGE_FRAMES frames, its damping covering every substep since: the waves reach a few cm further into
  *  the ring meanwhile; the splash impulses wait (they accumulate) — the look, not the physics. */
@@ -157,14 +161,17 @@ export class GpuBand {
     private sponge: { due: boolean; substeps: number } = { due: true, substeps: 1 };
     /** The exact path for a strut band too (the output's third FFT, the sponge every frame): a reference. */
     private readonly exact: boolean;
+    private readonly lanes: Lanes;
 
     constructor(readonly spec: BandSpec, fft: FftLike, options: { exactOutput?: boolean } = {}) {
         this.exact = options.exactOutput === true;
+        this.lanes = fft.lanes;
+        if (fft.lanes < (this.exact ? 2 : lanesOf(spec.split))) throw new Error(`the ${spec.split} band's output needs two lanes`);
         const { n, dx } = spec, NN = n * n, L = n * dx;
         this.state = attributeArray(NN, 'vec4');
         this.hullSpec = attributeArray(NN, 'vec2');
-        this.fbuf = attributeArray(NN, 'vec4');
-        this.fscr = fft.needsScratch ? attributeArray(NN, 'vec4') : null;
+        this.fbuf = laneField(n, fft.lanes);
+        this.fscr = fft.needsScratch ? laneField(n, fft.lanes) : null;
         this.etaBuffer = attributeArray(NN, 'float');
         this.splashBuffer = instancedArray(NN, 'uint').toAtomic();
         this.hullMap = attributeArray(160 * 160, 'vec2');
@@ -191,6 +198,9 @@ export class GpuBand {
     private kernels(): Record<string, any> {
         const texture = this.texture;
         const { n, dx } = this.spec, NN = n * n, u = this.u;
+        const two = this.lanes === 2;
+        /** A field's element with its first lane at (re, im). */
+        const lane1 = (re: any, im: any): any => (two ? vec4(re, im, 0, 0) : vec2(re, im));
         const S = this.state, H = this.hullSpec, B = this.fbuf, E = this.etaBuffer;
         const cxz = (id: any) => [id.mod(uint(n)), id.div(uint(n))];
         // A rotation's cos and sin once (both operands of a pair rotate by the same angle: rotPair).
@@ -259,7 +269,7 @@ export class GpuBand {
             const st2: any = select(zero, vec4(0), vec4(eta, phi));
             S.element(i).assign(st2);
             // The sponge's input, packed here (no second read of the state): Z = η̂ + iφ̂.
-            B.element(i).assign(vec4(st2.x.sub(st2.w), st2.y.add(st2.z), 0, 0));
+            B.element(i).assign(lane1(st2.x.sub(st2.w), st2.y.add(st2.z)));
         })().compute(NN);
 
         // Sponge: Z (packed by advance) → space → the splash → × mask → back → unpack (1/N²).
@@ -284,7 +294,7 @@ export class GpuBand {
                 });
             });
             const v: any = B.element(i);
-            B.element(i).assign(vec4(v.x, v.y.sub(I.div(RHO)), v.z, v.w).mul(f(x).mul(f(z))));
+            B.element(i).assign(lane1(v.x, v.y.sub(I.div(RHO))).mul(f(x).mul(f(z))));
         })().compute(NN);
         const unpack = Fn(() => {
             const [x, z] = cxz(instanceIndex);
@@ -294,18 +304,18 @@ export class GpuBand {
         })().compute(NN);
 
         // Output: ((1 − kx)·η̂, i·(kz + |k|)·η̂) → IFFT → texture (η, ∂η/∂x, ∂η/∂z, fold) + η buffer.
-        const packOut = Fn(() => {
+        const packOut = two ? Fn(() => {
             const { kx, kz, k } = modeOf(instanceIndex), st: any = S.element(instanceIndex);
             // Lane 2: i·(kz + |k|)·η̂ — ∂η/∂z in its real part, the fold measure IFFT(|k|η̂) in its imaginary part.
             const kzk = kz.add(k);
             const A = st.xy.mul(float(1).sub(kx)), Bz = vec2(st.y.mul(kzk).negate(), st.x.mul(kzk));
             B.element(instanceIndex).assign(vec4(A, Bz));
-        })().compute(NN);
-        const writeOut = Fn(() => {
+        })().compute(NN) : null;
+        const writeOut = two ? Fn(() => {
             const [x, z] = cxz(instanceIndex), v: any = B.element(instanceIndex);
             textureStore(texture as any, uvec2(x, z), vec4(v.x, v.y, v.z, v.w));
             E.element(instanceIndex).assign(v.x);
-        })().compute(NN);
+        })().compute(NN) : null;
         // The strut band's output from the sponge's inverse transform (bandSchedule): B holds (η, φ) in space,
         // before the mask. η × this frame's mask; its slopes by 4th-order central differences (periodic) —
         // within 1 % of the spectral ones down to 16 cm, 85 % at the 8 cm ripples; fold 0 (unused).
@@ -340,7 +350,7 @@ export class GpuBand {
                 const sea = (waveSurface(rel.add(u.origin)) as any).x;
                 hullP.assign(max(float(0), sea.sub(yb)).mul(RHO * G));
             });
-            B.element(instanceIndex).assign(vec4(hullP, 0, 0, 0));
+            B.element(instanceIndex).assign(lane1(hullP, 0));
         })().compute(NN);
         const pressureStore = Fn(() => {
             H.element(instanceIndex).assign((B.element(instanceIndex) as any).xy.mul(u.invNN));
@@ -425,7 +435,7 @@ export class GpuBand {
     }
 
     dispose(): void {
-        for (const node of [...Object.values(this.k).flat(), ...this.fftInv, ...this.fftFwd]) node.dispose?.();
+        for (const node of [...Object.values(this.k).flat(), ...this.fftInv, ...this.fftFwd]) node?.dispose?.();
         for (const b of [this.state, this.hullSpec, this.fbuf, this.fscr, this.etaBuffer, this.splashBuffer, this.hullMap, this.out]) b?.value?.dispose?.();
         this.texture.dispose();
     }

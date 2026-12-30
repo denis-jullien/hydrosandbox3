@@ -59,18 +59,19 @@ describe('workgroup FFT (CPU mirror of the kernel)', () => {
 describe('selfTestFft (the start-up check)', () => {
     const N = 4;
     /** Readbacks that pass: the inverse's e^{2πix/N} in lane 0 and 1 in lane 1, the forward's N²/2 peak. */
-    const answers = () => {
-        const inv = new Float32Array(N * N * 4), fwd = new Float32Array(N * N * 4);
+    const answers = (C = 4) => {
+        const inv = new Float32Array(N * N * C), fwd = new Float32Array(N * N * C);
         for (let y = 0; y < N; y++) for (let x = 0; x < N; x++) {
-            const o = (y * N + x) * 4, ph = (2 * Math.PI * x) / N;
-            inv[o] = Math.cos(ph); inv[o + 1] = Math.sin(ph); inv[o + 2] = 1;
+            const o = (y * N + x) * C, ph = (2 * Math.PI * x) / N;
+            inv[o] = Math.cos(ph); inv[o + 1] = Math.sin(ph);
+            if (C === 4) inv[o + 2] = 1;
         }
-        fwd[((N / 2) * N + N / 2 + 1) * 4] = (N * N) / 2;
+        fwd[((N / 2) * N + N / 2 + 1) * C] = (N * N) / 2;
         return [inv.buffer, fwd.buffer];
     };
-    const fft: FftLike = { N, needsScratch: false, build: () => [] as never, selfTest: async () => true } as never;
-    const fakeRenderer = (popped: unknown, log: string[]) => {
-        const reads = answers();
+    const fft: FftLike = { N, lanes: 2, needsScratch: false, build: () => [] as never, selfTest: async () => true } as never;
+    const fakeRenderer = (popped: unknown, log: string[], C = 4) => {
+        const reads = answers(C);
         return {
             compute: () => { log.push('compute'); },
             getArrayBufferAsync: async () => reads.shift()!,
@@ -86,6 +87,9 @@ describe('selfTestFft (the start-up check)', () => {
         expect(await selfTestFft(fft, fakeRenderer({ message: 'workgroup storage exceeds the limit' }, log))).toBe(false);
         expect(log.slice(0, 3)).toEqual(['push validation', 'compute', 'pop']);
         err.mockRestore();
+    });
+    it('checks a transform of one lane too', async () => {
+        expect(await selfTestFft({ ...fft, lanes: 1 } as never, fakeRenderer(null, [], 2))).toBe(true);
     });
     it('disposes the kernels it built, on the passing and the rejected path (final review minor)', async () => {
         for (const popped of [null, { message: 'rejected' }]) {

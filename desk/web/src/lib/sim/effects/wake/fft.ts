@@ -1,5 +1,6 @@
 // GPU FFTs (TSL), one interface (FftLike): centred spectrum, unnormalised both ways (the caller
-// scales the forward result by 1/N²), two complex lanes per vec4 (η with its gradients in one pass).
+// scales the forward result by 1/N²), two complex lanes per vec4 (η with its gradients in one pass) or one
+// per vec2.
 // FFT keeps a whole row in workgroup memory (one dispatch per direction); GlobalFFT (the fallback) is
 // adapted from Poseidon (owenyuwono/poseidon, src/ocean/fft.js — MIT, © 2026 owenyuwono), itself a
 // port of gasgiant/FFT-Ocean (MIT) FastFourierTransform.compute: a precomputed twiddle +
@@ -42,13 +43,21 @@ function fillButterfly(array: Float32Array, N: number): void {
     }
 }
 
+/** Complex lanes per element: 2 (vec4), or 1 (vec2, half the memory traffic) for a field that has one. */
+export type Lanes = 1 | 2;
+/** A storage buffer of n² elements of `lanes` lanes. */
+export const laneField = (n: number, lanes: Lanes): any => (lanes === 1 ? attributeArray(n * n, 'vec2') : attributeArray(n * n, 'vec4'));
+/** w · v in each lane of v. */
+const lanesMul = (w: any, v: any, lanes: Lanes): any => (lanes === 1 ? cmul(w, v) : vec4(cmul(w, v.xy), cmul(w, v.zw)));
+
 export interface FftLike {
     readonly N: number;
+    readonly lanes: Lanes;
     /** Whether build() ping-pongs through `scratch` (GlobalFFT) or transforms in place (FFT). */
     readonly needsScratch: boolean;
-    /** Kernels transforming `field` (vec4, two complex lanes) in place. */
+    /** Kernels transforming `field` (`lanes` complex lanes per element) in place. */
     build(field: any, scratch: any, inverse: boolean): any[];
-    /** Start-up check (both directions, both lanes) against analytic results. */
+    /** Start-up check (both directions, all lanes) against analytic results. */
     selfTest(renderer: WebGPURenderer): Promise<boolean>;
 }
 
@@ -101,11 +110,11 @@ export function fftMirror(data: Float64Array, N: number, inverse: boolean): void
 /** The workgroup FFT: one workgroup per row (then per column) holds the whole line in workgroup
  *  memory — a bit-reversed load (the centring sign on a forward's first pass), log2(N) in-place
  *  radix-2 stages with a barrier between, a store (the centring sign on an inverse's last pass).
- *  Workgroup storage N · 16 B: 16 KB at 1024, 32 KB at 2048 (requested, see webgpu.ts). */
+ *  Workgroup storage N · 16 B with two lanes: 16 KB at 1024, 32 KB at 2048 (requested, see webgpu.ts). */
 export class FFT implements FftLike {
     readonly logN: number;
     readonly needsScratch = false;
-    constructor(readonly N: number) {
+    constructor(readonly N: number, readonly lanes: Lanes = 2) {
         if (!(N >= 4 && N <= 2048 && (N & (N - 1)) === 0)) throw new Error(`FFT: N = ${N} (a power of two, 4…2048)`);
         this.logN = Math.log2(N);
     }
@@ -113,7 +122,7 @@ export class FFT implements FftLike {
     private pass(buf: any, horizontal: boolean, inverse: boolean): any {
         const N = this.N, logN = this.logN, T = fftThreads(N), P = N / T, sgn = inverse ? 1 : -1;
         const signLoad = !inverse && horizontal, signStore = inverse && !horizontal;
-        const sh: any = workgroupArray('vec4', N);
+        const sh: any = this.lanes === 1 ? workgroupArray('vec2', N) : workgroupArray('vec4', N);
         return Fn(() => {
             const line = instanceIndex.div(uint(T)), t = instanceIndex.mod(uint(T));
             const addr = (j: any) => (horizontal ? line.mul(uint(N)).add(j) : j.mul(uint(N)).add(line));
@@ -138,7 +147,7 @@ export class FFT implements FftLike {
                     const ang = float(pos).mul((sgn * Math.PI) / half);             // ±2π·pos / (2·half)
                     const w = vec2(cos(ang), sin(ang));
                     const A: any = sh.element(ia).toVar(), B: any = sh.element(ib).toVar();
-                    const tb = vec4(cmul(w, B.xy), cmul(w, B.zw)).toVar();
+                    const tb = lanesMul(w, B, this.lanes).toVar();
                     sh.element(ia).assign(A.add(tb));
                     sh.element(ib).assign(A.sub(tb));
                 }
@@ -166,7 +175,7 @@ export class GlobalFFT implements FftLike {
     readonly logN: number;
     readonly needsScratch = true;
     readonly butterfly: any;
-    constructor(readonly N: number) {
+    constructor(readonly N: number, readonly lanes: Lanes = 2) {
         this.logN = Math.log2(N);
         this.butterfly = attributeArray(this.logN * N, 'vec4');
         fillButterfly(this.butterfly.value.array, N);
@@ -182,7 +191,7 @@ export class GlobalFFT implements FftLike {
             const ia = horizontal ? y.mul(N).add(uint(data.z)) : uint(data.z).mul(N).add(x);
             const ib = horizontal ? y.mul(N).add(uint(data.w)) : uint(data.w).mul(N).add(x);
             const a: any = src.element(ia), b: any = src.element(ib);
-            dst.element(id).assign(vec4(a.xy.add(cmul(tw, b.xy)), a.zw.add(cmul(tw, b.zw))));
+            dst.element(id).assign(a.add(lanesMul(tw, b, this.lanes)));
         })().compute(N * N);
     }
 
@@ -195,7 +204,7 @@ export class GlobalFFT implements FftLike {
         })().compute(N * N);
     }
 
-    /** Kernels transforming `field` (vec4, two complex lanes) in place, via `scratch`. */
+    /** Kernels transforming `field` in place, via `scratch`. */
     build(field: any, scratch: any, inverse: boolean): any[] {
         const out: any[] = [];
         if (!inverse) out.push(this.permute(field));
@@ -215,12 +224,12 @@ export class GlobalFFT implements FftLike {
     }
 }
 
-/** Both directions, both lanes, against analytic results (the start-up check). Each dispatch in its
+/** Both directions, all lanes, against analytic results (the start-up check). Each dispatch in its
  *  own validation scope: a kernel the driver rejects fails the check (the caller falls back) instead of
  *  raising in the caller's scope — the constructor's, which dropped the whole layer. */
 export async function selfTestFft(fft: FftLike, renderer: WebGPURenderer): Promise<boolean> {
-    const N = fft.N;
-    const field: any = attributeArray(N * N, 'vec4'), scratch: any = fft.needsScratch ? attributeArray(N * N, 'vec4') : null;
+    const N = fft.N, C = 2 * fft.lanes;
+    const field: any = laneField(N, fft.lanes), scratch: any = fft.needsScratch ? laneField(N, fft.lanes) : null;
     const device = (renderer as any).backend?.device;
     const built: any[] = [];
     const release = () => { for (const k of built) k.dispose?.(); field.value.dispose?.(); scratch?.value.dispose?.(); };
@@ -238,17 +247,18 @@ export async function selfTestFft(fft: FftLike, renderer: WebGPURenderer): Promi
         return new Float32Array(await renderer.getArrayBufferAsync(field.value));
     };
     // Inverse: a centred impulse at (N/2 + 1, N/2) in lane 0 → e^{2πix/N}; lane 1 at DC → 1.
-    const inv = await run((a) => { a[((N / 2) * N + N / 2 + 1) * 4] = 1; a[((N / 2) * N + N / 2) * 4 + 2] = 1; }, true);
+    const inv = await run((a) => { a[((N / 2) * N + N / 2 + 1) * C] = 1; if (C === 4) a[((N / 2) * N + N / 2) * C + 2] = 1; }, true);
     if (!inv) { release(); return false; }
     // Forward: cos(2πx/N) in lane 0 → N²/2 at the centred ±1 modes.
-    const fwd = await run((a) => { for (let y = 0; y < N; y++) for (let x = 0; x < N; x++) a[(y * N + x) * 4] = Math.cos((2 * Math.PI * x) / N); }, false);
+    const fwd = await run((a) => { for (let y = 0; y < N; y++) for (let x = 0; x < N; x++) a[(y * N + x) * C] = Math.cos((2 * Math.PI * x) / N); }, false);
     if (!fwd) { release(); return false; }
     let err = 0;
     for (let y = 0; y < N; y++) for (let x = 0; x < N; x++) {
-        const o = (y * N + x) * 4, ph = (2 * Math.PI * x) / N;
-        err = Math.max(err, Math.abs(inv[o] - Math.cos(ph)), Math.abs(inv[o + 1] - Math.sin(ph)), Math.abs(inv[o + 2] - 1), Math.abs(inv[o + 3]));
+        const o = (y * N + x) * C, ph = (2 * Math.PI * x) / N;
+        err = Math.max(err, Math.abs(inv[o] - Math.cos(ph)), Math.abs(inv[o + 1] - Math.sin(ph)));
+        if (C === 4) err = Math.max(err, Math.abs(inv[o + 2] - 1), Math.abs(inv[o + 3]));
     }
-    const peak = fwd[((N / 2) * N + N / 2 + 1) * 4] / (N * N);
+    const peak = fwd[((N / 2) * N + N / 2 + 1) * C] / (N * N);
     release();
     return err < 1e-3 && Math.abs(peak - 0.5) < 1e-3;
 }
