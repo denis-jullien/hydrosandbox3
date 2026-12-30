@@ -252,7 +252,8 @@ def _side_loads(vessel, items, nu, angles, pose=None):
         slope = np.array([(energy(nu + e) - energy(nu - e)) / 2.0 for e in np.eye(6)])
         wrench = -np.concatenate([np.cross(nu[3:], slope[:3]),
                                   np.cross(nu[3:], slope[3:]) + np.cross(nu[:3], slope[:3])])
-        for middle, radius in zip(item.slice_m, item.slice_radius_m, strict=True):
+        for middle, radius in zip(item.slices.middle_m, item.slices.radius_m,
+                                  strict=True):
             point = rotation @ middle + position
             onset = -(nu[:3] + np.cross(nu[3:], point))
             across = onset - (onset @ rotation[:, 0]) * rotation[:, 0]
@@ -328,7 +329,7 @@ def test_the_part_of_a_pod_above_the_water_has_no_side_load(minipoc):
     angles, tree = _zero_angles(vessel), frame_tree_of(vessel)
     nu = np.array([6.0, 0.0, 0.3, 0.0, 0.0, 0.0])
     down = np.array([0.0, 0.0, 1.0])
-    depth = float(items.pods[0].slice_m[0, 2])
+    depth = float(items.pods[0].slices.middle_m[0, 2])
 
     def added(z0):
         return appendage_loads(items, tree, nu, angles, _viscous(), RHO,

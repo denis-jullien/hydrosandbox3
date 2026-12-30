@@ -114,7 +114,7 @@ def write_rows(sea: SeaArrays, table: NDArray[np.float64] | None) -> None:
 
 def launch_sea_step(sea: SeaArrays, dl: DeviceLayout, inputs: StepInputs,
                     geometry: StepGeometry, state_wake: WakeBuffer, last_lead: wp.array,
-                    device: Any) -> None:
+                    device: Any, pods: tuple[wp.array, wp.array] | None = None) -> None:
     """The sea of one step in one launch (`_sea_kernels.sea_step`), after
     `geometry.launch_geometry` and before each launch that reads an onset or moves the wake.
     `dl`: the layout view of the step (with the cut at the plane, the view with the laid-out
@@ -128,7 +128,8 @@ def launch_sea_step(sea: SeaArrays, dl: DeviceLayout, inputs: StepInputs,
        `state_wake` into `sea.corner` (0 in a row that is not live) and at `last_lead` into
        `sea.lead`. The same threads add `sea.ring` to `geometry.onset` and `sea.middle` to
        `geometry.middle_onset`: the onsets of `reference.step._onset_at` with a sea
-       (`walree1999` section 4.3).
+       (`walree1999` section 4.3). `pods`: the points where the water at the pods is read and
+       the array of the sea velocity there (`pods.PodArrays`), or None: no thread for them.
 
     The readers: part A of the lift corrections writes `geometry.onset` again, and
     `_lift_kernels.ring_lift_sea` adds `sea.ring` again; `_lift_kernels.strip_factors_sea` and
@@ -163,11 +164,14 @@ def launch_sea_step(sea: SeaArrays, dl: DeviceLayout, inputs: StepInputs,
             or sea.lead.shape != last_lead.shape):
         raise ValueError(f"{site}: sea is not made for this layout and this wake (sea_arrays)")
     wp.copy(sea.packed, sea.host)
+    pod_points, pod = (None, None) if pods is None else pods
     size = (sea.ring.shape[0] + sea.middle.shape[0] + sea.strip.shape[0]
-            + 4 * sea.corner.shape[0] + 2 * sea.lead.shape[0])
+            + 4 * sea.corner.shape[0] + 2 * sea.lead.shape[0]
+            + (0 if pod is None else pod.shape[0]))
     wp.launch(sea_step, dim=size, device=device,
               inputs=[sea.packed, inputs.surface, geometry.collocation, geometry.seg_middle,
                       dl.strip_point, dl.te_ring, dl.ring_group, inputs.rotation,
-                      inputs.position, state_wake.corners, state_wake.live, last_lead],
+                      inputs.position, state_wake.corners, state_wake.live, last_lead,
+                      pod_points],
               outputs=[geometry.onset, geometry.middle_onset, sea.ring, sea.middle, sea.strip,
-                       sea.corner, sea.lead])
+                       sea.corner, sea.lead, pod])

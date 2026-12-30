@@ -105,8 +105,9 @@ class StepInputs:
       the sea step.
     - `scalars` (5,) fp32: `dt_s`, `te_fraction`, `time_s`, first step (1.0) or not (0.0), the
       aft corners of the layout (1.0) or of rule D (0.0).
+    - `pod_wet` (K,) fp32: the wet part of the volume of each pod (no value with no pod).
 
-    The ten arrays are views of parts of `packed` (T,) fp32 on the device, in the order above
+    The eleven arrays are views of parts of `packed` (T,) fp32 on the device, in the order above
     (no copy of their own). `host` (T,) fp32 is a pinned host array with the same order, and
     `values` its numpy view: `write_inputs` writes there, and `launch_geometry` copies `host` to
     `packed`. Write `host` only when no launch that reads it runs: one step at a time is pending
@@ -124,6 +125,7 @@ class StepInputs:
     gust: wp.array
     surface: wp.array
     scalars: wp.array
+    pod_wet: wp.array
     packed: wp.array
     host: wp.array
     values: NDArray[np.float32]
@@ -165,7 +167,7 @@ class StepGeometry:
     middle_velocity: wp.array
 
 
-def _input_parts(dl: DeviceLayout) -> tuple[tuple[str, Any, int, int], ...]:
+def _input_parts(dl: DeviceLayout, pods: int) -> tuple[tuple[str, Any, int, int], ...]:
     """The parts of the packed inputs: (name, Warp type, count of items, fp32 values of one
     item), in the order of the fields of `StepInputs`."""
     groups, flaps = dl.groups, dl.flaps + 1
@@ -173,13 +175,14 @@ def _input_parts(dl: DeviceLayout) -> tuple[tuple[str, Any, int, int], ...]:
             ("position", wp.vec3, groups, 3), ("rotation_rate", wp.mat33, groups, 9),
             ("position_rate", wp.vec3, groups, 3), ("flap", wp.float32, flaps, 1),
             ("flap_rate", wp.float32, flaps, 1), ("gust", wp.float32, GUST_VALUES, 1),
-            ("surface", wp.float32, SURFACE_VALUES, 1), ("scalars", wp.float32, SCALARS, 1))
+            ("surface", wp.float32, SURFACE_VALUES, 1), ("scalars", wp.float32, SCALARS, 1),
+            ("pod_wet", wp.float32, pods, 1))
 
 
-def step_inputs(dl: DeviceLayout, device: wp.Device) -> StepInputs:
-    """New input arrays of `dl` on `device`, all 0: the packed device array, its views and the
-    pinned host array (`StepInputs`)."""
-    parts = _input_parts(dl)
+def step_inputs(dl: DeviceLayout, device: wp.Device, pods: int = 0) -> StepInputs:
+    """New input arrays of `dl` with `pods` pods on `device`, all 0: the packed device
+    array, its views and the pinned host array (`StepInputs`)."""
+    parts = _input_parts(dl, pods)
     total = sum(count * size for _, _, count, size in parts)
     packed = wp.zeros(total, dtype=wp.float32, device=device)
     host = wp.zeros(total, dtype=wp.float32, device="cpu", pinned=True)
@@ -280,6 +283,7 @@ def write_inputs(
     last_poses: Poses | None = None,
     layout_aft: bool = False,
     surface: ArrayLike | None = None,
+    pod_wet: ArrayLike | None = None,
 ) -> Poses:
     """Write the inputs of one step into `inputs` (host side).
 
@@ -295,7 +299,8 @@ def write_inputs(
     `layout_aft`: True keeps the aft corners of the layout in the trailing-edge rings (a captive
     case, `captive_solve`); False makes those of rule D (a march step). `surface`: the
     `SURFACE_VALUES` values of the pose against calm water (`surface.surface_values`; None:
-    zeros). Gives the poses of `angles`.
+    zeros). `pod_wet`: the wet part of each pod (`pod_flow.PodFlow.wet`), or None (no pods).
+    Gives the poses of `angles`.
 
     The values go into the pinned host array `inputs.values` (fp64 cast to fp32, the bits of
     `np.float32`); the device arrays get them at the next `launch_geometry` (one copy)."""
@@ -316,7 +321,8 @@ def write_inputs(
              np.zeros(SURFACE_VALUES) if surface is None
              else np.asarray(surface, dtype=np.float64).reshape(SURFACE_VALUES),
              np.array([settings.dt_s, settings.te_fraction, time_s, 1.0 if first else 0.0,
-                       1.0 if layout_aft else 0.0]))
+                       1.0 if layout_aft else 0.0]),
+             np.zeros(0) if pod_wet is None else np.asarray(pod_wet, dtype=np.float64))
     values, start = inputs.values, 0
     for part in parts:
         end = start + part.size

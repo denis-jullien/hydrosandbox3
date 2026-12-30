@@ -166,7 +166,7 @@ import dataclasses
 from collections.abc import Callable, Mapping
 from dataclasses import dataclass, field, fields
 from functools import partial
-from typing import Any, Literal, NamedTuple
+from typing import TYPE_CHECKING, Any, Literal, NamedTuple
 
 import numpy as np
 from numpy.typing import NDArray
@@ -225,6 +225,9 @@ from hydrosandbox.solver.surface import (
     depth,
 )
 from hydrosandbox.solver.ventilation import AIR_PASSES, AirInput, air_pass, wet_line
+
+if TYPE_CHECKING:
+    from hydrosandbox.solver.pod_flow import PodFlow  # it reads `onset_of_body` of this module
 
 NO_FORWARD_MOTION = "no forward motion, no wake shed"
 """The health text of a step with `nu[0] <= 0`."""
@@ -323,6 +326,9 @@ class FlowSettings:
       moves it with the onset of the body motion only, as a gust (the seam of check P3 of sea
       plan B; the reference engine only). Not read with no sea.
 
+    - `pods`: the tables of the flow that the pods make at the lattice (`pod_flow.PodFlow`), or
+      None (the default): no pod changes the flow.
+
     Refused (`InvalidDefinition`, owner `FlowSettings`, with the field and `declared_at`):
     `dt_s`, `wake_length_m` or `density_kgm3` that is not a finite number > 0, `te_fraction`
     outside 0.2 to 0.3, `wake_core` that is not a finite number of 0 or more, `free_wake_m` that
@@ -342,6 +348,7 @@ class FlowSettings:
     free_surface: Literal["none", "image", "wave"] = "none"
     wave: WaveSetup | None = None
     sea_moves_wake: bool = True
+    pods: PodFlow | None = None
     declared_at: str = field(default_factory=caller_site, compare=False, repr=False)
 
     def __post_init__(self) -> None:
@@ -1161,6 +1168,16 @@ def step(
     # corners; the patch core radii come from `settings.wake_core` (`kernels.patch_core`). A state
     # can go on with other settings, so `wake_core` is in the key. With the image the matrix
     # also depends on the pose: the key then has it too (a key of four).
+    # The wet part of the pods depends on the joints and the pose, which are in the key.
+    pod_wet, pod_water = None, None
+    if settings.pods is not None:
+        pod_wet = settings.pods.wet(layout, angles, pose)
+        at = settings.pods.read_m.reshape(-1, 3)
+        pod_water = (induced_velocity(
+            at, wake.corners, wake_gamma, core_m=wake.core_m,
+            point_part=None if wake.core_m is None else np.full(len(at), -1),
+            ring_part=wake.part) + onset_at(at) - onset_of_body(nu, at)).reshape(
+                settings.pods.read_m.shape)
     inverse, key = state.inverse, state.inverse_key
     pose_key = None if pose is None else np.array([pose.z0_m, *pose.down], dtype=np.float64)
     if inverse is None or key is None or not (
@@ -1175,6 +1192,8 @@ def step(
         if pose is not None:
             add_patch(matrix, image_targets(pose, step_geometry), te_ring, wake,
                       point_part=layout.ring_part)
+        if settings.pods is not None and pod_wet is not None:
+            matrix += settings.pods.matrix(step_geometry.normals, pod_wet)
         if dry is not None:
             dry_rows(matrix, dry)
         try:
@@ -1187,6 +1206,9 @@ def step(
     # 4. right_side (the wake rows only: the patch is in the matrix); 5. solve
     right = right_side(step_geometry, onset, wake, wake_gamma, point_part=layout.ring_part,
                        lift=lift, pose=pose)
+    if settings.pods is not None and pod_wet is not None and pod_water is not None:
+        made_flow = settings.pods.velocity(pod_wet, nu, pod_water, None)[:len(right)]
+        right = right - np.sum(made_flow * step_geometry.normals, axis=1)
     lag = None
     if settings.wave is not None and settings.free_surface == "wave" and pose is not None:
         # The wave part (design 5.5): the circulation of the step before (one step of lag).
@@ -1272,6 +1294,9 @@ def step(
                                           receive=sources.middle_receiver)
         counts = {name: counts.get(name, 0) + more.get(name, 0) for name in ("floor", "clamped")}
         health.extend(wave_lines(sources, counts, low))
+    if settings.pods is not None and pod_wet is not None and pod_water is not None:
+        made_flow = settings.pods.velocity(pod_wet, nu, pod_water, gamma)[len(gamma):]
+        middle_wave = made_flow if middle_wave is None else middle_wave + made_flow
     # A load that overflows is the fault text below, not a NumPy warning.
     with np.errstate(over="ignore", invalid="ignore"):
         out = loads(layout, step_geometry, gamma, gamma_rate,

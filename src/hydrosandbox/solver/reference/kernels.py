@@ -672,6 +672,7 @@ def solve_steady(
     pose: Pose | None = None,
     dry: NDArray[np.bool_] | None = None,
     wave: NDArray[np.float64] | None = None,
+    added_right: NDArray[np.float64] | None = None,
 ) -> NDArray[np.float64]:
     """gamma (R,) of the steady problem: each wake ring has the circulation of its
     trailing-edge ring (katz1991 §12.3, the steady trailing-edge condition, Eq. 12.19).
@@ -697,10 +698,15 @@ def solve_steady(
     and a zero right side, so their circulation is 0 (also that of their straight wake).
 
     `wave` (R, R) or None: the wave columns of the free surface (`reference.waves.wave_matrix`,
-    free-surface design 5.5), added to the matrix (`steady_matrix`)."""
+    free-surface design 5.5), added to the matrix (`steady_matrix`).
+
+    `added_right` (R,) or None: added to the right side before the dry rows (the flow of the
+    pods, `pod_flow`)."""
     matrix = steady_matrix(geometry, te_ring, wake, point_part=point_part, pose=pose, dry=dry,
                            wave=wave)
     right = -kinematic_normal(np.asarray(onset, dtype=np.float64), geometry, lift)
+    if added_right is not None:
+        right = right + added_right
     if dry is not None:
         right[dry] = 0.0
     return np.linalg.solve(matrix, right)

@@ -76,6 +76,7 @@ from hydrosandbox.sim.water import Water, solver_arguments
 from hydrosandbox.solver.drag_tables import StripDrag, StripTables
 from hydrosandbox.solver.layout import Layout, read_only
 from hydrosandbox.solver.lift_tables import COUPLING_BAND, StripLift, StripStall, coupling_line
+from hydrosandbox.solver.pod_flow import PodFlow
 from hydrosandbox.solver.reference.cut import cut_lines
 from hydrosandbox.solver.reference.drag import strip_drag_moments
 from hydrosandbox.solver.reference.loads import strip_moments
@@ -371,6 +372,7 @@ class ReferenceEngine:
         solved = captive_solve(
             lay, self._solve, nu, angles, self._span_m, tables=self._settings.tables,
             lift=self._settings.lift, pose=pose, wave=self._settings.wave,
+            pods=self._settings.pods,
         )
         elapsed = time.perf_counter() - start
         geometry, gamma, out, junction, drag = (
@@ -601,7 +603,7 @@ class WarpEngine:
         self._free_surface = settings.free_surface
         self.fp32_difference: float | None = fp32_test(
             lay, solve, span_m, solve.reference_speed_ms, self.captive, tables=settings.tables,
-            lift=settings.lift, wave=settings.wave,
+            lift=settings.lift, wave=settings.wave, pods=settings.pods,
         )
         difference = self.fp32_difference
         self.health_lines: tuple[HealthLine, ...] = () if difference <= KERNEL_BAND else (
@@ -789,7 +791,8 @@ class WarpEngine:
 
 def fp32_test(lay: Layout, solve: Solve, span_m: float, speed_ms: float,
               device_captive: Callable[..., EngineRun], *, tables: StripTables | None = None,
-              lift: StripLift | None = None, wave: WaveSetup | None = None) -> float:
+              lift: StripLift | None = None, wave: WaveSetup | None = None,
+              pods: PodFlow | None = None) -> float:
     """The test solve of the build of a GPU engine (design 19.27, decision 14; section 12: "The
     build reports the fp32 against fp64 difference of a test solve"; the case of ruling P22 of
     plan 2026-11-24-stage2b-warp-engine): one captive case with `captive_solve` and with
@@ -816,7 +819,7 @@ def fp32_test(lay: Layout, solve: Solve, span_m: float, speed_ms: float,
     nu = np.array([speed_ms, side, side, 0.0, 0.0, 0.0])
     pose = None if solve.free_surface == "none" else fp32_pose(lay, span_m)
     reference = captive_solve(lay, solve, nu, {}, span_m, tables=tables, lift=lift, pose=pose,
-                              wave=wave)
+                              wave=wave, pods=pods)
     run = device_captive(nu, {}, pose=pose)
     device = np.asarray(run.gamma, dtype=np.float64)
     if not np.any(reference.gamma != 0.0):

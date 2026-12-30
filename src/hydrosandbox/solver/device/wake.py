@@ -36,6 +36,7 @@ from hydrosandbox.solver.device._wake_kernels import (
 from hydrosandbox.solver.device.arrays import DeviceLayout, ints
 from hydrosandbox.solver.device.geometry import StepGeometry, StepInputs
 from hydrosandbox.solver.device.lift import RingLiftArrays
+from hydrosandbox.solver.device.pods import PodArrays, launch_wake_reading
 from hydrosandbox.solver.device.sea import SeaArrays
 from hydrosandbox.solver.device.segments import WakeSegments
 from hydrosandbox.solver.device.surface import SurfaceArrays
@@ -210,7 +211,8 @@ def launch_wake(dl: DeviceLayout, inputs: StepInputs, geometry: StepGeometry, le
 
 def launch_right_side(dl: DeviceLayout, geometry: StepGeometry, lift: RingLiftArrays,
                       wake: WakeBuffer, segs: WakeSegments, out: wp.array, scratch: WakeScratch,
-                      device: Any, image: SurfaceArrays | None = None) -> None:
+                      device: Any, image: SurfaceArrays | None = None,
+                      pods: PodArrays | None = None) -> None:
     """The twin of `right_side` into `out` (R,) fp32: `-(scale * (onset . normals_kinematic +
     speed * incidence) + wake velocity . normals)` at each collocation point, with
     `geometry.onset`, the arrays of `lift` (part A, `lift.launch_lift_factors`; with no part A
@@ -220,20 +222,25 @@ def launch_right_side(dl: DeviceLayout, geometry: StepGeometry, lift: RingLiftAr
     not live give 0. `scratch.velocity` gets the wake velocity. With `image` (the arrays of
     the image, `surface.launch_mirror` done) the wake velocity also has the image of the wake
     rings (free-surface design 5.2): the same sum on the mirror collocation points, added as
-    `-M` times the sum."""
+    `-M` times the sum. With `pods` the first sum also reads the wake at the points on the pods
+    (`pods.launch_wake_reading`), and the wake velocity is in `pods.ring_velocity`."""
     site = "launch_right_side"
     _check(dl, site, wake)
     if out.shape[0] != dl.rings:
         raise ValueError(f"{site}: out has {out.shape[0]} values, not {dl.rings}")
-    launch_wake_induced(geometry.collocation, dl.ring_part, scratch.point_core, wake, wake.core,
-                        segs, scratch.velocity, scratch.partial, device)
+    velocity = scratch.velocity if pods is None else pods.ring_velocity
+    if pods is None:
+        launch_wake_induced(geometry.collocation, dl.ring_part, scratch.point_core, wake,
+                            wake.core, segs, velocity, scratch.partial, device)
+    else:
+        launch_wake_reading(pods, geometry, wake, segs, device)
     if image is not None:
         launch_wake_induced(image.collocation, dl.ring_part, scratch.point_core, wake,
-                            wake.core, segs, scratch.velocity, scratch.partial, device,
+                            wake.core, segs, velocity, scratch.partial, device,
                             image=image.pose)
     wp.launch(right, dim=dl.rings, device=device,
               inputs=[geometry.onset, lift.normals_kinematic, lift.scale, lift.incidence_rad,
-                      lift.speed_ms, scratch.velocity, geometry.normals],
+                      lift.speed_ms, velocity, geometry.normals],
               outputs=[out])
 
 

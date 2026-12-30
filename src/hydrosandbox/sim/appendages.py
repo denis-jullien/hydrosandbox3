@@ -58,8 +58,9 @@ from hydrosandbox.health import HealthLine, Kind
 from hydrosandbox.mesh.mesh import Mesh
 from hydrosandbox.mesh.solve import Solve
 from hydrosandbox.sim.statics import G_MS2
-from hydrosandbox.solver.bodies import Body, added_mass, body_of
+from hydrosandbox.solver.bodies import Body, Slices, added_mass, body_of
 from hydrosandbox.solver.layout import Layout
+from hydrosandbox.solver.pod_flow import PodPlace
 from hydrosandbox.solver.reference.step import onset_of_body
 from hydrosandbox.solver.sea_step import SeaStep, water_velocity
 from hydrosandbox.solver.surface import Pose
@@ -219,9 +220,8 @@ class PodItem:
     """One pod. `point_m` (3,) is its centre of volume, body axes at zero joint angles.
     `slender` is `d/l` and `factor` is `1 + 1.5 (d/l)^1.5 + 7 (d/l)^3` (`walree1999` eq. 2.116):
     constants of the build. `body` is its net of panels, `added` (6, 6) the added mass about
-    `point_m` for a water density of 1, and `eta` that of `CROSS_FLOW_LENGTH`. The slices of the
-    axis: `slice_m` (N, 3) the middles in body axes at zero joint angles, `slice_radius_m` (N,),
-    `slice_length_m` and `slice_share` (N,), the part of the volume in each."""
+    `point_m` for a water density of 1, `eta` that of `CROSS_FLOW_LENGTH`, and `slices` the
+    slices of the axis."""
 
     pod: Pod
     point_m: _Array
@@ -234,19 +234,7 @@ class PodItem:
     body: Body
     added: _Array
     eta: float
-    slice_m: _Array
-    slice_radius_m: _Array
-    slice_length_m: float
-    slice_share: _Array
-
-    def wet_share(self, rotation: _Array, position: _Array, pose: Pose | None) -> _Array:
-        """The wet part (N,) of the section of each slice, 1 with no plane: the part of a circle
-        below the plane."""
-        if pose is None:
-            return np.ones(len(self.slice_m))
-        depth = pose.z0_m + (self.slice_m @ rotation.T + position) @ pose.down
-        s = np.clip(depth / self.slice_radius_m, -1.0, 1.0)
-        return 0.5 + (np.arcsin(s) + s * np.sqrt(1.0 - s * s)) / np.pi
+    slices: Slices
 
 
 @dataclass(frozen=True, eq=False)
@@ -284,6 +272,11 @@ class Appendages:
     junctions: tuple[JunctionItem, ...]
     pods: tuple[PodItem, ...]
     notes: tuple[HealthLine, ...]
+
+    def places(self) -> tuple[PodPlace, ...]:
+        """The pods for the tables of their flow (`pod_flow.pod_flow`)."""
+        return tuple(PodPlace(item.body, np.array(item.pod.nose_m, dtype=np.float64), item.frame,
+                              item.slices) for item in self.pods)
 
 
 class AppendageLoads(NamedTuple):
@@ -342,10 +335,8 @@ def pod_item(pod: Pod, centre_m: _Array) -> PodItem:
         body=body,
         added=added_mass(body),
         eta=float(np.interp(1.0 / slender, *CROSS_FLOW_LENGTH)),
-        slice_m=np.array(pod.nose_m) - np.outer(middle, [1.0, 0.0, 0.0]),
-        slice_radius_m=radius,
-        slice_length_m=length / POD_SLICES,
-        slice_share=radius**2 / float(np.sum(radius**2)),
+        slices=Slices(np.array(pod.nose_m) - np.outer(middle, [1.0, 0.0, 0.0]), radius,
+                      length / POD_SLICES, radius**2 / float(np.sum(radius**2))),
     )
 
 
@@ -524,8 +515,8 @@ def _pod_side(item: PodItem, rotation: _Array, position: _Array, nu: _Array, den
               pose: Pose | None) -> tuple[_Array, _Array]:
     """The wrench (6,) of a pod in an oblique flow and its added mass (6, 6), about the body
     origin, body axes (module docstring). `nu` (6,): the body velocity relative to the water."""
-    wet = item.wet_share(rotation, position, pose)
-    share = float(wet @ item.slice_share)
+    wet = item.slices.wet(rotation, position, pose)
+    share = float(wet @ item.slices.share)
     if share == 0.0:
         return np.zeros(6), np.zeros((6, 6))
     x, y, z = (rotation @ item.point_m + position).tolist()
@@ -537,12 +528,12 @@ def _pod_side(item: PodItem, rotation: _Array, position: _Array, nu: _Array, den
     momentum = added @ nu
     push, turn = momentum[:3], momentum[3:]
     wrench = -np.concatenate([cross(nu[3:], push), cross(nu[3:], turn) + cross(nu[:3], push)])
-    points = item.slice_m @ rotation.T + position
+    points = item.slices.middle_m @ rotation.T + position
     axis = rotation[:, 0]
     onset = onset_of_body(nu, points)
     across = onset - (onset @ axis)[:, None] * axis
-    size = (item.eta * CROSS_FLOW_DRAG * density * item.slice_length_m
-            * item.slice_radius_m * wet * np.sqrt(np.sum(across * across, axis=1)))
+    size = (item.eta * CROSS_FLOW_DRAG * density * item.slices.length_m
+            * item.slices.radius_m * wet * np.sqrt(np.sum(across * across, axis=1)))
     force = size[:, None] * across
     wrench[:3] += force.sum(axis=0)
     wrench[3:] += cross(points, force).sum(axis=0)

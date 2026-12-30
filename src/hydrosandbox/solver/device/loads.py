@@ -63,6 +63,7 @@ from hydrosandbox.solver.device._loads_kernels import (
 from hydrosandbox.solver.device.arrays import DeviceLayout, floats, ints
 from hydrosandbox.solver.device.geometry import StepGeometry, StepInputs
 from hydrosandbox.solver.device.junction import PatchForm, StepPatch, launch_patch_velocity
+from hydrosandbox.solver.device.pods import PodArrays, launch_pod_middle
 from hydrosandbox.solver.device.segments import WakeSegments
 from hydrosandbox.solver.device.surface import (
     CutArrays,
@@ -322,7 +323,8 @@ def launch_loads(dl: DeviceLayout, form: PatchForm, geometry: StepGeometry, wake
                  segs: WakeSegments, patch: StepPatch, gamma: wp.array, gamma_rate: wp.array,
                  density_kgm3: float, junction_core: float, out: StepLoads,
                  device: Any, image: SurfaceArrays | None = None,
-                 wave: tuple[WaveArrays, CutArrays] | None = None) -> None:
+                 wave: tuple[WaveArrays, CutArrays] | None = None,
+                 pods: tuple[PodArrays, StepInputs] | None = None) -> None:
     """The twin of `loads.loads` as `step.step` calls it (module docstring), into `out`.
 
     `geometry`: the step geometry (with the aft corners); `wake`: the wake rows of the step
@@ -337,7 +339,8 @@ def launch_loads(dl: DeviceLayout, form: PatchForm, geometry: StepGeometry, wake
     (`reference.loads`); 5 launches more, and one more for the patch. With `wave` (the arrays
     of the wave part and of the cut; only with `image`, free-surface design 5.5) the wave
     velocity of `gamma` at the wet segment middles is added after the image
-    (`surface.launch_wave_loads`). `ValueError` on a shape that does not fit or a
+    (`surface.launch_wave_loads`). With `pods` (the arrays of the pods and the inputs of the
+    step) the flow of the pods is added there too. `ValueError` on a shape that does not fit or a
     `junction_core` that is not a finite number of 0 or more."""
     site = "launch_loads"
     factor = float(junction_core)
@@ -386,6 +389,9 @@ def launch_loads(dl: DeviceLayout, form: PatchForm, geometry: StepGeometry, wake
                               out.induced, device, image=image.pose)
         if wave is not None:
             launch_wave_loads(wave[0], geometry, wave[1], image, gamma, out.induced, device)
+
+    if pods is not None:
+        launch_pod_middle(pods[0], pods[1], gamma, out.induced, device)
 
     # 3. The forces of the segments and of the rings.
     wp.launch(segment_forces, dim=segments, device=device,

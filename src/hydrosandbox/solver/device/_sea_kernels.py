@@ -62,6 +62,7 @@ def sea_step(
     state_corners: wp.array2d(dtype=wp.vec3),
     state_live: wp.array(dtype=wp.int32),
     last_lead: wp.array2d(dtype=wp.vec3),
+    pod_points: wp.array(dtype=wp.vec3),
     onset: wp.array(dtype=wp.vec3),
     middle_onset: wp.array(dtype=wp.vec3),
     ring: wp.array(dtype=wp.vec3),
@@ -69,10 +70,12 @@ def sea_step(
     strip: wp.array(dtype=wp.vec3),
     corner: wp.array2d(dtype=wp.vec3),
     lead: wp.array2d(dtype=wp.vec3),
+    pod: wp.array(dtype=wp.vec3),
 ):
     """The sea velocity at each point of one step with a sea, one thread for each point. With R
     rings, M bound segments, S strips and K wake rows the launch has `R + M + S + 4 K S + 2 S`
-    threads, and the index of a thread gives its point set, in this order:
+    threads and one more for each point of the pods, and the index of a thread gives its point
+    set, in this order:
 
     - R collocation points `collocation[r]`: the value goes into `ring[r]`, and `onset[r]`
       becomes `onset[r] + value`;
@@ -87,7 +90,8 @@ def sea_step(
     - 4 K S wake corners of the state `state_corners[k S + s, c]`: into `corner[k S + s, c]`.
       A row that is not live (`k >= state_live[0]`) gets 0 with no sum:
       `_wake_kernels.wake_shift_sea`, the one reader of `corner`, reads the live rows only;
-    - 2 S start corners of the last step `last_lead[s, c]`: into `lead[s, c]`.
+    - 2 S start corners of the last step `last_lead[s, c]`: into `lead[s, c]`;
+    - the points `pod_points` where the water at the pods is read: into `pod`.
 
     Each thread makes one sum `sea_velocity` over the rows in their order and writes only its
     own values (no atomic add), so the bits do not depend on the order of the threads.
@@ -106,6 +110,7 @@ def sea_step(
     at_strip = at_middle - middles
     at_corner = at_strip - strips
     at_lead = at_corner - corners
+    at_pod = at_lead - 2 * strips
     # The index to point set dispatch is written two times (read the point here, write the
     # value below) so that `sea_velocity` has one call site: one inlined sum in the kernel. Do
     # not put a sum into each branch.
@@ -124,9 +129,11 @@ def sea_step(
             point = state_corners[ring_of_wake, at_corner - 4 * ring_of_wake]
         else:
             live = 0
-    else:
+    elif at_pod < 0:
         s = at_lead // 2
         point = last_lead[s, at_lead - 2 * s]
+    else:
+        point = pod_points[at_pod]
     value = wp.vec3(0.0, 0.0, 0.0)
     if live == 1:
         value = sea_velocity(packed, surface, point)
@@ -141,6 +148,8 @@ def sea_step(
     elif at_lead < 0:
         ring_of_wake = at_corner // 4
         corner[ring_of_wake, at_corner - 4 * ring_of_wake] = value
-    else:
+    elif at_pod < 0:
         s = at_lead // 2
         lead[s, at_lead - 2 * s] = value
+    else:
+        pod[at_pod] = value

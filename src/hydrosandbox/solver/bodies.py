@@ -15,6 +15,8 @@ logarithm for each edge and the solid angle of the panel. The code of DUST uses 
 
 from __future__ import annotations
 
+from collections.abc import Callable
+from concurrent.futures import ThreadPoolExecutor
 from dataclasses import dataclass
 from functools import lru_cache
 
@@ -22,10 +24,16 @@ import numpy as np
 from numpy.typing import NDArray
 from scipy.linalg import lu_factor, lu_solve
 
+from hydrosandbox.solver.surface import Pose
+
 _Array = NDArray[np.float64]
 
 PANELS_LONG = 48
 """Panels from the nose to the tail (a choice: the spheroids of the test are within 2 %)."""
+
+THREADS, GROUP = 6, 50_000
+"""The threads of a large sum over panels, and the pairs of a point and a panel in one group (a
+choice of speed only: small arrays stay in the cache of the processor)."""
 
 PANELS_ROUND = 24
 """Panels around the axis (a choice, as `PANELS_LONG`). A multiple of 4 keeps the symmetry."""
@@ -59,10 +67,26 @@ def _edges(points: _Array, corners: _Array) -> tuple[_Array, _Array, _Array, _Ar
     return log, outward, distance, angle
 
 
+def _on_threads(value: Callable[[_Array, _Array], _Array], points: _Array, corners: _Array
+                ) -> _Array:
+    """`value(points, corners)`, with the points in groups on `THREADS` threads. The value of a
+    point does not depend on the other points."""
+    groups = max(1, len(points) * len(corners) // GROUP)
+    if groups == 1:
+        return value(points, corners)
+    with ThreadPoolExecutor(THREADS) as pool:
+        parts = np.array_split(points, groups)
+        return np.concatenate(list(pool.map(lambda part: value(part, corners), parts)))
+
+
 def panel_flow(points: _Array, corners: _Array) -> _Array:
     """The velocity (P, N, 3) at `points` (P, 3) of flat panels `corners` (N, 4, 3), each with a
     source strength of 1 (volume of water for each second and square metre). On the panel itself
     the value is the mean of its two sides."""
+    return _on_threads(_panel_flow, points, corners)
+
+
+def _panel_flow(points: _Array, corners: _Array) -> _Array:
     log, outward, _, angle = _edges(points, corners)
     normal = np.cross(corners[:, 2] - corners[:, 0], corners[:, 3] - corners[:, 1])
     normal /= np.linalg.norm(normal, axis=1, keepdims=True)
@@ -150,6 +174,7 @@ def body_of(stations: tuple[tuple[float, float], ...]) -> Body:
     return Body(corners, centres, normals, areas, volume, centre, length, factors)
 
 
+@lru_cache(maxsize=16)
 def added_mass(body: Body) -> _Array:
     """The added mass (6, 6) of `body` about the centre of its volume, pod axes, divided by the
     water density (`newman2018` section 4.13: `m_ij = rho * integral(phi_i n_j)` with the
@@ -157,6 +182,28 @@ def added_mass(body: Body) -> _Array:
     arm = body.centres - body.centre_m
     motion = np.concatenate([body.normals, np.cross(arm, body.normals)], axis=1)  # (N, 6)
     strength = lu_solve(body._factors, motion)
-    potential = _potential(body.centres, body.corners) @ strength
+    potential = _on_threads(_potential, body.centres, body.corners) @ strength
     matrix = -(potential * body.areas_m2[:, None]).T @ motion
-    return 0.5 * (matrix + matrix.T)
+    matrix = 0.5 * (matrix + matrix.T)
+    matrix.setflags(write=False)
+    return matrix
+
+
+@dataclass(frozen=True, eq=False)
+class Slices:
+    """The slices of the axis of a pod: `middle_m` (N, 3) in body axes at zero joint angles,
+    `radius_m` (N,), `length_m` of each and `share` (N,), the part of the volume in each."""
+
+    middle_m: _Array
+    radius_m: _Array
+    length_m: float
+    share: _Array
+
+    def wet(self, rotation: _Array, position: _Array, pose: Pose | None) -> _Array:
+        """The wet part (N,) of the section of each slice, 1 with no plane: the part of a circle
+        below the plane. `rotation`, `position`: the pose of the frame of the pod."""
+        if pose is None:
+            return np.ones(len(self.middle_m))
+        depth = pose.z0_m + (self.middle_m @ rotation.T + position) @ pose.down
+        s = np.clip(depth / self.radius_m, -1.0, 1.0)
+        return 0.5 + (np.arcsin(s) + s * np.sqrt(1.0 - s * s)) / np.pi

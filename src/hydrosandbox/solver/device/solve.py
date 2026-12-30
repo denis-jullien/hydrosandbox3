@@ -116,6 +116,9 @@ def group_inverse(layout: Layout, settings: FlowSettings, speed_ms: float, *,
     if pose is not None:
         matrix += image_matrix(pose, geometry.collocation, geometry.normals, geometry.corners)
     add_patch(matrix, geometry, layout.te_ring, phase.wake, point_part=layout.ring_part)
+    if settings.pods is not None:
+        matrix += settings.pods.matrix(
+            geometry.normals, settings.pods.wet(layout, angles or {}, pose))
     if pose is not None and made is not None:
         add_patch(matrix, image_targets(pose, geometry), layout.te_ring, phase.wake,
                   point_part=layout.ring_part)
@@ -170,6 +173,12 @@ def steady_inverse(layout: Layout, settings: FlowSettings, length_m: float
                              ring_part=wake.part)
     np.add.at(matrix.T, layout.te_ring, np.einsum("ksx,kx->ks", velocity, geometry.normals).T)
     add_patch(matrix, geometry, layout.te_ring, wake, point_part=layout.ring_part)
+    pods = settings.pods
+    if pods is not None:
+        wet = pods.wet(layout, {}, None)
+        matrix += pods.matrix(geometry.normals, wet)
+        np.add.at(matrix.T, layout.te_ring,
+                  pods.matrix_of_water(geometry.normals, wet, pods.unit_water(wake)).T)
     return np.linalg.inv(matrix)
 
 

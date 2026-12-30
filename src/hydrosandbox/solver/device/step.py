@@ -336,6 +336,12 @@ from hydrosandbox.solver.device.lift import (
     ring_lift_arrays,
 )
 from hydrosandbox.solver.device.loads import launch_flap_moments, launch_loads, step_loads
+from hydrosandbox.solver.device.pods import (
+    PodArrays,
+    launch_pod_matrix,
+    launch_pod_right,
+    pod_arrays,
+)
 from hydrosandbox.solver.device.precond import (
     BlockInverse,
     launch_block_inverse,
@@ -862,7 +868,11 @@ class DeviceEngine:
         self._dl, self._form = dl, form
         self.capacity = wake_capacity(settings, speed_low_ms)
         self._solver = make_solver(group_inverse(layout, settings, reference_speed_ms), device)
-        self._inputs = step_inputs(dl, device)
+        # The tables of the flow of the pods (pods design): None with no pod.
+        self._pods: PodArrays | None = (None if settings.pods is None
+                                        else pod_arrays(settings.pods, dl, device))
+        self._inputs = step_inputs(
+            dl, device, 0 if settings.pods is None else len(settings.pods.places))
         self._geometry = step_geometry(dl, device)
         self._patch = step_patch(dl, form, device)
         self._wake = wake_buffer(dl, self.capacity, device)
@@ -1014,6 +1024,12 @@ class DeviceEngine:
                     launch()
                 graphs.append(capture.graph)
             self._captive_graphs = (graphs[0], graphs[1], graphs[2], graphs[3])
+
+    def _pod_wet(self, angles: Mapping[Signal, float], pose: Pose | None
+                 ) -> NDArray[np.float64] | None:
+        """The wet part of each pod at `angles` and `pose` (`StepInputs.pod_wet`)."""
+        pods = self._settings.pods
+        return None if pods is None else pods.wet(self._layout, angles, pose)
 
     # The state.
 
@@ -1232,14 +1248,15 @@ class DeviceEngine:
         inputs, geometry, patch, wake = self._inputs, self._geometry, self._patch, self._wake
         state, solver, loads = self._resident_arrays, self._solver, self._loads
         image, cut, wave = self._surface, self._cut, self._wave
-        water = self._sea if sea else None
+        water, pods = self._sea if sea else None, self._pods
         if cut is not None and self._cut_offset is not None:
             launch_cut(cut, self._out, self._cut_offset, device)
         launch_geometry(dl, inputs, geometry, device)
         if water is not None:
             # Before each launch that reads an onset, and before `launch_wake` moves the wake
             # of the state (module docstring).
-            launch_sea_step(water, dl, inputs, geometry, state.wake, state.lead, device)
+            launch_sea_step(water, dl, inputs, geometry, state.wake, state.lead, device,
+                            pods=None if pods is None else (pods.pod_points, pods.sea))
         if image is not None:
             launch_mirror(dl, geometry, image, device)
         launch_patch(dl, form, geometry, settings.wake_core, patch, device)
@@ -1250,6 +1267,8 @@ class DeviceEngine:
         if image is not None:
             launch_image_matrix(dl, geometry, image, self._matrix, device)
             launch_patch_columns(dl, form, geometry, patch, self._matrix, device, image=image)
+        if pods is not None:
+            launch_pod_matrix(pods, inputs, geometry, self._matrix, device)
         if cut is not None:
             launch_dry_matrix(cut, self._matrix, device)
             if self._blocks is not None:
@@ -1262,7 +1281,9 @@ class DeviceEngine:
                                 sea=water)
         segs = self._segments
         launch_right_side(dl, geometry, self._ring_lift, wake, segs, self._right, self._scratch,
-                          device, image=image)
+                          device, image=image, pods=pods)
+        if pods is not None:
+            launch_pod_right(pods, inputs, geometry, self._right, device, sea=sea)
         if wave is not None and cut is not None and image is not None:
             launch_wave_right(wave, geometry, cut, image, state.gamma, self._right, device)
         coupling, lift_dev = self._coupling, self._lift
@@ -1292,7 +1313,8 @@ class DeviceEngine:
                   inputs=[solver.x, state.gamma, inputs.scalars], outputs=[self._rate])
         launch_loads(dl, form, geometry, wake, segs, patch, solver.x, self._rate,
                      settings.density_kgm3, settings.wake_core, loads, device, image=image,
-                     wave=None if wave is None or cut is None else (wave, cut))
+                     wave=None if wave is None or cut is None else (wave, cut),
+                     pods=None if pods is None else (pods, inputs))
         if wave is not None:
             launch_wave_counts(wave, self._out, self._wave_offset, device)
         launch_flap_moments(dl, inputs, geometry, loads, device)
@@ -1441,7 +1463,8 @@ class DeviceEngine:
         else:
             poses = write_inputs(self._inputs, self._layout, values, angles, state.last_angles,
                                  self._settings, time_s, state.steps_done == 0, gust=gust,
-                                 shift_m=shift_m, last_poses=state.last_poses, surface=surface)
+                                 shift_m=shift_m, last_poses=state.last_poses, surface=surface,
+                                 pod_wet=self._pod_wet(angles, pose))
             wave_low, made, preconditioned_at, made_dry = None, None, None, None
             if pose is not None and self._cut is not None:
                 write_cut_plane(self._cut, poses[0], poses[1], pose)
@@ -1821,7 +1844,8 @@ class DeviceEngine:
 
         def matrix() -> None:
             launch_captive_matrix(dl, form, settings, self._inputs, geometry, patch, self._matrix,
-                                  arrays, device, image=self._surface, cut=cut, wave=wave)
+                                  arrays, device, image=self._surface, cut=cut, wave=wave,
+                                  pods=self._pods)
 
         def first() -> None:
             if coupling is not None:
@@ -1830,12 +1854,13 @@ class DeviceEngine:
             if cut is None:
                 launch_captive(dl, form, settings, self._inputs, geometry, patch, self._matrix,
                                self._right, loads, arrays, self._drag, self._lift,
-                               self._ring_lift, self._fault, device, image=self._surface)
+                               self._ring_lift, self._fault, device, image=self._surface,
+                               pods=self._pods)
                 return
             launch_captive_solve(dl, form, settings, self._inputs, geometry, patch, self._matrix,
                                  self._right, loads, arrays, self._drag, self._lift,
                                  self._ring_lift, self._fault, device, image=self._surface,
-                                 cut=cut, wave=wave)
+                                 cut=cut, wave=wave, pods=self._pods)
 
         def again() -> None:
             if coupling is not None and lift_dev is not None:
@@ -1850,7 +1875,7 @@ class DeviceEngine:
                                      apply=False)
             launch_captive_loads(dl, form, settings, self._inputs, geometry, patch, loads, arrays,
                                  self._drag, self._fault, device, image=self._surface, cut=cut,
-                                 wave=wave)
+                                 wave=wave, pods=self._pods)
             if coupling is not None:
                 launch_coupling_out(dl, coupling, arrays.out, arrays.coupling_offset, device)
 
@@ -1888,7 +1913,8 @@ class DeviceEngine:
                           caller_site(), field="nu", value=list(values.shape))
         check_wake_direction(values)
         poses = write_inputs(self._inputs, self._layout, values, angles, {}, self._settings, 0.0,
-                             True, layout_aft=True, surface=surface)
+                             True, layout_aft=True, surface=surface,
+                             pod_wet=self._pod_wet(angles, pose))
         wave_low = None
         if pose is not None and self._cut is not None:
             write_cut_plane(self._cut, poses[0], poses[1], pose)

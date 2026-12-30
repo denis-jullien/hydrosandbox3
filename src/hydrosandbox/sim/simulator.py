@@ -154,6 +154,7 @@ from hydrosandbox.solver.lift_tables import (
     read_factors,
     strip_lift,
 )
+from hydrosandbox.solver.pod_flow import PodFlow, pod_flow
 from hydrosandbox.solver.reference.cut import Cut, cut, wet_geometry
 from hydrosandbox.solver.reference.drag import section_drag
 from hydrosandbox.solver.reference.junction import JunctionWake, junction_wake
@@ -592,6 +593,7 @@ def captive_solve(
     pose: Pose | None = None,
     wave: WaveSetup | None = None,
     air: AirInput | None = None,
+    pods: PodFlow | None = None,
 ) -> CaptiveSolve:
     """The steady solve of `Simulator.captive` (module docstring): the geometry of `lay` at
     `angles`, the straight wake along the onset of the body velocity `nu` (6,), of
@@ -647,7 +649,10 @@ def captive_solve(
     a fault of the code): its columns are in the matrix (`waves.wave_matrix`, with no lag; also
     in each pass of part B), and the loads get its velocity at the segment middles from the
     circulation of the solve (`waves.wave_velocity`). The frame and k0 come from `nu` and the
-    pose (`waves.wave_frame`). `CaptiveSolve.wave_lines` holds its health lines."""
+    pose (`waves.wave_frame`). `CaptiveSolve.wave_lines` holds its health lines.
+
+    `pods`: the tables of the flow of the pods (`pod_flow.PodFlow`), or None. The straight wake at
+    the pods is in the matrix, with no lag."""
     if solve.free_surface == "none":
         pose = None
     elif pose is None:
@@ -679,6 +684,17 @@ def captive_solve(
         columns = wave_matrix(wave.table, sources, geometry.collocation, geometry.normals, pose,
                               frame, k0, receive=sources.ring_receiver, counts=counts)
         lag = (frame, k0, low, sources)
+    pod_wet, straight, pod_right = None, None, None
+    if pods is not None:
+        pod_wet = pods.wet(lay, angles, pose)
+        straight = pods.unit_water(wake)
+        add = pods.matrix(geometry.normals, pod_wet)
+        np.add.at(add.T, lay.te_ring,
+                  pods.matrix_of_water(geometry.normals, pod_wet, straight).T)
+        no_water = np.zeros((len(pod_wet), pods.line.shape[3], 3))
+        still = pods.velocity(pod_wet, nu, no_water, None)[:len(add)]
+        pod_right = -np.sum(still * geometry.normals, axis=1)
+        columns = add if columns is None else columns + add
     flap = np.array([float(angles.get(s, 0.0)) for s in lay.flap_signals])
     ring, factors, speed = None, None, None
     incidence, residual = np.zeros(len(lay.te_ring)), 0.0
@@ -706,6 +722,8 @@ def captive_solve(
         matrix = steady_matrix(geometry, lay.te_ring, wake, point_part=lay.ring_part,
                                pose=pose, dry=dry, wave=columns)
         right = -kinematic_normal(onset_at(geometry.collocation), geometry, ring)
+        if pod_right is not None:
+            right = right + pod_right
         if dry is not None:
             right[dry] = 0.0
         gamma = np.linalg.solve(matrix, right)
@@ -730,7 +748,7 @@ def captive_solve(
     else:
         gamma = solve_steady(
             geometry, lay.te_ring, onset_at(geometry.collocation), wake, point_part=lay.ring_part,
-            lift=ring, pose=pose, dry=dry, wave=columns,
+            lift=ring, pose=pose, dry=dry, wave=columns, added_right=pod_right,
         )
     middle_wave = None
     lines: tuple[HealthLine, ...] = ()
@@ -740,6 +758,10 @@ def captive_solve(
                                           pose, frame, k0, receive=sources.middle_receiver)
         counts = {name: counts[name] + more.get(name, 0) for name in counts}
         lines = wave_lines(sources, counts, low)
+    if pods is not None and pod_wet is not None and straight is not None:
+        water = np.einsum("kasy,s->kay", straight, gamma[lay.te_ring])
+        made_flow = pods.velocity(pod_wet, nu, water, gamma)[len(gamma):]
+        middle_wave = made_flow if middle_wave is None else middle_wave + made_flow
     out = loads(
         lay, geometry, gamma, np.zeros_like(gamma), onset_at(segment_middles(geometry)), wake,
         gamma[lay.te_ring], solve.density_kgm3,
@@ -1083,6 +1105,8 @@ class Simulator:
             lift=self._strip_lift,
             free_surface=solve.free_surface,
             wave=wave_setup(lay, solve),
+            pods=None if self._appendages is None else pod_flow(
+                lay, self._appendages.places(), STRAIGHT_WAKE_SPANS * span_m, solve.wake_core),
         )
         # The engine module uses `captive_solve` of this module, so it is imported here.
         from hydrosandbox.sim.engines import ReferenceEngine, WarpEngine

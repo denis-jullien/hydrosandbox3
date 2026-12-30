@@ -116,6 +116,12 @@ from hydrosandbox.solver.device.lift import (
     launch_lift_factors,
 )
 from hydrosandbox.solver.device.loads import StepLoads, launch_loads
+from hydrosandbox.solver.device.pods import (
+    PodArrays,
+    launch_pod_columns,
+    launch_pod_right,
+    launch_pod_straight,
+)
 from hydrosandbox.solver.device.segments import WakeSegments, wake_segments
 from hydrosandbox.solver.device.solve import Solver, launch_solve, make_solver, steady_inverse
 from hydrosandbox.solver.device.surface import (
@@ -234,7 +240,8 @@ def check_wake_direction(nu: ArrayLike) -> None:
 def launch_steady_matrix(dl: DeviceLayout, form: PatchForm, geometry: StepGeometry,
                          patch: StepPatch, wake: WakeBuffer, matrix: wp.array,
                          device: Any, image: SurfaceArrays | None = None,
-                         cut: CutArrays | None = None, wave: WaveArrays | None = None) -> None:
+                         cut: CutArrays | None = None, wave: WaveArrays | None = None,
+                         pods: tuple[PodArrays, StepInputs] | None = None) -> None:
     """The matrix of `kernels.solve_steady` into `matrix` (R, R) fp32: the bound rings
     (`velocity.launch_matrix`), plus the velocity of the straight wake ring of each strip (row 0
     of `wake`, unit circulation, its core at the points of another part) along the normals,
@@ -242,7 +249,8 @@ def launch_steady_matrix(dl: DeviceLayout, form: PatchForm, geometry: StepGeomet
     With `image` (`surface.launch_mirror` done) each of the three also adds its image: the
     image of a matrix entry is `-(M n_i) . v_j(x~_i)` (`reference.kernels.steady_matrix` with a
     pose). With `wave` (and `image` and `cut`) the wave columns after the image
-    (`surface.launch_wave_matrix`). With `cut` the dry rows last (`surface.launch_dry_matrix`).
+    (`surface.launch_wave_matrix`). With `pods` the flow of the pods
+    (`pods.launch_pod_columns`). With `cut` the dry rows last (`surface.launch_dry_matrix`).
     """
     if wake.capacity != 1:
         raise ValueError(f"launch_steady_matrix: the straight wake has {wake.capacity} rows, "
@@ -262,6 +270,8 @@ def launch_steady_matrix(dl: DeviceLayout, form: PatchForm, geometry: StepGeomet
         launch_patch_columns(dl, form, geometry, patch, matrix, device, image=image)
         if wave is not None and cut is not None:
             launch_wave_matrix(wave, geometry, cut, image, matrix, device)
+    if pods is not None:
+        launch_pod_columns(pods[0], dl, pods[1], geometry, wake, matrix, device)
     if cut is not None:
         launch_dry_matrix(cut, matrix, device)
 
@@ -284,7 +294,8 @@ def launch_captive(dl: DeviceLayout, form: PatchForm, settings: FlowSettings, in
                    loads: StepLoads, arrays: CaptiveArrays, drag: StepDrag | None,
                    lift_dev: LiftTables | None, lift: RingLiftArrays, fault: wp.array,
                    device: Any, image: SurfaceArrays | None = None,
-                   cut: CutArrays | None = None, wave: WaveArrays | None = None) -> None:
+                   cut: CutArrays | None = None, wave: WaveArrays | None = None,
+                   pods: PodArrays | None = None) -> None:
     """The launches of one captive case (module docstring, steps 1 to 10, one run of the
     solve), from the inputs `inputs` (written with `layout_aft`), into the work arrays
     `geometry`, `patch`, `matrix`, `right`, `loads`, `drag` (None: no section drag), `lift` and
@@ -292,21 +303,23 @@ def launch_captive(dl: DeviceLayout, form: PatchForm, settings: FlowSettings, in
     A; `lift` is then `lift.no_lift`). `settings`: the wake core and the density. `image`: the
     arrays of the image (module docstring), or None. `cut`: the arrays of the cut at the plane
     (module docstring; `dl` is then `surface.cut_layout`), or None. `wave`: the arrays of the
-    wave part (module docstring, with `cut`), or None. No launch
+    wave part (module docstring, with `cut`), or None. `pods`: the arrays of the pods, or None. No
+    launch
     size or argument reads a device value: the launches can be in a captured graph. It is
     `launch_captive_matrix` then `launch_captive_solve`."""
     launch_captive_matrix(dl, form, settings, inputs, geometry, patch, matrix, arrays, device,
-                          image=image, cut=cut, wave=wave)
+                          image=image, cut=cut, wave=wave, pods=pods)
     launch_captive_solve(dl, form, settings, inputs, geometry, patch, matrix, right, loads,
                          arrays, drag, lift_dev, lift, fault, device, image=image, cut=cut,
-                         wave=wave)
+                         wave=wave, pods=pods)
 
 
 def launch_captive_matrix(dl: DeviceLayout, form: PatchForm, settings: FlowSettings,
                           inputs: StepInputs, geometry: StepGeometry, patch: StepPatch,
                           matrix: wp.array, arrays: CaptiveArrays, device: Any,
                           image: SurfaceArrays | None = None,
-                          cut: CutArrays | None = None, wave: WaveArrays | None = None) -> None:
+                          cut: CutArrays | None = None, wave: WaveArrays | None = None,
+                          pods: PodArrays | None = None) -> None:
     """Steps 1 to 4 of a captive case (`launch_captive`): the cut (with `cut`), the geometry,
     the mirror points (with `image`), the patch, the straight wake and the steady matrix (with
     the wave columns with `wave`), with the dry rows last. With the image the engine reads
@@ -322,7 +335,7 @@ def launch_captive_matrix(dl: DeviceLayout, form: PatchForm, settings: FlowSetti
     launch_straight_wake(dl, patch.lead, inputs.nu, arrays.length_m, settings.wake_core, wake,
                          device)
     launch_steady_matrix(dl, form, geometry, patch, wake, matrix, device, image=image, cut=cut,
-                         wave=wave)
+                         wave=wave, pods=None if pods is None else (pods, inputs))
 
 
 def launch_captive_solve(dl: DeviceLayout, form: PatchForm, settings: FlowSettings,
@@ -331,20 +344,23 @@ def launch_captive_solve(dl: DeviceLayout, form: PatchForm, settings: FlowSettin
                          arrays: CaptiveArrays, drag: StepDrag | None,
                          lift_dev: LiftTables | None, lift: RingLiftArrays, fault: wp.array,
                          device: Any, image: SurfaceArrays | None = None,
-                         cut: CutArrays | None = None, wave: WaveArrays | None = None) -> None:
+                         cut: CutArrays | None = None, wave: WaveArrays | None = None,
+                         pods: PodArrays | None = None) -> None:
     """Steps 5 to 10 of a captive case (`launch_captive`), after `launch_captive_matrix`: part
     A of the lift corrections, the right side, one run of the solve from zero (with `cut`, the
     right side and the circulation are 0 at each dry ring) and the loads."""
     if lift_dev is not None:
         launch_lift_factors(dl, inputs, geometry, lift_dev, lift, device)
     launch_steady_right(dl, geometry, lift, right, device)
+    if pods is not None:
+        launch_pod_right(pods, inputs, geometry, right, device, still=True)
     if cut is not None:
         launch_dry(cut, right, device)
     launch_solve(arrays.solver, matrix, right, arrays.zeros, device)
     if cut is not None:
         launch_dry(cut, arrays.solver.x, device)
     launch_captive_loads(dl, form, settings, inputs, geometry, patch, loads, arrays, drag, fault,
-                         device, image=image, cut=cut, wave=wave)
+                         device, image=image, cut=cut, wave=wave, pods=pods)
 
 
 def launch_captive_again(matrix: wp.array, right: wp.array, arrays: CaptiveArrays,
@@ -365,7 +381,8 @@ def launch_captive_loads(dl: DeviceLayout, form: PatchForm, settings: FlowSettin
                          inputs: StepInputs, geometry: StepGeometry, patch: StepPatch,
                          loads: StepLoads, arrays: CaptiveArrays, drag: StepDrag | None,
                          fault: wp.array, device: Any, image: SurfaceArrays | None = None,
-                         cut: CutArrays | None = None, wave: WaveArrays | None = None) -> None:
+                         cut: CutArrays | None = None, wave: WaveArrays | None = None,
+                         pods: PodArrays | None = None) -> None:
     """Steps 7 to 10 of a captive case (module docstring) from the circulation `solver.x`:
     the circulation of the straight wake, the loads, the section drag (only when `drag` is not
     None; `fault` is the flag of `drag.launch_drag`) and the packed output. `image`: the arrays
@@ -374,10 +391,12 @@ def launch_captive_loads(dl: DeviceLayout, form: PatchForm, settings: FlowSettin
     solver, wake = arrays.solver, arrays.wake
     wp.launch(wake_circulation, dim=dl.strips, device=device, inputs=[solver.x, dl.te_ring],
               outputs=[wake.gamma])
+    if pods is not None:
+        launch_pod_straight(pods, inputs, wake, device)
     both = None if wave is None or cut is None else (wave, cut)
     launch_loads(dl, form, geometry, wake, arrays.segments, patch, solver.x, arrays.zeros,
                  settings.density_kgm3, settings.wake_core, loads, device, image=image,
-                 wave=both)
+                 wave=both, pods=None if pods is None else (pods, inputs))
     if wave is not None:
         launch_wave_counts(wave, arrays.out, arrays.wave_offset, device)
     if drag is not None:
