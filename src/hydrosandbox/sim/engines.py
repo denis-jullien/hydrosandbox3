@@ -74,7 +74,7 @@ from hydrosandbox.sim.simulator import (
 )
 from hydrosandbox.sim.water import Water, solver_arguments
 from hydrosandbox.solver.drag_tables import StripDrag, StripTables
-from hydrosandbox.solver.layout import Layout
+from hydrosandbox.solver.layout import Layout, read_only
 from hydrosandbox.solver.lift_tables import COUPLING_BAND, StripLift, StripStall, coupling_line
 from hydrosandbox.solver.reference.cut import cut_lines
 from hydrosandbox.solver.reference.drag import strip_drag_moments
@@ -273,6 +273,21 @@ class EngineRun:
     lift_stall: StripStall | None = None
 
 
+class FlowFields(NamedTuple):
+    """The flow of a state on the host, body axes, fp64, read only (`Engine.start_fields`). R rings,
+    S strips, K wake rows, the newest first.
+
+    - `corners` (R, 4, 3), m, and `gamma` (R,), m2/s: the rings of the lattice, in the ring order of
+      the layout. The reference engine gives the trailing edge without its aft corners.
+    - `wake_corners` (K, S, 4, 3), m, and `wake_gamma` (K, S), m2/s: the wake rings. Corners 0 and 1
+      are on the newer side, corners 0 and 3 on the side of the strip before."""
+
+    corners: NDArray[np.float64]
+    gamma: NDArray[np.float64]
+    wake_corners: NDArray[np.float64]
+    wake_gamma: NDArray[np.float64]
+
+
 class Engine(Protocol):
     """The engine seam: what `sim` needs of a flow engine (design 19.45, change 6). The two
     wrappers `ReferenceEngine` and `WarpEngine` have it. The flow state is `Any`: an opaque value
@@ -303,6 +318,8 @@ class Engine(Protocol):
              water: Water) -> EngineStep: ...
 
     def copy_state(self, state: Any) -> Any: ...
+
+    def start_fields(self, state: Any) -> Callable[[], FlowFields]: ...
 
     def host_state(self, state: Any) -> tuple[dict[str, NDArray[Any]], dict[str, Any]]: ...
 
@@ -523,6 +540,15 @@ class ReferenceEngine:
         (`FlowState.copy`)."""
         return state.copy()
 
+    def start_fields(self, state: FlowState) -> Callable[[], FlowFields]:
+        """The flow of `state` (`FlowFields`), as `WarpEngine.start_fields`. There is nothing to
+        wait for: a later step does not change the result."""
+        moved = self._layout.geometry() if state.moved is None else state.moved
+        fields = FlowFields(
+            read_only(moved.corners, np.float64), read_only(state.gamma, np.float64),
+            read_only(state.wake_rows, np.float64), read_only(state.wake_row_gamma, np.float64))
+        return lambda: fields
+
     def host_state(self, state: FlowState) -> tuple[dict[str, NDArray[Any]], dict[str, Any]]:
         """`state` as host arrays and a plain record (`FlowState.host_form`; a kept trim):
         every part of the state, also the stored inverse and its key."""
@@ -571,6 +597,7 @@ class WarpEngine:
         )
         if solve.ventilation == "on":
             self._engine.capture_air()
+        self._strips = len(lay.te_ring)
         self._free_surface = settings.free_surface
         self.fp32_difference: float | None = fp32_test(
             lay, solve, span_m, solve.reference_speed_ms, self.captive, tables=settings.tables,
@@ -732,6 +759,21 @@ class WarpEngine:
         """A copy of `state`. A later step of one state does not change the other
         (`DeviceEngine.copy_state`)."""
         return self._engine.copy_state(state)
+
+    def start_fields(self, state: Any) -> Callable[[], FlowFields]:
+        """Begin a copy of the flow of `state` behind the work of the device, with no wait; the
+        result, called, waits for the copy and gives the flow. A step can start between the two.
+        Only the newest copy can be read (`DeviceEngine.start_fields`)."""
+        read = self._engine.start_fields(state)
+
+        def flow() -> FlowFields:
+            fields = read()
+            strips = self._strips
+            return FlowFields(fields.corners, fields.gamma,
+                              fields.wake_corners.reshape(-1, strips, 4, 3),
+                              fields.wake_gamma.reshape(-1, strips))
+
+        return flow
 
     def host_state(self, state: Any) -> tuple[dict[str, NDArray[Any]], dict[str, Any]]:
         """`state` as host arrays and a plain record (`DeviceEngine.host_state`; a kept trim):

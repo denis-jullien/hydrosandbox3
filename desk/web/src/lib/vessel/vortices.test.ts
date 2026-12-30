@@ -1,68 +1,67 @@
 import { describe, expect, it } from 'vitest';
-import { GREY, VORTEX_KIND, divergingColour, dropQuietMemory, fillColours, frameMaxGamma, nextRange, segmentsByKind, type VortexMessage } from './vortices';
+import { GREY, VORTEX_KIND, divergingColour, dropQuiet, fillColours, flowSegments, frameMaxGamma, nextRange, type KindSegments } from './vortices';
+import { flowLattice as lattice, flowMessage } from './testing/viewFlow';
 
-// /fcs/vortices (fcs_interfaces/VortexSegments) → per-kind line segments in base_link_fsd (the layer is
-// parented to that link: no axis handled here), Γ summed over coincident segments unless raw.
-const msg = (segs: [number[], number[], number, number][]): VortexMessage => ({
-    starts_xyz: new Float32Array(segs.flatMap((s) => s[0])),
-    ends_xyz: new Float32Array(segs.flatMap((s) => s[1])),
-    gamma: new Float32Array(segs.map((s) => s[2])),
-    kinds: new Uint8Array(segs.map((s) => s[3])),
-    panels: new Int32Array(segs.map(() => -1)),
-    leg_length: 1.82,
-});
-const { BOUND, JOINT, TRAILING_LEG, BUFFER_SHED } = VORTEX_KIND;
+const { LATTICE, TRAILING, SHED } = VORTEX_KIND;
+/** The strength of the line from `a` to `b` (x, y), whichever way it is stored; NaN when it is not there. */
+function strength(k: KindSegments, a: number[], b: number[]): number {
+    const found: number[] = [];
+    for (let i = 0; i < k.count; i++) {
+        const p = Array.from(k.positions.slice(6 * i, 6 * i + 6));
+        const is = (q: number[], r: number[]) => p[0] === q[0] && p[1] === q[1] && p[3] === r[0] && p[4] === r[1];
+        if (is(a, b)) found.push(k.gamma[i]);
+        else if (is(b, a)) found.push(-k.gamma[i]);
+    }
+    return found.length === 1 ? found[0] : NaN;
+}
 
-describe('segmentsByKind', () => {
-    it('splits the segments by kind, positions as published (body FSD), unknown kinds dropped', () => {
-        const g = segmentsByKind(msg([[[0, 0, 0], [0, 1, 0], 2, BOUND], [[0, 1, 0], [-0.1, 1, 0], 2, JOINT], [[1, 1, 1], [2, 2, 2], 9, 7]]), { raw: true });
-        expect(g).toHaveLength(5);
-        expect(g[BOUND].count).toBe(1);
-        expect([...g[BOUND].positions.slice(0, 6)]).toEqual([0, 0, 0, 0, 1, 0]);
-        expect(g[BOUND].gamma[0]).toBe(2);
-        expect(g[JOINT].count).toBe(1);
-        expect(g[TRAILING_LEG].count + g[3].count + g[BUFFER_SHED].count).toBe(0);
+describe('flowSegments: the net strength of each line', () => {
+    const kinds = flowSegments(lattice, flowMessage([5, 7, 2, 3, 4], [[7, 3, 4], [6, 3, 1]]))!;
+    it('a line of the lattice is there one time, with the difference of its two rings', () => {
+        expect(kinds[LATTICE].count).toBe(4 * 5 - 4);                       // four lines in common in part a
+        expect(strength(kinds[LATTICE], [0, 0], [0, 1])).toBe(5);           // the leading edge
+        expect(strength(kinds[LATTICE], [-1, 0], [-1, 1])).toBe(7 - 5);
+        expect(strength(kinds[LATTICE], [0, 1], [-1, 1])).toBe(5 - 2);
+        expect(strength(kinds[LATTICE], [0, 10], [0, 11])).toBe(4);
     });
-    it('reads only whole segments when the arrays disagree', () => {
-        const m = msg([[[0, 0, 0], [0, 1, 0], 2, BOUND], [[0, 1, 0], [0, 2, 0], 3, BOUND]]);
-        m.gamma = new Float32Array([2]);
-        expect(segmentsByKind(m, { raw: true })[BOUND].count).toBe(1);
+    it('a line joins the trailing edge and the wake, whose first line has the change of the last step', () => {
+        const apart = flowMessage([5, 7, 2, 3, 4], [[6.5, 3, 4]]);
+        (apart.wake_nodes as number[])[3] = -2.5;                           // node 1 of row 0: a junction
+        const late = flowSegments(lattice, apart)!;
+        expect(strength(late[LATTICE], [-2, 0], [-2, 1])).toBeCloseTo(0);
+        expect(strength(late[SHED], [-2, 0], [-2.5, 1])).toBeCloseTo(6.5 - 7);
+        expect(strength(late[TRAILING], [-2, 1], [-2.5, 1])).toBe(7 - 3);
+        expect(strength(late[TRAILING], [-2, 0], [-2, 0])).toBe(-7);
+        expect(strength(late[TRAILING], [-1, 11], [-1, 11])).toBe(4);
     });
-});
-
-// Neighbouring horseshoes share their legs exactly (the sim publishes per horseshoe on purpose): the net
-// strength is their signed sum, reversed endpoints counting −Γ.
-describe('coincident segments summed (not raw)', () => {
-    it('same direction adds, reversed subtracts; raw keeps every horseshoe', () => {
-        const legs = msg([
-            [[0, 1, 0], [-1, 1, 0], 3, TRAILING_LEG],
-            [[0, 1, 0], [-1, 1, 0], 1, TRAILING_LEG],
-            [[-1, 2, 0], [0, 2, 0], 3, TRAILING_LEG],                  // reversed …
-            [[0, 2, 0], [-1, 2, 0], 1, TRAILING_LEG],                  // … against this one
-        ]);
-        const net = segmentsByKind(legs, { raw: false })[TRAILING_LEG];
-        expect(net.count).toBe(2);
-        const byY = (y: number) => {
-            for (let i = 0; i < net.count; i++) if (Math.abs(net.positions[i * 6 + 1] - y) < 1e-9) {
-                const forward = net.positions[i * 6] === 0;           // oriented 0 → −1 in x
-                return forward ? net.gamma[i] : -net.gamma[i];
-            }
-            return NaN;
-        };
-        expect(byY(1)).toBeCloseTo(4);
-        expect(byY(2)).toBeCloseTo(-2);
-        expect(segmentsByKind(legs, { raw: true })[TRAILING_LEG].count).toBe(4);
+    it('the wake along the flow: the difference of two strips, and the whole strength at the ends of a part', () => {
+        expect(kinds[TRAILING].count).toBe(3 * 5);
+        expect(strength(kinds[TRAILING], [-2, 0], [-3, 0])).toBe(-7);
+        expect(strength(kinds[TRAILING], [-2, 1], [-3, 1])).toBe(7 - 3);
+        expect(strength(kinds[TRAILING], [-2, 2], [-3, 2])).toBe(3);
+        expect(strength(kinds[TRAILING], [-1, 10], [-2, 10])).toBe(-4);     // part b has no line in common with a
+        expect(strength(kinds[TRAILING], [-3, 0], [-4, 0])).toBe(-6);
     });
-    it('endpoints within the snap (1e-6 m) coincide; further apart they do not', () => {
-        const near = msg([[[0, 1, 0], [-1, 1, 0], 3, JOINT], [[4e-7, 1, 0], [-1, 1, -3e-7], -1, JOINT]]);
-        expect(segmentsByKind(near, { raw: false })[JOINT].count).toBe(1);
-        const far = msg([[[0, 1, 0], [-1, 1, 0], 3, JOINT], [[1e-4, 1, 0], [-1, 1, 0], -1, JOINT]]);
-        expect(segmentsByKind(far, { raw: false })[JOINT].count).toBe(2);
+    it('the wake across the flow: the difference of two rows, and the whole strength at its end', () => {
+        expect(kinds[SHED].count).toBe(3 * 3);
+        expect(strength(kinds[SHED], [-3, 0], [-3, 1])).toBe(6 - 7);
+        expect(strength(kinds[SHED], [-3, 1], [-3, 2])).toBe(0);
+        expect(strength(kinds[SHED], [-4, 0], [-4, 1])).toBe(-6);
     });
-    it('only within a kind (a joint and a leg sharing endpoints stay apart)', () => {
-        const m = msg([[[0, 1, 0], [-1, 1, 0], 3, JOINT], [[0, 1, 0], [-1, 1, 0], 3, TRAILING_LEG]]);
-        const g = segmentsByKind(m, { raw: false });
-        expect([g[JOINT].count, g[TRAILING_LEG].count]).toEqual([1, 1]);
+    it('with no wake, only the lattice', () => {
+        const still = flowSegments(lattice, flowMessage([5, 7, 2, 3, 4], []))!;
+        expect(still.map((k) => k.count)).toEqual([16, 0, 0]);
+        expect(strength(still[LATTICE], [-2, 0], [-2, 1])).toBe(-7);
+    });
+    it('with no rings (the straight wake), no line', () => {
+        const none = { ...flowMessage([], []), ring_corners: [] };
+        expect(flowSegments(lattice, none)!.map((k) => k.count)).toEqual([0, 0, 0]);
+    });
+    it('null for a message that does not fit the lattice', () => {
+        const m = flowMessage([5, 7, 2, 3, 4], [[7, 3, 4]]);
+        expect(flowSegments(lattice, { ...m, ring_gamma: [1] })).toBeNull();
+        expect(flowSegments(lattice, { ...m, wake_gamma: [1, 2] })).toBeNull();
+        expect(flowSegments(lattice, { ...m, wake_nodes: [] })).toBeNull();
     });
 });
 
@@ -88,8 +87,7 @@ describe('Γ colour (blue → grey → red, symmetric about 0)', () => {
 
 describe('colour range', () => {
     it("the frame's max |Γ| over every kind", () => {
-        const g = segmentsByKind(msg([[[0, 0, 0], [0, 1, 0], 2, BOUND], [[0, 1, 0], [-1, 1, 0], -5, TRAILING_LEG]]), { raw: true });
-        expect(frameMaxGamma(g)).toBe(5);
+        expect(frameMaxGamma(flowSegments(lattice, flowMessage([1, 1, 1, 1, 1], [[1, -9, 1]]))!)).toBe(10);
     });
     it('rises at once, falls back to a lower max over about 2 s, never below the frame', () => {
         expect(nextRange(1, 4, 0.05)).toBe(4);
@@ -104,35 +102,16 @@ describe('colour range', () => {
     });
 });
 
-// Buffer mode: the memory rows (kinds 3–4) of neighbouring horseshoes cancel in steady flight (their signed
-// sum ≈ 0); drawn, they hid the frozen system. Below 1e-3 × the colour range they are not drawn, so the
-// memory shows only in transients and turns.
-describe('quiet buffer memory', () => {
-    const { BUFFER_TRAILING } = VORTEX_KIND;
-    it('kind 3–4 segments under 1e-3 × range dropped; the frozen system (0–2) kept whatever its Γ', () => {
-        const kinds = segmentsByKind(msg([
-            [[0, 0, 0], [0, 1, 0], 2, BOUND],
-            [[0, 1, 0], [-0.1, 1, 0], 1e-9, JOINT],
-            [[-1, 0, 0], [-2, 0, 0], 1e-4, BUFFER_TRAILING],         // 5e-5 × range: memory that summed away
-            [[-1, 1, 0], [-2, 1, 0], 0.5, BUFFER_TRAILING],          // a transient: kept
-            [[-1, 0, 0], [-1, 1, 0], -1e-3, BUFFER_SHED],            // 5e-4 × range: dropped
-            [[-2, 0, 0], [-2, 1, 0], -0.01, BUFFER_SHED],            // 5e-3 × range: kept
-        ]), { raw: false });
-        const q = dropQuietMemory(kinds, 2);
-        expect(q[BOUND].count).toBe(1);
-        expect(q[JOINT].count).toBe(1);
-        expect(q[BUFFER_TRAILING].count).toBe(1);
-        expect(q[BUFFER_TRAILING].gamma[0]).toBe(0.5);
-        expect([...q[BUFFER_TRAILING].positions.slice(0, 6)]).toEqual([-1, 1, 0, -2, 1, 0]);
-        expect(q[BUFFER_SHED].count).toBe(1);
-        expect(q[BUFFER_SHED].gamma[0]).toBeCloseTo(-0.01, 7);
-    });
-    it('cancelling horseshoes: the summed row vanishes, raw keeps them (no sum, nothing dropped)', () => {
-        const rows = msg([
-            [[-1, 0, 0], [-1, 1, 0], 0.7, BUFFER_SHED],
-            [[-1, 1, 0], [-1, 0, 0], 0.7, BUFFER_SHED],             // reversed, same Γ: −0.7
-        ]);
-        expect(dropQuietMemory(segmentsByKind(rows, { raw: false }), 0.7)[BUFFER_SHED].count).toBe(0);
-        expect(segmentsByKind(rows, { raw: true })[BUFFER_SHED].count).toBe(2);
+describe('dropQuiet', () => {
+    it('a line of the wake under 1e-3 × the range is not drawn; the lattice stays', () => {
+        const kinds = flowSegments(lattice, flowMessage([0, 2, 0, 2, 2], [[2, 2, 2], [2, 2.01, 2]]))!;
+        const lines = kinds[LATTICE].count;
+        const [bound, trailing, shed] = dropQuiet(kinds, 2);
+        expect(bound.count).toBe(lines);
+        expect(strength(trailing, [-2, 1], [-3, 1])).toBeNaN();             // 0: two equal strips
+        expect(strength(trailing, [-3, 1], [-4, 1])).toBeCloseTo(-0.01);
+        expect(strength(shed, [-3, 0], [-3, 1])).toBeNaN();
+        expect(strength(shed, [-3, 1], [-3, 2])).toBeCloseTo(0.01);
+        expect(shed.count).toBe(1 + 3);
     });
 });

@@ -94,6 +94,7 @@ from hydrosandbox.sea import Sea
 from hydrosandbox.sensors.element import Sample
 from hydrosandbox.sim.actuators import COMMAND_LIMITED_KIND, Command
 from hydrosandbox.sim.advance import Outputs, State
+from hydrosandbox.sim.engines import FlowFields
 from hydrosandbox.sim.hulls import HullContact
 from hydrosandbox.sim.ventilation import StartAir, UnitAir
 
@@ -358,6 +359,11 @@ class Plant:
     def strip_unit(self) -> NDArray[np.int64]:
         """The place in `air_units` of the unit of each strip (`Simulator.strip_unit`)."""
         return self._sim.strip_unit
+
+    def start_flow(self) -> Callable[[], FlowFields] | None:
+        """Begin a copy of the vortex rings and the wake of the present step (`State.start_flow`):
+        a caller takes it after a step and reads it after the next one, so no step waits."""
+        return self._state.start_flow()
 
     def start_air(self, unit: str, side: str | None) -> str | None:
         """Start air on `unit` at the next step (module docstring); `side` is that of

@@ -116,6 +116,7 @@ export function airLabels(v: Ventilation): { text: string; warn: boolean }[] {
 export function paintPlan(load: LoadPaint | null, v: Ventilation | null, targets: PaintTarget[]):
 { rgba: Uint8Array | null; modes: PaintMode[] } {
     const rgba = load ? load.rgba : v && v.strip_unit.length > 0 ? airRgba(v) : null;
-    const strips = rgba ? rgba.length / 4 : 0;
-    return { rgba, modes: targets.map((t) => (t.maxPanel < strips ? 1 : 0)) };
+    const count = rgba ? rgba.length / 4 : 0;
+    if (load?.signal === 'gamma') return { rgba, modes: targets.map((t) => (t.maxRing < count ? 2 : 0)) };
+    return { rgba, modes: targets.map((t) => (t.maxPanel < count ? 1 : 0)) };
 }

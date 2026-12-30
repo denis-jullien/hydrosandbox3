@@ -41,20 +41,14 @@ describe('camera mode', () => {
     });
 });
 
-// The vortex-wake layer (/fcs/vortices): off by default (it subscribes only while shown), its Γ summed
-// over coincident segments unless raw per horseshoe, its colour range automatic unless fixed.
+// The vortex layer (/fcs/view/flow): off by default (it subscribes only while shown), its colour range
+// automatic unless fixed.
 describe('vortex layer', () => {
     it('off by default; toggles', () => {
         expect(get(viewerOptions).showVortices).toBe(false);
         viewerOptions.toggleVortices();
         expect(get(viewerOptions).showVortices).toBe(true);
         viewerOptions.toggleVortices();
-    });
-    it('net strength by default; raw per horseshoe as an option', () => {
-        expect(get(viewerOptions).vortexRaw).toBe(false);
-        viewerOptions.toggleVortexRaw();
-        expect(get(viewerOptions).vortexRaw).toBe(true);
-        viewerOptions.toggleVortexRaw();
     });
     it('automatic colour range by default; a fixed one (positive) when set', () => {
         expect(get(viewerOptions).vortexFixedRange).toBeNull();

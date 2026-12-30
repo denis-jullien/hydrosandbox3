@@ -9,8 +9,8 @@
              open data | Google 3D with its key)
     Water    water & effects with the spray's look (opacity, haze, brightness, glint;
              discreet defaults, all at 1 is physical), and the component checks: the trail layer
-             on / off, the strut band's grid (auto | 1024² | 2048²), the vortex wake's Γ (raw per horseshoe,
-             a fixed colour range)
+             on / off, the strut band's grid (auto | 1024² | 2048²), the vortex wake's fixed
+             colour range)
     Render   render quality, the frame-rate cap (30 | 60 | unlimited, saved) and the effects' switches
              (reflection, bloom, specular AA, temporal AA, ambient occlusion)
 -->

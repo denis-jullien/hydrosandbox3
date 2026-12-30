@@ -979,6 +979,9 @@ class DeviceEngine:
         self._on_plane_value = self._on_plane_host.numpy()
         # The device passes this event when the loads of a step are on the host.
         self._loads_done = wp.Event(device)
+        # The host copy of the fields (`start_fields`), made at its first use, and its number.
+        self._fields_host: tuple[wp.array, ...] | None = None
+        self._fields_copy = 0
         # The state whose last step ended with the early finish, until `_settle`.
         self._unsettled: DeviceState | None = None
         # The step that `start` began and `finish` did not end (one at a time).
@@ -1762,11 +1765,39 @@ class DeviceEngine:
     def fields(self, state: DeviceState) -> DeviceFields:
         """The fields of the last valid step of `state` (`DeviceFields`), host fp64."""
         self._settled("fields")
+        return self.start_fields(state)()
+
+    def start_fields(self, state: DeviceState) -> Callable[[], DeviceFields]:
+        """Begin a copy of the fields of the last valid step of `state` to the host, after the work
+        that the device has in its queue (also the wake phase after an early finish). It does not
+        wait. The result, called, waits for the copy and gives the fields. A step can start between
+        the two. The engine has one host copy: after a later `start_fields` (or `fields`) a result
+        of before gives `RuntimeError`."""
+        self._no_pending("start_fields")
         arrays = self._current(state)
-        rings = int(arrays.wake.live.numpy()[0]) * self._dl.strips
-        return _fields(arrays.corners.numpy(), arrays.gamma.numpy(),
-                       arrays.wake.corners.numpy()[:rings], arrays.wake.gamma.numpy()[:rings],
-                       arrays.patch.numpy(), self._patch_ring)
+        sources = (arrays.corners, arrays.gamma, arrays.wake.live, arrays.wake.corners,
+                   arrays.wake.gamma, arrays.patch)
+        if self._fields_host is None:
+            self._fields_host = tuple(wp.empty(a.shape, dtype=a.dtype, device="cpu", pinned=True)
+                                      for a in sources)
+        host = self._fields_host
+        for target, source in zip(host, sources, strict=True):
+            wp.copy(target, source)
+        done = wp.record_event(wp.Event(self._device))
+        self._fields_copy += 1
+        number = self._fields_copy
+
+        def read() -> DeviceFields:
+            if number != self._fields_copy:
+                raise RuntimeError("DeviceEngine.start_fields: a later copy took the place of "
+                                   "this one")
+            wp.synchronize_event(done)
+            corners, gamma, live, wake_corners, wake_gamma, patch = (a.numpy() for a in host)
+            rings = int(live[0]) * self._dl.strips
+            return _fields(corners, gamma, wake_corners[:rings], wake_gamma[:rings], patch,
+                           self._patch_ring)
+
+        return read
 
     # The captive case.
 

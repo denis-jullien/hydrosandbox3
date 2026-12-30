@@ -34,8 +34,13 @@ describe('VortexLegend', () => {
         flushSync();
         expect(t.textContent).toMatch(/fixed/);
     });
+    it('no rings (the straight wake): says so', () => {
+        viewerOptions.toggleVortices();
+        vortexLegend.set('none');
+        expect(render().textContent).toMatch(/no rings at low speed/i);
+    });
     it('waiting for the topic: says so', () => {
         viewerOptions.toggleVortices();
-        expect(render().textContent).toMatch(/waiting for \/fcs\/vortices/i);
+        expect(render().textContent).toMatch(/waiting for \/fcs\/view\/flow/i);
     });
 });

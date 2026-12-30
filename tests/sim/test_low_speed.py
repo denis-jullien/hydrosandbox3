@@ -71,6 +71,7 @@ def test_a_flight_from_rest_to_the_wake_of_a_march():
     out = setup.sim.advance(state, command)
     assert out.stepped and STRAIGHT_WAKE_KIND in [line.kind for line in out.health_lines]
     assert not out._step.part_wrench.any()
+    assert state.start_flow() is None
     assert np.isnan(out.flap_load_of(setup.craft.thing("flap_port", hs.Flap)).lattice_nm)
 
     state._nu[:] = [1.02, 0.0, 0.03, 0.0, 0.0, 0.0]  # the next step is the first of a march

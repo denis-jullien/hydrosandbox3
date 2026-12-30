@@ -193,3 +193,46 @@ def test_a_step_that_is_not_finite_gives_no_wrench(name: str, request: pytest.Fi
     _, after = _run(case, 1, state)
     _, whole = _run(case, 4)
     assert after[0] == whole[3]
+
+
+@pytest.mark.parametrize("name", ENGINES)
+def test_a_copy_of_the_flow_is_read_after_the_next_step(name: str, request: pytest.FixtureRequest
+                                                        ) -> None:
+    if "warp" in name:
+        request.getfixturevalue("gpu")
+    case = _case(name)
+    engine = _engine(case)
+    lay = case.sim.layout
+    strips, rings = len(lay.te_ring), len(lay.ring_part)
+    empty = engine.start_fields(engine.new_state())()
+    assert empty.wake_corners.shape == (0, strips, 4, 3) and empty.wake_gamma.shape == (0, strips)
+    state, _ = _run(case, 10)
+    want = engine.start_fields(engine.copy_state(state))()
+    read = engine.start_fields(state)
+    _run(case, 1, state, surge=SPEED_MS + 1.0)
+    got = read()
+    for value, expected in zip(got, want, strict=True):
+        assert np.array_equal(value, expected) and not value.flags.writeable
+    rows = len(got.wake_gamma)
+    assert got.corners.shape == (rings, 4, 3) and got.gamma.shape == (rings,) and rows > 5
+    # the newest row has the circulation that the trailing edge had one step before; a ring has a
+    # side in common with the ring of the next strip of its part, and one with that of the next row
+    before, _ = _run(case, 9)
+    assert np.array_equal(got.wake_gamma[0], engine.start_fields(before)().gamma[lay.te_ring])
+    same = np.flatnonzero(np.diff(lay.strip_part) == 0)
+    corners = got.wake_corners
+    for left, right in ((1, 0), (2, 3)):
+        assert corners[:, same, left] == pytest.approx(corners[:, same + 1, right], abs=1e-5)
+    for back, front in ((3, 0), (2, 1)):
+        assert corners[:-1, :, back] == pytest.approx(corners[1:, :, front], abs=1e-5)
+
+
+@pytest.mark.gpu
+def test_only_the_newest_copy_of_the_flow_can_be_read(gpu: object) -> None:
+    case = _case("warp")
+    engine = _engine(case)
+    state, _ = _run(case, 3)
+    before = engine.start_fields(state)
+    engine.start_fields(state)
+    with pytest.raises(RuntimeError, match="a later copy"):
+        before()

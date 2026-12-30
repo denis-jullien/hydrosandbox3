@@ -65,6 +65,7 @@ also at most each `VIEW_PERIOD_S` of sim time);
 (the loads of the strips and the parts, at most each `VIEW_PERIOD_S` of sim time and only while it
 has a reader); `/fcs/view/hinges` (the load of each joint and flap about its axis, by the same
 rule); `/fcs/view/parts` (the force of each foil and strut in body axes, by the same rule);
+`/fcs/view/flow` (the vortex rings of the craft and the wake, by the same rule, one step late);
 `/fcs/plant/drive` (only for a run with a drive: the signals of the drive, same stamp and epoch
 as the truth of the step);
 `/fcs/actuators/command` (in);
@@ -92,6 +93,7 @@ from hs_interfaces.msg import (
     PlantTruth,
     PlantVentilation,
     SeaTable,
+    ViewFlow,
     ViewLoads,
 )
 from hs_interfaces.srv import StartAir, Step
@@ -127,6 +129,7 @@ from hs_plant.convert import (
     stamp,
     tf_of,
     truth_msg,
+    view_flow_msg,
     view_loads_msg,
 )
 from hs_plant.diagnostics import DiagnosticsPace
@@ -135,6 +138,7 @@ from hs_plant.hull_waves import HullWaves
 from hydrosandbox.errors import HsError
 from hydrosandbox.plant import Plant, StepRecord, load_run, with_cavitation, with_ventilation
 from hydrosandbox.sim.cavitation_loss import CURVES
+from hydrosandbox.sim.engines import FlowFields
 from hydrosandbox.sim.ventilation import VENTILATION_ENDED_KIND
 
 __all__ = [
@@ -152,8 +156,8 @@ task 8 of the plan: a 400 Hz sensor; no source for the limit). A step of 12.5 ms
 it: with depth 1 about half of them were lost."""
 
 VIEW_PERIOD_S = 0.050
-"""The least sim time between two messages of `/fcs/view/loads`, `/fcs/view/hinges` and
-`/fcs/view/parts` (live desk design 6.3), and between two periodic messages of
+"""The least sim time between two messages of `/fcs/view/loads`, `/fcs/view/hinges`,
+`/fcs/view/parts` and `/fcs/view/flow` (live desk design 6.3), and between two periodic messages of
 `/fcs/plant/ventilation`."""
 
 MAX_STEPS_PER_CALL = 2000
@@ -273,6 +277,10 @@ class PlantNode(Node):
         self._small_views: tuple[tuple[Publisher, Callable[[StepRecord], Any]], ...] = (
             (self._hinge_loads, lambda record: hinge_loads_msg(record, craft)),
             (self._part_loads, lambda record: part_loads_msg(record, craft)))
+        self._view_flow = self.create_publisher(ViewFlow, "/fcs/view/flow", _VIEW)
+        self._strip_part = run.simulator.layout.strip_part
+        # the copy of the flow of a step that the device makes, with the time and the epoch of it
+        self._flow: tuple[Callable[[], FlowFields], float, int] | None = None
         self._small_viewed: dict[Publisher, tuple[int, float]] = {}  # (epoch, time) of the last
         self._hull_waves = HullWaves(self._plant.dt_s)  # the hull forces of its next message
         self._diagnostics = self.create_publisher(DiagnosticArray, "/diagnostics", RELIABLE_QOS)
@@ -430,6 +438,23 @@ class PlantNode(Node):
             if self._small_view_is_due(record, publisher):
                 publisher.publish(make(record))
                 self._small_viewed[publisher] = (record.epoch, record.time_s)
+        self._publish_flow(record)
+
+    def _publish_flow(self, record: StepRecord) -> None:
+        """`/fcs/view/flow`: at a step where it is due the device starts a copy of the flow, and the
+        next step sends it. So no step waits for the copy. With a straight wake there is no flow,
+        and the message is empty."""
+        if self._flow is not None:
+            (read, time_s, epoch), self._flow = self._flow, None
+            if epoch == record.epoch:
+                self._view_flow.publish(view_flow_msg(read(), self._strip_part, time_s, epoch))
+        elif self._small_view_is_due(record, self._view_flow):
+            read = self._plant.start_flow()
+            self._small_viewed[self._view_flow] = (record.epoch, record.time_s)
+            if read is None:
+                self._view_flow.publish(ViewFlow(stamp=stamp(record.time_s), epoch=record.epoch))
+            else:
+                self._flow = (read, record.time_s, record.epoch)
 
     def _small_view_is_due(self, record: StepRecord, publisher: Publisher) -> bool:
         """True when the topic of `publisher` has a reader and its last message is of another epoch

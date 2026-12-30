@@ -20,7 +20,7 @@ vi.mock('$lib/vessel/paint', () => ({
 }));
 vi.mock('$lib/vessel/scene', () => ({
     FOIL_COLOUR: '#000000', FLAP_COLOUR: '#000000',
-    vesselScene: writable({ vessel: { root: {}, links: {}, painted: [{ mesh: {}, joint: '', flap: false, maxPanel: 0 }] } }),
+    vesselScene: writable({ vessel: { root: {}, links: {}, painted: [{ mesh: {}, joint: '', flap: false, maxPanel: 0, maxRing: 0 }] } }),
 }));
 vi.mock('$lib/stores/ros-connection', async () => ({ rosConnection: (await import('$lib/ros/testing/fakeBridge')).fakeBridge }));
 const { fakeBridge } = await import('$lib/ros/testing/fakeBridge');

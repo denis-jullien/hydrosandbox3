@@ -89,8 +89,8 @@ describe('buildVessel', () => {
         expect(Array.from(flap.geometry.getAttribute('position').array.slice(0, 3))).toEqual([0, 0, 0.5]);
         const painted = Object.fromEntries(v.painted.map((p) => [p.mesh.parent!.name, p]));
         expect(Object.keys(painted).sort()).toEqual(['body', 'wing.flaps[0]']);   // the pod is not painted
-        expect(painted['wing.flaps[0]']).toMatchObject({ joint: 'flap_port', flap: true, maxPanel: 5 });
-        expect(painted.body).toMatchObject({ joint: '', flap: false, maxPanel: 4 });
+        expect(painted['wing.flaps[0]']).toMatchObject({ joint: 'flap_port', flap: true, maxPanel: 5, maxRing: 9 });
+        expect(painted.body).toMatchObject({ joint: '', flap: false, maxPanel: 4, maxRing: 8 });
         expect((painted['wing.flaps[0]'].mesh.material as MeshPhysicalNodeMaterial).color.getHexString()).toBe(FLAP_COLOUR.slice(1));
         expect((painted.body.mesh.material as MeshPhysicalNodeMaterial).color.getHexString()).toBe(FOIL_COLOUR.slice(1));
         for (const m of meshesOf(v.root)) expect(m.layers.isEnabled(VESSEL_LAYER)).toBe(true);

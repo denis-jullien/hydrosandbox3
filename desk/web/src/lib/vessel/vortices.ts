@@ -1,75 +1,120 @@
-// The lifting line's vortex system, `/fcs/vortices` (fcs_interfaces/VortexSegments, fcs-sandbox2 spec
-// 2026-10-03-vortex-topic-design): per segment its end points (flat float32 xyz, base_link_fsd — the
-// layer is parented to the body link of the scene, so no axis is handled here), its circulation Γ (m²/s, positive
-// along start → end), its kind and panel. The simulator publishes per horseshoe on purpose; neighbouring
-// horseshoes share their legs, joints and buffer rows exactly, so the net strength is their signed sum
-// (reversed end points count −Γ): summed here unless raw. Colours: Γ on a blue → grey → red map,
-// symmetric about 0 over a range that rises at once and falls back over about 2 s.
+// The vortex rings of the craft and of its wake, `/fcs/view/flow` (hs_interfaces/ViewFlow), on the
+// lattice of `/fcs/scene`, body FSD. A ring has one circulation Γ (m²/s); the strength of a line
+// between two rings is the difference of their Γ: that net strength is drawn. Colours: Γ on a blue →
+// grey → red map, symmetric about 0 over a range that rises at once and falls back over about 2 s. The
+// paint of key G (overlay.ts) also reads the Γ of the rings.
 
-import { readable, writable } from 'svelte/store';
+import { readable, writable, type Readable } from 'svelte/store';
 import { watchTopics } from '$lib/ros/topics';
+import type { SceneLatticeMsg } from './scene';
 
-export const VORTICES_TOPIC = '/fcs/vortices';
-export const VORTEX_KIND = { BOUND: 0, JOINT: 1, TRAILING_LEG: 2, BUFFER_TRAILING: 3, BUFFER_SHED: 4 } as const;
-export const VORTEX_KINDS = 5;
+type Numbers = ArrayLike<number>;
 
-export interface VortexMessage {
-    starts_xyz: ArrayLike<number>;
-    ends_xyz: ArrayLike<number>;
-    gamma: ArrayLike<number>;
-    kinds: ArrayLike<number>;
-    panels?: ArrayLike<number>;
-    leg_length?: number;
+export const FLOW_TOPIC = '/fcs/view/flow';
+/** The lines of the lattice; the lines of the wake along the flow, and across it. */
+export const VORTEX_KIND = { LATTICE: 0, TRAILING: 1, SHED: 2 } as const;
+export const VORTEX_KINDS = 3;
+
+export interface ViewFlowMsg {
+    stamp: { sec: number; nanosec: number }; epoch: number;
+    /** R, and 12 R: the four corners of each ring, m, at the angles of the step. */
+    ring_gamma: Numbers; ring_corners: Numbers;
+    /** K S, the newest row first. */
+    wake_gamma: Numbers;
+    /** (K + 1) (S + P) 3, m: a part has one node more than it has strips. */
+    wake_nodes: Numbers;
 }
 
 /** One kind's segments: `count` of them, 6 positions each (start xyz, end xyz), Γ each. */
 export interface KindSegments { count: number; positions: Float32Array; gamma: Float32Array }
 
-/** End points this close (m) are one point: neighbouring horseshoes' shared end points. */
-export const SNAP_M = 1e-6;
-const snap = (v: number) => Math.round(v / SNAP_M);
+export type FlowLattice = Pick<SceneLatticeMsg, 'ring_strip' | 'ring_part' | 'part_names'>;
 
-/** The message's segments by kind (index = kind), coincident segments of a kind summed unless raw. */
-export function segmentsByKind(m: VortexMessage, { raw }: { raw: boolean }): KindSegments[] {
-    const n = Math.min(Math.floor(m.starts_xyz.length / 3), Math.floor(m.ends_xyz.length / 3), m.gamma.length, m.kinds.length);
-    const counts = new Array<number>(VORTEX_KINDS).fill(0);
-    for (let i = 0; i < n; i++) if (m.kinds[i] < VORTEX_KINDS) counts[m.kinds[i]]++;
-    const out = counts.map((c) => ({ count: 0, positions: new Float32Array(c * 6), gamma: new Float32Array(c) }));
-    // Summing: one entry per (kind, unordered end point pair), oriented as first seen.
-    const merged = raw ? null : new Map<string, number>();
-    for (let i = 0; i < n; i++) {
-        const kind = m.kinds[i];
-        if (kind >= VORTEX_KINDS) continue;
-        const k = out[kind];
-        const g = m.gamma[i];
-        if (merged) {
-            const a = `${snap(m.starts_xyz[i * 3])},${snap(m.starts_xyz[i * 3 + 1])},${snap(m.starts_xyz[i * 3 + 2])}`;
-            const b = `${snap(m.ends_xyz[i * 3])},${snap(m.ends_xyz[i * 3 + 1])},${snap(m.ends_xyz[i * 3 + 2])}`;
-            const at = merged.get(`${kind}|${a}|${b}`);
-            if (at !== undefined) { k.gamma[at] += g; continue; }
-            const back = merged.get(`${kind}|${b}|${a}`);
-            if (back !== undefined) { k.gamma[back] -= g; continue; }
-            merged.set(`${kind}|${a}|${b}`, k.count);
-        }
-        for (let j = 0; j < 3; j++) {
-            k.positions[k.count * 6 + j] = m.starts_xyz[i * 3 + j];
-            k.positions[k.count * 6 + 3 + j] = m.ends_xyz[i * 3 + j];
-        }
-        k.gamma[k.count] = g;
-        k.count++;
-    }
-    return out;
+/** The strips of each part, and the last ring of each strip (at the trailing edge). */
+function stripsOf(lattice: FlowLattice): { perPart: number[]; aft: number[] } {
+    const aft: number[] = [];
+    for (let r = 0; r < lattice.ring_strip.length; r++) aft[lattice.ring_strip[r]] = r;
+    const perPart = lattice.part_names.map(() => 0);
+    for (const r of aft) perPart[lattice.ring_part[r]]++;
+    return { perPart, aft };
 }
 
-/** Below this fraction of the colour range a buffer memory segment is not drawn. */
-export const QUIET_MEMORY = 1e-3;
+/** True when the plant has no rings to give: at low speed its wake is straight. */
+export const noFlow = (m: ViewFlowMsg): boolean => m.ring_gamma.length === 0;
 
-/** Buffer mode: the memory rows (kinds 3–4) of neighbouring horseshoes cancel in steady flight (their
- *  signed sum ≈ 0) and, drawn, hid the frozen system. Drops, in place, the summed kind 3–4 segments with
- *  |Γ| under QUIET_MEMORY × range, so the memory shows only in transients and turns; kinds 0–2 are kept. */
-export function dropQuietMemory(kinds: KindSegments[], range: number): KindSegments[] {
-    const floor = QUIET_MEMORY * range;
-    for (const kind of [VORTEX_KIND.BUFFER_TRAILING, VORTEX_KIND.BUFFER_SHED]) {
+/** End points this close (m) are one point: the corners that two rings have in common. */
+export const SNAP_M = 1e-5;
+
+const segments = (n: number): KindSegments => ({ count: 0, positions: new Float32Array(6 * n), gamma: new Float32Array(n) });
+function put(k: KindSegments, from: Numbers, a: number, to: Numbers, b: number, gamma: number): void {
+    const at = 6 * k.count;
+    for (let j = 0; j < 3; j++) {
+        k.positions[at + j] = from[3 * a + j];
+        k.positions[at + 3 + j] = to[3 * b + j];
+    }
+    k.gamma[k.count++] = gamma;
+}
+
+/** The lines with their net strength, by kind; null when the message does not fit the lattice (a scene of
+ *  another craft). No line for a message with no rings (`noFlow`).
+ *
+ *  The wake starts at the trailing edge, but at a junction of two parts one node of it starts further aft,
+ *  and the plant closes the space with rings of the strength of the trailing edge. So a line goes from
+ *  each node of the trailing edge to its node of the wake, the trailing edge itself has no net strength,
+ *  and the first line across the flow has the change of the last step. */
+export function flowSegments(lattice: FlowLattice, m: ViewFlowMsg): KindSegments[] | null {
+    if (noFlow(m)) return [segments(0), segments(0), segments(0)];
+    const { perPart, aft } = stripsOf(lattice);
+    const rings = lattice.ring_strip.length, strips = aft.length, columns = strips + perPart.length;
+    const rows = m.wake_gamma.length / strips;
+    if (m.ring_gamma.length !== rings || m.ring_corners.length !== 12 * rings || !Number.isInteger(rows)
+        || m.wake_nodes.length !== (rows ? 3 * (rows + 1) * columns : 0)) return null;
+
+    const bound = segments(4 * rings);
+    const known = new Map<string, number>();
+    const point = (c: number) => [0, 1, 2].map((j) => Math.round(m.ring_corners[3 * c + j] / SNAP_M)).join();
+    for (let r = 0; r < rings; r++) {
+        const points = [0, 1, 2, 3].map((i) => point(4 * r + i));
+        for (let i = 0; i < 4; i++) {
+            const next = (i + 1) % 4;
+            const closed = rows > 0 && i === 2 && aft[lattice.ring_strip[r]] === r;
+            const gamma = closed ? 0 : m.ring_gamma[r];
+            // a ring beside this one goes along the line the other way
+            const at = known.get(`${points[next]}|${points[i]}`);
+            if (at !== undefined) { bound.gamma[at] -= gamma; continue; }
+            known.set(`${points[i]}|${points[next]}`, bound.count);
+            put(bound, m.ring_corners, 4 * r + i, m.ring_corners, 4 * r + next, gamma);
+        }
+    }
+
+    const trailing = segments(rows ? (rows + 1) * columns : 0), shed = segments(rows ? (rows + 1) * strips : 0);
+    /** Γ of strip `s` in row `k` of the wake; row -1 is the trailing edge, and there is none after the last. */
+    const row = (k: number, s: number) => k < 0 ? m.ring_gamma[aft[s]] : k < rows ? m.wake_gamma[k * strips + s] : 0;
+    for (let k = 0; k <= rows && rows; k++) {
+        let first = 0, node = k * columns;
+        for (const n of perPart) {
+            for (let i = 0; i <= n; i++, node++) {
+                const s = first + i;
+                // to this node from the one before it: the strip on the left goes aft there, the other one back
+                const gamma = (i > 0 ? row(k - 1, s - 1) : 0) - (i < n ? row(k - 1, s) : 0);
+                if (k > 0) put(trailing, m.wake_nodes, node - columns, m.wake_nodes, node, gamma);
+                else put(trailing, m.ring_corners, i < n ? 4 * aft[s] + 3 : 4 * aft[s - 1] + 2, m.wake_nodes, node, gamma);
+                if (i < n) put(shed, m.wake_nodes, node, m.wake_nodes, node + 1, row(k, s) - row(k - 1, s));
+            }
+            first += n;
+        }
+    }
+    return [bound, trailing, shed];
+}
+
+/** Below this fraction of the colour range a line of the wake is not drawn. */
+export const QUIET = 1e-3;
+
+/** Drops, in place, the lines of the wake with |Γ| under QUIET × range: in steady flight the lines across
+ *  the flow have none. The lines of the lattice stay. */
+export function dropQuiet(kinds: KindSegments[], range: number): KindSegments[] {
+    const floor = QUIET * range;
+    for (const kind of [VORTEX_KIND.TRAILING, VORTEX_KIND.SHED]) {
         const k = kinds[kind];
         let kept = 0;
         for (let i = 0; i < k.count; i++) {
@@ -125,10 +170,13 @@ export function fillColours(gamma: Float32Array, count: number, range: number, o
     }
 }
 
-/** The latest message, while subscribed (the layer subscribes only while shown). */
-export const vortexMessages = readable<VortexMessage | null>(null, (set) =>
-    watchTopics((topic) => topic === VORTICES_TOPIC, (_topic, message: VortexMessage) => set(message)));
+/** The last message, while something reads it: the plant copies its wake only then. */
+export const viewFlow: Readable<ViewFlowMsg | null> = readable<ViewFlowMsg | null>(null, (set) => {
+    const stop = watchTopics((topic) => topic === FLOW_TOPIC, (_topic, message: ViewFlowMsg) => set(message));
+    return () => { stop(); set(null); };
+});
 
-/** The layer's current colour range (m²/s) and whether it is fixed, for its legend; null before a frame. */
-export const vortexLegend = writable<{ range: number; fixed: boolean } | null>(null);
-
+/** The layer's current colour range (m²/s) and whether it is fixed, for its legend; null before a frame;
+ *  'none' while the plant has no rings to give. */
+export const vortexLegend = writable<{ range: number; fixed: boolean } | 'none' | null>(null);
+export const NO_FLOW_TEXT = 'No rings at low speed: the plant has a straight wake';

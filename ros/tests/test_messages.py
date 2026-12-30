@@ -18,6 +18,7 @@ from hs_interfaces.msg import (
     RadarSample,
     SeaTable,
     SurfaceSample,
+    ViewFlow,
     ViewLoads,
     Vn300Sample,
 )
@@ -91,6 +92,9 @@ EXPECTED = {
     PartLoads: {"stamp": TIME, "epoch": "uint32", "names": "sequence<string>",
                 "force_x_n": "sequence<double>", "force_y_n": "sequence<double>",
                 "force_z_n": "sequence<double>"},
+    ViewFlow: {"stamp": TIME, "epoch": "uint32", "ring_gamma": "sequence<float>",
+               "ring_corners": "sequence<float>", "wake_gamma": "sequence<float>",
+               "wake_nodes": "sequence<float>"},
     ViewLoads: {"stamp": TIME, "epoch": "uint32", "strip_force_n": "sequence<float>",
                 "part_pose": "sequence<double>", "part_wrench": "sequence<float>",
                 "strip_wrench": "sequence<float>", "strip_cl": "sequence<float>",

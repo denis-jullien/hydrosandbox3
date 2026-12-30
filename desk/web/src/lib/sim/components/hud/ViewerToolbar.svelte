@@ -17,7 +17,7 @@
 
     let loadsOpen = $state(false);
 
-    const PAINT_LABEL = { off: 'load paint', force: 'strip force', cl: 'strip lift coeff.' };
+    const PAINT_LABEL = { off: 'load paint', force: 'strip force', cl: 'strip lift coeff.', gamma: 'ring circulation' };
 
     function chip(on: boolean): string {
         return [
@@ -40,7 +40,7 @@
 
     const HELP: [string, [string, string][]][] = [
         ['Camera', [['drag', 'orbit'], ['wheel', 'zoom'], ['right-drag', 'pan'], ['C', 'free → follow the turns → on board']]],
-        ['Layers', [['F', 'force arrows'], ['B', 'vortex wake (Γ)'], ['G', 'load paint: force, lift coefficient'], ['X', 'exact surface (no wake heights)']]],
+        ['Layers', [['F', 'force arrows'], ['B', 'vortex wake (Γ)'], ['G', 'load paint: force, lift coefficient, circulation'], ['X', 'exact surface (no wake heights)']]],
         ['Panels', [['V', 'graphics settings']]],
         ['Manual input — keyboard', [['M', 'arm / disarm'], ['↑ ↓  W S', 'speed ± (hold = ramp)'], ['← →  Q E', 'turn (release = straight)'], ['Space', 'speed 0']]],
         ['Manual input — gamepad', [['Start', 'arm / disarm'], ['L-stick ↕  RT LT', 'speed ramp'], ['R-stick ↔', 'turn'], ['B', 'speed 0']]],
@@ -65,10 +65,10 @@
             elevator loads
         </button>
         <button type="button" class={chip($viewerOptions.showVortices)} onclick={viewerOptions.toggleVortices}
-            title="Vortex wake: the lifting line's bound vortices, joints and trailing sheet, coloured by Γ (B)">
+            title="Vortex wake: the vortex rings of the foils and of their wake, coloured by the net Γ of each line (B)">
             <span class="text-slate-500">B</span> vortices
         </button>
-        <button type="button" class={chip($viewerOptions.overlaySignal !== null)} onclick={viewerOptions.cycleOverlay} title="Load paint on the foils: off → force of each strip per metre of span → lift coefficient of each strip (G)">
+        <button type="button" class={chip($viewerOptions.overlaySignal !== null)} onclick={viewerOptions.cycleOverlay} title="Load paint on the foils: off → force of each strip per metre of span → lift coefficient of each strip → circulation of each ring (G)">
             <span class="text-slate-500">G</span>
             <span class="inline-block max-w-[14rem] truncate align-bottom">{PAINT_LABEL[$viewerOptions.overlaySignal ?? 'off']}</span>
         </button>

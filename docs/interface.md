@@ -368,6 +368,7 @@ and `hs.write_params`).
   - `property step_inertia: WrenchMatrix`
   - `property mass_added: WrenchMatrix`
   - `property faulted: bool`
+  - `def start_flow(self) -> Callable[[], FlowFields] | None`
   - `def copy(self) -> State`
 - `class Station(eta: float, le_m: NDArray[np.float64], chord_m: float, twist_rad: float, lateral: NDArray[np.float64], chord: NDArray[np.float64])`
 - `class StationFrames(edge: NDArray[np.float64], chord_m: NDArray[np.float64], twist_rad: NDArray[np.float64], m: NDArray[np.float64], u0: NDArray[np.float64], sigma: NDArray[np.float64], kappa: NDArray[np.float64], lateral: NDArray[np.float64])`
@@ -612,6 +613,7 @@ and `hs.write_params`).
   - `property air_units: tuple[str, ...]`
   - `property air_sides: tuple[tuple[str, str], ...]`
   - `property strip_unit: NDArray[np.int64]`
+  - `def start_flow(self) -> Callable[[], FlowFields] | None`
   - `def start_air(self, unit: str, side: str | None) -> str | None`
   - `def ready(self) -> bool`
   - `def step(self) -> StepRecord`

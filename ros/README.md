@@ -147,6 +147,7 @@ The topics and their QoS, for a node that subscribes (`hs_plant/plant_node.py`):
 | `/fcs/view/loads` | out | reliable, depth 1, only with a reader (5) |
 | `/fcs/view/hinges` | out | reliable, depth 1, only with a reader (6) |
 | `/fcs/view/parts` | out | reliable, depth 1, only with a reader (6) |
+| `/fcs/view/flow` | out | reliable, depth 1, only with a reader (7) |
 | `/fcs/plant/ventilation` | out | reliable, depth 1, transient local ("The ventilation") |
 | `/diagnostics`, `/tf`, `/joint_states` | out | reliable, depth 10 |
 | `/fcs/actuators/command` | in | reliable, depth 1 (only the newest command counts) |
@@ -176,6 +177,12 @@ most each 50 ms of sim time, by the names of `/joint_states`. It is positive tow
 the actuator applies minus this load. A moving panel (SiFly elevator) has the lattice value only.
 `hs_interfaces/PartLoads` (`/fcs/view/parts`): the force of each foil and strut in body axes (N, lattice and
 section drag), by the same rule. Lift is a negative z. The plot "Fz by part" of the desk reads it.
+
+(7) `hs_interfaces/ViewFlow`: the circulation and the corners of the vortex rings of the lattice and of the wake,
+in body axes, at most each 50 ms of sim time. The device copies them after the step of the stamp, and the message
+goes out one step later, so no step waits for the copy (`Plant.start_flow`). At low speed the plant has a straight
+wake: then the arrays are empty. The vortex layer (key B) and the paint of the circulation (key G) of the desk read
+it. The size is approximately 160 kB (MiniPOC), 60 kB (SiFly) and 210 kB (POC).
 
 (4) `hs_interfaces/DriveState`: the signals of the drive of the plant. They are the outputs of the
 FMU without `out_`, then `load.<thing>`. The stamp and the epoch are those of the `PlantTruth` of

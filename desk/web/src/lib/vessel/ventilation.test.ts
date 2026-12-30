@@ -113,7 +113,7 @@ describe('the ventilation store', () => {
 });
 
 describe('paintPlan: the load paint has priority', () => {
-    const targets = [{ maxPanel: 1 }, { maxPanel: 5 }];
+    const targets = [{ maxPanel: 1, maxRing: 7 }, { maxPanel: 5, maxRing: 11 }];
     const air = message([{ name: 'a' }, { name: 'b', air: 1 }]);
     const load = (rgba: Uint8Array | null) => ({ signal: 'cl' as const, rgba, range: 1, missing: false });
     it('with no load paint, the air paints each mesh that the strips cover', () => {
@@ -123,6 +123,8 @@ describe('paintPlan: the load paint has priority', () => {
         const rgba = new Uint8Array(4 * 6);
         expect(paintPlan(load(rgba), air, targets)).toEqual({ rgba, modes: [1, 1] });
         expect(paintPlan(load(null), air, targets)).toEqual({ rgba: null, modes: [0, 0] });
+        const rings = new Uint8Array(4 * 8);
+        expect(paintPlan({ ...load(rings), signal: 'gamma' }, air, targets)).toEqual({ rgba: rings, modes: [2, 0] });
     });
     it('no message, or a message with no strips, gives the base colour and no upload', () => {
         for (const v of [null, message([], { on: false })]) {

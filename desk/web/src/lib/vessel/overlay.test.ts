@@ -1,9 +1,13 @@
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { get, writable } from 'svelte/store';
+import { flowLattice, flowMessage } from './testing/viewFlow';
 import { loadsLattice, loadsMessage } from './testing/viewLoads';
+import type { ViewFlowMsg } from './vortices';
 
 const loads = writable<ReturnType<typeof loadsMessage> | null>(null);
 const scene = writable<unknown>({ vessel: { scene: { lattice: loadsLattice(['a', 'b']) } } });
+const flow = writable<ViewFlowMsg | null>(null);
+vi.mock('./vortices', async (original) => ({ ...(await original<object>()), viewFlow: flow }));
 vi.mock('./scene', () => ({ vesselScene: scene }));
 vi.mock('./viewLoads', async (original) => ({ ...(await original<object>()), viewLoads: loads }));
 const { loadPaint, loadRange, loadRgba, loadValues } = await import('./overlay');
@@ -77,7 +81,26 @@ describe('the store', () => {
         viewerOptions.cycleOverlay();
         expect(get(loadPaint)).toMatchObject({ signal: 'cl', range: 0.5, missing: false });
         viewerOptions.cycleOverlay();
+        viewerOptions.cycleOverlay();
         expect(get(loadPaint)).toBeNull();
+    });
+    it('the third is the circulation of each ring, from the flow message', () => {
+        const before = get(scene);
+        scene.set({ vessel: { scene: { lattice: flowLattice } } });
+        for (let i = 0; i < 3; i++) viewerOptions.cycleOverlay();
+        expect(get(loadPaint)).toMatchObject({ signal: 'gamma', rgba: null, missing: false });
+        flow.set(flowMessage([-1.5, 0, 1, 1, 1], []));
+        const paint = get(loadPaint)!;
+        expect(paint).toMatchObject({ signal: 'gamma', range: 2 });
+        expect(paint.rgba!.length).toBe(4 * 5);
+        expect(rgb(paint.rgba!, 0)[2]).toBeGreaterThan(rgb(paint.rgba!, 0)[0]);
+        flow.set({ ...flowMessage([], []), ring_gamma: [1] });              // of another craft
+        expect(get(loadPaint)!.rgba).toBeNull();
+        expect(get(loadPaint)!.missing).toBe(false);
+        flow.set({ ...flowMessage([], []), ring_corners: [] });            // the straight wake
+        expect(get(loadPaint)).toMatchObject({ rgba: null, missing: true });
+        flow.set(null);
+        scene.set(before);
     });
     it('no message yet: on, with no colours; no section tables: missing', () => {
         viewerOptions.cycleOverlay();

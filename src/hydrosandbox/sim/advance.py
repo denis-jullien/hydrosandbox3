@@ -123,7 +123,7 @@ from __future__ import annotations
 
 import math
 import time
-from collections.abc import Mapping, Sequence
+from collections.abc import Callable, Mapping, Sequence
 from dataclasses import dataclass, field, replace
 from functools import cached_property
 from types import MappingProxyType
@@ -165,7 +165,7 @@ from hydrosandbox.sensors.trajectory import StepEnd, trajectory_of
 from hydrosandbox.sim import body, statics
 from hydrosandbox.sim.actuators import Command, actuator_step
 from hydrosandbox.sim.cavitation_loss import LossState
-from hydrosandbox.sim.engines import EngineStep
+from hydrosandbox.sim.engines import EngineStep, FlowFields
 from hydrosandbox.sim.hulls import FlightHulls, HullContact, HullStep
 from hydrosandbox.sim.linearize import VELOCITIES, velocity_steps
 from hydrosandbox.sim.low_speed import march_start, straight_step, straight_wake
@@ -742,6 +742,13 @@ class State:
         if not self._table.surface:
             return None
         return pose_from(self._position, self._attitude)
+
+    def start_flow(self) -> Callable[[], FlowFields] | None:
+        """Begin a copy of the vortex rings of the craft and of its wake (`FlowFields`), with no
+        wait; the result, called, waits for the copy and gives it. A step of this state can come
+        between the two; only the newest copy of a simulator can be read. None for a state with
+        no wake rows (the straight wake of a low speed, `low_speed`)."""
+        return None if self._straight else self._context.engine.start_fields(self._flow)
 
     def copy(self) -> State:
         """A copy with its own flow state and its own sensor state (a step of one does not

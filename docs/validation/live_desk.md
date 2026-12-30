@@ -1435,4 +1435,31 @@ The plot adds approximately 0.025 ms for each step and shows no more late steps.
 **Choices.** The range is 1, 2 or 5 times a power of ten. It goes up at once and down below 0.4 of itself. These
 rules and the colours have no source. **Limits.** The sign of a lift coefficient is that of the normal of the
 strip, so on a strut it gives a side and not "up". The load paint hides the air of the ventilation while it is on.
-The circulation by ring is not painted.
+The circulation by ring came later (8.11).
+
+### 8.11 The vortex rings and the circulation (2026-12-30)
+
+Key B draws the rings of the foils and of the wake from `/fcs/view/flow`, with the net strength of each line. The
+third state of key G paints the circulation of each ring. A script pressed the buttons in the real page. The page
+gave no error, and the main foil and the elevator of the SiFly have opposite colours, as their lifts have.
+
+The cost with the page, sea `gate450`, 35 s for each flight (the SiFly in calm water). The flights with the layer
+also have the paint of the circulation in their last seconds.
+
+| Craft | Layer | Late steps | Mean publish time | Mean step | Frames per second |
+| --- | --- | --- | --- | --- | --- |
+| MiniPOC | on | 764, 878, 804 | 0.428, 0.457, 0.435 ms | 3.04, 3.10, 3.05 ms | 52.0, 51.9, 52.1 |
+| MiniPOC | off | 739, 724, 724 | 0.375, 0.364, 0.357 ms | 3.07, 3.07, 3.06 ms | 53.2, 53.0, 53.2 |
+| POC (plant alone) | on | 2, 0 | 0.613, 0.611 ms | 3.78, 3.42 ms | 51.8, 52.5 |
+| POC (plant alone) | off | 0, 0 | 0.380, 0.381 ms | 3.37, 3.38 ms | 53.5, 53.4 |
+| SiFly | on | 3 | 0.402 ms | 1.57 ms | 52.7 |
+
+The layer adds approximately 0.07 ms (MiniPOC) and 0.23 ms (POC) to the mean publish time. The MiniPOC has
+approximately 12 % more late steps with it. One of the two POC flights had a longer mean step; the second did
+not show it, and the cause is not known. With the layer and the paint off, the plant copies nothing. The page needs a
+median of 0.8 ms (MiniPOC) and 1.1 ms (POC) for each message to make the lines, measured in Node.js.
+
+**Choices.** The colours, the 0.001 limit of a wake line and the line widths come from the desk of FS2 and have no
+source. **Limits.** At low speed the wake is straight and there are no rings to draw. The message is one step
+older than the other topics of the desk. The SiFly has no flight without the layer in this table. The A2000 laptop
+is not measured.

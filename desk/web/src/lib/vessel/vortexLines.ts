@@ -1,7 +1,7 @@
 // The vortex layer's GPU side: one fat-line batch per kind (WebGPU draws plain lines 1 px wide — three's
 // LineSegments2 with Line2NodeMaterial, instanced: one draw per kind whatever the segment count), its
 // buffers written in place and grown (doubled) only when a frame has more segments than they hold.
-// Styles: bound 3 px and joints 2 px solid; trailing legs and buffer segments 1 px, semi-transparent so
+// Styles: the lattice 3 px solid; the wake 1 px, semi-transparent so
 // the sheet reads as a surface. Colours per segment (vortices.ts), dimmed by the exposure: unlit
 // colours under the takram sky's exposure (≈ 3–12×) washed out to white.
 
@@ -12,11 +12,9 @@ import { LineSegmentsGeometry } from 'three/examples/jsm/lines/LineSegmentsGeome
 import { VORTEX_KINDS, fillColours, type KindSegments } from './vortices';
 
 const STYLE: { width: number; opacity: number }[] = [
-    { width: 3, opacity: 1 },        // bound
-    { width: 2, opacity: 1 },        // joint
-    { width: 1, opacity: 0.45 },     // trailing leg (frozen)
-    { width: 1, opacity: 0.45 },     // buffer trailing
-    { width: 1, opacity: 0.45 },     // buffer shed
+    { width: 3, opacity: 1 },        // the lattice of the craft
+    { width: 1, opacity: 0.45 },     // the wake along the flow
+    { width: 1, opacity: 0.45 },     // the wake across the flow
 ];
 
 /** Line2NodeMaterial whose transparency is plain alpha blending: three's own transparent path blends
@@ -65,7 +63,7 @@ export class VortexLines {
         b.capacity = capacity;
     }
 
-    /** One frame: each kind's segments (vortices.segmentsByKind) coloured over ±range. */
+    /** One frame: each kind's segments (vortices.flowSegments) coloured over ±range. */
     update(kinds: readonly KindSegments[], range: number): void {
         for (let kind = 0; kind < VORTEX_KINDS; kind++) {
             const b = this.batches[kind], k = kinds[kind];

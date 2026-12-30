@@ -1,7 +1,6 @@
 <!--
-  VortexSettings — the vortex layer's settings in the Graphics drawer: Γ raw per horseshoe (else the net
-  strength, coincident segments summed), and a fixed colour range (m²/s; started at the current automatic
-  range) instead of the automatic one.
+  VortexSettings — the vortex layer's setting in the Graphics drawer: a fixed colour range (m²/s; started at
+  the current automatic range) instead of the automatic one.
 -->
 <script lang="ts">
     import { get } from 'svelte/store';
@@ -15,7 +14,8 @@
 
     function toggleFixed(): void {
         if (get(viewerOptions).vortexFixedRange !== null) return viewerOptions.setVortexFixedRange(null);
-        const current = get(vortexLegend)?.range;
+        const legend = get(vortexLegend);
+        const current = legend === 'none' ? 0 : legend?.range;
         viewerOptions.setVortexFixedRange(current && current > 0 ? round(current) : 1);
     }
     function typed(e: Event): void {
@@ -28,8 +28,6 @@
 
 <span class="block pt-1">vortex wake (B)</span>
 <div class="flex flex-wrap items-center gap-1">
-    <button type="button" class={chip($viewerOptions.vortexRaw)} onclick={viewerOptions.toggleVortexRaw}
-        title="each horseshoe's own Γ, instead of coincident segments summed (the net strength)">raw per horseshoe</button>
     <button type="button" class={chip($viewerOptions.vortexFixedRange !== null)} onclick={toggleFixed}
         title="a fixed colour range for Γ, instead of following each frame's largest |Γ|">fixed range</button>
     {#if $viewerOptions.vortexFixedRange !== null}

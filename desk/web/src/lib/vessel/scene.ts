@@ -84,6 +84,8 @@ export interface PaintedMesh {
     flap: boolean;
     /** Largest strip index of the mesh's triangles (-1: none). */
     maxPanel: number;
+    /** Largest ring index of the mesh's triangles (-1: none). */
+    maxRing: number;
 }
 
 export interface VesselModel {
@@ -221,9 +223,8 @@ export async function buildVessel(msg: CraftSceneMsg, fetch: Fetch): Promise<Ves
             onVessel(mesh, surface ? 'surface' : 'body');
             link.add(mesh);
             if (surface) {
-                let maxPanel = -1;
-                for (let i = 0; i < m.strip.length; i++) maxPanel = Math.max(maxPanel, m.strip[i]);
-                painted.push({ mesh, joint: frame.signal, flap, maxPanel });
+                const most = (a: Numbers) => { let top = -1; for (let i = 0; i < a.length; i++) top = Math.max(top, a[i]); return top; };
+                painted.push({ mesh, joint: frame.signal, flap, maxPanel: most(m.strip), maxRing: most(m.ring) });
             }
         }
         for (const p of msg.propellers) {

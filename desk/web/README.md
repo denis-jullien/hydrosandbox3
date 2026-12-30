@@ -206,6 +206,18 @@ component shares one heading until it gains directional spreading). Topic
 contract: fcs-sandbox2 `packages/fcs-apps/ros/README.md`.
 Unit tests: `npm test` (vitest).
 
+### The vortex rings
+
+The button **vortices** (key B) draws the vortex rings of the foils and of their wake (`/fcs/view/flow`,
+`ros/README.md` (7)). A line between two rings has the difference of their circulations, and its colour shows that
+net strength: blue for minus, grey for 0, red for plus. A line of the wake below 0.001 of the range is not drawn.
+Thus in steady flight the wake has only its lines along the flow. The range follows the largest strength, or
+is fixed in the Graphics drawer. At low speed the plant has a straight wake and there are no rings: the colour key
+says so. The plant makes the data only while the layer or the paint of the circulation is on.
+
+Key G paints the foils: the force of each strip per metre of span, the lift coefficient of each strip, then the
+circulation of each ring.
+
 ### The air on the foils
 
 The plant sends the ventilation of its struts and foil halves on `/fcs/plant/ventilation`

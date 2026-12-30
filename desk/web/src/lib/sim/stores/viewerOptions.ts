@@ -8,19 +8,17 @@ import { writable } from 'svelte/store';
 import { nextCameraMode, type CameraMode } from '$lib/sim/cameraFollow';
 
 /** The load painted on the foils (vessel/overlay.ts): off, the force of each strip per metre of span, its lift
- *  coefficient. */
-export type OverlaySignal = null | 'force' | 'cl';
-const OVERLAYS: OverlaySignal[] = [null, 'force', 'cl'];
+ *  coefficient, the circulation of each ring of the lattice. */
+export type OverlaySignal = null | 'force' | 'cl' | 'gamma';
+const OVERLAYS: OverlaySignal[] = [null, 'force', 'cl', 'gamma'];
 /** The strut band's grid: the quality's default, or 1024² / 2048² (2 cm cells). */
 export type StrutGrid = 'auto' | 1024 | 2048;
 
 export interface ViewerOptions {
     /** Show per-surface force arrows. Default off — they're loud at trim. */
     showArrows: boolean;
-    /** The lifting line's vortex system (/fcs/vortices, subscribed only while shown). Toggle with B. */
+    /** The vortex rings of the craft and its wake (/fcs/view/flow, subscribed only while shown). Toggle with B. */
     showVortices: boolean;
-    /** The vortices raw per horseshoe, instead of coincident segments summed (the net strength). */
-    vortexRaw: boolean;
     /** A fixed colour range for Γ (m²/s), or null: from each frame's max |Γ|. Session only. */
     vortexFixedRange: number | null;
     /** The load painted on the foils. Cycle with G. */
@@ -41,7 +39,6 @@ export interface ViewerOptions {
 const INITIAL: ViewerOptions = {
     showArrows: false,
     showVortices: false,
-    vortexRaw: false,
     vortexFixedRange: null,
     overlaySignal: null,
     helpOpen: false,
@@ -62,17 +59,13 @@ function createViewerOptions() {
         update((s) => ({ ...s, showVortices: !s.showVortices }));
     }
 
-    function toggleVortexRaw() {
-        update((s) => ({ ...s, vortexRaw: !s.vortexRaw }));
-    }
-
     /** A positive fixed range, or null for automatic (anything else ignored). */
     function setVortexFixedRange(range: number | null) {
         if (range !== null && !(range > 0 && Number.isFinite(range))) return;
         update((s) => ({ ...s, vortexFixedRange: range }));
     }
 
-    /** Key G: off, the strip force, the strip lift coefficient. */
+    /** Key G: off, the strip force, the strip lift coefficient, the ring circulation. */
     function cycleOverlay() {
         update((s) => ({ ...s, overlaySignal: OVERLAYS[(OVERLAYS.indexOf(s.overlaySignal) + 1) % OVERLAYS.length] }));
     }
@@ -101,7 +94,6 @@ function createViewerOptions() {
         subscribe,
         toggleArrows,
         toggleVortices,
-        toggleVortexRaw,
         setVortexFixedRange,
         cycleOverlay,
         toggleHelp,

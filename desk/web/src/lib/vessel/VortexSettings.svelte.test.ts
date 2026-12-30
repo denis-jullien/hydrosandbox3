@@ -6,7 +6,7 @@ import VortexSettings from './VortexSettings.svelte';
 import { vortexLegend } from './vortices';
 import { viewerOptions } from '$lib/sim/stores/viewerOptions';
 
-// The vortex layer's settings (Graphics drawer): raw per horseshoe, and a fixed colour range — started
+// The vortex layer's settings (Graphics drawer): a fixed colour range — started
 // at the current automatic range, editable, back to automatic when switched off.
 let destroy: (() => void) | null = null;
 function render() {
@@ -20,16 +20,10 @@ afterEach(() => {
     destroy?.(); destroy = null;
     vortexLegend.set(null);
     viewerOptions.setVortexFixedRange(null);
-    if (get(viewerOptions).vortexRaw) viewerOptions.toggleVortexRaw();
 });
 const button = (t: HTMLElement, label: string) => [...t.querySelectorAll('button')].find((b) => b.textContent?.trim() === label)!;
 
 describe('VortexSettings', () => {
-    it('raw per horseshoe toggles', () => {
-        const t = render();
-        button(t, 'raw per horseshoe').click();
-        expect(get(viewerOptions).vortexRaw).toBe(true);
-    });
     it('fixed range starts at the current automatic range, is editable, and switches back to auto', () => {
         vortexLegend.set({ range: 0.8343, fixed: false });
         const t = render();

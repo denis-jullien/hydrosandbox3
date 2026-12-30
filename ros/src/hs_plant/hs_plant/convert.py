@@ -34,6 +34,7 @@ from hs_interfaces.msg import (
     RadarSample,
     SeaTable,
     SurfaceSample,
+    ViewFlow,
     ViewLoads,
     Vn300Sample,
 )
@@ -49,6 +50,7 @@ from hydrosandbox.sensors.a121 import A121Model, A121Value
 from hydrosandbox.sensors.a212 import A212Model, A212Value
 from hydrosandbox.sensors.element import Sample
 from hydrosandbox.sensors.vn300 import Vn300Model, Vn300Value
+from hydrosandbox.sim.engines import FlowFields
 
 SampleMessage = RadarSample | SurfaceSample | Vn300Sample
 """The messages of the sensor topics."""
@@ -73,6 +75,7 @@ __all__ = [
     "stamp",
     "tf_of",
     "truth_msg",
+    "view_flow_msg",
 ]
 
 FAULTED_NOTE = "faulted"
@@ -152,6 +155,31 @@ def view_loads_msg(record: StepRecord, hull_lift_n: NDArray[np.float64],
                      strip_wrench=array("f", strip.astype(np.float32).tobytes()),
                      strip_cl=array("f", b"" if cl is None else cl.astype(np.float32).tobytes()),
                      hull_lift_n=lift, hull_point_m=point, hull_width_m=width)
+
+
+def _floats(values: NDArray[np.float64]) -> array[float]:
+    return array("f", values.astype(np.float32).tobytes())
+
+
+def view_flow_msg(flow: FlowFields, strip_part: NDArray[np.int64], time_s: float, epoch: int
+                  ) -> ViewFlow:
+    """The rings of the craft and of its wake (`hs_interfaces/ViewFlow`) of the step at `time_s` of
+    `epoch`. `strip_part`: `Layout.strip_part`. Two rings side by side have two corners in common,
+    so a node is in the message one time."""
+    message = ViewFlow(stamp=stamp(time_s), epoch=epoch, ring_gamma=_floats(flow.gamma),
+                       ring_corners=_floats(flow.corners), wake_gamma=_floats(flow.wake_gamma))
+    if len(flow.wake_gamma) == 0:
+        return message
+    # the place of each node in a row of (first corners, second corners): the first corner of each
+    # strip, and after the last strip of a part its second corner
+    strips = len(strip_part)
+    ends = np.append(np.flatnonzero(np.diff(strip_part)), strips - 1) + 1
+    nodes = np.insert(np.arange(strips), ends, strips + ends - 1)
+    corners = flow.wake_corners
+    front = np.concatenate((corners[:, :, 0], corners[:, :, 1]), axis=1)[:, nodes]
+    back = np.concatenate((corners[-1, :, 3], corners[-1, :, 2]))[nodes]
+    message.wake_nodes = _floats(np.concatenate((front, back[None])))
+    return message
 
 
 def plant_ventilation_msg(record: StepRecord, *, on: bool, units: Sequence[str],

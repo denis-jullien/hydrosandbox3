@@ -246,6 +246,12 @@ line 324; no other source).
   corners are in body axes (`reference/step.py:720-729`). The ring order is the order of the
   lattice of `/fcs/scene`. The message has a size limit that the builder sets from the largest
   craft (FS2 had 1 MB for its vortex message; no other source).
+  Note 2026-12-30: built. The public read is `Plant.start_flow` (`State.start_flow`, `Engine.start_fields`): it
+  starts a copy on the device, and the node reads it after the next step. The message has the nodes of the wake
+  one time (two rings side by side have two corners in common), and the corners of the lattice rings at the
+  angles of the step. The patches are not in it: a patch has the circulation of its strip at the trailing edge, so
+  the page gets the same net lines from the trailing edge and the first nodes of the wake. There is no size
+  limit: the length of the wake sets the size, and the largest craft (POC) has approximately 210 kB.
 
 The plot path of WG subscribes to every topic that the bridge shows (`telemetry.ts:124-131`).
 With that, the two view topics always have a reader and the rule above does nothing. So the
@@ -394,10 +400,14 @@ bridge. Section 12, item 3.
   on a strip, so a ring load is not a value that the simulator uses.
   Note 2026-12-30: built. Key G goes through off, the force of each strip per metre of span, and the lift
   coefficient of each strip (`ViewLoads.strip_cl`, the value that the section tables read). A flap has the
-  colour of its strip, so there is no tint for each flap. The circulation by ring comes with the vortex layer.
+  colour of its strip, so there is no tint for each flap. The circulation by ring is the third
+  state (built with the vortex layer, from `/fcs/view/flow`): it is a value of the lattice, not a load.
 - The vortex layer (key B) draws the edges of the rings of the lattice and of the wake, with the
   colour from the circulation. The kinds of FS2 (bound, joint, trailing leg, buffer) do not
   exist in a ring lattice; the legend becomes: lattice, wake, patch.
+  Note 2026-12-30: built. Each line has its net strength, the difference of the rings on its two sides. The
+  legend has the colours and the range, with no list of kinds. The option "raw per horseshoe" of FS2 is removed: there are
+  no horseshoes. The record is `docs/validation/live_desk.md` section 8.11.
 - The wake effect of WG computes a force for each lifting-line panel from its circulation
   (`forcing.ts`). In the copy it reads the strip forces of `/fcs/view/loads` and the strip
   points of the scene. No force is computed in the page.
@@ -543,6 +553,8 @@ what WG does with FS2, without the two DROPPED rows and without a fed Controller
    steps, frame rate of the page, at each count of components far from the craft.
 2. Gate 2, in slice 2: the cost of `/fcs/view/loads` and `/fcs/view/flow` for each step where
    they are due, with a reader and with no reader, MiniPOC and SiFly.
+   Note 2026-12-30: measured (`docs/validation/live_desk.md` 8.8 and 8.11), and on the POC. The SiFly has
+   no comparison without a reader for `/fcs/view/flow`.
 4. Each slice: the page tests of the copy (`pixi run test-desk`), the ROS tests of the new
    nodes, the core tests of the new functions. The whole tier one time at the end of a plan.
 

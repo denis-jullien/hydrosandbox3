@@ -167,6 +167,19 @@ def _check_frame_loads(sim: hs.Simulator, out: hs.Outputs) -> None:
         assert moments.sum(axis=0) - drag == pytest.approx(held.wrench_body[3:], abs=5e-3)
 
 
+def test_the_flow_of_a_step_is_read_after_the_next_step(made):
+    sim, trim = made
+    plant = Plant(Run(sim, trim))
+    assert plant.offer(_message(sim.command(trim))) is None
+    plant.step()
+    read = plant.start_flow()
+    plant.step()
+    assert read is not None
+    flow = read()
+    assert flow.gamma.shape == (len(sim.layout.ring_part),)
+    assert np.isfinite(flow.wake_corners).all() and np.abs(flow.wake_gamma).max() > 0.0
+
+
 def test_a_flight_through_the_core_equals_advance_with_the_same_commands(made):
     sim, trim = made
     plant = Plant(Run(sim, trim))

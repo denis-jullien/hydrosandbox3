@@ -31,12 +31,20 @@ from hs_interfaces.msg import (
     PlantVentilation,
     RadarSample,
     SeaTable,
+    ViewFlow,
     ViewLoads,
     Vn300Sample,
 )
 from hs_interfaces.srv import StartAir, Step
 from hs_plant import plant_node
-from hs_plant.convert import part_loads_msg, plant_ventilation_msg, sea_of, seconds, stamp
+from hs_plant.convert import (
+    part_loads_msg,
+    plant_ventilation_msg,
+    sea_of,
+    seconds,
+    stamp,
+    view_flow_msg,
+)
 from hs_plant.diagnostics import DIAGNOSTICS_MIN_INTERVAL_NS, DIAGNOSTICS_PERIOD_NS, DiagnosticsPace
 from hs_plant.plant_node import MAX_STEPS_PER_CALL, POSE_REPEAT_S, PlantNode, StartFailure
 from rclpy.executors import SingleThreadedExecutor
@@ -61,6 +69,7 @@ import hydrosandbox as hs
 from hydrosandbox.errors import HsError
 from hydrosandbox.plant import DriveFault
 from hydrosandbox.sensors.kinds import LOCKED_ON_HULL_ECHO_KIND
+from hydrosandbox.sim.engines import FlowFields
 from hydrosandbox.sim.ventilation import VENTILATION_ENDED_KIND
 from hydrosandbox.solver.sea_step import SEA_ROWS
 
@@ -550,6 +559,62 @@ def test_the_hinge_and_part_loads_go_out_each_50_ms_and_only_with_a_reader(loop,
             want = out.flap_load_of(thing)
             assert lattice == want.lattice_nm != 0.0
             assert math.isnan(load) if want.section_nm is None else load == want.section_nm
+
+
+def test_the_flow_goes_out_each_50_ms_and_only_with_a_reader(loop, monkeypatch):
+    lp = loop(realtime_factor=2.0)
+    core, flows = lp.plant.plant, {}
+    real_start = core.start_flow
+
+    def start():
+        read, time_s = real_start(), core.record.time_s
+
+        def kept():
+            flows[round(time_s / core.dt_s)] = value = read()
+            return value
+        return kept
+
+    monkeypatch.setattr(core, "start_flow", start)
+    lp.command()
+    lp.spin_until(lambda: any(t.step >= 30 for t in lp.truths))
+    assert flows == {}  # no reader, no copy
+    got: list[ViewFlow] = []
+    lp.node.create_subscription(ViewFlow, "/fcs/view/flow", got.append, RELIABLE)
+    lp.spin_until(lambda: len(got) >= 4)
+    times = [seconds(m.stamp) for m in got]
+    assert np.diff(times) == pytest.approx(0.05, abs=1e-6)
+    message, lay = got[0], made()[0].layout
+    flow = flows[round(times[0] / core.dt_s)]
+    assert np.asarray(message.ring_gamma) == pytest.approx(flow.gamma, rel=1e-6)
+    assert np.asarray(message.ring_corners) == pytest.approx(flow.corners.ravel(), rel=1e-6)
+    assert np.asarray(message.wake_gamma) == pytest.approx(flow.wake_gamma.ravel(), rel=1e-6)
+    # each ring from the nodes, as the message says
+    rows, strips, parts = len(flow.wake_gamma), len(lay.strip_part), len(lay.part_names)
+    nodes = np.asarray(message.wake_nodes).reshape(rows + 1, strips + parts, 3)
+    at = np.arange(strips) + lay.strip_part  # one node more for each part before
+    rings = np.stack((nodes[:-1, at], nodes[:-1, at + 1], nodes[1:, at + 1], nodes[1:, at]), axis=2)
+    assert rings == pytest.approx(flow.wake_corners, abs=1e-5)
+
+
+def test_the_flow_of_a_straight_wake_is_an_empty_message(loop, monkeypatch):
+    lp = loop(realtime_factor=2.0)
+    monkeypatch.setattr(lp.plant.plant, "start_flow", lambda: None)
+    got: list[ViewFlow] = []
+    lp.node.create_subscription(ViewFlow, "/fcs/view/flow", got.append, RELIABLE)
+    lp.command()
+    lp.spin_until(lambda: len(got) >= 3)
+    assert np.diff([seconds(m.stamp) for m in got]) == pytest.approx(0.05, abs=1e-6)
+    assert not any(len(m.ring_gamma) or len(m.ring_corners) or len(m.wake_nodes) for m in got)
+
+
+def test_a_flow_with_no_wake_has_no_nodes():
+    lay = made()[0].layout
+    strips, rings = len(lay.strip_part), len(lay.ring_part)
+    flow = FlowFields(np.zeros((rings, 4, 3)), np.ones(rings), np.zeros((0, strips, 4, 3)),
+                      np.zeros((0, strips)))
+    message = view_flow_msg(flow, lay.strip_part, 1.0, 2)
+    sizes = [len(v) for v in (message.ring_gamma, message.wake_gamma, message.wake_nodes)]
+    assert sizes == [rings, 0, 0]
 
 
 def test_the_force_of_each_part_is_in_body_axes(loop):
