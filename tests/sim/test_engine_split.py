@@ -131,7 +131,7 @@ def test_a_step_that_is_not_finite_makes_no_launch_and_the_next_step_works(
         "fault, not a number in nu"]
     after = engine.finish(engine.start(state, _nu(), angles, Calm(None)))
     if name == "warp":
-        assert calls == ["write", "launch"]
+        assert calls == ["write", "launch", "launch"]  # the loads, then the wake
     assert _bytes(after) == _bytes(engine.step(engine.new_state(), _nu(), angles, Calm(None)))
 
 
@@ -164,7 +164,7 @@ def test_an_angle_that_is_not_finite_makes_no_launch_and_the_next_step_works(
     angles = {rake: ANGLE_RAD}
     after = engine.finish(engine.start(state, _nu(), angles, Calm(None)))
     if name == "warp":
-        assert calls == ["write", "launch"]
+        assert calls == ["write", "launch", "launch"]  # the loads, then the wake
     assert _bytes(after) == _bytes(engine.step(engine.new_state(), _nu(), angles, Calm(None)))
 
 

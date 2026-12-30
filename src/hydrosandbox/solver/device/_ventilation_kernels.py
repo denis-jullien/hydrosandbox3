@@ -108,15 +108,13 @@ def air_pass(
 
 @wp.kernel
 def air_out(
-    fault: wp.array(dtype=wp.int32),
     incidence: wp.array(dtype=wp.float32),
     margin: wp.array(dtype=wp.float32),
     offset: int,
     out: wp.array(dtype=wp.float32),
-    state_incidence: wp.array(dtype=wp.float32),
 ):
     """One thread for each of `2 S` values into `out` from `out[offset]`: the summed corrections
-    and the margin. With no fault the corrections also go into the state."""
+    and the margin."""
     i = wp.tid()
     strips = incidence.shape[0]
     at = offset + i  # pyright: ignore[reportOperatorIssue]
@@ -124,7 +122,5 @@ def air_out(
     s = i - block * strips  # pyright: ignore[reportOperatorIssue]
     if block == 0:
         out[at] = incidence[s]
-        if fault[0] == 0:
-            state_incidence[s] = incidence[s]
     else:
         out[at] = margin[s]

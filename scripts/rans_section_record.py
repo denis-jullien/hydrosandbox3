@@ -13,7 +13,7 @@ The two XFOIL columns of each check point (spec section 9):
 
 - (a) the reading of the kept XFOIL table at the RANS `cl`, the Reynolds number and the flap
   angle of the case: `read_branch` on `hinge_branch_of(table)`, the value that the simulator
-  uses. The causes of the reading are those of `hydrosandbox.solver.hinge._read_table`, made
+  uses. The causes of the reading are those of `hydrosandbox.kernels._hinge_read`, made
   here from the public fields of the branch: "outside" (the Reynolds number or the flap angle is
   outside the axis of the table: the end value is read), "lift" (the `cl` is outside the range
   of a cell: the end value of the cell is read), "borrowed" (a cell has no branch of its own),
@@ -189,7 +189,7 @@ def table_reading(table: hs.SectionTable, job: TableJob, cl: float, re: float,
         outside.append("reynolds")
     if flap < branch.flap0 or flap > flap_end:
         outside.append("flap")
-    # The cells with a weight above zero: the rule of `read_branch` (`_read_table`).
+    # The cells with a weight above zero: the rule of `read_branch` (`kernels._hinge_read`).
     x = float(np.clip((flap - branch.flap0) / branch.dflap, 0.0, branch.n_flap - 1))
     y = float(np.clip((log_re - branch.log_re0) / branch.dlog_re, 0.0, branch.n_re - 1))
     if branch.n_flap == 1:

@@ -181,6 +181,19 @@ def pack(
 
 
 @wp.kernel
+def commit_incidence(
+    fault: wp.array(dtype=wp.int32),
+    incidence: wp.array(dtype=wp.float32),
+    state_incidence: wp.array(dtype=wp.float32),
+):
+    """One thread for each strip: when `fault[0]` is 0, the summed corrections `D` of the step go
+    into the state (section 6, rule 13)."""
+    s = wp.tid()
+    if fault[0] == 0:
+        state_incidence[s] = incidence[s]
+
+
+@wp.kernel
 def commit(
     fault: wp.array(dtype=wp.int32),
     wake_corners: wp.array2d(dtype=wp.vec3),

@@ -805,3 +805,53 @@ full and with an empty cache.
 
 Not timed: the take-off run files (their section tables are not in the stores of this machine's
 scratch folder). Scripts: `hullt.py`, `hullcmp.py`, `firsttouch.py`, `pair2.sh`.
+
+## The early loads (2026-12-30)
+
+Denis, 2026-12-30: "can you continue finding optimisation ?". Branch `step-time-3` from `hull-load`.
+The time line of a MiniPOC step (`tl.py`) showed the host and the GPU one after the other for a part
+of the step: the host waited for the whole GPU step, and the GPU then waited for the host.
+
+1. **Two graphs for one step** (`solver/device/step.py`, "the early finish"). The last part of a GPU
+   step moves the free wake and writes the state. No load of the step reads it. It is a graph of its
+   own now. `WarpEngine.finish` gives the loads when the first graph is done, and the host updates
+   the body, reads the sensors and starts the next step while the GPU moves the wake.
+2. **The hinge moments of the flaps** in Numba (`kernels.hinge_moments`): 141 -> 25 us a step, with
+   the bits of the old form.
+3. **The wave frame and the body update** with fewer small NumPy calls: 44 -> 13 us, 48 -> 32 us.
+
+One plant step in ms (`bench.py`, 250 steps, alone on the machine, the two branches one after the
+other):
+
+| Case | `hull-load`, median / 99 % | `step-time-3`, median / 99 % | GPU work |
+|---|---|---|---|
+| MiniPOC, calm | 2.25 / 2.30 | 1.53 / 1.56 | 1.47 |
+| MiniPOC, 0.1 m sea, 2.7 s | 2.64 / 2.67 | 1.92 / 1.95 | 1.60 |
+| MiniPOC, 0.3 m sea, 2.7 s, hulls in the water | 2.64 / 2.74 | 1.91 / 2.01 | 1.62 |
+| POC, calm | 3.19 / 3.24 | 2.56 / 2.59 | 2.56 |
+| POC, 1 m sea, 5 s | 3.54 / 3.64 | 2.73 / 2.84 | 2.74 |
+| POC with hydraulics, calm | 4.99 / 5.56 | 3.91 / 4.10 | 2.57 |
+| POC with hydraulics and six radars, 1 m sea, 5 s | 5.62 / 5.92 | 4.58 / 4.90 | 2.74 |
+
+The POC step with no hydraulics is now as long as its GPU work: only a faster GPU part makes it
+shorter. With hydraulics the largest host part is the FMU (about 1.4 ms, not changed).
+
+**The results.** The digests of a march (`NONE_DIGESTS`) did not change with the two graphs. The early
+finish and the full one give the same bits in the loads and in the state
+(`test_an_early_finish_gives_the_count_of_the_nodes_with_the_next_step`). The height of the boat after
+the run is the same to 1e-9 m in the seven cases.
+
+**What changes for a flight.** The host does not know the result of the wake phase when it takes the
+loads. So the line "free wake nodes were above the plane" and the fault of a wake that is not finite
+come one step later than before, and those of the last step of a flight do not come. After such a
+fault the body has made one more step, with finite loads. `step`, `march`, a trim and the reference
+engine are as before. Cost if wrong: a health line has the number of the next step.
+
+Scripts: `tl.py`, `tl.sh` (the time line), `after.py` (the host parts), `pair.sh`.
+
+**The tests.** The full run had 5246 passed and 2 failed. One failure was the list of the state items
+in `test_kept_trim.py` (two new items, now named). The other,
+`test_the_reference_arrays_are_those_of_the_step[stop-t_behind_flat]` (two calculations of the
+reference engine must give the same bits), did not come back: 0 of 531 repeats in 12 processes, on
+main and on the branch, and 7 runs of the test. The place of the arrays of its solve in memory does not
+change the result. The branch does not change the code that it runs. The cause is not known.

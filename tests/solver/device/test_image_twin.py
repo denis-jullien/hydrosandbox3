@@ -231,15 +231,39 @@ def test_free_nodes_above_the_plane_are_put_on_it_and_counted(gpu):
     assert moment <= RUN_BAND, moment
 
 
+@pytest.mark.gpu
+def test_an_early_finish_gives_the_count_of_the_nodes_with_the_next_step(gpu):
+    # `finish(wake=False)` gives the bits of `finish` for each step of "descent" and for the state
+    # after it. The line of the nodes on the plane comes one step later.
+    free_wake_m, descent_ms = MARCHES["descent"]
+    engine, nu, pose = _engine(free_wake_m), _nu(descent_ms), _pose()
+    whole, early = engine.new_state(), engine.new_state()
+    counts, late = [], []
+    for _ in range(STEPS):
+        one = engine.finish(engine.start(whole, nu, {}, pose=pose))
+        two = engine.finish(engine.start(early, nu, {}, pose=pose), wake=False)
+        assert isinstance(one, DeviceStepOutput) and isinstance(two, DeviceStepOutput)
+        assert two.part_wrench.tobytes() == one.part_wrench.tobytes()
+        assert two.strip_force_n.tobytes() == one.strip_force_n.tobytes()
+        counts.append(_on_plane(one.health_lines))
+        late.append(_on_plane(two.health_lines))
+    assert any(counts), "the case must put nodes on the plane"
+    assert late == [[], *counts[:-1]]
+    want, found = engine.state_values(whole), engine.state_values(early)
+    for name, values in want.items():
+        assert found[name].tobytes() == values.tobytes(), name
+
+
 # 4. The graph of "none" stays that of today.
 
-NONE_LAUNCHES = {None: ({"launch": 39, "copy": 2}, {"launch": 47, "copy": 1}),
-                 0.0: ({"launch": 56, "copy": 2}, {"launch": 47, "copy": 1})}
+NONE_LAUNCHES = {None: ({"launch": 39, "copy": 3}, {"launch": 47, "copy": 1}),
+                 0.0: ({"launch": 56, "copy": 3}, {"launch": 47, "copy": 1})}
 """The launches of one MiniPOC march step and of one captive case (the three graphs) with
 `free_surface="none"`, with no free wake and with the free wake, counted at 88fae8b (before
 stage 5 plan task 4): 91 and 151, 108 and 151. Then the solve in one kernel (kernel joining task
-1: 53 launches of a solve become 1; the captive case has two solves). A count has `wp.launch`
-and `wp.launch_tiled`."""
+1: 53 launches of a solve become 1; the captive case has two solves). The third copy of a step is
+the fault flag after the wake phase (step time 3). A count has `wp.launch` and
+`wp.launch_tiled`."""
 NONE_DIGESTS = {None: "a07c237f2328aec4", 0.0: "2d7fd3e9b3c9918e"}
 """The digest of the results of `_none_digest` on the RTX 5060 Ti (the bits of the device depend
 on the GPU, the driver and the Warp version, as the `sim/warp` keys of the baseline). Written

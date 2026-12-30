@@ -5,14 +5,14 @@ of the hinge tool, for one setting, the tripped one (`SectionTable.ch`, `Section
 `hinge_branch_of` cuts it into a `HingeBranch`: for each flap and Reynolds node, `ch` on a uniform
 grid of the lift coefficient. It follows the rule of `drag_tables.branch_of`. `flap_tables` matches
 the branches to the strips of a layout, and `flap_section_moments` sums the moment of each flap
-(host, fp64). The reading is the rule of `drag_tables.read_branch` with a flag of each cell
-(`_read_table`).
+(host, fp64; the sum is the compiled `kernels.hinge_moments`). The reading is the rule of
+`drag_tables.read_branch` with a flag of each cell (`kernels._hinge_read`).
 """
 
 from __future__ import annotations
 
 from dataclasses import dataclass, field
-from typing import NamedTuple
+from typing import Any, NamedTuple
 
 import numpy as np
 from numpy.typing import ArrayLike, NDArray
@@ -26,7 +26,6 @@ from hydrosandbox.solver.drag_tables import (
     CL_NODES,
     StripDrag,
     match_strips,
-    node_cell,
     pad_cells,
     uniform_axis,
 )
@@ -256,23 +255,18 @@ class FlapMoments(NamedTuple):
     causes: NDArray[np.bool_]
 
 
+_Array = NDArray[Any]
+
+
 @dataclass(frozen=True, eq=False)
 class _Prepared:
-    """What `flap_section_moments` needs of a layout, made one time for a `FlapTables`: only the
-    strips with a flap (`rows`), their chord, width, hinge cosine and flap, and the groups of
-    strips that read the same pair of tables."""
+    """What `flap_section_moments` needs of a layout, made one time for a `FlapTables`: `fixed`,
+    the first arguments of `kernels.hinge_moments` (the tables, then the strips with a flap:
+    their row, their flap, their two tables, `strip_mix`, chord, width and hinge cosine)."""
 
     layout: Layout
-    rows: NDArray[np.intp]
-    flap: NDArray[np.intp]
-    chord: NDArray[np.float64]
-    width: NDArray[np.float64]
-    hinge_cos: NDArray[np.float64]
-    mix: NDArray[np.float64]
-    rest: NDArray[np.float64]
-    first_weight: NDArray[np.bool_]
-    second_weight: NDArray[np.bool_]
-    groups: tuple[tuple[NDArray[np.intp] | None, int, int], ...]
+    fixed: tuple[_Array, _Array, _Array, _Array, _Array, _Array, _Array, _Array, _Array, _Array,
+                 _Array, _Array, _Array, float]
 
 
 def _prepare(tables: FlapTables, lay: Layout) -> _Prepared:
@@ -281,102 +275,24 @@ def _prepare(tables: FlapTables, lay: Layout) -> _Prepared:
         if kept.layout is lay:
             return kept
     rows = np.flatnonzero(lay.strip_flap >= 0)
-    pairs = tables.strip_table[rows]
-    mix = tables.strip_mix[rows]
-    groups: list[tuple[NDArray[np.intp] | None, int, int]] = []
-    for pair in np.unique(pairs, axis=0):
-        sel = np.flatnonzero((pairs == pair).all(axis=1))
-        groups.append((None if len(sel) == len(rows) else sel, int(pair[0]), int(pair[1])))
-    made = _Prepared(
-        layout=lay, rows=rows, flap=lay.strip_flap[rows], chord=lay.strip_chord_m[rows],
-        width=lay.strip_width_m[rows], hinge_cos=lay.strip_hinge_cos[rows], mix=mix,
-        rest=1.0 - mix, first_weight=(1.0 - mix) > 0.0, second_weight=mix > 0.0,
-        groups=tuple(groups),
+
+    def plain(values: ArrayLike, dtype: Any = np.float64) -> NDArray[Any]:
+        """A new array: Numba compiles a kernel again for a read-only one."""
+        return np.array(values, dtype=dtype, order="C")
+
+    axes = np.stack((tables.flap0, tables.dflap, tables.log_re0, tables.dlog_re), axis=1)
+    fixed = (
+        plain(axes), plain(np.stack((tables.n_flap, tables.n_re), axis=1), np.int64),
+        plain(tables.cl_low), plain(tables.cl_high), plain(tables.ch),
+        plain(tables.borrowed, np.bool_), plain(rows, np.int64),
+        plain(lay.strip_flap[rows], np.int64), plain(tables.strip_table[rows], np.int64),
+        plain(tables.strip_mix[rows]), plain(lay.strip_chord_m[rows]),
+        plain(lay.strip_width_m[rows]), plain(lay.strip_hinge_cos[rows]),
+        float(tables.viscosity_m2s),
     )
+    made = _Prepared(lay, fixed)
     tables._prepared.append(made)
     return made
-
-
-def _read_table(
-    tables: FlapTables, table: int, cl: NDArray[np.float64], log_re: NDArray[np.float64],
-    flap: NDArray[np.float64],
-) -> tuple[NDArray[np.float64], NDArray[np.bool_]]:
-    """`c_h` and the causes `(4, n)` (rows in the order of `HINGE_CAUSES`) of one table for the
-    strips `cl`, `log_re` (`log10 Re`) and `flap` (rad), three arrays of one shape `(n,)`.
-
-    The value is the rule of `drag_tables.read_branch` (same operations in the same order, so
-    the same bits): the axis position `x`, `y` clipped to the table, the four cells around it
-    (`node_cell`), each cell read at the lift coefficient of the strip clamped to its own ends and
-    linear between its `CL_NODES` values, then the bilinear weights. The causes are made in the
-    same pass, from the cells with a weight above zero: the lift coefficient outside `cl_low`,
-    `cl_high` of a cell, a `borrowed` cell; and `flap` or `log_re` outside its axis
-    (`flap_section_moments`, step 3).
-
-    It is a second function because `read_branch` also gives the two ends `cl_low` and `cl_high`
-    that the host does not use, it loops over the four cells with many small array calls, and the
-    causes need a second pass over the same cells. This function takes the four cells as one
-    array of 4 rows (a call of the build, for the step time of `advance`).
-    """
-    n_re, n_flap = int(tables.n_re[table]), int(tables.n_flap[table])
-    log_re0, dlog_re = float(tables.log_re0[table]), float(tables.dlog_re[table])
-    flap0, dflap = float(tables.flap0[table]), float(tables.dflap[table])
-    cl_low, cl_high, ch = tables.cl_low[table], tables.cl_high[table], tables.ch[table]
-    borrowed = tables.borrowed[table]
-    x = np.clip((flap - flap0) / dflap, 0.0, n_flap - 1)
-    y = np.clip((log_re - log_re0) / dlog_re, 0.0, n_re - 1)
-    if n_flap == 1:
-        x = np.zeros_like(x)
-    f0, f1, wf = node_cell(x, n_flap)
-    r0, r1, wr = node_cell(y, n_re)
-    # The four cells around the strip, one row each: (flap node, Reynolds node) in the order
-    # of `read_branch` (the sums below add in that order, so they give the same bits).
-    f, r = np.stack((f0, f0, f1, f1)), np.stack((r0, r1, r0, r1))
-    weight = np.stack((1.0 - wf, 1.0 - wf, wf, wf)) * np.stack((1.0 - wr, wr, 1.0 - wr, wr))
-    lo, hi = cl_low[f, r], cl_high[f, r]
-    span = hi - lo
-    # A lift coefficient that is not a number reads node 0 and gives a value that is not a number.
-    not_number = np.isnan(cl)
-    fraction = np.where(span > 0.0, (cl - lo) / np.where(span > 0.0, span, 1.0), 0.0)
-    z = np.clip(np.where(not_number, 0.0, fraction), 0.0, 1.0) * (CL_NODES - 1)
-    j0 = np.minimum(np.floor(z).astype(np.intp), CL_NODES - 2)
-    wz = z - j0
-    node = weight * (ch[f, r, j0] * (1.0 - wz) + ch[f, r, j0 + 1] * wz)
-    value = 0.0 + node[0] + node[1] + node[2] + node[3]
-    weighted = weight > 0.0
-    causes = np.stack((
-        (weighted & ((cl < lo) | (cl > hi))).any(axis=0),
-        (weighted & borrowed[f, r]).any(axis=0),
-        (flap < flap0) | (flap > flap0 + dflap * (n_flap - 1)),
-        (log_re < log_re0) | (log_re > log_re0 + dlog_re * (n_re - 1)),
-    ))
-    if not_number.any():
-        value = np.where(not_number, np.nan, value)
-    return value, causes
-
-
-def _read_strips(
-    tables: FlapTables, prep: _Prepared, cl: NDArray[np.float64], speed: NDArray[np.float64],
-    flap: NDArray[np.float64],
-) -> tuple[NDArray[np.float64], NDArray[np.bool_]]:
-    """`ch` and the causes `(4, n)` of the strips with a flap (`prep.rows`) for one step; the
-    arguments are the values of those strips.
-
-    `_read_table` reads each of the four cells at the lift coefficient of the strip itself,
-    clamped to the ends of that cell (`cl_low[f, r]`, `cl_high[f, r]`), and mixes the cell values
-    in the flap angle and in `log10 Re`. The causes look at the same cells, in each table with
-    a weight above zero. A strip whose two tables are one table reads it one time."""
-    log_re = np.log10(np.maximum(speed * prep.chord / tables.viscosity_m2s, 1e-300))
-    first = np.zeros(cl.shape)
-    second = np.zeros(cl.shape)
-    edge = np.zeros((len(HINGE_CAUSES), *cl.shape), dtype=bool)
-    for sel, t0, t1 in prep.groups:
-        part = slice(None) if sel is None else sel
-        args = (cl[part], log_re[part], flap[part])
-        value0, used0 = _read_table(tables, t0, *args)
-        value1, used1 = (value0, used0) if t1 == t0 else _read_table(tables, t1, *args)
-        first[part], second[part] = value0, value1
-        edge[:, part] = (used0 & prep.first_weight[part]) | (used1 & prep.second_weight[part])
-    return prep.rest * first + prep.mix * second, edge
 
 
 def flap_section_moments(
@@ -440,31 +356,18 @@ def flap_section_moments(
             f"{len(lay.strip_part)} strips: give the section drag of one step",
             data={"shape": cl.shape, "strips": len(lay.strip_part)},
         )
-    prep = _prepare(tables, lay)
-    rows = prep.rows
-    speed_r = speed[rows]
-    moving = speed_r > 0.0
-    # A strip with no speed has no moment, whatever its lift coefficient holds. A speed that is
-    # not a number is not moving: the reading gets 0 (an index needs a number), the moment
-    # below gets the speed itself and is not a number.
-    cl_r = np.where(moving, cl[rows], 0.0)
-    value, causes = _read_strips(tables, prep, cl_r, np.where(moving, speed_r, 0.0),
-                                 flap[prep.flap])
-    ch = np.where(moving, value, np.where(np.isnan(speed_r), np.nan, 0.0))
-    width = prep.width
-    if wet is not None:
-        width = width * np.asarray(wet, dtype=np.float64)[rows]
-    moment = 0.5 * float(density_kgm3) * speed_r**2 * prep.chord**2 * width * ch * prep.hinge_cos
-    flap_nm = np.bincount(prep.flap, weights=moment, minlength=len(lay.flap_signals))
-    strip_ch = np.zeros(cl.shape)
-    strip_ch[rows] = ch
-    strip_causes = np.zeros((len(cl), len(HINGE_CAUSES)), dtype=bool)
-    strip_causes[rows] = (causes & moving).T
+    from hydrosandbox.kernels import hinge_moments
+
+    share = np.ones(cl.shape) if wet is None else np.array(wet, dtype=np.float64)
+    flap_nm, strip_ch = np.zeros(len(flap)), np.zeros(cl.shape)
+    causes = np.zeros((len(cl), len(HINGE_CAUSES)), dtype=np.bool_)
+    hinge_moments(*_prepare(tables, lay).fixed, np.array(cl), np.array(speed), np.array(flap),
+                  share, float(density_kgm3), flap_nm, strip_ch, causes)
     return FlapMoments(
         read_only(flap_nm, np.float64),
         read_only(strip_ch, np.float64),
-        read_only(strip_causes.any(axis=1), np.bool_),
-        read_only(strip_causes, np.bool_),
+        read_only(causes.any(axis=1), np.bool_),
+        read_only(causes, np.bool_),
     )
 
 

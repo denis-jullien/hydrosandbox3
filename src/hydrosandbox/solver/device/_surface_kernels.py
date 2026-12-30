@@ -252,17 +252,6 @@ def shift_lead(
         out[s, g] = point
 
 
-@wp.kernel
-def put_count(
-    on_plane: wp.array(dtype=wp.int32),
-    offset: int,
-    out: wp.array(dtype=wp.float32),
-):
-    """One thread: `out[offset]` gets the count of the wake nodes put on the plane (an integer,
-    exact in fp32 up to 2^24)."""
-    out[offset] = wp.float32(on_plane[0])
-
-
 # The cut at the calm-water plane (free-surface design 5.3, `reference.cut`; `surface` module
 # docstring). fp64 for the depths, the waterline and the laid-out nodes; fp32 for the outputs.
 

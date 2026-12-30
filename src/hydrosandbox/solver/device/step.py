@@ -48,8 +48,14 @@ the launches of one march step in one graph, in the order of `step.step`:
     the flag is 0 (section 6, rule 13). The start corners of the state are `FreeWake.lead` with
     the free wake, else `StepPatch.lead`. With part B, `lift.launch_coupling_out` before the
     pack writes the `5 S + 1` values of part B into the packed output (`D`, `alpha_e`, `low`,
-    `high`, the flag `past` (S, each) and the residual; `lift.coupling_values`), and `D` into the
-    state (with no fault).
+    `high`, the flag `past` (S, each) and the residual; `lift.coupling_values`); the commit puts
+    `D` into the state too.
+
+The step is two graphs that run one after the other (step time 3, 2026-12-30). The first one, the
+loads: 1 to 9a, then the packed output and its copy to the host. The second one, the wake: 10 and
+the commit, with the fault flag and the count of the nodes on the plane in two pinned values of
+their own. No load of a step reads 10, so `finish(pending, wake=False)` gives the loads when the
+first graph is done, and the host works while the second one runs ("the early finish").
 
 The negative image of the calm-water plane (free-surface design 5.1, 5.2, 5.7 and 7; only with
 `FlowSettings.free_surface` not `"none"`): `start` and `captive` take the pose of the step
@@ -57,7 +63,7 @@ The negative image of the calm-water plane (free-surface design 5.1, 5.2, 5.7 an
 then has `surface.launch_mirror` after 1, the image of the bound rings after 4
 (`surface.launch_image_matrix`) and of the patch columns, and the image in each sum of 5, 8 and
 10 (`surface` module docstring); 10 moves the free nodes with the rule of design 5.7 and puts
-their count into the packed output (`surface.launch_put_count`), and `finish` gives the line
+their count goes to the host beside the fault of the wake, and `finish` gives the line
 `solver.surface.WAKE_ON_PLANE`. With `"none"` the graph has none of these launches.
 
 The cut of the lifting parts at the plane (free-surface design 5.3, `surface` module docstring;
@@ -201,6 +207,17 @@ values (`D`, `alpha_e`, `low`, `high`, the flag `past` (S, each) and the residua
 residual of the solve and the flags. Between the two halves the host can do
 other work. `step` is `finish(start(...))`.
 
+The early finish does not know what the wake phase of its step found. The next `start` of the
+engine waits for that phase before it launches (`DeviceEngine._settle`), and the state keeps the
+two values (`DeviceState.wake_fault`, `DeviceState.on_plane`):
+
+- a fault of the wake (3): the step did not go into the device state, and its loads, which are
+  finite, went to the caller. The next `start` of the state launches nothing and gives that fault;
+- the count of the nodes on the plane: its line comes with the health lines of the next step.
+
+So these two come one step late, and those of the last step of a flight do not come. `step` and
+`march` wait for the two graphs, and give them in their own step.
+
 One step at a time is pending on an engine: the graph copies the pinned inputs when it runs,
 so the host must not write them again before `finish`. While a step is pending, `start`,
 `captive`, `copy_state`, `state_values`, `host_state` and `fields` raise `RuntimeError`.
@@ -258,6 +275,7 @@ from hydrosandbox.solver.device._step_kernels import (
     WAKE_FULL,
     circulation_rate,
     commit,
+    commit_incidence,
     find_fault,
     hold_on_band,
     pack,
@@ -339,7 +357,6 @@ from hydrosandbox.solver.device.surface import (
     launch_dry_matrix,
     launch_image_matrix,
     launch_mirror,
-    launch_put_count,
     launch_wave_counts,
     launch_wave_right,
     surface_arrays,
@@ -407,6 +424,8 @@ JUNCTION_PATCH_SIGN_KIND = Kind("junction_patch_sign")
 FAULTS = ("gamma", "the loads", "the wake")
 """The `what` of the fault line of the device fault flag 1 to 3 (`_step_kernels.find_fault`,
 `_step_kernels.merge_wake_fault`; `reference.step.not_a_number_line`)."""
+WAKE_FAULT = 3
+"""The fault flag of the wake (`FAULTS`)."""
 
 OUTPUT_VALUES = 5
 """The last values of the packed output: the residual, the fault, the two wake flags and the
@@ -532,6 +551,9 @@ class DeviceState:
       made, read-only, or None (with a preconditioner, the device then makes each block again
       at the next step). The three values travel together: in a copy, in the host form and when
       the engine puts the preconditioner of this state on the device.
+    - `wake_fault`, `on_plane`: what the wake phase of the last step found, when the caller took
+      its loads early (module docstring, "the early finish"): True for a wake that is not finite,
+      and the count of the nodes put on the plane. The next step of the state gives them.
 
     Make one with `DeviceEngine.new_state`. A state goes on only with the engine that made it
     (not checked). A step with a fault changes nothing of the state.
@@ -552,6 +574,8 @@ class DeviceState:
         self.preconditioner = preconditioner
         self.preconditioned_at = preconditioned_at
         self.preconditioner_dry = preconditioner_dry
+        self.wake_fault = False
+        self.on_plane = 0
 
     def copy(self) -> DeviceState:
         """A new state with new device arrays that hold the values of this one, and a copy of
@@ -915,12 +939,6 @@ class DeviceEngine:
             self._blocks = make_block_inverse(layout.ring_group, len(layout.group_frames), device)
             self._blocks_offset = self._flags
             self._flags += self._blocks.groups
-        # The count of the free nodes put on the plane (design 5.7): one value, only with the
-        # image and the free wake, before the moments of the flaps.
-        self._plane_offset: int | None = None
-        if self._surface is not None and self._free is not None:
-            self._plane_offset = self._flags
-            self._flags += 1
         # The counts of the wave part (design 5.5): two values, only with "wave".
         self._wave_offset = -1
         if self._wave is not None:
@@ -940,6 +958,16 @@ class DeviceEngine:
         self._out_host = wp.zeros(self._out.shape[0], dtype=wp.float32, device="cpu",
                                   pinned=True)
         self._out_values = self._out_host.numpy()
+        # What the wake phase found, for the host: the fault flag after it, and the count of the
+        # free nodes put on the plane (design 5.7; only with the image and the free wake).
+        self._wake_fault_host = wp.zeros(1, dtype=wp.int32, device="cpu", pinned=True)
+        self._on_plane_host = wp.zeros(1, dtype=wp.int32, device="cpu", pinned=True)
+        self._wake_fault_value = self._wake_fault_host.numpy()
+        self._on_plane_value = self._on_plane_host.numpy()
+        # The device passes this event when the loads of a step are on the host.
+        self._loads_done = wp.Event(device)
+        # The state whose last step ended with the early finish, until `_settle`.
+        self._unsettled: DeviceState | None = None
         # The step that `start` began and `finish` did not end (one at a time).
         self._pending: DevicePending | None = None
         self._resident_arrays = self._new_arrays()
@@ -948,22 +976,19 @@ class DeviceEngine:
         self._commit_size = max(self.capacity * dl.strips, rings, dl.strips, form.triangles, 1)
         self._captive = captive_arrays(layout, settings, straight_wake_m, dl, device,
                                        cut=self._cut is not None, wave=self._wave is not None)
-        self._graph = None
-        # The graph of a step with a sea: captured at the build, after the graph with no sea
+        # The two graphs of a step, the loads and the wake (module docstring), or None.
+        self._graph: tuple[Any, Any] | None = None
+        # Those of a step with a sea: captured at the build, after the graphs with no sea
         # (plan C, ruling C9). The arrays of the sea exist and hold zeros, and the capture reads
         # no value of a sea step. Always None with `graph` False.
-        self._sea_graph: Any = None
+        self._sea_graph: tuple[Any, Any] | None = None
         # The graphs of a ventilated step, with no sea and with a sea: captured by `capture_air`,
         # else at the first such step (`_run_graph`).
-        self._air_graphs: dict[bool, Any] = {}
+        self._air_graphs: dict[bool, tuple[Any, Any]] = {}
         self._captive_graphs: tuple[Any, Any, Any, Any] | None = None
         if graph:
-            with wp.ScopedCapture(device=device) as capture:
-                self._launch()
-            self._graph = capture.graph
-            with wp.ScopedCapture(device=device) as capture:
-                self._launch(sea=True)
-            self._sea_graph = capture.graph
+            self._graph = self._captured()
+            self._sea_graph = self._captured(sea=True)
             graphs = []
             for launch in self._captive_launches():
                 if launch is None:
@@ -1027,20 +1052,38 @@ class DeviceEngine:
                 f"DeviceEngine.{method}: a step is pending; give it to DeviceEngine.finish first "
                 "(one pending step for each engine)")
 
+    def _settle(self) -> None:
+        """After an early finish: wait for the wake phase and put what it found into its state
+        (module docstring)."""
+        state = self._unsettled
+        if state is None:
+            return
+        wp.synchronize_device(self._device)
+        state.wake_fault = bool(self._wake_fault_value[0])
+        state.on_plane = int(self._on_plane_value[0])
+        self._unsettled = None
+
+    def _settled(self, method: str) -> None:
+        """`_no_pending`, then `_settle`: before a method that reads a state."""
+        self._no_pending(method)
+        self._settle()
+
     def copy_state(self, state: DeviceState) -> DeviceState:
         """A copy of `state` (`DeviceState.copy`)."""
-        self._no_pending("copy_state")
+        self._settled("copy_state")
         arrays = self._new_arrays()
         self._current(state).copy_into(arrays)
-        return DeviceState(self, arrays, state.steps_done, state.no_wake_said, state.last_angles,
+        made = DeviceState(self, arrays, state.steps_done, state.no_wake_said, state.last_angles,
                            state.last_poses, state.preconditioner, state.preconditioned_at,
                            state.preconditioner_dry)
+        made.wake_fault, made.on_plane = state.wake_fault, state.on_plane
+        return made
 
     def state_values(self, state: DeviceState) -> dict[str, NDArray[Any]]:
         """Host copies of the device arrays of `state` (for a check): the wake buffer (corners,
         circulation, radii, live rows), the circulation, the start corners, the ring corners and
         the patch triangles."""
-        self._no_pending("state_values")
+        self._settled("state_values")
         return {name: array.numpy() for name, array in self._current(state).named()}
 
     def host_state(self, state: DeviceState) -> tuple[dict[str, NDArray[Any]], dict[str, Any]]:
@@ -1057,7 +1100,10 @@ class DeviceEngine:
         a preconditioner of None, one for a `preconditioned_at` of None and the names of its
         angles, and one for a `preconditioner_dry` of None. It reads the device; it does not
         change `state` and adds no operation to a step."""
-        self._no_pending("host_state")
+        self._settled("host_state")
+        if state.wake_fault:
+            raise RuntimeError("DeviceEngine.host_state: the last step of this state has a fault "
+                               "of the wake; it has no host form")
         arrays = self.state_values(state)
         signals = list(state.last_angles)
         arrays["last_angles"] = np.array([float(state.last_angles[s]) for s in signals],
@@ -1150,7 +1196,20 @@ class DeviceEngine:
     # The step.
 
     def _launch(self, sea: bool = False, air: bool = False) -> None:
-        """The launches of one march step (module docstring), with the state arrays of the
+        """The launches of one march step: the loads, then the wake (module docstring)."""
+        self._launch_loads(sea, air)
+        self._launch_wake(air)
+
+    def _captured(self, sea: bool = False, air: bool = False) -> tuple[Any, Any]:
+        """The two graphs of a step: `_launch_loads` and `_launch_wake`."""
+        with wp.ScopedCapture(device=self._device) as loads:
+            self._launch_loads(sea, air)
+        with wp.ScopedCapture(device=self._device) as wake:
+            self._launch_wake(air)
+        return loads.graph, wake.graph
+
+    def _launch_loads(self, sea: bool, air: bool) -> None:
+        """The launches of the first graph (module docstring), with the state arrays of the
         graph. `sea` True: the launches of a step with a sea (the sea graph); False: the
         launches with no sea. `air` True: those of a ventilated step (`ventilation`)."""
         dl, form, device, settings = self._step_dl, self._form, self._device, self._settings
@@ -1227,6 +1286,28 @@ class DeviceEngine:
             launch_drag(dl, inputs, solver.x, settings.density_kgm3, loads.tables, self._drag,
                         self._fault, self._out, self._wrench_values + 2 * self._strip_values,
                         device, sea=water)
+        if self._gate is not None:
+            # After the last launch of this graph that writes the fault flag (module docstring).
+            wp.launch(hold_on_band, dim=1, device=device,
+                      inputs=[solver.residual, self._gate, RESIDUAL_BAND], outputs=[self._fault])
+        if coupling is not None:
+            launch_coupling_out(dl, coupling, self._out, self._coupling_offset, device)
+        if vent is not None:
+            launch_air_out(dl, vent, self._out, self._air_offset, device)
+        wp.launch(pack, dim=self._out.shape[0], device=device,
+                  inputs=[loads.part_wrench, loads.strip_force, loads.strip_moment,
+                          loads.flap_moment, solver.residual, self._fault, wake.flags,
+                          patch.sign_flag, self._flags],
+                  outputs=[self._out])
+        wp.copy(self._out_host, self._out)
+
+    def _launch_wake(self, air: bool) -> None:
+        """The launches of the second graph (module docstring): the free wake and the commit. `air`
+        as in `_launch_loads`. A step with a fault runs them too: the commit then writes nothing."""
+        dl, form, device, settings = self._step_dl, self._form, self._device, self._settings
+        inputs, geometry, patch, wake = self._inputs, self._geometry, self._patch, self._wake
+        state, solver, segs, image = (self._resident_arrays, self._solver, self._segments,
+                                      self._surface)
         lead = patch.lead
         free = self._free
         if free is not None and settings.free_wake_m is not None:
@@ -1237,25 +1318,13 @@ class DeviceEngine:
                         settings.free_wake_m, settings.wake_core, device, image=image)
             launch_wake_fault(free, wake, self._fault, device)
             lead = free.lead
-            if image is not None and self._plane_offset is not None:
-                launch_put_count(image, self._out, self._plane_offset, device)
-        if self._gate is not None:
-            # After the last launch that writes the fault flag, before the commit of `D` and of
-            # the state (module docstring).
-            wp.launch(hold_on_band, dim=1, device=device,
-                      inputs=[solver.residual, self._gate, RESIDUAL_BAND], outputs=[self._fault])
-        if coupling is not None:
-            launch_coupling_out(dl, coupling, self._fault, self._out, self._coupling_offset,
-                                state.lift_incidence, device)
-        if vent is not None:
-            launch_air_out(dl, vent, self._fault, self._out, self._air_offset,
-                           state.lift_incidence, device)
-        wp.launch(pack, dim=self._out.shape[0], device=device,
-                  inputs=[loads.part_wrench, loads.strip_force, loads.strip_moment,
-                          loads.flap_moment, solver.residual, self._fault, wake.flags,
-                          patch.sign_flag, self._flags],
-                  outputs=[self._out])
-        wp.copy(self._out_host, self._out)
+            if image is not None:
+                wp.copy(self._on_plane_host, image.on_plane)
+        wp.copy(self._wake_fault_host, self._fault)
+        summed = self._air if air else self._coupling
+        if summed is not None:
+            wp.launch(commit_incidence, dim=dl.strips, device=device,
+                      inputs=[self._fault, summed.incidence], outputs=[state.lift_incidence])
         wp.launch(commit, dim=self._commit_size, device=device,
                   inputs=[self._fault, wake.corners, wake.gamma, wake.core, wake.live, solver.x,
                           lead, geometry.corners, patch.corners],
@@ -1367,6 +1436,13 @@ class DeviceEngine:
                                 or _same_place(state.preconditioned_at, pose, angles))
                 if self._wave is not None:
                     wave_low = write_wave_frame(self._wave, pose, values)
+            self._settle()
+            if state.wake_fault:
+                # The step before took its loads early, and its wake is not finite.
+                pending = DevicePending(state, time_s, False, {}, None, DeviceStepFault(
+                    time_s, (not_a_number_line(FAULTS[WAKE_FAULT - 1]),)))
+                self._pending = pending
+                return pending
             try:
                 self._load(state)
                 if air is not None and self._air is not None:
@@ -1383,7 +1459,8 @@ class DeviceEngine:
         self._pending = pending
         return pending
 
-    def finish(self, pending: DevicePending) -> DeviceStepOutput | DeviceStepFault:
+    def finish(self, pending: DevicePending, *, wake: bool = True
+               ) -> DeviceStepOutput | DeviceStepFault:
         """The second half of the step `pending` of `start`: wait for the device, read the
         output and give it. A circulation, a load or (with the free wake) a moved wake node
         that is not finite gives `DeviceStepFault` (the device state is not written). A step
@@ -1396,7 +1473,10 @@ class DeviceEngine:
         docstring). When the device made a block (in either run) and the step has no fault, the
         state gets the preconditioner and the dry set of the device, made at the pose and the
         angles of the step. With a fault the state does not change. On an exception after the
-        graph ran, the engine forgets which preconditioner the device holds, and raises."""
+        graph ran, the engine forgets which preconditioner the device holds, and raises.
+
+        `wake` False: the early finish (module docstring). It waits for the loads and not for the
+        wake phase, and what that phase finds comes with the next step of the state."""
         if self._pending is None or pending is not self._pending:
             raise RuntimeError(
                 "DeviceEngine.finish: this step is not pending on this engine (no start, or a "
@@ -1405,7 +1485,7 @@ class DeviceEngine:
         if pending.fault is not None:
             return pending.fault
         try:
-            return self._end(pending)
+            return self._end(pending, wake)
         except BaseException:
             # The step did not end with the read-back into its state: the device can hold blocks
             # and a dry set that are not those of a state (rule 3 of the design, also for an
@@ -1413,12 +1493,12 @@ class DeviceEngine:
             self._preconditioner = None
             raise
 
-    def _end(self, pending: DevicePending) -> DeviceStepOutput | DeviceStepFault:
+    def _end(self, pending: DevicePending, wake: bool) -> DeviceStepOutput | DeviceStepFault:
         """The body of `finish` for a step whose graph ran (`finish` docstring)."""
         settings, state, time_s = self._settings, pending.state, pending.time_s
         # The copy to the pinned host array does not wait for the host: wait here. Then
         # `astype` makes a new array.
-        wp.synchronize_device(self._device)
+        self._wait(wake)
         out = self._out_values.astype(np.float64)
         preconditioner, preconditioned_at = pending.preconditioner, pending.preconditioned_at
         preconditioner_dry = pending.preconditioner_dry
@@ -1426,7 +1506,7 @@ class DeviceEngine:
         blocks_made = self._blocks_made(out)
         rebuilt = int(out[self._flags + FAULT]) == HOLD
         if rebuilt:
-            self._run_again(pending)
+            self._run_again(pending, wake)
             out = self._out_values.astype(np.float64)
             blocks_made += self._blocks_made(out)
         after = out[self._flags:]
@@ -1435,6 +1515,11 @@ class DeviceEngine:
         if fault == HOLD:
             raise RuntimeError("DeviceEngine.finish: the second run of a step held again (a "
                                "fault of the code: the gate is open in that run)")
+        # The count of the last step, when that one ended early, and with `wake` that of this one.
+        on_plane, state.on_plane = state.on_plane, 0
+        if wake:
+            fault = fault or int(self._wake_fault_value[0])
+            on_plane = max(on_plane, int(self._on_plane_value[0]))
         no_wake = bool(after[NO_WAKE])
         lift_incidence, lift_residual, lift_stall = self._unpack_coupling(out)
         air_margin = None
@@ -1442,7 +1527,6 @@ class DeviceEngine:
             lift_incidence, air_margin = (
                 read_only(row, np.float64) for row in
                 out[self._air_offset: self._air_offset + air_values(self._dl)].reshape(2, -1))
-        on_plane = 0 if self._plane_offset is None else int(out[self._plane_offset])
         cut_lines, strip_wet = self._unpack_cut(out, self._cut_offset)
         health = step_health(
             settings, self.capacity, forward=pending.forward, no_wake=no_wake,
@@ -1458,6 +1542,8 @@ class DeviceEngine:
                 self._preconditioner = None
             return DeviceStepFault(time_s, health)
         state.steps_done += 1
+        if not wake:
+            self._unsettled = state
         if blocks_made and self._blocks is not None and pending.pose is not None:
             # The device made blocks of this step: the state gets the preconditioner and the dry
             # set of the device (a read of 4 R^2 + 4 R bytes, only on such a step).
@@ -1547,22 +1633,35 @@ class DeviceEngine:
             self._gate_open = open_
 
     def _run_graph(self, sea: bool = False, air: bool = False) -> None:
-        """Launch the graph of the step (or the same launches one by one with no graph). `sea`
-        True: the sea graph (captured at the build, as the graph with no sea). `air` True: the
-        graph of a ventilated step, captured here when `capture_air` did not."""
-        if self._graph is None:
-            self._launch(sea=sea, air=air)
-        elif air:
+        """Launch the two graphs of the step, with the event of the loads between them (or the
+        same launches one by one with no graph). `sea` True: the graphs with a sea (captured at
+        the build, as those with no sea). `air` True: those of a ventilated step, captured here
+        when `capture_air` did not."""
+        stream = wp.get_stream(self._device)
+        graphs = self._sea_graph if sea else self._graph
+        if graphs is None:
+            self._launch_loads(sea, air)
+            stream.record_event(self._loads_done)
+            self._launch_wake(air)
+            return
+        if air:
             self._capture_air(sea)
-            wp.capture_launch(self._air_graphs[sea])
+            graphs = self._air_graphs[sea]
+        loads, wake = graphs
+        wp.capture_launch(loads)
+        stream.record_event(self._loads_done)
+        wp.capture_launch(wake)
+
+    def _wait(self, wake: bool) -> None:
+        """Wait for the two graphs of the step, or with `wake` False for the first one."""
+        if wake:
+            wp.synchronize_device(self._device)
         else:
-            wp.capture_launch(self._sea_graph if sea else self._graph)
+            wp.synchronize_event(self._loads_done)
 
     def _capture_air(self, sea: bool) -> None:
         if sea not in self._air_graphs:
-            with wp.ScopedCapture(device=self._device) as capture:
-                self._launch(sea=sea, air=True)
-            self._air_graphs[sea] = capture.graph
+            self._air_graphs[sea] = self._captured(sea, air=True)
 
     def capture_air(self) -> None:
         """Capture the graphs of a ventilated step, with no sea and with a sea, and compile their
@@ -1572,7 +1671,7 @@ class DeviceEngine:
             for sea in (False, True):
                 self._capture_air(sea)
 
-    def _run_again(self, pending: DevicePending) -> None:
+    def _run_again(self, pending: DevicePending, wake: bool) -> None:
         """The step `pending` that the graph held (module docstring): set the force flag (the
         device makes each block of the preconditioner again from the matrix of the step), open
         the gate, run the graph again on the same state and inputs, wait for the device, and
@@ -1586,7 +1685,7 @@ class DeviceEngine:
             blocks.force.fill_(1)
             self._open_gate(True)
             self._run_graph(pending.sea, pending.air)
-            wp.synchronize_device(self._device)
+            self._wait(wake)
         finally:
             # Also when the second run raises: a later step must not make each block again.
             blocks.force.fill_(0)
@@ -1645,7 +1744,7 @@ class DeviceEngine:
 
     def fields(self, state: DeviceState) -> DeviceFields:
         """The fields of the last valid step of `state` (`DeviceFields`), host fp64."""
-        self._no_pending("fields")
+        self._settled("fields")
         arrays = self._current(state)
         rings = int(arrays.wake.live.numpy()[0]) * self._dl.strips
         return _fields(arrays.corners.numpy(), arrays.gamma.numpy(),
@@ -1705,8 +1804,7 @@ class DeviceEngine:
                                  self._drag, self._fault, device, image=self._surface, cut=cut,
                                  wave=wave)
             if coupling is not None:
-                launch_coupling_out(dl, coupling, self._fault, arrays.out, arrays.coupling_offset,
-                                    None, device)
+                launch_coupling_out(dl, coupling, arrays.out, arrays.coupling_offset, device)
 
         return (None if cut is None else matrix), first, again, last
 
@@ -1734,7 +1832,7 @@ class DeviceEngine:
         before it. A matrix that `numpy.linalg.inv` refuses (singular) or that is not finite,
         or whose inverse is not finite after the cast to fp32, gives the identity (no
         preconditioner; no source: the residual line then says how far the solve is)."""
-        self._no_pending("captive")
+        self._settled("captive")
         surface = self._surface_values(pose, "DeviceEngine.captive")
         values = np.asarray(nu, dtype=np.float64)
         if values.shape != (6,):

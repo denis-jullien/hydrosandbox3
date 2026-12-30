@@ -76,6 +76,11 @@ notes of the simulator come as they are. `Outputs.health` makes the texts when i
 fault (`Kind.fault`) is one record of its own; the engine lines of that step are records beside
 it, not words in its text. A state with a fault keeps that record (`State._faulted`).
 
+The GPU engine gives the loads of a step before its free wake has moved (`WarpEngine.finish`), and
+the host updates the body in that time. So two lines come with the step after theirs: the count of
+the wake nodes put on the plane (`WAKE_ON_PLANE_KIND`) and the fault of a wake that is not finite.
+Those of the last step of a flight do not come. The body then made one more step, with finite loads.
+
 A step in a sea (sea design 5.3, 5.6 and 6.3; plan C of stage 6, rulings C1, C6, C7): a call
 with a sea makes one sea step after the checks of item 1 (a call that makes no step makes no
 sea step) and before the `start` of item 4; nothing is written to the state before it.

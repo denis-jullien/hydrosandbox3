@@ -372,11 +372,13 @@ def body_update(
         + inertia @ accel_before
         - (mass @ nu + relative_now - momentum_before) / dt_s
     )
+    if not held:
+        accel = np.linalg.solve(system, rhs)
+        return BodyStep(accel, nu + dt_s * accel, np.zeros(6))
     free = [index for index in range(6) if index not in held]
     accel = np.zeros(6)
     if free:
         accel[free] = np.linalg.solve(system[np.ix_(free, free)], rhs[free])
     held_wrench = np.zeros(6)
-    if held:
-        held_wrench[list(held)] = (system @ accel - rhs)[list(held)]
+    held_wrench[list(held)] = (system @ accel - rhs)[list(held)]
     return BodyStep(accel, nu + dt_s * accel, held_wrench)

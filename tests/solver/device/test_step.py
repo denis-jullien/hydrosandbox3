@@ -24,6 +24,7 @@ from numpy.typing import NDArray
 from oracle import stored
 
 import hydrosandbox as hs
+import hydrosandbox.solver.device.step as step_module
 from hydrosandbox.case.cases import SineGust
 from hydrosandbox.handles import Signal
 from hydrosandbox.health import HealthLine, texts
@@ -608,6 +609,49 @@ def test_a_fault_leaves_the_state_of_the_free_wake_as_it_was(gpu):
     straight = march_of(fixed, inputs)
     assert straight.fields.wake_corners.shape == after.fields.wake_corners.shape
     assert not np.array_equal(straight.fields.wake_corners, after.fields.wake_corners)
+
+
+@pytest.mark.gpu
+def test_a_wake_that_is_not_finite_after_an_early_finish_is_the_fault_of_the_next_step(
+    gpu, monkeypatch
+):
+    # The free wake phase gets a start corner that is not a number, so the wake of the step is not
+    # finite and its loads are (an engine with no graph, so that the launch can be another one). `step` gives the fault in the step. After the early finish the
+    # caller has the loads, and the next `start` launches nothing and gives the fault. In each case
+    # the device state keeps the values of before the step.
+    _, mesh, lay, _ = craft("boat")
+    engine = DeviceEngine(lay, settings_of(RUNS["boat free"]), mesh.solve.speed_range_ms[0],
+                          mesh.solve.reference_speed_ms, gpu, straight_wake_m=1.0, graph=False)
+    inputs = boat_inputs(8)
+    state = engine.new_state()
+    march_of(engine, inputs[:6], state)
+    saved, early = state.copy(), state.copy()
+    nu, angles = inputs[6]
+    launch_free = step_module.launch_free
+
+    def broken(dl, form, free, *args, **kwargs):
+        launch_free(dl, form, free, *args, **kwargs)
+        free.lead.fill_(math.nan)
+
+    monkeypatch.setattr(step_module, "launch_free", broken)
+    whole = engine.step(state, nu, angles)
+    out = engine.finish(engine.start(early, nu, angles), wake=False)
+    assert early.steps_done == 7
+    late = engine.finish(engine.start(early, nu, angles), wake=False)
+    monkeypatch.undo()
+    assert isinstance(whole, DeviceStepFault) and isinstance(late, DeviceStepFault)
+    assert faults(whole.health_lines) == faults(late.health_lines) == not_a_number("the wake")
+    assert isinstance(out, DeviceStepOutput) and np.all(np.isfinite(out.part_wrench))
+    assert faults(out.health_lines) == []
+    same_state(engine, state, saved)
+    for name, values in engine.state_values(saved).items():
+        assert engine.state_values(early)[name].tobytes() == values.tobytes(), name
+    # A copy keeps the fault, and a state with it has no host form.
+    assert early.copy().wake_fault and not saved.wake_fault
+    with pytest.raises(RuntimeError, match="fault of the wake"):
+        engine.host_state(early)
+    # The engine goes on with another state.
+    assert isinstance(engine.step(saved, nu, angles), DeviceStepOutput)
 
 
 # The free wake (design 19.31, test 8).

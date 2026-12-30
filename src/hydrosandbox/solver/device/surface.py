@@ -21,7 +21,7 @@ real point, and has no own segments (as in `reference.loads`).
 The free wake nodes exist only in the free wake phase: `free.launch_free` writes their mirror
 points after the list of the active nodes, and with the image moves them with the rule of design
 5.7 (`plane_shift`: a node that ends above the plane goes on the plane and is counted). The
-count `SurfaceArrays.on_plane` goes into the packed output of the step.
+count `SurfaceArrays.on_plane` goes to the host with the fault of the wake.
 
 The cut of the lifting parts at the plane (design 5.3 as amended on 2026-12-08, the twin of
 `reference.cut`; stage 5 plan task 5). `launch_cut` runs first in the step and in the captive
@@ -102,7 +102,6 @@ from hydrosandbox.solver.device._surface_kernels import (
     influence_image,
     mirror_listed,
     mirror_points,
-    put_count,
     wave_columns,
     wave_counts,
     wave_middle,
@@ -194,12 +193,6 @@ def launch_image_matrix(dl: DeviceLayout, geometry: StepGeometry, image: Surface
                          f"{(rings, rings)}")
     wp.launch(influence_image, dim=(rings, rings), device=device,
               inputs=[image.collocation, image.normals, geometry.corners], outputs=[matrix])
-
-
-def launch_put_count(image: SurfaceArrays, out: wp.array, offset: int, device: Any) -> None:
-    """`out[offset]` gets the count of the free wake nodes put on the plane in the step."""
-    wp.launch(put_count, dim=1, device=device, inputs=[image.on_plane, int(offset)],
-              outputs=[out])
 
 
 def surface_values(pose: Pose | None) -> NDArray[np.float64]:

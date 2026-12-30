@@ -45,8 +45,8 @@ B):
    the lift-corrections plan: `alpha_e`, the limits of `StripLift.attached_rad` and the flag,
    so that `sim.validity.DragCheck` reads no table on the host at a step);
 4. `launch_coupling_out`: `D`, the stall test and the residual into the packed output (the
-   host reads them with the other values of the step, no other read), and in a march step `D`
-   into the state when the step has no fault.
+   host reads them with the other values of the step, no other read). The commit of a march step
+   puts `D` into the state when the step has no fault.
 
 The count of passes is fixed at build: the graph has the launches of each pass one after the
 other, with no branch on a device value and no read of the host.
@@ -383,14 +383,11 @@ def launch_coupling_pass(dl: DeviceLayout, inputs: StepInputs, lift_dev: LiftTab
         )
 
 
-def launch_coupling_out(dl: DeviceLayout, coupling: CouplingArrays, fault: wp.array,
-                        out: wp.array, offset: int, state_incidence: wp.array | None,
+def launch_coupling_out(dl: DeviceLayout, coupling: CouplingArrays, out: wp.array, offset: int,
                         device: Any) -> None:
     """Step 4 of part B (module docstring): `D`, the stall test (S, each) and the residual into
-    `out` from `out[offset]` (`coupling_values`). With `state_incidence` (a march step) `D`
-    also goes into it when `fault[0]` is 0; None (a captive case) writes no state."""
-    commit = state_incidence is not None
+    `out` from `out[offset]` (`coupling_values`)."""
     wp.launch(coupling_out, dim=coupling_values(dl), device=device,
-              inputs=[fault, coupling.incidence, coupling.effective, coupling.low, coupling.high,
-                      coupling.past, coupling.residual, offset, int(commit)],
-              outputs=[out, coupling.incidence if state_incidence is None else state_incidence])
+              inputs=[coupling.incidence, coupling.effective, coupling.low, coupling.high,
+                      coupling.past, coupling.residual, offset],
+              outputs=[out])

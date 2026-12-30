@@ -51,6 +51,7 @@ shallower than the floor). A table read outside the range of the table is clampe
 
 from __future__ import annotations
 
+import math
 from collections.abc import MutableMapping
 from dataclasses import dataclass
 from typing import NamedTuple
@@ -58,6 +59,7 @@ from typing import NamedTuple
 import numpy as np
 from numpy.typing import NDArray
 
+from hydrosandbox._cross import cross
 from hydrosandbox.health import HealthLine, Kind
 from hydrosandbox.solver import wave_table
 from hydrosandbox.solver.layout import Geometry, Layout
@@ -182,7 +184,7 @@ def wave_frame(pose: Pose, nu: NDArray[np.float64], min_speed_ms: float
     n = np.asarray(pose.down, dtype=np.float64)
     onset = -np.asarray(nu[:3], dtype=np.float64)
     flat = onset - (onset @ n) * n
-    speed = float(np.linalg.norm(flat))
+    speed = math.sqrt(float(flat @ flat))
     if speed > _FRAME_FLOOR_MS:
         x = flat / speed
     else:
@@ -191,7 +193,7 @@ def wave_frame(pose: Pose, nu: NDArray[np.float64], min_speed_ms: float
             x = np.array([0.0, 1.0, 0.0]) - n[1] * n
         x = x / np.linalg.norm(x)
     z = -n
-    frame = np.stack((x, np.cross(z, x), z))
+    frame = np.array((x, cross(z, x), z))
     line = None
     if speed < min_speed_ms:
         speed = min_speed_ms

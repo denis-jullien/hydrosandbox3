@@ -9,7 +9,7 @@ air. The launches of a ventilated step:
 1. `launch_air_start`: the corrections `D` of the state into the right side of part A.
 2. `AIR_PASSES` times `launch_air_pass` with `apply` True and a solve, then one with `apply`
    False.
-3. `launch_air_out`: `D` and the margin into the packed output, `D` into the state.
+3. `launch_air_out`: `D` and the margin into the packed output.
 
 With part B (`StripLift.mode` `"coupled"`) the wet lift of each pass is the read of its tables
 (`lift.launch_coupling_pass` with `apply` False), and `D` is `CouplingArrays.incidence`.
@@ -130,9 +130,9 @@ def launch_air_pass(dl: DeviceLayout, inputs: StepInputs, lift_dev: LiftTables,
                   outputs=[coupling.residual])
 
 
-def launch_air_out(dl: DeviceLayout, arrays: AirArrays, fault: wp.array, out: wp.array,
-                   offset: int, state_incidence: wp.array, device: Any) -> None:
+def launch_air_out(dl: DeviceLayout, arrays: AirArrays, out: wp.array, offset: int,
+                   device: Any) -> None:
     """Item 3 (module docstring)."""
     wp.launch(air_out, dim=air_values(dl), device=device,
-              inputs=[fault, arrays.incidence, arrays.margin, offset],
-              outputs=[out, state_incidence])
+              inputs=[arrays.incidence, arrays.margin, offset],
+              outputs=[out])

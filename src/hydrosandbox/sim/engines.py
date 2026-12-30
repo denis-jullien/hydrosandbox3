@@ -699,14 +699,22 @@ class WarpEngine:
 
     def finish(self, pending: PendingStep) -> EngineStep:
         """The second half of the step `pending` of `start` (`DeviceEngine.finish`): wait for
-        the device and read the output. A step that is done writes `state`. A step with a fault
+        the loads and read them. A step that is done writes `state`. A step with a fault
         leaves it as it was and gives no wrench. A step that is not pending on this engine gives
-        `RuntimeError`."""
+        `RuntimeError`.
+
+        This is the early finish of the device: the free wake still moves when the caller gets
+        the loads. A wake that is not finite, and the count of the wake nodes put on the plane,
+        come with the next step of `state` (module docstring of `solver.device.step`). `step`
+        waits for all of it."""
+        return self._finish(pending, wake=False)
+
+    def _finish(self, pending: PendingStep, wake: bool) -> EngineStep:
         from hydrosandbox.solver.device.step import DeviceStepFault
 
         if self._engine.pending is None or pending.value is not self._engine.pending:
             raise _not_pending_error("WarpEngine")
-        out = self._engine.finish(pending.value)
+        out = self._engine.finish(pending.value, wake=wake)
         if isinstance(out, DeviceStepFault):
             return EngineStep(None, None, out.health_lines, None)
         return EngineStep(out.part_wrench, out.strip_force_n, out.health_lines, out.drag,
@@ -716,9 +724,9 @@ class WarpEngine:
     def step(self, state: Any, nu: NDArray[np.float64], angles: Mapping[Signal, float],
              water: Water) -> EngineStep:
         """One march step of `state` at `nu` (6,) and `angles` in the water `water` (as in
-        `start`): `finish(start(...))`. A step that is done writes `state`. A step with a fault
-        leaves it as it was and gives no wrench."""
-        return self.finish(self.start(state, nu, angles, water))
+        `start`), with the wait for the free wake. A step that is done writes `state`. A step with a
+        fault leaves it as it was and gives no wrench."""
+        return self._finish(self.start(state, nu, angles, water), wake=True)
 
     def copy_state(self, state: Any) -> Any:
         """A copy of `state`. A later step of one state does not change the other

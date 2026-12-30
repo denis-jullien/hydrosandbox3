@@ -259,6 +259,9 @@ NOT_STATE = {
         "wake_flags": "work data: each launch writes it before it reads it",
         "wake_capacity": "an int of the build (the solve ids)",
         "wake_strips": "an int of the layout",
+        "wake_fault": "True only after an early finish with a fault; `host_state` refuses it",
+        "on_plane": "a count for the health lines of the next step; a trim waits for its wake, so "
+                    "it is 0 there",
     },
 }
 """The items of a flow state of each engine that `host_state` does not hold, each with the

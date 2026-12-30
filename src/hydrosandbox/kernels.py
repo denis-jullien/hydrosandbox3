@@ -9,6 +9,8 @@ file could keep old machine code of it.
 - `clip_volume`: the volume of a loft below a plane (`mesh.loft.LoftClip.wet`).
 - `hull_load`, `hull_immersion`: the load of one hull over one step (`hull.forces`), with its
   factors `pile_up` and `side_drag_coefficient`.
+- `hinge_moments`: the moment of each flap from the section tables
+  (`solver.hinge.flap_section_moments`).
 
 The sensor modules keep the objects (`Sample`, the values, `DelayQueue`, `NoiseSource`, the
 statuses and the reasons) and give plain arrays and numbers to these functions:
@@ -62,9 +64,9 @@ import numpy as np
 from numba import njit, types
 from numba.extending import intrinsic
 
-__all__ = ["clip_volume", "echo_set", "hull_immersion", "hull_load", "imu_errors_into",
-           "nearest_water", "pile_up", "point_motion", "quaternion_xyzw", "radar_frame",
-           "radar_measure", "sea_heights", "sea_surface", "sea_velocities",
+__all__ = ["clip_volume", "echo_set", "hinge_moments", "hull_immersion", "hull_load",
+           "imu_errors_into", "nearest_water", "pile_up", "point_motion", "quaternion_xyzw",
+           "radar_frame", "radar_measure", "sea_heights", "sea_surface", "sea_velocities",
            "side_drag_coefficient", "track", "vn300_step", "wave_read"]
 
 def _jit(function):
@@ -1343,3 +1345,92 @@ def radar_measure(clean, draws, range_noise, ranges, total, hull, params, config
                 near, gap = j, d
         if near == total - 1 and gap <= params[4]:
             out[4] = 1.0
+
+
+@_jit
+def _axis_cell(position, count):
+    """The first of the two nodes around `position` on an axis of `count` nodes, and the weight of
+    the second node. The position is clipped to the axis (`drag_tables.node_cell`)."""
+    if count == 1:
+        return 0, 0.0
+    position = min(max(position, 0.0), count - 1.0)
+    first = min(math.floor(position), count - 2)
+    return first, position - first
+
+
+@_jit
+def _hinge_read(axes, counts, cl_low, cl_high, ch, borrowed, table, cl, log_re, flap, used):
+    """`c_h` of one table for one strip: its lift coefficient `cl`, `log10 Re` and flap angle
+    `flap` (rad). It sets the causes of `hinge.HINGE_CAUSES` in `used` (4,).
+
+    The rule of `drag_tables.read_branch`: the four cells around the flap angle and `log10 Re`,
+    each read at `cl` clamped to its own ends and linear between its nodes of the lift coefficient,
+    then the bilinear weights. A cell counts for a cause when its weight is above zero."""
+    flap0, dflap, log_re0, dlog_re = axes[table, 0], axes[table, 1], axes[table, 2], axes[table, 3]
+    flaps, res = counts[table, 0], counts[table, 1]
+    f0, wf = _axis_cell((flap - flap0) / dflap, flaps)
+    r0, wr = _axis_cell((log_re - log_re0) / dlog_re, res)
+    nodes = ch.shape[3]
+    value = 0.0
+    for a in range(2):
+        for b in range(2):
+            weight = (wf if a else 1.0 - wf) * (wr if b else 1.0 - wr)
+            f, r = min(f0 + a, flaps - 1), min(r0 + b, res - 1)
+            low, high = cl_low[table, f, r], cl_high[table, f, r]
+            span = high - low
+            fraction = (cl - low) / span if span > 0.0 and not math.isnan(cl) else 0.0
+            z = min(max(fraction, 0.0), 1.0) * (nodes - 1)
+            j = min(math.floor(z), nodes - 2)
+            wz = z - j
+            value += weight * (ch[table, f, r, j] * (1.0 - wz) + ch[table, f, r, j + 1] * wz)
+            if weight > 0.0:
+                if cl < low or cl > high:
+                    used[0] = True
+                if borrowed[table, f, r]:
+                    used[1] = True
+    if flap < flap0 or flap > flap0 + dflap * (flaps - 1):
+        used[2] = True
+    if log_re < log_re0 or log_re > log_re0 + dlog_re * (res - 1):
+        used[3] = True
+    return math.nan if math.isnan(cl) else value
+
+
+@_jit
+def hinge_moments(axes, counts, cl_low, cl_high, ch, borrowed, rows, flap_of, tables, mix, chord,
+                  width, hinge_cos, viscosity, cl, speed, flap, wet, density, flap_nm, strip_ch,
+                  causes):
+    """The moment of each flap about its hinge axis into `flap_nm` (F,), the coefficient of each
+    strip into `strip_ch` (S,) and its causes into `causes` (S, 4). The caller gives zeros. The
+    rule is in the docstring of `solver.hinge.flap_section_moments`.
+
+    `axes` (T, 4): the first flap angle, its step, the first `log10 Re`, its step; `counts` (T, 2):
+    the flap nodes and the Reynolds nodes; `cl_low`, `cl_high`, `borrowed` (T, F, R) and `ch`
+    (T, F, R, N): the cells. For the n strips with a flap: `rows` (their strip), `flap_of`, `tables`
+    (n, 2), `mix`, `chord`, `width`, `hinge_cos`. `cl`, `speed` (0 or more) and `wet` (S,): the
+    strips of the step; `flap` (F,) rad."""
+    used = np.zeros((2, causes.shape[1]), dtype=np.bool_)
+    for n in range(rows.shape[0]):
+        s, turn = rows[n], flap[flap_of[n]]
+        fast = speed[s]
+        value = 0.0
+        if math.isnan(fast) or math.isnan(turn):
+            value = math.nan
+        elif fast > 0.0:
+            log_re = math.log10(max(fast * chord[n] / viscosity, 1e-300))
+            first, second = tables[n, 0], tables[n, 1]
+            used[:] = False
+            one = _hinge_read(axes, counts, cl_low, cl_high, ch, borrowed, first, cl[s], log_re,
+                              turn, used[0])
+            two = one
+            if second == first:
+                used[1] = used[0]
+            else:
+                two = _hinge_read(axes, counts, cl_low, cl_high, ch, borrowed, second, cl[s],
+                                  log_re, turn, used[1])
+            value = (1.0 - mix[n]) * one + mix[n] * two
+            for k in range(causes.shape[1]):
+                causes[s, k] = ((used[0, k] and 1.0 - mix[n] > 0.0)
+                                or (used[1, k] and mix[n] > 0.0))
+        strip_ch[s] = value
+        flap_nm[flap_of[n]] += (0.5 * density * (fast * fast) * (chord[n] * chord[n])
+                                * (width[n] * wet[s]) * value * hinge_cos[n])

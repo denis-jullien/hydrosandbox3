@@ -578,7 +578,6 @@ def coupling_residual(
 
 @wp.kernel
 def coupling_out(
-    fault: wp.array(dtype=wp.int32),
     incidence: wp.array(dtype=wp.float32),
     effective: wp.array(dtype=wp.float32),
     low: wp.array(dtype=wp.float32),
@@ -586,15 +585,11 @@ def coupling_out(
     past: wp.array(dtype=wp.float32),
     residual: wp.array(dtype=wp.float32),
     offset: int,
-    commit: int,
     out: wp.array(dtype=wp.float32),
-    state_incidence: wp.array(dtype=wp.float32),
 ):
     """One thread for each of `5 S + 1` values, into `out` from `out[offset]`: the summed
     corrections `D` (S,) of the step, then `alpha_e`, `low`, `high` and the flag `past` of the
-    stall test (S, each, `coupling_stall`), then the residual. With `commit` 1 and no fault
-    (`fault[0]` 0) thread s < S also writes `D` of strip s into the state (section 6, rule 13: a
-    step with a fault keeps the state)."""
+    stall test (S, each, `coupling_stall`), then the residual."""
     i = wp.tid()
     strips = incidence.shape[0]
     at = offset + i  # pyright: ignore[reportOperatorIssue]
@@ -602,8 +597,6 @@ def coupling_out(
     s = i - block * strips  # pyright: ignore[reportOperatorIssue]
     if block == 0:
         out[at] = incidence[s]
-        if commit != 0 and fault[0] == 0:
-            state_incidence[s] = incidence[s]
     elif block == 1:
         out[at] = effective[s]
     elif block == 2:
