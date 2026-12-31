@@ -74,13 +74,26 @@ def test_at_rest_the_load_is_the_weight_of_the_water(strips: HullStrips):
     np.testing.assert_allclose(load.immersion_m, 0.10)
 
 
+@pytest.mark.parametrize("start, end", [(0.10, 0.12), (-0.05, 0.10), (0.10, -0.05)])
+def test_the_weight_of_the_water_is_a_mean_over_the_step(strips: HullStrips, start, end):
+    # At nu 0 the poses are given, so no other force acts but the change of the added mass.
+    def load(a: float, b: float):
+        level = [Pose(np.eye(3), np.array([0.0, 0.0, z])) for z in (a, b)]
+        return strips.load(start=level[0], end=level[1], nu=np.zeros(6), dt_s=STEP)
+
+    whole, first, last = load(start, end), load(start, start), load(end, end)
+    np.testing.assert_allclose(whole.wrench, 0.5 * (first.wrench + last.wrench), rtol=1e-12,
+                               atol=1e-9)
+    assert whole.wrench[2] < 0.0
+
+
 def test_entry_at_a_constant_speed(strips: HullStrips):
     """The force of a wedge that enters is `C_pu^2 w dA/dt` (`garme2005` eq. 5, 6); at the exit
     there is none."""
     def pushed(w: float) -> float:
         nu = [0.0, 0.0, w, 0.0, 0.0, 0.0]
         there = poses(0.06, nu)
-        still = strips.load(start=there["start"], end=there["start"], nu=[0.0] * 6, dt_s=STEP)
+        still = strips.load(**there, nu=[0.0] * 6, dt_s=STEP)
         load = strips.load(**there, nu=nu, dt_s=STEP)
         return float((load.wrench - still.wrench)[2])
 

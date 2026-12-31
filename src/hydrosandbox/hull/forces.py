@@ -22,6 +22,10 @@ In front of the bow there is no hull: `A0` is 0 there. So the lift from forward 
 slamming and the added-mass force are one term. It is linear in the acceleration `a` of the step:
 `HullLoad.wrench - HullLoad.added @ a`. The caller adds `added` to the matrix that it solves.
 
+**The weight of the water** is the mean of that at the start and at the end of the step, each with
+its own pose (mid-step body design, 2026-12-31): with the mean velocity in the pose of the body, a
+floating hull then gets no false growth and no false damping from the length of the step.
+
 **The pile-up.** The added mass is read at the immersion times `C_pu = pi/2 - beta (1 - 2/pi)`
 (`garme2005` eq. 13, after Keuning). `beta` is the deadrise angle of a wedge. HS takes
 `beta = atan(immersion / half water line beam)`: exact for a wedge, a choice with no source for a

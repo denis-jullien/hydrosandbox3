@@ -1,6 +1,6 @@
 # The body update of a step with a wet hull
 
-Date: 2026-12-31. Status: proposed, with a trial. No code of HS is changed. Records and the trial patch
+Date: 2026-12-31. Status: built (Denis, 2026-12-31), section 7. Records and the trial patch
 (`trial.patch`): `~/claude-scratch/2026-12-31/midstep`.
 
 ## 1. The question
@@ -86,8 +86,8 @@ Controls held. The reference is a quarter of the step, which has an error of its
 **Other checks.** Crash with no foils: the depth changes by 1 % at most, and the change with the length of the step is 6 % at
 most (limit 10 %). A float at speed: the same swing with each form.
 
-**SiFly**, 9 touches: the mean error of 6 goes down (12.1 to 4.6 %, 9.5 to 0.2 %, 8.3 to 2.6 %), of 3 goes up
-(-0.1 to -1.8 %, 7.0 to 11.3 %, and -4.8 to -13.8 % for a flat touch at 0.25 m/s, where one touch in a set has -74 % in both).
+**SiFly**, 9 touches: the mean error of 5 goes down (12.1 to 4.6 %, 9.5 to 0.2 %, 8.3 to 2.6 %), of 4 goes up
+(-0.1 to -1.8 %, -3.4 to -3.9 %, 7.0 to 11.3 %, and -4.8 to -13.8 % for a flat touch at 0.25 m/s, where one touch in a set has -74 % in both).
 
 **Time.** 0.02 ms for the second solve and below 0.01 ms for the weight of the water, in a wet step only.
 
@@ -109,3 +109,14 @@ load with the foils on.
 - A craft with a mass that moves, and held velocities: the momentum balance of the step.
 - The sensors: the path of a point between two steps with the new pose.
 - The flights and touches of section 4 again, and the whole test tier one time.
+
+## 7. Result of the build (2026-12-31)
+
+- `body.middle_update` (used by `advance` and `validate_hull.py`) and `kernels._weight_of_water`. The values are
+  those of the trial: `hull.md` section 15.
+- **One change from the trial.** The trial left out the half of the end when the hull was dry at the start of the
+  step. The build has both halves, each with its own pose and centroid.
+- **The position uses the attitude at the end of the step**, as in a dry step. The attitude of the middle was tried: the
+  height error of a touch goes down by about 10 %, the peak load stays (POC -4.1 to -2.5 %, MiniPOC 5.4 %, one
+  SiFly touch 11.3 to 12.2 %). Not built. Cost if wrong: about 1 mm of depth in a touch.
+- **The hull tables stay valid.** `WAVE_VERSION` does not change: the drag of the strips has the same bits.

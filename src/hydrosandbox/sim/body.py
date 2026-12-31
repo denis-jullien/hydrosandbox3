@@ -332,9 +332,10 @@ def pose_step(
     attitude (`fossen2011` Eq. 2.58). This is the one update of the pose of the free flight
     (`advance`) and of a prescribed march (`Simulator.prescribed`; free-surface design 6).
 
-    The position uses the attitude at the end of the step (the semi-implicit order of the free
-    flight, design 19.34), not a trapezoid sum. No source for this order; cost if wrong: an
-    error of order `dt_s` in the position, the error that the free flight has."""
+    A dry step of the free flight gives the new velocity: forward Euler for the velocity, backward
+    Euler for the position, which is stable with no damping (`fossen2011` Eq. B.38, B.39). A step
+    with a wet hull gives the mean velocity (`middle_update`). The position uses the attitude at
+    the end of the step. No source for that; cost if wrong: an error of order `dt_s`."""
     attitude = attitude_step(attitude_q, nu[3:], dt_s)
     return attitude, position_ned + dt_s * rotation(attitude) @ nu[:3]
 
@@ -382,3 +383,34 @@ def body_update(
     held_wrench = np.zeros(6)
     held_wrench[list(held)] = (system @ accel - rhs)[list(held)]
     return BodyStep(accel, nu + dt_s * accel, held_wrench)
+
+
+def middle_update(
+    *,
+    mass: NDArray[np.float64],
+    inertia: NDArray[np.float64],
+    momentum_before: NDArray[np.float64],
+    relative_now: NDArray[np.float64],
+    nu: NDArray[np.float64],
+    accel_before: NDArray[np.float64],
+    wrench: NDArray[np.float64],
+    held: Sequence[int],
+    dt_s: float,
+) -> BodyStep:
+    """`body_update` with the turning-axes term of the middle of the step: the mean momentum and
+    the mean velocity of a first update (mid-step body design, 2026-12-31). The update of a step
+    with a wet hull. Its pose moves with the mean of the two velocities.
+
+    A touch at a high forward speed changes the pitch rate in one step, and `w x v` with it: with
+    the term of the start the peak load has an error of up to 9 %. Not for a dry step: the load of
+    the foils is that of the start, and the mean velocity then makes a motion with no damping
+    grow. No source for the scheme; cost if wrong: an error of order `dt_s`, as `body_update`."""
+    def update(load: NDArray[np.float64]) -> BodyStep:
+        return body_update(
+            mass=mass, inertia=inertia, momentum_before=momentum_before, relative_now=relative_now,
+            nu=nu, accel_before=accel_before, wrench=load, held=held, dt_s=dt_s)
+
+    end = update(wrench).nu
+    momentum = 0.5 * (momentum_before + mass @ end + relative_now)
+    return update(wrench + rotating_axes_term(momentum_before, nu)
+                  - rotating_axes_term(momentum, 0.5 * (nu + end)))

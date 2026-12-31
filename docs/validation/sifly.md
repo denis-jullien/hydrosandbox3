@@ -509,7 +509,8 @@ flies the strategy `takeoff`). It holds: 301 of 301 commands, no tick with no co
 height 0.256 m. It is one controller period (0.05 s) later than in the table, because the arm command
 goes to the node on another path. The loop takes 1.12 s for 1 s of flight.
 
-**T5, contact.** The largest mean over 20 ms, 8 places of the first touch in a step.
+**T5, contact.** The largest mean over 20 ms, 8 places of the first touch in a step. *2026-12-31: these values are from
+before the new body update of a wet step; `hull.md` section 15.1 has the new ones.*
 
 | Down, m/s | Trim, deg | Forward, m/s | Error at 5 ms, mean (range) |
 | --- | --- | --- | --- |

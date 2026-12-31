@@ -165,6 +165,23 @@ def test_advance_with_hulls(hulls: FlightHulls):
     assert a.hulls["stbd"].wrench_body.tobytes() == b.hulls["stbd"].wrench_body.tobytes()
 
 
+@pytest.mark.gpu
+@pytest.mark.parametrize("depth_m, wet", [(0.05, True), (-1.0, False)])
+def test_the_pose_of_a_wet_step_moves_with_the_mean_velocity(hulls: FlightHulls, depth_m, wet):
+    setup = boat_craft()
+    trim = solved_trim(setup).trim
+    state = setup.sim.state(trim)
+    state._hulls, state._position[2] = hulls, depth_m
+    state[hs.flight.pitch_rate] = 0.3
+    nu, attitude, position = state._nu.copy(), state._attitude.copy(), state._position.copy()
+    out = setup.sim.advance(state, setup.sim.command(trim))
+    assert out.stepped and state._hull_step.wet == wet
+    moves = 0.5 * (nu + state._nu) if wet else state._nu
+    q, at = body.pose_step(attitude, position, moves, setup.sim.solve.dt_s)
+    np.testing.assert_array_equal(state._attitude, q)
+    np.testing.assert_array_equal(state._position, at)
+
+
 def test_the_first_touch_of_a_hull_reads_the_same_water_as_the_next_one(hulls: FlightHulls):
     # A hull that was dry gets the height of its water first and the velocity only for its load; a
     # hull that was wet gets the two in one read. The loads are the same bits.
@@ -223,7 +240,7 @@ def test_the_station_forces_add_up_to_the_vertical_force_of_the_hull(hulls, roll
         down = body.rotation(attitude)[2]
         for name, contact in hulls.contacts(step, accel).items():
             still = hulls.contacts(rest, np.zeros(6))[name]
-            assert not still.extra_lift_n.any()
+            np.testing.assert_allclose(still.extra_lift_n, 0.0, atol=1e-9)
             up, weight = (-down @ c.wrench_body[:3] for c in (contact, still))
             assert contact.extra_lift_n.sum() == pytest.approx(up - weight, rel=1e-9)
             y = contact.place[:, 1]

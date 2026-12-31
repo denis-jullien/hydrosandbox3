@@ -1098,6 +1098,10 @@ def hull_load(heels, depths, table, lowest, slopes, x, axis, ends, length, beam,
             for a in range(6):
                 for b in range(6):
                     added[a, b] += density * weight[i] * e[i, r, a] * moved[r, b]
+    # The weight of the water: half of it at the pose of the start, half at that of the end.
+    push = 0.5 * density * gravity
+    _weight_of_water(table, depths, h, f, immersion, axis, down, push, weight, down, wrench, lift)
+    _weight_of_water(table, depths, h1, f1, imm1, axis, turn1[2], push, weight, down, wrench, lift)
     if not most0 <= 0.0:
         _still_load(depths, table, h, f, x, axis, length, sharp_stern, wave_speeds, wave_slopes,
                     wave_depths, wave_net, density, viscosity, gravity, down, nu, body0, level,
@@ -1108,13 +1112,34 @@ def hull_load(heels, depths, table, lowest, slopes, x, axis, ends, length, beam,
 
 
 @_jit
+def _weight_of_water(table, depths, h, f, immersion, axis, down, push, weight, up, wrench, lift):
+    """`push` (N/m3) times the wet volume of each station, added to `wrench`: at the pose with
+    `down` (3,), the place (h, f) of its heel and the `immersion` (S,). `lift` (S,) gets the part
+    against `up` (3,), the down of the start."""
+    heel = math.atan2(down[1], down[2])
+    ch, sh = math.cos(heel), math.sin(heel)
+    at, row = np.empty(HULL_BEAM + 1), np.empty(6)
+    for i in range(axis.shape[0]):
+        if immersion[i] <= 0.0:
+            continue
+        _read_into(table, depths, i, h, f, immersion[i], HULL_AREA, HULL_BEAM + 1, at)
+        sideways, into = at[HULL_SIDEWAYS], at[HULL_DOWN]
+        _row_into(down[0], down[1], down[2], axis[i, 0], axis[i, 1] + sideways * ch + into * sh,
+                  axis[i, 2] - sideways * sh + into * ch, row)
+        force = push * at[HULL_AREA] * weight[i]
+        _add6(wrench, -force, row)
+        lift[i] += force * _down3(row, up)
+
+
+@_jit
 def _still_load(depths, table, h, f, x, axis, length, sharp_stern, wave_speeds, wave_slopes,
                 wave_depths, wave_net, density, viscosity, gravity, down, nu, water, level,
                 immersion, weight, ch, sh, wrench, rubbed, place, lift):
     """The terms of `hull_load` that the pose and the velocity of the start give, added to `wrench`:
-    the weight of the water, the friction (also in `rubbed`), the side drag, the static pressure on
-    a dry stern and the wave drag. `water` (S, 3): its velocity in body axes; `ch`, `sh`: the cosine
-    and the sine of the heel. `place` and `lift`: `hull_load`; the last two terms are level."""
+    the friction (also in `rubbed`), the side drag, the static pressure on a dry stern and the wave
+    drag. `lift` loses the weight of the water that the hull displaces. `water` (S, 3): its
+    velocity in body axes; `ch`, `sh`: the cosine and the sine of the heel. `place` and `lift`:
+    `hull_load`; the last two terms are level."""
     count, speed = x.shape[0], nu[0]
     at, points = np.empty((count, HULL_BEAM + 1)), np.empty((count, 3))
     first, last = math.inf, -math.inf
@@ -1134,9 +1159,7 @@ def _still_load(depths, table, h, f, x, axis, length, sharp_stern, wave_speeds, 
         area += at[i, HULL_AREA]
         mx, my, mz = (mx + at[i, HULL_AREA] * px, my + at[i, HULL_AREA] * py,
                       mz + at[i, HULL_AREA] * pz)
-        _row_into(down[0], down[1], down[2], px, py, pz, row)
-        _add6(wrench, -density * gravity * at[i, HULL_AREA] * weight[i], row)
-        lift[i] += density * gravity * at[i, HULL_AREA] * (weight[i] - length)
+        lift[i] -= density * gravity * at[i, HULL_AREA] * length
 
         _row_into(1.0, 0.0, 0.0, px, py, pz, row)
         along = _dot6(row, nu) - water[i, 0]

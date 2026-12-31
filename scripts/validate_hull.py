@@ -195,15 +195,16 @@ class Boat:
         for _ in range(round(end_s / dt)):
             r = body.rotation(q)
             last = hulls.step(p, q, nu, dt, 0.0, None, last)
-            out = body.body_update(
+            out = (body.middle_update if last.wet else body.body_update)(
                 mass=self.matrix, inertia=last.added,
                 momentum_before=self.matrix @ nu, relative_now=np.zeros(6), nu=nu,
                 accel_before=np.zeros(6), held=(), dt_s=dt,
                 wrench=last.wrench + self.weight(r) * (not self.vessel.carried))
+            moves = 0.5 * (nu + out.nu) if last.wet else out.nu
             nu, a = out.nu, out.accel
-            q, p = body.pose_step(q, p, nu, dt)
+            q, p = body.pose_step(q, p, moves, dt)
             r = body.rotation(q)
-            g = r @ (a[:3] + np.cross(a[3:], self.cg) + np.cross(nu[3:], nu[:3])) / G_MS2
+            g = r @ (a[:3] + np.cross(a[3:], self.cg) + np.cross(moves[3:], moves[:3])) / G_MS2
             rows.append((-g[2], -g[0], *np.degrees(body.roll_pitch(q)), p[2],
                          max((float(x.immersion_m.max()) for x in last.loads if x is not None),
                              default=0.0),

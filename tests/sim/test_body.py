@@ -141,7 +141,7 @@ def test_the_quaternion_and_the_euler_angles_agree():
         assert got == pytest.approx((roll, pitch), abs=1e-14)
 
 
-def _free_flight(vessel, angles, dt_s, t_end_s):
+def _free_flight(vessel, angles, dt_s, t_end_s, *, update=body.body_update, mean=False):
     """A free body, no wrench, K zero, no held row. Gives P in NED and H about the centre of
     gravity in NED at the start and at the end. The linear momentum over the mass is the
     velocity of the centre of gravity: a constant of the exact motion. So is the angular momentum
@@ -162,12 +162,12 @@ def _free_flight(vessel, angles, dt_s, t_end_s):
     start = invariants(nu, q)
     zero, none = np.zeros(6), np.zeros((6, 6))
     for _ in range(round(t_end_s / dt_s)):
-        step = body.body_update(
+        step = update(
             mass=mass, inertia=none, momentum_before=mass @ nu, relative_now=zero, nu=nu,
             accel_before=zero, wrench=zero, held=(), dt_s=dt_s,
         )
+        q = body.attitude_step(q, (0.5 * (nu + step.nu) if mean else step.nu)[3:], dt_s)
         nu = step.nu
-        q = body.attitude_step(q, nu[3:], dt_s)
     return start, invariants(nu, q)
 
 
@@ -181,6 +181,38 @@ def test_a_free_body_keeps_its_momentum_to_first_order():
     for index in (0, 1):
         for coarse, fine in itertools.pairwise(errors):
             assert 1.8 < coarse[index] / fine[index] < 2.2, errors
+
+
+def test_the_middle_update_keeps_the_momentum_to_second_order():
+    """The update of a step with a wet hull (mid-step body design 3): the turning-axes term of the
+    middle of the step, and the attitude moved with the mean rates."""
+    vessel, rake = _with_body(_hand_body())
+    angles = {rake.angle: 0.0, vessel.thing("yaw", hs.Joint).angle: 0.0}
+    errors = []
+    for dt in (0.010, 0.005, 0.0025):
+        start, end = _free_flight(vessel, angles, dt, 2.0, update=body.middle_update, mean=True)
+        errors.append((np.linalg.norm(end[:3] - start[:3]), np.linalg.norm(end[3:] - start[3:])))
+    for index in (0, 1):
+        for coarse, fine in itertools.pairwise(errors):
+            assert 3.6 < coarse[index] / fine[index] < 4.4, errors
+
+
+def test_the_middle_update_holds_a_velocity_and_counts_a_mass_that_moves():
+    mass = _hand_matrix(70.0, (0.1, 0.02, -0.3),
+                        ((20.0, 1.5, -2.0), (1.5, 35.0, 3.0), (-2.0, 3.0, 40.0)))
+    given = {"mass": mass, "inertia": 0.2 * mass, "momentum_before": np.arange(1.0, 7.0),
+             "relative_now": np.array([0.3, -0.2, 0.1, 0.02, 0.01, -0.03]),
+             "nu": np.array([3.0, 0.4, -0.5, 0.6, -0.8, 0.5]), "accel_before": np.ones(6),
+             "wrench": np.arange(6.0), "held": (1, 5), "dt_s": 0.01}
+    first, step = body.body_update(**given), body.middle_update(**given)
+    assert step.accel[1] == step.accel[5] == 0.0 and not np.array_equal(step.accel, first.accel)
+    after = mass @ first.nu + given["relative_now"]
+    turn = body.rotating_axes_term(0.5 * (given["momentum_before"] + after),
+                                   0.5 * (given["nu"] + first.nu))
+    # The balance of the step: the rate of the whole momentum, the turn, the load.
+    left = ((mass @ step.nu + given["relative_now"] - given["momentum_before"]) / 0.01 + turn
+            + given["inertia"] @ (step.accel - given["accel_before"]))
+    np.testing.assert_allclose(left, given["wrench"] + step.held_wrench, atol=1e-9)
 
 
 def _rake_law(t):

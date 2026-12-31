@@ -763,4 +763,82 @@ largest mean error of the peak load, from the change of the velocity:
 | MiniPOC, 8 touches | -7.7 % | +4.2 % |
 | POC, 12 touches | -8.8 % | -3.4 % |
 
-HS does not have this change: it touches each flight, also with dry hulls, and it is not tested with foils.
+Section 15 has this change, for a step with a wet hull only.
+
+## 15. The body update of a step with a wet hull (2026-12-31)
+
+Design: `docs/superpowers/specs/2026-12-31-mid-step-body-design.md`. In a step with a wet hull the pose moves with
+the mean velocity, the turning-axes term is that of the middle of the step (`body.middle_update`), and the weight
+of the water is the mean of the start and the end of the step. A dry step has the same bits as before. The hull tables
+stay valid. Records: `~/claude-scratch/2026-12-31/midstep`.
+
+### 15.1 Touches with the hulls alone
+
+`scripts/validate_hull.py steps`: the mean error of the peak load of 8 touches, and the error of the height.
+
+| Boat, step | Down m/s, trim deg, forward m/s, heel deg, side m/s | Peak before | Peak | Height before, mm | Height, mm |
+|---|---|---|---|---|---|
+| MiniPOC, 5 ms | 0.5, 0, 0, 0, 0 | -0.5 % | +0.0 % | 0.4 | 0.9 |
+| MiniPOC, 5 ms | 1, 0, 0, 0, 0 | -1.9 % | +0.3 % | 0.9 | 1.0 |
+| MiniPOC, 5 ms | 2, 0, 0, 0, 0 | -0.8 % | +2.6 % | 1.9 | 1.7 |
+| MiniPOC, 5 ms | 1, 3, 0, 0, 0 | +3.1 % | +5.4 % | 0.4 | 0.9 |
+| MiniPOC, 5 ms | 0.5, 3, 6, 0, 0 | +1.1 % | +3.0 % | 0.3 | 0.6 |
+| MiniPOC, 5 ms | 1, -3, 6, 0, 0 | -5.0 % | +1.7 % | 3.1 | 2.2 |
+| MiniPOC, 5 ms | 0.5, 1, 6, 8, 0 | -7.7 % | -0.2 % | 0.9 | 1.2 |
+| MiniPOC, 5 ms | 0.5, 2, 6, 0, 1.0 | +1.8 % | +3.6 % | 0.8 | 1.0 |
+| POC, 12.5 ms | 1, 0, 0, 0, 0 | -1.2 % | -0.1 % | 7.1 | 5.3 |
+| POC, 12.5 ms | 2, 0, 0, 0, 0 | -1.4 % | +0.4 % | 11.2 | 6.9 |
+| POC, 12.5 ms | 0.5, 0, 12.86, 0, 0 | +3.1 % | -0.6 % | 7.9 | 8.8 |
+| POC, 12.5 ms | 1, 0, 12.86, 0, 0 | -5.7 % | -1.5 % | 14.3 | 11.7 |
+| POC, 12.5 ms | 2, 0, 12.86, 0, 0 | -1.9 % | +1.1 % | 24.5 | 19.5 |
+| POC, 12.5 ms | 1, 2, 12.86, 0, 0 | -4.8 % | -1.3 % | 7.9 | 5.6 |
+| POC, 12.5 ms | 1, -2, 12.86, 0, 0 | -5.8 % | -4.1 % | 18.5 | 17.6 |
+| POC, 12.5 ms | 0.5, 0, 12.86, 8, 0 | +8.2 % | +1.3 % | 6.9 | 7.4 |
+| POC, 12.5 ms | 0.5, 0, 12.86, 20, 0 | +0.8 % | +1.7 % | 6.7 | 6.8 |
+| POC, 12.5 ms | 0.5, 0, 12.86, 20, 1 | +1.2 % | +1.6 % | 6.7 | 6.8 |
+| POC, 12.5 ms | 1, 0, 18, 0, 0 | -8.9 % | -1.9 % | 17.9 | 13.5 |
+| POC, 12.5 ms | 1, 3, 7.7, 0, 0 | -6.7 % | -2.3 % | 5.3 | 4.0 |
+
+- MiniPOC: 5.4 % at most, 7 of 8 within 5 %: **one is out**. POC: 4.1 % at most: **pass**.
+- SiFly, 9 touches: 5 are better (12.1 to 4.6 %, 9.5 to 0.2 %, 8.3 to 2.6 %, 8.1 to -1.1 %, 4.2 to 3.6 %), 4 are worse:
+  -0.1 to -1.7 %, -3.4 to -3.9 %, 7.0 to 11.3 %, and -4.8 to -13.7 % for a flat touch at 0.25 m/s. `sifly.md` T5 has
+  the values from before section 14.
+
+### 15.2 Touches with the foils on
+
+From the trim (MiniPOC 6 m/s, POC 25 kt), a hull just above the water, a speed down, the controls held. The error is
+against a quarter of the step, which has an error of its own.
+
+| Boat, down m/s | Hull load before | Hull load | Depth before | Depth | Up, all forces, before | Up |
+|---|---|---|---|---|---|---|
+| MiniPOC, 0.25 | -13 % | -4 % | -26 % | -17 % | +2.8 % | +3.1 % |
+| MiniPOC, 0.5 | -19 % | -8 % | -22 % | -13 % | +2.6 % | +2.7 % |
+| MiniPOC, 1 | -22 % | -11 % | -21 % | -11 % | +2.6 % | +2.1 % |
+| POC, 0.5 | -8 % | -1 % | -13 % | -7 % | +0.2 % | +0.9 % |
+| POC, 1 | -11 % | -4 % | -9 % | -5 % | +0.1 % | +0.8 % |
+| POC, 2 | -12 % | -4 % | -9 % | -5 % | +0.1 % | +0.6 % |
+
+The hull load is **not** within 5 % on the MiniPOC at 0.5 m/s and more. The upward acceleration is: the foils give
+almost all of it.
+
+### 15.3 Other checks
+
+- Free float with no speed, 20 s, swing of the depth in seconds 4 to 6 / 18 to 20, against an eighth of the step:
+  POC 95.2 / 5.5 mm (94.1 / 5.3), MiniPOC 3.8 / 0.3 mm (4.2 / 0.3).
+- Measured landings, theory, CFD, tow and float: the same values as in section 14.
+- Time of a wet step: the hull load 0.18 to 0.20 ms (+0.01 ms), the second body solve +0.02 ms.
+- Crash with no foils: deepest 0.216 m (MiniPOC, was 0.213 m) and 1.72 m (POC, was 1.71 m) with 15 deg bow down.
+
+### 15.4 Flights
+
+`scripts/boat_take_off.py` with the FS2 controller, before (section 14) and with the change; 8 flights, all finite.
+
+| Value | MiniPOC before | HS | POC before | HS |
+|---|---|---|---|---|
+| Last wet step of the take-off, calm / sea, s | 5.80 / 7.69 | 5.79 / 7.67 | 16.25 / 15.95 | 16.25 / 15.95 |
+| Landing, deepest, m | 0.068 | 0.068 | 0.873 | 0.874 |
+| Crash, deepest, m | 0.178 | 0.178 | 1.087 | 1.087 |
+| Crash, up, largest mean of 4 steps, g | 0.62 | 0.64 | 0.60 | 0.60 |
+| Crash, up, largest single step, g | 0.64 | 0.66 | 1.37 | 1.37 |
+
+The change has no effect that matters in these flights.

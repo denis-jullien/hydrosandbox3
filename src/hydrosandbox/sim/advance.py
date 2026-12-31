@@ -63,8 +63,9 @@ One step (design 19.34, "One step", scheme C; the plan of the flight, "Global Co
    a prescribed march): the attitude turns by `dt` times the new rotation rate
    (`body.attitude_step`); the position moves by `dt R(q_{n+1}) v_{n+1}` in NED (the NEW
    attitude turns the new velocity, as in the test of the moving mass of `tests/sim/test_body.py`;
-   the prototypes have no position). The order "the new velocity moves the pose" has no source
-   (design 19.34).
+   the prototypes have no position). The source of the order "the new velocity moves the pose":
+   `fossen2011` Eq. B.38, B.39. In a step with a wet hull the mean of the two velocities moves the
+   pose, and item 5 is `body.middle_update` (mid-step body design, 2026-12-31).
 7. The state is written; the momentum for the next step is `p_{n+1} = M nu_{n+1} + b` with `M`
    and `b` of THIS step.
 
@@ -1405,15 +1406,17 @@ def body_step(
     wrench: NDArray[np.float64],
     held: Sequence[int],
     dt_s: float,
+    wet: bool = False,
 ) -> body.BodyStep | None:
     """The second half of a step (design 19.34, additions 3 and 4): the body update of the held
     wrench `wrench` (the lattice, the terms of design 19.36 when there is a record: the section
     drag, the junction drag, the pod drag and the thrust of the propellers; the weight, the
     buoyancy and the wrench from outside) with the matrices `mass` (`M`) and `inertia` (`K`)
-    and the step length `dt_s` (`body.body_update`, scheme C). None when the matrix cannot be
+    and the step length `dt_s` (`body.body_update`, scheme C; `body.middle_update` for a step with a
+    `wet` hull). None when the matrix cannot be
     solved or a value of the result is not finite."""
     try:
-        out = body.body_update(
+        out = (body.middle_update if wet else body.body_update)(
             mass=mass, inertia=inertia, momentum_before=momentum_before,
             relative_now=relative_now, nu=nu, accel_before=accel_before, wrench=wrench,
             held=held, dt_s=dt_s,
@@ -1811,7 +1814,8 @@ def advance(
         # last acceleration to the wrench: that part goes out here, as for the hulls below.
         inertia = state._ma.matrix
         wrench = wrench - inertia @ state._accel
-    if hull_step is not None and hull_step.wet:
+    wet = hull_step is not None and hull_step.wet
+    if hull_step is not None and wet:
         # The load of the hulls is `wrench - added @ a`. `body_update` multiplies `inertia` by
         # the last acceleration too, so that part goes out of the wrench here.
         inertia = inertia + hull_step.added
@@ -1830,7 +1834,7 @@ def advance(
     step = body_step(
         mass=mass, inertia=inertia, momentum_before=state._momentum,
         relative_now=relative, nu=state._nu, accel_before=state._accel, wrench=wrench,
-        held=state._held_index, dt_s=dt,
+        held=state._held_index, dt_s=dt, wet=wet,
     )
     if step is None:
         if np.all(np.isfinite(wrench)):
@@ -1844,7 +1848,8 @@ def advance(
         state._faulted = fault
         return _no_step(state, (*step_lines, fault, *notes), flow_s, sea_out)
     nu = step.nu
-    attitude, position = body.pose_step(state._attitude, state._position, nu, dt)
+    attitude, position = body.pose_step(
+        state._attitude, state._position, 0.5 * (state._nu + nu) if wet else nu, dt)
     rotation = body.rotation(attitude)
     mass_speeds = (places - state._places) / dt
     mass_accel = np.zeros_like(places)
