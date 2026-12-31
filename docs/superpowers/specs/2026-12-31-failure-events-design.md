@@ -1,6 +1,7 @@
 # Failure events
 
-Date: 2026-12-31. State: design, not approved. No code is changed.
+Date: 2026-12-31. State: approved by Denis on 2026-12-31 and built on the branch
+`failure-events`. The flights of section 6 are in `docs/validation/failures.md`.
 
 ## 1. Why
 
@@ -136,7 +137,7 @@ The POC step of 12.5 ms gives 80 Hz. So a short peak, for example at a hull touc
 
 ## 8. What the controllers of today can show
 
-Read in the code, not flown:
+Read in the code before the flights (the flights: `docs/validation/failures.md`):
 
 - `lqi` and `mpc` fly from the true state, so a sensor failure does nothing to them. Only
   `mpc_waves` reads the sensors.

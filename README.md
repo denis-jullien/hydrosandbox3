@@ -3213,6 +3213,26 @@ built craft in the axes and the unit of a placed file. A placement of `craft.ref
 as it is; a placement with no mark of the turn is against the axes of the craft file, and the
 export turns it one time.
 
+## Failures
+
+A run file can plan failures: a thing of the boat stops to do its work at a given time.
+
+```py
+run = dataclasses.replace(run, failures=(
+    (10.0, hs.plant.Failure("prop_port", "off")),))   # at 10 s, to the reset
+```
+
+- An angle can stay (`hold`) or go to an end of its travel (`low`, `high`).
+- A propeller can keep its speed (`hold`), stop (`off`) or go to its largest speed (`high`).
+- A sensor can give no samples (`silent`) or repeat its last value (`frozen`).
+
+`Plant.failure_modes` gives the names and the modes of a run. In these texts a thing is a joint, a flap,
+a moving panel, a propeller or a sensor.
+Things with one command have one actuator and fail together. The list is that of the HSC Code of the
+IMO; the modes of a sensor are a choice. The ROS plant has the service `/fcs/plant/fail`
+(`ros/README.md`) and the desk has a button (`desk/web/README.md`). The flights of the POC with each
+failure, and what the model leaves out, are in `docs/validation/failures.md`.
+
 ## Vessels
 
 The folder `vessels/` holds real craft. It is not part of the `hydrosandbox` wheel. A craft
