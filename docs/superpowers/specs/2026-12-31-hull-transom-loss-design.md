@@ -1,0 +1,75 @@
+# The loss of lift at the transom in a landing
+
+Date: 2026-12-31. Status: proposed, with a trial. No code of HS is changed. Trial code and results:
+`~/claude-scratch/2026-12-31/transom` (`trial-mean.patch`, `naca.py`).
+
+## 1. The problem
+
+HS multiplies the load of each station by `tanh(2.5 x1 / a)`, `a = 0.34 B C_v` (`garme2005` eq. 21, 22), `x1`
+the distance to the transom, `B` the largest beam of the hull. In fast, flat landings the hull goes up to
+51 % too deep against the theory of `milwitzky1948` (`hull.md` section 9).
+
+## 2. The cause
+
+I thought that the flow at the transom needs time to build. The sources give another cause: the width.
+
+- `garme2005` found `a` for steady planing with wet chines, `C_v` 2 to 4. His discussion says that with dry
+  chines (the water does not reach the full width of the hull) the length is short, and that the beam may be
+  the wrong scale. `garme2004` says the same for a landing after a jump.
+- `milwitzky1948` eq. 48, 49 (Pabst): the loss at the end of a landing float goes with its wet width.
+- `smiley1950` measured the pressures: with dry chines they fall only near the step.
+- In a landing at 25 m/s the rule of HS gives `a` = 2.7 beams, while the wet part is much narrower.
+
+## 3. The rule
+
+`a = min(0.34 B C_v, 1.36 b)`, with `b` the width of the water line at the transom.
+
+- `b` is the mean of its values at the start and at the end of the step. With the end only, a bow-down touch
+  of the MiniPOC has a step error of -9 %. With the start only, one touch of the POC has -9 %.
+- `1.36 = 0.34 x 4`: the length of `garme2005` at the end of his speed range. So the rule adds no new number.
+  To use it with the wet width is a choice.
+- A dry transom has no loss (`b` = 0).
+
+**What the number hides.** The length from `milwitzky1948` eq. 49 is `0.45 b`. With it the measured landings
+are 15 % too shallow and the peak load is 18 % too high. A probable cause: the entry force of HS is 10 to
+25 % too high (`hull.md` section 1). So 1.36 also makes up for a part of that error. It is not proof of the
+true length.
+
+## 4. Results
+
+New check: 25 landings that `smiley1952` measured (table II; 22.5 deg of deadrise, trim 3 to 30 deg, path 5
+to 26 deg). The five drops with no speed at 0.2 deg of trim are left out. One landing has no draught.
+
+| Check | Today | `a = 0.45 b` + chine length | `a` to 0.9 b + chine length | **Proposed** |
+|---|---|---|---|---|
+| Measured landings, largest draught, median | 1.12 | 0.85 | 0.93 | **0.99** |
+| the same, range | 0.85 to 1.46 | 0.81 to 0.92 | 0.84 to 1.02 | **0.85 to 1.12** |
+| the same, within 20 % | 16 of 24 | 24 of 24 | 24 of 24 | **24 of 24** |
+| Measured landings, peak load, median | 1.01 | 1.18 | 1.09 | **1.01** |
+| the same, within 20 % | 22 of 25 | 16 of 25 | 24 of 25 | **24 of 25** |
+| Theory (`milwitzky1948`), draught within 20 % | 16 of 27 | 26 of 27 | not run | **26 of 27** |
+| Theory, peak load within 20 % | 27 of 27 | 27 of 27 | not run | **27 of 27** |
+| Lift against CFD, MiniPOC, C_v below 2 / above | 4.2 / 15.5 % | 4.2 / 11.0 % | 4.2 / 12.2 % | **4.2 / 14.6 %** |
+| Lift against CFD, POC, C_v below 2 / above | 17.1 / 18.3 % | 18.6 / 21.1 % | 17.2 / 21.1 % | **17.1 / 18.3 %** |
+
+The theory also covers 30 and 40 deg of deadrise. The CFD rows are median errors. For the two boats:
+
+- **Crash with no foils:** 4 to 7 % less deep (MiniPOC), 1 to 5 % (POC). The largest load changes by 0.2 g at
+  most.
+- **Touches with speed, peak load:** -6 to +9 % (MiniPOC), 0 to +7 % (POC).
+- **Length of the step:** the worst cases stay at -8 % (MiniPOC) and -9 % (POC, was -8 %). The limit is 5 %.
+  The bow-down touch of the MiniPOC goes from -2.7 to -5.0 %, one touch of the POC from -5.5 to -6.7 %.
+- **MiniPOC held up by its hulls alone:** no change to 4 m/s. At 6 m/s it is 21 mm higher, with -0.7 deg of
+  trim in place of 1.0 (rule with the width at the end of the step).
+
+Not done: flights with the foils and the controller, a sea, the time of a step.
+
+## 5. What to do
+
+- **A. Build the rule (recommended).** It is a small change in `hull_load`. The new check with the 25 measured
+  landings goes into `validate_hull.py`.
+- **B. Leave it.** Landings stay too deep.
+
+Checks of the build: the table above again, take-off, landing and crash flights of the MiniPOC and the POC
+before and after, the time of a step (limit +0.02 ms), and all tests. Stored values of flights that touch
+the water will move.
