@@ -589,6 +589,7 @@ and `hs.write_params`).
 ## `hydrosandbox.plant`
 
 - `DRIVE_FAULT_KIND`: Kind, `Kind(name='drive_fault', fault=True)`
+- `FAILURE_KIND`: Kind, `Kind(name='failure', fault=False)`
 - `class CommandMessage(stamp_s: float, epoch: int, answers_step: int, names: tuple[str, ...], values: tuple[float, ...])`
 - `class Drive(*args, **kwargs)`
   - `property things: tuple[str, ...]`
@@ -603,6 +604,7 @@ and `hs.write_params`).
   - `def at(self, time_s: float) -> Sea | None`
   - `def done(self, time_s: float) -> bool`
   - `def changed(self, new: Sea | None, time_s: float) -> Fade`
+- `class Failure(name: str, mode: str)`
 - `class Findings(notes: tuple[HealthLine, ...], stops: tuple[str, ...])`
 - `class Plant(run: Run, *, command_timeout_s: float = 0.2, sea_fade_s: float = 5.0, lockstep: bool = False)`
   - `property record: StepRecord`
@@ -617,6 +619,9 @@ and `hs.write_params`).
   - `property strip_unit: NDArray[np.int64]`
   - `def start_flow(self) -> Callable[[], FlowFields] | None`
   - `def start_air(self, unit: str, side: str | None) -> str | None`
+  - `property failure_modes: Mapping[str, tuple[str, ...]]`
+  - `property failures: tuple[Failure, ...]`
+  - `def fail(self, name: str, mode: str) -> str | None`
   - `def ready(self) -> bool`
   - `def step(self) -> StepRecord`
   - `def warm(self) -> None`
@@ -625,10 +630,10 @@ and `hs.write_params`).
   - `def waits_for(self) -> int | None`
 - `class Refusal(*values)`
 - `class Rest(height_m: float, pitch_rad: float = 0.0)`
-- `class Run(simulator: Simulator, trim: Trim, sea: Sea | None = None, controller_period_s: float = 0.02, controller_point_m: tuple[float, float, float] = (0.0, 0.0, 0.0), drive: Callable[[], Drive] | None = None, rest: Rest | None = None)`
+- `class Run(simulator: Simulator, trim: Trim, sea: Sea | None = None, controller_period_s: float = 0.02, controller_point_m: tuple[float, float, float] = (0.0, 0.0, 0.0), drive: Callable[[], Drive] | None = None, rest: Rest | None = None, failures: tuple[tuple[float, Failure], ...] = ())`
   - `def start_state(self) -> State`
   - `def start_command(self) -> Command`
-- `class StepRecord(epoch: int, step: int, time_s: float, truth: Truth, actuators: Mapping[str, float], command: Mapping[str, float], drive: Mapping[str, float], samples: tuple[Sample, ...], health_lines: tuple[HealthLine, ...], command_active: bool, notes: tuple[str, ...], strip_force_n: NDArray[np.float64] | None = None, outputs: Outputs | None = None, hulls: Mapping[str, HullContact] = mappingproxy({}), ventilation: Mapping[str, UnitAir] = mappingproxy({}), air_since_s: Mapping[str, float] = mappingproxy({}))`
+- `class StepRecord(epoch: int, step: int, time_s: float, truth: Truth, actuators: Mapping[str, float], command: Mapping[str, float], drive: Mapping[str, float], samples: tuple[Sample, ...], health_lines: tuple[HealthLine, ...], command_active: bool, notes: tuple[str, ...], strip_force_n: NDArray[np.float64] | None = None, outputs: Outputs | None = None, hulls: Mapping[str, HullContact] = mappingproxy({}), ventilation: Mapping[str, UnitAir] = mappingproxy({}), air_since_s: Mapping[str, float] = mappingproxy({}), failures: tuple[Failure, ...] = ())`
 - `class Truth(position_ned_m: tuple[float, float, float], quaternion_wxyz: tuple[float, float, float, float], velocity_body_ms: tuple[float, float, float], rate_body_rads: tuple[float, float, float])`
 - `def checked(message: CommandMessage, *, epoch: int, now_s: float, timeout_s: float, base: Command) -> Command | Refusal`
 - `def findings_of(found: Trim | Jacobian) -> Findings`

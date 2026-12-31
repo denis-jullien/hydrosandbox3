@@ -255,6 +255,28 @@ Air on the struts and the foils (near-surface and tip ventilation design 5.2).
 pixi run -e ros ros2 launch hs_plant loop.launch.py run:=vessels/minipoc/plant.py ventilation:=on
 ```
 
+### Failures
+
+A failure stays until the reset. It acts in the plant, between the command and the craft and between
+the sensors and the reader: the controller does not know of it (failure events design,
+`docs/superpowers/specs/2026-12-31-failure-events-design.md`).
+
+- **`/fcs/plant/failures`** (`hs_interfaces/PlantFailures`): each thing and each sensor with its modes,
+  and the failures of now. It goes out at the end of the start, after each reset and at each change.
+- **`/fcs/plant/fail`** (`hs_interfaces/Fail`): `name` and `mode`. The failure starts at the next step. A
+  refusal has the reason in `message`.
+- The modes of a flap, a joint and a moving panel: `hold` (it stays where it is), `low` and `high` (it
+  goes to the end of its travel at the speed of its actuator). A propeller: `hold`, `off` (not driven),
+  `high`. A sensor: `silent` (no samples), `frozen` (the last value again, with new times).
+- A run file can plan failures: `Run(..., failures=((10.0, hs.plant.Failure("flap_port", "hold")),))`. One that
+  cannot start at its time gives the note "failure refused: <name> <mode>: <reason>" on
+  `/diagnostics`, one time.
+- `/diagnostics` has the status `hs_plant: failure` (WARN) while a failure acts.
+
+```sh
+pixi run -e ros ros2 service call /fcs/plant/fail hs_interfaces/srv/Fail "{name: prop_port, mode: 'off'}"
+```
+
 ## The cavitation warning
 
 The parameter and the launch argument `cavitation`: `on` or `off`, with the same rules as

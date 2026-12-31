@@ -43,6 +43,7 @@ from hydrosandbox.definition.parts import Flap, MovingPanel, Propeller
 from hydrosandbox.errors import InvalidDefinition
 from hydrosandbox.health import HealthLine, Kind
 from hydrosandbox.plant.drive import Drive
+from hydrosandbox.plant.failures import Failure, planned
 from hydrosandbox.sea import Sea
 from hydrosandbox.sim.actuators import Command
 from hydrosandbox.sim.advance import State
@@ -99,6 +100,9 @@ class Run:
     `rest`: the plant starts at rest and not at the trim (None: at the trim). The command of step
     0 is then 0 for each control. The trim stays the flight that the run is for: the gates take
     their setpoint from it.
+    `failures`: the failures of the flight (`hydrosandbox.plant.failures`), each with its time in
+    s. A failure starts at the first step at or after its time and stays until the reset; after a
+    reset it starts again at its time.
 
     Refused (`InvalidDefinition`): a trim that is not of the simulator (its `made_by`), a
     `controller_period_s` that is not a whole count (1 or more) of `simulator.solve.dt_s`
@@ -106,7 +110,8 @@ class Run:
     `drive`) a drive that moves a thing that is not in the craft, a propeller, a thing with an
     actuator (`Craft.without_actuators`), or a flap or a moving panel with no hinge load (a flap
     has one with the section tables of the solve, a moving panel has none), a `rest` with a
-    drive (a drive starts at the trim) and a `rest` that `Simulator.rest_state` refuses. A craft
+    drive (a drive starts at the trim), a `rest` that `Simulator.rest_state` refuses, and `failures`
+    that are not a plan (`plant.failures.planned`). A craft
     with hulls whose tables are not in the store: `MissingHullTables`."""
 
     simulator: Simulator
@@ -116,6 +121,7 @@ class Run:
     controller_point_m: tuple[float, float, float] = (0.0, 0.0, 0.0)
     drive: Callable[[], Drive] | None = None
     rest: Rest | None = None
+    failures: tuple[tuple[float, Failure], ...] = ()
 
     def __post_init__(self) -> None:
         site = caller_site()
@@ -127,6 +133,9 @@ class Run:
         self._check_period(site)
         self._check_point(site)
         self._check_drive(site)
+        problem = planned(self.failures, self.simulator)
+        if problem is not None:
+            raise refused("run", f"failures {problem}", site, field="failures")
         if self.rest is not None and self.drive is not None:
             raise refused("run", "a run with a drive cannot start at rest: a drive starts at "
                           "the trim", site, field="rest")

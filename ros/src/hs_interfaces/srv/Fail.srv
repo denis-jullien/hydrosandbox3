@@ -1,0 +1,7 @@
+# Start a failure of one thing or one sensor at the next step of the plant (failure events design,
+# section 5): /fcs/plant/fail. It stays until the reset.
+string name                     # a name of PlantFailures `names` (no unit)
+string mode                     # one of the modes of that name (no unit)
+---
+bool success                    # the plant accepts the failure (no unit)
+string message                  # what the plant does, or the reason of the refusal (no unit)

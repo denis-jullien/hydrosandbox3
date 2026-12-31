@@ -21,6 +21,7 @@ rosidl_generate_interfaces(${PROJECT_NAME}
   "msg/PartLoads.msg"
   "msg/ViewFlow.msg"
   "msg/PlantVentilation.msg"
+  "msg/PlantFailures.msg"
   "msg/SceneFrame.msg"
   "msg/SceneMesh.msg"
   "msg/SceneLattice.msg"
@@ -31,6 +32,7 @@ rosidl_generate_interfaces(${PROJECT_NAME}
   "msg/CraftScene.msg"
   "srv/Step.srv"
   "srv/StartAir.srv"
+  "srv/Fail.srv"
   DEPENDENCIES builtin_interfaces)
 
 ament_export_dependencies(rosidl_default_runtime)

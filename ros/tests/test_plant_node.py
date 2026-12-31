@@ -25,6 +25,7 @@ from hs_interfaces.msg import (
     ActuatorCommand,
     DriveState,
     HingeLoads,
+    PlantFailures,
     PlantRun,
     PlantSea,
     PlantTruth,
@@ -35,7 +36,7 @@ from hs_interfaces.msg import (
     ViewLoads,
     Vn300Sample,
 )
-from hs_interfaces.srv import StartAir, Step
+from hs_interfaces.srv import Fail, StartAir, Step
 from hs_plant import plant_node
 from hs_plant.convert import (
     part_loads_msg,
@@ -67,7 +68,7 @@ from tf2_msgs.msg import TFMessage
 
 import hydrosandbox as hs
 from hydrosandbox.errors import HsError
-from hydrosandbox.plant import DriveFault
+from hydrosandbox.plant import DriveFault, Failure
 from hydrosandbox.sensors.kinds import LOCKED_ON_HULL_ECHO_KIND
 from hydrosandbox.sim.engines import FlowFields
 from hydrosandbox.sim.ventilation import VENTILATION_ENDED_KIND
@@ -1435,3 +1436,71 @@ def test_the_parameter_ventilation_wins_over_the_run_file(boat, tmp_path):
     with pytest.raises(HsError, match="needs section tables"):
         PlantNode(parameter_overrides=[Parameter("run", value=str(run_file(tmp_path))),
                                        Parameter("ventilation", value="on")])
+
+
+# the failures ----------------------------------------------------------------------------------
+
+
+def _listen_failures(lp: Loop) -> list[PlantFailures]:
+    got: list[PlantFailures] = []
+    lp.node.create_subscription(PlantFailures, "/fcs/plant/failures", got.append, LATCHED)
+    lp.spin_until(lambda: len(got) >= 1)
+    return got
+
+
+def _fail(lp: Loop, name: str, mode: str) -> Any:
+    return lp.call(Fail, "/fcs/plant/fail", Fail.Request(name=name, mode=mode))
+
+
+def _active(message: PlantFailures) -> list[tuple[str, str]]:
+    return list(zip(message.active_names, message.active_modes, strict=True))
+
+
+def test_the_failure_service_the_topic_and_the_reset(loop):
+    lp = loop(realtime_factor=2.0)
+    got = _listen_failures(lp)
+    modes = lp.plant.plant.failure_modes
+    assert (list(got[0].names), list(got[0].modes)) == (
+        list(modes), [" ".join(words) for words in modes.values()])
+    assert _active(got[0]) == [] and got[0].epoch == 0
+    _fly_trim(lp)
+    accepted = _fail(lp, "imu", "silent")
+    assert accepted.success and accepted.message == "imu silent from the next step to the reset"
+    lp.spin_until(lambda: _active(got[-1]) == [("imu", "silent")])
+    step = lp.truths[-1].step
+    lp.spin_until(lambda: lp.truths[-1].step >= step + 2)  # what was on its way has come
+    samples = len(lp.got["/fcs/sensors/imu"])
+    step = lp.truths[-1].step
+    lp.spin_until(lambda: lp.truths[-1].step >= step + 10)
+    assert len(lp.got["/fcs/sensors/imu"]) == samples
+    lp.spin_until(lambda: any(s.name == "hs_plant: failure" and s.level == DiagnosticStatus.WARN
+                              for s in lp.statuses()))
+    refused = _fail(lp, "imu", "silent")
+    assert not refused.success and refused.message == "imu has a failure already (silent)"
+    assert lp.call(Trigger, "/fcs/plant/reset", Trigger.Request()).success
+    lp.spin_until(lambda: got[-1].epoch == 1)
+    assert _active(got[-1]) == []
+
+
+def test_a_failure_of_the_run_is_on_the_topic_from_its_step(loop, monkeypatch):
+    real = plant_node.load_run
+    at_s = 0.1
+    monkeypatch.setattr(plant_node, "load_run", lambda path: dataclasses.replace(
+        real(path), failures=((at_s, Failure("yaw_port", "high")),
+                              (0.0, Failure("imu", "frozen")))))
+    lp = loop(realtime_factor=2.0)
+    got = _listen_failures(lp)
+    _fly_trim(lp)
+    lp.spin_until(lambda: _active(got[-1]) == [("yaw_port", "high")])
+    dt_s = lp.plant.plant.dt_s
+    assert at_s <= seconds(got[-1].stamp) <= at_s + 1.5 * dt_s
+    # The sensor has no value to repeat at step 0: a note, one time.
+    lp.spin_until(lambda: any("failure refused: imu frozen: " in note for note in lp.notes()))
+    lp.spin_for(1.2)
+    assert sum("failure refused: " in note for note in lp.notes()) == 1
+
+
+def _fly_trim(lp: Loop) -> None:
+    lp.spin_until(lambda: len(lp.truths) >= 1)
+    lp.command()
+    lp.spin_until(lambda: lp.truths[-1].step >= 5)

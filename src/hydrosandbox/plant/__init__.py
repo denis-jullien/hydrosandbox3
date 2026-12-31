@@ -1,7 +1,8 @@
 """The plant: the core of the ROS plant node with no ROS (ROS node design 5.1). It holds the
 run record and the loader of a run file (`hydrosandbox.plant.run`), the command gate
 (`hydrosandbox.plant.gate`), the sea fade (`hydrosandbox.plant.fade`), the interface of a model
-that moves things of the craft (`hydrosandbox.plant.drive`) and the core that steps a run
+that moves things of the craft (`hydrosandbox.plant.drive`), the failures of its things and its
+sensors (`hydrosandbox.plant.failures`) and the core that steps a run
 (`hydrosandbox.plant.core`)."""
 
 from hydrosandbox.plant.core import Plant, StepRecord, Truth
@@ -14,6 +15,7 @@ from hydrosandbox.plant.drive import (
     loads_of,
 )
 from hydrosandbox.plant.fade import Fade, joined
+from hydrosandbox.plant.failures import FAILURE_KIND, Failure
 from hydrosandbox.plant.gate import CommandMessage, Refusal, checked
 from hydrosandbox.plant.run import (
     Findings,
@@ -27,11 +29,13 @@ from hydrosandbox.plant.run import (
 
 __all__ = [
     "DRIVE_FAULT_KIND",
+    "FAILURE_KIND",
     "CommandMessage",
     "Drive",
     "DriveFault",
     "DriveStep",
     "Fade",
+    "Failure",
     "Findings",
     "Plant",
     "Refusal",

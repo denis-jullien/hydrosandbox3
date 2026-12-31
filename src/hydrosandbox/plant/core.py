@@ -31,6 +31,12 @@ The rules:
   made. When `Simulator.air_refusal` has a reason at that step, the step is made with no start and
   its record has the note "start of air refused: <reason>". `warm`, the start of the drive and a
   call that makes no step do not use it; a reset takes it away.
+- A failure (`hydrosandbox.plant.failures`) starts at the first step at or after its time
+  (`Run.failures`), or at the next step (`fail`), and stays until the reset. It changes the command
+  that the craft flies and the samples that leave the plant; `record.command` stays that of the
+  controller. Each step has one line of `FAILURE_KIND` for each failure. A failure of the run that
+  cannot start at its time is the note "failure refused: <name> <mode>: <reason>" of that step.
+  `warm` and the start of the drive have no failure.
 - `reset`: epoch + 1, a new state of the trim (`sim.state`, so the sensor noise starts again from
   the seed), step 0, the plant waits. The sea is kept: the new sea of the last `set_sea`, at once
   (the time starts again at 0, so a fade in progress does not go on).
@@ -59,6 +65,8 @@ nothing of this.
   An angle of the drive can be a little outside the travel, for example at a stop. `advance` then
   limits it, and its line of `COMMAND_LIMITED_KIND` says "the command", but the value is the angle
   of the drive and not the command of the controller (ruling P3 of the POC hydraulics).
+- A thing that a failure holds: the reference is the held angle, and `advance` gets the held angle
+  and not that of the drive.
 - A `DriveFault`, or an angle of the drive that is missing or not finite: a line of
   `DRIVE_FAULT_KIND` and no step; the plant makes no step again until `reset`; the note is
   "faulted".
@@ -88,6 +96,7 @@ from hydrosandbox.handles import Control
 from hydrosandbox.health import HealthLine, at_step
 from hydrosandbox.plant.drive import DRIVE_FAULT_KIND, Drive, DriveFault, DriveStep, loads_of
 from hydrosandbox.plant.fade import Fade
+from hydrosandbox.plant.failures import Failure, Failures, failure_modes
 from hydrosandbox.plant.gate import CommandMessage, Refusal, checked
 from hydrosandbox.plant.run import Run
 from hydrosandbox.sea import Sea
@@ -143,7 +152,7 @@ class StepRecord:
       (N m, positive toward a positive angle): the load of each driven thing that the plant gave
       to the drive. At step 0 they are those of the start of the drive. After a fault of the drive
       they are those of the step before. Empty for a run with no drive.
-    - `samples`: the samples that the sensor suite gives in the step.
+    - `samples`: the samples that the sensor suite gives in the step, after the failures.
     - `strip_force_n`: the lattice force of every strip in the step
       (`Outputs.strip_force_n`: (S, 3), N, body axes); None at step 0 and in the record of a
       fault. `==` of two records leaves it out.
@@ -155,14 +164,16 @@ class StepRecord:
       fault).
     - `command_active`: False while the plant waits, after a fault, or when the command is stale.
     - `notes`: "waits for the first command", "waits for the answer of step N", "command stale",
-      "faulted", "drive closed", "sea refused: <reason>" and "start of air refused: <reason>".
-      The last two are for one event: they are in the record of that step only (a command that
-      the plant accepts before the next step makes a record without them). A caller that sends
-      notes at a slower pace keeps them.
+      "faulted", "drive closed", "sea refused: <reason>", "start of air refused: <reason>" and
+      "failure refused: <name> <mode>: <reason>". The last
+      three are for one event: they are in the record of that step only (a command that the plant
+      accepts before the next step makes a record without them). A caller that sends notes at a
+      slower pace keeps them.
     - `ventilation`: the ventilation of each unit in the step (`Outputs.ventilation`). Empty with
       `ventilation="off"`, at step 0 and in the record of a fault.
     - `air_since_s`: for each unit with air in this step, the time of the record in which its air
       began (`UnitAir.air` not 0), a read-only mapping. Empty when `ventilation` is empty.
+    - `failures`: the failures that act in the step, in the order of their starts.
     """
 
     epoch: int
@@ -181,6 +192,7 @@ class StepRecord:
     hulls: Mapping[str, HullContact] = field(default=_NO_HULLS, compare=False, repr=False)
     ventilation: Mapping[str, UnitAir] = _NO_AIR
     air_since_s: Mapping[str, float] = _NO_TIMES
+    failures: tuple[Failure, ...] = ()
 
 
 class Plant:
@@ -229,6 +241,8 @@ class Plant:
         self._events: tuple[str, ...] = ()
         self._signals: Mapping[str, float] = MappingProxyType({})
         self._waiting_air: StartAir | None = None
+        self._failures = Failures(self._sim)
+        self._planned = sorted(self._run.failures, key=lambda item: item[0])
         lines = () if self._run.drive is None else self._start_drive(self._run.drive)
         self._record = self._made((), lines, self._base)
 
@@ -387,6 +401,38 @@ class Plant:
             self._waiting_air = start
         return reason
 
+    @property
+    def failure_modes(self) -> Mapping[str, tuple[str, ...]]:
+        """The modes of each name that `fail` can take (`plant.failures.failure_modes`)."""
+        return failure_modes(self._sim)
+
+    @property
+    def failures(self) -> tuple[Failure, ...]:
+        """The failures of now, in the order of their starts: also one that `fail` accepted and
+        that acts from the next step."""
+        return self._failures.active
+
+    def fail(self, name: str, mode: str) -> str | None:
+        """Start a failure at the next step (module docstring): `mode` of the thing or the sensor
+        `name` (`failure_modes`). None when the plant accepts it, else the reason: a name or a
+        mode that is not one, a thing with a failure, a sensor with no value to repeat, or a plant
+        that is faulted or whose drive is closed."""
+        if self._faulted:
+            return "the plant is faulted: reset it"
+        if self._closed():
+            return "the drive is closed: reset the plant"
+        return self._failures.start(Failure(name, mode), self._state)
+
+    def _start_planned(self) -> None:
+        """Start the failures of the run whose time has come."""
+        now_s = self._state.time_s + 1e-6 * self.dt_s  # a time on a step is that step
+        while self._planned and self._planned[0][0] <= now_s:
+            _, failure = self._planned.pop(0)
+            reason = self._failures.start(failure, self._state)
+            if reason is not None:
+                self._events = (
+                    *self._events, f"failure refused: {failure.name} {failure.mode}: {reason}")
+
     def ready(self) -> bool:
         """True when `step()` makes a step."""
         return (self._command is not None and not self._faulted and not self._closed()
@@ -401,6 +447,7 @@ class Plant:
         if command is None or not self.ready():
             self._record = self._remade()
             return self._record
+        self._start_planned()
         if self._drive is None:
             self._record = self._stepped(command)
         else:
@@ -416,8 +463,10 @@ class Plant:
 
     def _stepped(self, command: Command) -> StepRecord:
         """One step of a run with no drive."""
-        out = self._advanced(command)
-        return self._made(out.samples, out.health_lines, command, out)
+        lines = at_step(self._failures.lines(), self._state.steps)
+        out = self._advanced(self._failures.command(command))
+        return self._made(self._failures.samples(out.samples), (*lines, *out.health_lines),
+                          command, out)
 
     def _advanced(self, command: Command) -> Outputs:
         """The step of the state with `command`, the sea of now and the start of air that waits.
@@ -438,16 +487,20 @@ class Plant:
 
     def _driven_step(self, drive: Drive, command: Command) -> StepRecord:
         """One step of a run with a drive (module docstring)."""
-        references, limited = self._references(command)
+        flown = self._failures.command(command)
+        references, limited = self._references(flown)
+        limited = [*self._failures.lines(), *limited]
         try:
             angles, lines = self._taken(drive.step(references, self._loads, self.dt_s))
         except DriveFault as fault:
             return self._made((), self._drive_fault(fault.message, limited), command)
         lines = at_step((*limited, *lines), self._state.steps)
-        out = self._advanced(Command({**command.values, **angles}, command.made_by))
+        out = self._advanced(Command({**flown.values, **angles, **self._failures.held()},
+                                     command.made_by))
         if out.stepped:
             self._loads = loads_of(self._sim.craft, tuple(self._driven), out)
-        return self._made(out.samples, (*lines, *out.health_lines), command, out)
+        return self._made(self._failures.samples(out.samples), (*lines, *out.health_lines),
+                          command, out)
 
     def warm(self) -> None:
         """One throwaway step (ruling P19): `advance` of a copy of the state with the last
@@ -542,6 +595,7 @@ class Plant:
             ventilation=ventilation,
             air_since_s=MappingProxyType({name: since.get(name, state.time_s)
                                           for name, unit in ventilation.items() if unit.air}),
+            failures=self._failures.active,
         )
 
     def _remade(self) -> StepRecord:

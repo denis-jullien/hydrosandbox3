@@ -11,6 +11,7 @@ from hs_interfaces.msg import (
     DriveState,
     HingeLoads,
     PartLoads,
+    PlantFailures,
     PlantRun,
     PlantSea,
     PlantTruth,
@@ -22,7 +23,7 @@ from hs_interfaces.msg import (
     ViewLoads,
     Vn300Sample,
 )
-from hs_interfaces.srv import StartAir, Step
+from hs_interfaces.srv import Fail, StartAir, Step
 
 from hydrosandbox.sensors.a121 import A121Value
 from hydrosandbox.sensors.a212 import A212Value
@@ -87,6 +88,11 @@ EXPECTED = {
         "by_user": "sequence<boolean>", "air_age_s": "sequence<float>",
         "strip_unit": "sequence<int32>",
     },
+    PlantFailures: {
+        "stamp": TIME, "epoch": "uint32", "names": "sequence<string>",
+        "modes": "sequence<string>", "active_names": "sequence<string>",
+        "active_modes": "sequence<string>",
+    },
     HingeLoads: {"stamp": TIME, "epoch": "uint32", "names": "sequence<string>",
                  "load_nm": "sequence<double>", "lattice_nm": "sequence<double>"},
     PartLoads: {"stamp": TIME, "epoch": "uint32", "names": "sequence<string>",
@@ -122,6 +128,12 @@ def test_the_fields_of_the_start_air_service():
     assert StartAir.Request.get_fields_and_field_types() == {"unit": "string", "side": "string"}
     assert StartAir.Response.get_fields_and_field_types() == {"success": "boolean",
                                                               "message": "string"}
+
+
+def test_the_fields_of_the_fail_service():
+    assert Fail.Request.get_fields_and_field_types() == {"name": "string", "mode": "string"}
+    assert Fail.Response.get_fields_and_field_types() == {"success": "boolean",
+                                                          "message": "string"}
 
 
 def test_each_field_of_the_vn300_value_is_a_field_of_the_vn300_sample():

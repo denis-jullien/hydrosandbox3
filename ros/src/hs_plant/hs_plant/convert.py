@@ -13,7 +13,7 @@ empty array for a raw IMU vector of the VN-300.
 
 import math
 from array import array
-from collections.abc import Iterable, Sequence
+from collections.abc import Iterable, Mapping, Sequence
 from dataclasses import dataclass
 from pathlib import Path
 
@@ -27,6 +27,7 @@ from hs_interfaces.msg import (
     DriveState,
     HingeLoads,
     PartLoads,
+    PlantFailures,
     PlantRun,
     PlantSea,
     PlantTruth,
@@ -43,7 +44,7 @@ from sensor_msgs.msg import JointState
 
 import hydrosandbox as hs
 from hydrosandbox.health import HealthLine
-from hydrosandbox.plant import CommandMessage, Run, StepRecord, load_of
+from hydrosandbox.plant import CommandMessage, Failure, Run, StepRecord, load_of
 from hydrosandbox.plant.fade import Fade
 from hydrosandbox.sea import Sea
 from hydrosandbox.sensors.a121 import A121Model, A121Value
@@ -204,6 +205,17 @@ def plant_ventilation_msg(record: StepRecord, *, on: bool, units: Sequence[str],
         by_user=[unit is not None and bool(unit.by_user) for unit in found],
         air_age_s=[float(record.time_s - since.get(name, record.time_s)) for name in units],
         strip_unit=strip_unit.tolist())
+
+
+def plant_failures_msg(record: StepRecord, modes: Mapping[str, Sequence[str]],
+                       active: Sequence[Failure]) -> PlantFailures:
+    """What can fail (`Plant.failure_modes`) and the failures of now (`Plant.failures`: also one
+    that acts from the next step), with the time and the epoch of `record`."""
+    return PlantFailures(
+        stamp=stamp(record.time_s), epoch=record.epoch, names=list(modes),
+        modes=[" ".join(words) for words in modes.values()],
+        active_names=[failure.name for failure in active],
+        active_modes=[failure.mode for failure in active])
 
 
 def actuator_state_msg(record: StepRecord) -> ActuatorState:

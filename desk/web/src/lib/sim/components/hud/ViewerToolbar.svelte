@@ -3,7 +3,8 @@
   G overlay, X exact surface, C camera: free / follow / on board, V graphics settings, ? help);
   clickable, highlighted when on. A reset chip first while the bridge offers the
   plant's /fcs/plant/reset (one click; its reply shown on the chip), and beside it the start-air chip
-  (StartAir) while it offers /fcs/plant/start_air; below the chips, why there is no air (StartAirReason). The help popover lists the camera, layer and
+  (StartAir) while it offers /fcs/plant/start_air and the failure chip (FailureChip) while it offers
+  /fcs/plant/fail; below the chips, why there is no air (StartAirReason). The help popover lists the camera, layer and
   panel keys and the manual-input keyboard / gamepad legend.
 -->
 <script lang="ts">
@@ -14,6 +15,7 @@
     import WingStripLoads from './WingStripLoads.svelte';
     import StartAir from './StartAir.svelte';
     import StartAirReason from './StartAirReason.svelte';
+    import FailureChip from './FailureChip.svelte';
 
     let loadsOpen = $state(false);
 
@@ -57,6 +59,7 @@
             </button>
         {/if}
         <StartAir />
+        <FailureChip />
         <button type="button" class={chip($viewerOptions.showArrows)} onclick={viewerOptions.toggleArrows}
             title="Force arrows: the water load of each foil and strut{$vesselArrowScale ? `, 1 m for ${$vesselArrowScale.newtonsPerMetre} N` : ''} (F)">
             <span class="text-slate-500">F</span> arrows
