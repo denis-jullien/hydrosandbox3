@@ -8,10 +8,19 @@ import pytest
 import warp as wp
 
 from hydrosandbox.sim.simulator import STRAIGHT_WAKE_SPANS, largest_span_m
-from hydrosandbox.solver.device._solve_kernels import ALPHA, BETA, BLOCK, OMEGA, RHO, solve_block
+from hydrosandbox.solver.device._solve_kernels import (
+    ALPHA,
+    BETA,
+    BLOCK,
+    DONE,
+    OMEGA,
+    RHO,
+    solve_block,
+)
 from hydrosandbox.solver.device.compare import KERNEL_BAND, RESIDUAL_BAND, band_error
 from hydrosandbox.solver.device.solve import (
     ITERATIONS,
+    TOLERANCE,
     Solver,
     group_inverse,
     launch_solve,
@@ -495,7 +504,7 @@ def test_one_iteration_of_the_kernel_is_the_twin_of_one_old_iteration(gpu, name)
     matrix, right = device_floats(gpu, case.matrix), device_floats(gpu, case.right)
     start = device_floats(gpu, case.last_gamma)
     wp.launch(solve_block, dim=BLOCK, block_dim=BLOCK, device=gpu,
-              inputs=[matrix, new.preconditioner, right, start, 1],
+              inputs=[matrix, new.preconditioner, right, start, 1, 0.0],
               outputs=[new.x, new.r, new.shadow, new.p, new.v, new.y, new.s, new.z, new.t,
                        new.scalars, new.residual])
     old_launch_solve(old, matrix, right, start, gpu, iterations=1)
@@ -511,6 +520,52 @@ def test_one_iteration_of_the_kernel_is_the_twin_of_one_old_iteration(gpu, name)
     print(f"{name} one iteration: " + ", ".join(f"{k} {v:.1e}" for k, v in errors.items()))
     assert all(want[index] != 0.0 for index in (RHO, ALPHA, OMEGA, BETA))
     assert max(errors.values()) <= KERNEL_BAND, errors
+
+
+@pytest.mark.gpu
+def test_the_iterations_stop_at_the_tolerance(gpu):
+    # Step 2 of the source: an iteration starts only when `|r| > TOLERANCE |b|`.
+    case = reference_states("minipoc")["manoeuvre"]
+    matrix, right = device_floats(gpu, case.matrix), device_floats(gpu, case.right)
+    start = device_floats(gpu, case.last_gamma)
+    size = np.linalg.norm(case.right)
+
+    def after(limit: int) -> tuple[Solver, int]:
+        solver = make_solver(preconditioner("minipoc"), gpu)
+        wp.launch(solve_block, dim=BLOCK, block_dim=BLOCK, device=gpu,
+                  inputs=[matrix, solver.preconditioner, right, start, limit, TOLERANCE],
+                  outputs=[solver.x, solver.r, solver.shadow, solver.p, solver.v, solver.y,
+                           solver.s, solver.z, solver.t, solver.scalars, solver.residual])
+        return solver, int(solver.scalars.numpy()[DONE])
+
+    full, count = after(20)
+    print(f"{count} iterations, residual {residual_of(full):.1e}")
+    assert 1 <= count < ITERATIONS
+    assert residual_of(full) <= 1e-6
+    # One iteration fewer has a residual that is too large.
+    before, fewer = after(count - 1)
+    assert fewer == count - 1
+    assert np.linalg.norm(before.r.numpy()) > TOLERANCE * size
+
+
+@pytest.mark.gpu
+def test_a_start_that_solves_the_system_stays(gpu):
+    solver = make_solver(np.eye(3), gpu)
+    gamma = np.array([1.0, -2.0, 4.0])
+    found = run_solve(gpu, solver, 2.0 * np.eye(3), 2.0 * gamma, gamma)
+    assert np.array_equal(found, gamma.astype(np.float32))
+    assert solver.scalars.numpy()[DONE] == 0.0
+    assert residual_of(solver) == 0.0
+
+
+@pytest.mark.gpu
+@pytest.mark.parametrize("value", [np.nan, np.inf, 1e30])
+def test_a_right_side_with_no_finite_norm_gives_no_finite_solution(gpu, value):
+    # The square of 1e30 is not a fp32 number. The stop test must not keep the start as the
+    # result: the step finds its fault in gamma.
+    solver = make_solver(np.eye(3), gpu)
+    found = run_solve(gpu, solver, 2.0 * np.eye(3), np.array([1.0, value, 1.0]), np.ones(3))
+    assert not np.isfinite(found).all()
 
 
 def test_a_device_that_is_not_cuda_is_refused():

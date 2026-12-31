@@ -252,3 +252,16 @@ The keys that `--remove` deleted from or `--change` wrote again in `typed_crafts
 - digest saved_minipoc: afe0014c2c0dcc0d5676de0d3cb559005ce5f435ce02859d030eba04d7dd8ccc
 - digest user_boat: 3769caaaccf13d93daa25a61fabbc8bb9e997bbe1b294f7b2b5aabc707bcb534
 - ruling: the fast start (built in the free exploration that Denis gave on 2026-12-31): the source panels of the pods are compiled code (numba, `katz1991` 10.4.1, the same equations), and the build and the kept net of a pod use one BLAS thread; the order of the sums changed, so the last bits changed: the largest difference 1.6e-15 of the group (band 1e-4)
+
+## 2026-12-31: file_minipoc_gomboc, mass_on_joint, reference_boat, saved_kitefoil, saved_minipoc, user_boat
+
+- kind: change
+- prefixes: `captive`, `sim/result`, `sim/trim`, `sim/advance`, `sim/warp`, `sim/appendage_loads`
+- keys changed: 1143
+- digest file_minipoc_gomboc: e2716b200db476f19b953b302452d7ab5781c023e8ba306832cf35e1524ad008
+- digest mass_on_joint: d5b8d4e8e0ff31093b86242cdaa7ae37c5af0ae2827c6d4b58d1cb0219114d99
+- digest reference_boat: 0ccf115aabece325b995ac84927459f1433754d39fe2ac1fc87d011abe0441aa
+- digest saved_kitefoil: 2baf82e84a59ad9b685e4084e1588d4f533d62337ef887f6aa953dcd93c11796
+- digest saved_minipoc: c791e9592115ece0e4645934799ebdd9d0fb3fee6e69e68d1df96bb77aa9a43a
+- digest user_boat: eaa70a8e7e0fb15ef65de5ccc1cc472ccc9e811a67586fa0b6b662c8eab2f0da
+- ruling: the stop test of the solve and the parallel cut (built in the free exploration that Denis gave on 2026-12-31): the iterations of the GPU solve stop at a relative residual of 2^-23 (`kelley1995` Algorithm 3.6.3; before: always 5), and `cut_parts` runs in one block of threads with the same equations; only `sim/warp` keys changed: 1143 of them, all in the bands of 19.40 (trim angles 8.8e-9 rad of 1e-5)

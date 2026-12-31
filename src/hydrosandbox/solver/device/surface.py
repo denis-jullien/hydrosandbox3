@@ -87,6 +87,7 @@ import warp as wp
 from numpy.typing import NDArray
 
 from hydrosandbox.health import HealthLine
+from hydrosandbox.solver.device._solve_kernels import BLOCK
 from hydrosandbox.solver.device._surface_kernels import (
     FOIL_FLAG,
     MIDDLE_CLAMPED,
@@ -213,17 +214,19 @@ class CutArrays:
     (`write_cut_plane` writes them); `plane` (4 G,) fp64 on the device (`launch_cut` copies).
 
     Constants of the layout (fp64 rest points; int32 counts and indices): `part_strut`,
-    `part_group`, `part_ring` (first ring), `part_rings` (count), `part_span` (n_span),
+    `part_group`, `part_ring` (first ring), `part_span` (n_span),
     `part_chord` (n_chord), `part_node` (first panel node of a strut, -1 for a foil),
     `part_line` (first node line of a strut, -1), `part_side` (first chordwise bound segment),
     `part_strip` (first strip), `part_floor` (the least wet span of ruling R10, m),
     `part_shallow` (0.25 of the mean chord, m) (P,); `seg_part` (M,); `corners64` (R, 4),
     `collocation64`, `normals64` (R,) vec3d, `area64` (R,); `nodes64` (N,) vec3d, the rest panel
-    nodes of the struts (`Layout.lattice_of`), by node line; `eta64` (L,), the node-line
-    parameters (`LatticeMesh.eta`). `rest`: the layout on the device (its fp32 arrays are the
-    bits of a row that the cut does not change).
+    nodes of the struts (`Layout.lattice_of`), by node line; `node_part` (N,), the part of each
+    of them (-1 with no strut); `eta64` (L,), the node-line parameters (`LatticeMesh.eta`).
+    `rest`: the layout on the device (its fp32 arrays are the bits of a row that the cut does not
+    change).
 
-    Work: `mode`, `root` (P,) int32 (`_surface_kernels.cut_parts`); `new_eta` (N,) fp64,
+    Work: `tests` (P,) int32, `longest` (P,) fp64, `mode`, `root` (P,) int32
+    (`_surface_kernels.cut_parts`); `new_eta` (N,) fp64,
     `new_nodes` (N,) vec3d.
 
     The rest arrays of the step (fp32; `cut_layout` puts them in a view of the layout):
@@ -241,7 +244,6 @@ class CutArrays:
     part_strut: wp.array
     part_group: wp.array
     part_ring: wp.array
-    part_rings: wp.array
     part_span: wp.array
     part_chord: wp.array
     part_node: wp.array
@@ -251,6 +253,7 @@ class CutArrays:
     part_floor: wp.array
     part_shallow: wp.array
     seg_part: wp.array
+    node_part: wp.array
     corners64: wp.array
     collocation64: wp.array
     normals64: wp.array
@@ -258,6 +261,8 @@ class CutArrays:
     nodes64: wp.array
     eta64: wp.array
     rest: DeviceLayout
+    tests: wp.array
+    longest: wp.array
     mode: wp.array
     root: wp.array
     new_eta: wp.array
@@ -281,10 +286,11 @@ def cut_arrays(layout: Layout, dl: DeviceLayout, device: Any) -> CutArrays:
     """The `CutArrays` of `layout` (`dl` on `device`), made one time at build."""
     parts = len(layout.part_names)
     groups = len(layout.group_frames)
-    first_ring, ring_count, spans, chords, node_first, line_first = [], [], [], [], [], []
+    first_ring, spans, chords, node_first, line_first = [], [], [], [], []
     side_first, strip_first, floor, shallow, group = [], [], [], [], []
     nodes: list[NDArray[np.float64]] = []
     etas: list[NDArray[np.float64]] = []
+    node_part: list[int] = []
     count_nodes = count_lines = 0
     for index in range(parts):
         rings = np.flatnonzero(layout.ring_part == index)
@@ -293,7 +299,6 @@ def cut_arrays(layout: Layout, dl: DeviceLayout, device: Any) -> CutArrays:
                                & (layout.ring_part[layout.seg_plus] == index))
         chord = int(layout.ring_chord_index[rings].max()) + 1
         first_ring.append(int(rings[0]))
-        ring_count.append(len(rings))
         spans.append(len(strips))
         chords.append(chord)
         side_first.append(int(sides[0]) if len(sides) else -1)
@@ -309,7 +314,8 @@ def cut_arrays(layout: Layout, dl: DeviceLayout, device: Any) -> CutArrays:
             line_first.append(count_lines)
             nodes.append(grid.reshape(-1, 3))
             etas.append(np.asarray(lattice.eta, dtype=np.float64))
-            count_nodes += grid.shape[0] * grid.shape[1]
+            node_part += [index] * (grid.shape[0] * grid.shape[1])
+            count_nodes = len(node_part)
             count_lines += grid.shape[0]
         else:
             node_first.append(-1)
@@ -331,7 +337,6 @@ def cut_arrays(layout: Layout, dl: DeviceLayout, device: Any) -> CutArrays:
         part_strut=ints([1 if strut else 0 for strut in layout.strut_parts], device),
         part_group=ints(group, device),
         part_ring=ints(first_ring, device),
-        part_rings=ints(ring_count, device),
         part_span=ints(spans, device),
         part_chord=ints(chords, device),
         part_node=ints(node_first, device),
@@ -341,6 +346,7 @@ def cut_arrays(layout: Layout, dl: DeviceLayout, device: Any) -> CutArrays:
         part_floor=doubles(floor),
         part_shallow=doubles(shallow),
         seg_part=ints(layout.ring_part[layout.seg_plus], device),
+        node_part=ints(node_part or [-1], device),
         corners64=points(layout.corners),
         collocation64=points(layout.collocation),
         normals64=points(layout.normals),
@@ -348,6 +354,8 @@ def cut_arrays(layout: Layout, dl: DeviceLayout, device: Any) -> CutArrays:
         nodes64=points(all_nodes),
         eta64=doubles(all_eta),
         rest=dl,
+        tests=wp.zeros(parts, dtype=wp.int32, device=device),
+        longest=wp.zeros(parts, dtype=wp.float64, device=device),
         mode=wp.zeros(parts, dtype=wp.int32, device=device),
         root=wp.zeros(parts, dtype=wp.int32, device=device),
         new_eta=wp.zeros(len(all_nodes), dtype=wp.float64, device=device),
@@ -399,7 +407,7 @@ def write_cut_plane(cut: CutArrays, rotation: NDArray[np.float64],
 
 def launch_cut(cut: CutArrays, out: wp.array, offset: int, device: Any) -> None:
     """The cut of one step or captive case (module docstring): the copy of the plane of the
-    groups, then `cut_parts` (one thread for each part) and `cut_rows` (one thread for each
+    groups, then `cut_parts` (one block of threads) and `cut_rows` (one thread for each
     ring, bound segment and strip). The flags of the parts and the strip fractions go into
     `out` from `out[offset]` (`cut_values`). No launch size or argument reads a device value."""
     rest = cut.rest
@@ -407,12 +415,13 @@ def launch_cut(cut: CutArrays, out: wp.array, offset: int, device: Any) -> None:
         raise ValueError(f"launch_cut: out has {out.shape[0]} values, the cut needs "
                          f"{cut_values(rest)} from {offset}")
     wp.copy(cut.plane, cut.plane_host)
-    wp.launch(cut_parts, dim=rest.parts, device=device,
-              inputs=[cut.plane, cut.part_strut, cut.part_group, cut.part_ring, cut.part_rings,
-                      cut.part_span, cut.part_chord, cut.part_node, cut.part_line,
+    wp.launch(cut_parts, dim=BLOCK, block_dim=BLOCK, device=device,
+              inputs=[cut.plane, rest.ring_part, cut.node_part, cut.part_strut, cut.part_group,
+                      cut.part_ring, cut.part_span, cut.part_chord, cut.part_node, cut.part_line,
                       cut.part_floor, cut.part_shallow, cut.corners64, cut.collocation64,
                       cut.nodes64, cut.eta64, int(offset)],
-              outputs=[cut.mode, cut.root, cut.new_eta, cut.new_nodes, out])
+              outputs=[cut.tests, cut.longest, cut.mode, cut.root, cut.new_eta, cut.new_nodes,
+                       out])
     wp.launch(cut_rows, dim=rest.rings + rest.segments + rest.strips, device=device,
               inputs=[cut.plane, rest.ring_part, cut.seg_part, rest.strip_part, cut.part_group,
                       cut.part_ring, cut.part_span, cut.part_chord, cut.part_node,

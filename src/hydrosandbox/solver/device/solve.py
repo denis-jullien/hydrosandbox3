@@ -1,6 +1,7 @@
 """The solve of the linear system `A gamma = b` of one step on the device (design 19.27,
-decision 5): Bi-CGSTAB (`kelley1995` §3.6, Algorithm 3.6.3) with a fixed count of
-`ITERATIONS` iterations from the circulation of the last step, with a right preconditioner `M`
+decision 5): Bi-CGSTAB (`kelley1995` §3.6, Algorithm 3.6.3) with at most `ITERATIONS`
+iterations, to the relative residual `TOLERANCE`, from the circulation of the last step, with a
+right preconditioner `M`
 (`group_inverse`, made at build; with the image of the calm-water plane, made again at the
 first step of a state at its pose, plan ruling P8 of stage 5; in a march the device makes the
 blocks again on a dry-set change and on a missed band, `precond` and the `step` module
@@ -14,7 +15,8 @@ The iteration, with the right preconditioner (the source iterates on `A M`; the 
 the circulation itself):
 
 1. `x = x0`, `r = b - A x`, `r0 = r`, `rho = alpha = omega = 1`, `p = v = 0`.
-2. `ITERATIONS` times: `rho_k = r0 . r`; `beta = (rho_k / rho_k-1) (alpha / omega)`;
+2. While `|r| > TOLERANCE |b|`, at most `ITERATIONS` times: `rho_k = r0 . r`;
+   `beta = (rho_k / rho_k-1) (alpha / omega)`;
    `p = r + beta (p - omega v)`; `y = M p`, `v = A y`; `alpha = rho_k / (r0 . v)`;
    `s = r - alpha v`; `z = M s`, `t = A z`; `omega = (t . s) / (t . t)`;
    `x = x + alpha y + omega z`; `r = s - omega t`.
@@ -73,10 +75,16 @@ from hydrosandbox.solver.reference.step import (
 from hydrosandbox.solver.surface import Pose
 
 ITERATIONS = 5
-"""The fixed count of Bi-CGSTAB iterations of a step (design 19.27, decision 5)."""
+"""The largest count of Bi-CGSTAB iterations of a step (design 19.27, decision 5)."""
 
-SCALARS = 4
-"""`Solver.scalars`: rho, alpha, omega, beta (`_solve_kernels.RHO` to `BETA`)."""
+TOLERANCE = 2.0**-23
+"""The iterations stop when `|r| <= TOLERANCE |b|`, the stop test of `kelley1995` Algorithm 3.6.3.
+The number is the spacing of the fp32 numbers at 1 (a choice): a smaller residual of the iteration
+is not in `b - A x`, whose own rounding is 1e-7 to 4e-7 of `|b|`."""
+
+SCALARS = 5
+"""`Solver.scalars`: rho, alpha, omega, beta and the count of iterations (`_solve_kernels.RHO` to
+`DONE`)."""
 
 
 def group_inverse(layout: Layout, settings: FlowSettings, speed_ms: float, *,
@@ -193,7 +201,8 @@ class Solver:
     - `residual` (1,): `|b - A x| / |b|` after the last iteration (0 when `|b|` is 0).
     - `r`, `shadow`, `p`, `v`, `y`, `s`, `z`, `t` (R,): the work vectors of the iteration
       (`shadow` is `r0`); after `launch_solve`, `r` holds `b - A x`.
-    - `scalars` (`SCALARS`,): rho, alpha, omega, beta of the last iteration.
+    - `scalars` (`SCALARS`,): rho, alpha, omega, beta of the last iteration, and the count of
+      iterations.
     - `rings`: R.
     """
 
@@ -235,7 +244,8 @@ def make_solver(preconditioner: NDArray[np.float64], device: Any) -> Solver:
 def launch_solve(solver: Solver, matrix: wp.array, right: wp.array, start: wp.array,
                  device: Any) -> None:
     """Bi-CGSTAB (`kelley1995` §3.6), right preconditioner `solver.preconditioner`,
-    `ITERATIONS` iterations from `start` (R,) fp32, on `matrix` (R, R) fp32 (with the patch
+    at most `ITERATIONS` iterations from `start` (R,) fp32 to `TOLERANCE`,
+    on `matrix` (R, R) fp32 (with the patch
     columns) and the right side `right` (R,) fp32. Writes `solver.x` and `solver.residual`
     (the iteration is in the module docstring). `start` can be `solver.x` (the circulation of
     the last solve). One launch of one block of `BLOCK` threads; no launch size or argument
@@ -252,6 +262,6 @@ def launch_solve(solver: Solver, matrix: wp.array, right: wp.array, start: wp.ar
             raise ValueError(f"launch_solve: {name} has the shape {array.shape}, not "
                              f"{(rings,)}")
     wp.launch(solve_block, dim=BLOCK, block_dim=BLOCK, device=device,
-              inputs=[matrix, solver.preconditioner, right, start, ITERATIONS],
+              inputs=[matrix, solver.preconditioner, right, start, ITERATIONS, TOLERANCE],
               outputs=[solver.x, solver.r, solver.shadow, solver.p, solver.v, solver.y,
                        solver.s, solver.z, solver.t, solver.scalars, solver.residual])

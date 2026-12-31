@@ -26,10 +26,14 @@ kernels of before (the sum of a row in one thread): the values change in their l
 A column or a row past the last is read as the last (an index in the array), and a select puts
 0 in place of its term: no branch, so the loads of a lane stay in flight together.
 
+The iterations stop when `|r| <= tolerance |b|` (the test of the source), before an iteration. All
+threads have the same bits of `|r|` and `|b|`, so all of them leave the loop together, and each
+barrier still gets all threads.
+
 The scalars of the iteration are in the registers of each thread. At the end thread 0 writes
-them to `scalars` (4,) fp32: `RHO`, `ALPHA`, `OMEGA`, `BETA`. A denominator of zero gives a
-scalar of zero (the breakdowns of steps 2b and 2e of the source): the branch is in the kernel,
-not on the host.
+them to `scalars` (5,) fp32: `RHO`, `ALPHA`, `OMEGA`, `BETA`, and `DONE`, the count of
+iterations. A denominator of zero gives a scalar of zero (the breakdowns of steps
+2b and 2e of the source): the branch is in the kernel, not on the host.
 """
 
 import warp as wp
@@ -38,6 +42,7 @@ RHO = wp.constant(0)
 ALPHA = wp.constant(1)
 OMEGA = wp.constant(2)
 BETA = wp.constant(3)
+DONE = wp.constant(4)
 
 BLOCK = 1024
 """The threads of the one block of `solve_block` (the CUDA limit). Measured on the RTX 5060 Ti with
@@ -172,6 +177,7 @@ def solve_block(
     right: wp.array(dtype=wp.float32),
     start: wp.array(dtype=wp.float32),
     iterations: int,
+    tolerance: wp.float32,
     x: wp.array(dtype=wp.float32),
     r: wp.array(dtype=wp.float32),
     shadow: wp.array(dtype=wp.float32),
@@ -205,8 +211,16 @@ def solve_block(
     alpha = wp.float32(1.0)
     omega = wp.float32(1.0)
     beta = wp.float32(0.0)
+    done = wp.int32(0)
+    bb = warp_dot(right, right, lane)
+    enough = tolerance * tolerance * bb
 
     for _ in range(iterations):
+        # Step 2a: stop when |r| <= tolerance |b|. A value that is not finite does not stop the
+        # iterations: they carry it into `x`, and the step gives its fault.
+        if wp.isfinite(enough) and warp_dot(r, r, lane) <= enough:
+            break
+        done = done + 1
         # Step 2b: rho_k = r0 . r; beta = (rho_k / rho_k-1) (alpha / omega), 0 when rho_k-1
         # or omega is 0.
         rho_k = warp_dot(shadow, r, lane)
@@ -254,7 +268,6 @@ def solve_block(
         r[i] = right[i] - r[i]
     block_sync()
     rr = warp_dot(r, r, lane)
-    bb = warp_dot(right, right, lane)
     if tid == 0:
         value = wp.float32(0.0)
         if bb != 0.0:
@@ -264,3 +277,4 @@ def solve_block(
         scalars[ALPHA] = alpha
         scalars[OMEGA] = omega
         scalars[BETA] = beta
+        scalars[DONE] = float(done)

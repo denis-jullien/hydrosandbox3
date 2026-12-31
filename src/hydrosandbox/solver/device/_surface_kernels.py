@@ -16,6 +16,7 @@ mirror points, and the kernels here add `-M` times their result.
 import warp as wp
 
 from hydrosandbox.solver.device._junction_kernels import patch_total
+from hydrosandbox.solver.device._solve_kernels import BLOCK, block_sync, block_thread
 from hydrosandbox.solver.device._velocity_kernels import CHUNKS, listed_point, load_vec4, ring
 
 
@@ -309,13 +310,44 @@ def search_line(eta: wp.array(dtype=wp.float64), line: int, n: int, value: wp.fl
     return wp.min(k, n - 1)  # pyright: ignore[reportCallIssue, reportArgumentType]
 
 
-@wp.kernel
+# The bits of `tests` in `cut_parts`: what the points of a part say.
+SOME_WET = wp.constant(1)
+"""A ring corner is in the water."""
+SOME_ABOVE = wp.constant(2)
+"""A ring corner is above the plane."""
+NODE_ABOVE = wp.constant(4)
+"""A panel node of a strut is above the plane."""
+FIRST_LINE_OUT = wp.constant(8)
+"""A node of the first node line of a strut is not in the water."""
+LAST_LINE_OUT = wp.constant(16)
+"""A node of the last node line of a strut is not in the water."""
+SHALLOW_POINT = wp.constant(32)
+"""A collocation point of a part that is not a strut is shallower than 0.25 chord."""
+
+
+@wp.func
+def laid_root(strut: int, tests: int, n: int) -> int:
+    """The root node line (0 or n) of a strut that gets the wetted-span layout: a node above the
+    plane and one end line in the water (rule 2 of `reference.cut`). Else -1."""
+    root = wp.int32(-1)
+    if strut != 0 and (tests & SOME_WET) != 0 and (tests & NODE_ABOVE) != 0:
+        first_out = (tests & FIRST_LINE_OUT) != 0
+        last_out = (tests & LAST_LINE_OUT) != 0
+        if first_out and not last_out:
+            root = n
+        if last_out and not first_out:
+            root = 0
+    return root
+
+
+@wp.kernel(launch_bounds=BLOCK)
 def cut_parts(
     plane: wp.array(dtype=wp.float64),
+    ring_part: wp.array(dtype=wp.int32),
+    node_part: wp.array(dtype=wp.int32),
     part_strut: wp.array(dtype=wp.int32),
     part_group: wp.array(dtype=wp.int32),
     part_ring: wp.array(dtype=wp.int32),
-    part_rings: wp.array(dtype=wp.int32),
     part_span: wp.array(dtype=wp.int32),
     part_chord: wp.array(dtype=wp.int32),
     part_node: wp.array(dtype=wp.int32),
@@ -327,93 +359,123 @@ def cut_parts(
     nodes: wp.array(dtype=wp.vec3d),
     eta: wp.array(dtype=wp.float64),
     offset: int,
+    tests: wp.array(dtype=wp.int32),
+    longest: wp.array(dtype=wp.float64),
     mode: wp.array(dtype=wp.int32),
     root_line: wp.array(dtype=wp.int32),
     new_eta: wp.array(dtype=wp.float64),
     new_nodes: wp.array(dtype=wp.vec3d),
     out: wp.array(dtype=wp.float32),
 ):
-    """One thread for each part: the cut of the part (rules 1 to 3, 8 and 9 of `reference.cut`),
-    in fp64 on the rest points of its rigid group. `mode[p]`: 0 (not cut), `LAID_MODE`,
-    `ZERO_MODE` or `DRY_MODE`; `root_line[p]`: the root node line of a laid-out strut. For a
-    strut that the plane crosses with one end line in the water, each panel node gets its new
-    parameter `eta'` and its new rest point (`reference.cut._span` and `_relaid`), also when the
-    wet span is below the floor of ruling R10 (then the part is dry and no kernel reads them).
-    `out[offset + p]` gets the flags of the health lines (`FOIL_FLAG`, `STRUT_FLAG`,
-    `SHALLOW_FLAG`)."""
-    p = wp.tid()
-    g = part_group[p]
-    first = part_ring[p]
+    """The cut of each part (rules 1 to 3, 8 and 9 of `reference.cut`), in fp64 on the rest points
+    of its rigid group. Launch it with `dim = block_dim = BLOCK`: all threads are in one block, and
+    a barrier is between two stages (as `_solve_kernels.solve_block`). The stages: (1) each ring
+    and each panel node of a strut puts its bits in `tests` of its part; (2) each panel node of a
+    laid-out strut gets its new place, and `longest` the largest wet span of the part; (3) each
+    part gets its mode. A bit-or and a maximum do not depend on the order of the threads.
+
+    `mode[p]`: 0 (not cut), `LAID_MODE`, `ZERO_MODE` or `DRY_MODE`; `root_line[p]`: the root node
+    line of a laid-out strut. For a strut that the plane crosses with one end line in the water,
+    each panel node gets its new parameter `eta'` and its new rest point (`reference.cut._span` and
+    `_relaid`), also when the wet span is below the floor of ruling R10 (then the part is dry and no
+    kernel reads them). `out[offset + p]` gets the flags of the health lines (`FOIL_FLAG`,
+    `STRUT_FLAG`, `SHALLOW_FLAG`)."""
+    tid = block_thread()
     zero = wp.float64(0.0)
-    any_wet = wp.int32(0)
-    any_above = wp.int32(0)
-    for r in range(first, first + part_rings[p]):
+    parts = part_strut.shape[0]
+    for p in range(tid, parts, BLOCK):
+        tests[p] = 0
+        longest[p] = zero
+    block_sync()
+
+    # Stage 1.
+    for r in range(tid, ring_part.shape[0], BLOCK):
+        p = ring_part[r]
+        g = part_group[p]
+        found = wp.int32(0)
         for k in range(4):
             d = plane_depth(plane, g, corners[r, k])
             if d > zero:
-                any_wet = 1
+                found = found | SOME_WET
             if d < zero:
-                any_above = 1
-        if any_wet == 1 and any_above == 1:
-            break
-    strut = part_strut[p]
-    flags = wp.int32(0)
-    kind = wp.int32(0)
-    root = wp.int32(0)
-    if any_wet == 0:
-        kind = DRY_MODE
-        if strut == 0:
-            flags = FOIL_FLAG
-    elif strut != 0:
-        n = part_span[p]
-        nc = part_chord[p]
-        base = part_node[p]
-        line = part_line[p]
-        node_above = wp.int32(0)
-        end_0 = wp.int32(1)
-        end_n = wp.int32(1)
-        for i in range(n + 1):
-            for j in range(nc + 1):
-                d = plane_depth(plane, g, nodes[base + i * (nc + 1) + j])
-                if d < zero:
-                    node_above = 1
-                if i == 0 and d <= zero:
-                    end_0 = 0
-                if i == n and d <= zero:
-                    end_n = 0
-        # An end line is in the water only when its ring nodes are too (the root line as it is:
-        # at a junction the snapped nodes; rule 2 of `reference.cut`).
-        for j in range(nc + 1):
-            if plane_depth(plane, g, ring_node64(corners, first, n, nc, 0, j)) <= zero:
-                end_0 = 0
-            if plane_depth(plane, g, ring_node64(corners, first, n, nc, n, j)) <= zero:
-                end_n = 0
-        if node_above != 0 and end_0 != end_n:
-            if end_0 == 0:
-                root = n
-            top = n - root
+                found = found | SOME_ABOVE
+        if part_strut[p] == 0:
+            if plane_depth(plane, g, collocation[r]) < part_shallow[p]:
+                found = found | SHALLOW_POINT
+        else:
+            # An end line is in the water only when its ring nodes are too (the root line as it
+            # is: at a junction the snapped nodes; rule 2 of `reference.cut`).
+            nc = part_chord[p]
+            i = (r - part_ring[p]) // nc
+            aft = (r - part_ring[p]) % nc == nc - 1
+            if i == 0 and (plane_depth(plane, g, corners[r, 0]) <= zero
+                           or (aft and plane_depth(plane, g, corners[r, 3]) <= zero)):
+                found = found | FIRST_LINE_OUT
+            if i == part_span[p] - 1 and (
+                    plane_depth(plane, g, corners[r, 1]) <= zero
+                    or (aft and plane_depth(plane, g, corners[r, 2]) <= zero)):
+                found = found | LAST_LINE_OUT
+        if found != 0:
+            wp.atomic_or(tests, p, found)
+    for q in range(tid, node_part.shape[0], BLOCK):
+        p = node_part[q]
+        if p >= 0:
+            i = (q - part_node[p]) // (part_chord[p] + 1)
+            d = plane_depth(plane, part_group[p], nodes[q])
+            found = wp.int32(0)
+            if d < zero:
+                found = found | NODE_ABOVE
+            if i == 0 and d <= zero:
+                found = found | FIRST_LINE_OUT
+            if i == part_span[p] and d <= zero:
+                found = found | LAST_LINE_OUT
+            if found != 0:
+                wp.atomic_or(tests, p, found)
+    block_sync()
+
+    # Stage 2.
+    for q in range(tid, node_part.shape[0], BLOCK):
+        p = node_part[q]
+        root = wp.int32(-1)
+        if p >= 0:
+            root = laid_root(part_strut[p], tests[p], part_span[p])
+        if root >= 0:
+            g = part_group[p]
+            n = part_span[p]
+            nc = part_chord[p]
+            base = part_node[p]
+            line = part_line[p]
+            i = (q - base) // (nc + 1)
+            j = (q - base) % (nc + 1)
             eta_root = eta[line + root]
-            eta_top = eta[line + top]
-            largest = zero
-            for j in range(nc + 1):
-                # The first node line from the root with a node above the plane.
-                after = wp.int32(0)
-                for k in range(1, n + 1):
-                    i = k
-                    if root != 0:
-                        i = n - k
-                    if after == 0 and plane_depth(plane, g, nodes[base + i * (nc + 1) + j]) < zero:
-                        after = k
-                crossed = after > 0
-                if after == 0:
-                    after = 1
-                i_0 = after - 1
-                i_1 = after
+            eta_top = eta[line + n - root]
+            # The first node line from the root with a node above the plane.
+            after = wp.int32(0)
+            for k in range(1, n + 1):
+                m = k
                 if root != 0:
-                    i_0 = n - i_0
-                    i_1 = n - i_1
+                    m = n - k
+                if after == 0 and plane_depth(plane, g, nodes[base + m * (nc + 1) + j]) < zero:
+                    after = k
+            crossed = after > 0
+            if after == 0:
+                after = 1
+            i_0 = after - 1
+            i_1 = after
+            if root != 0:
+                i_0 = n - i_0
+                i_1 = n - i_1
+            ratio = wp.float64(1.0)
+            fraction = zero
+            if crossed:
                 d_0 = plane_depth(plane, g, nodes[base + i_0 * (nc + 1) + j])
                 d_1 = plane_depth(plane, g, nodes[base + i_1 * (nc + 1) + j])
+                fraction = d_0 / (d_0 - d_1)
+                e_0 = eta[line + i_0]
+                e_1 = eta[line + i_1]
+                waterline = e_0 + fraction * (e_1 - e_0)
+                ratio = (waterline - eta_root) / (eta_top - eta_root)
+            if i == 0:
                 # The wet span: the sides from the root to the waterline (rule 9).
                 wet = zero
                 limit = n
@@ -427,49 +489,57 @@ def cut_parts(
                         i_b = n - k - 1
                     wet = wet + wp.length(nodes[base + i_b * (nc + 1) + j]
                                           - nodes[base + i_a * (nc + 1) + j])
-                ratio = wp.float64(1.0)
                 if crossed:
-                    fraction = d_0 / (d_0 - d_1)
-                    e_0 = eta[line + i_0]
-                    e_1 = eta[line + i_1]
-                    waterline = e_0 + fraction * (e_1 - e_0)
-                    ratio = (waterline - eta_root) / (eta_top - eta_root)
                     wet = wet + fraction * wp.length(nodes[base + i_1 * (nc + 1) + j]
                                                      - nodes[base + i_0 * (nc + 1) + j])
-                largest = wp.max(largest, wet)
-                for i in range(n + 1):
-                    here = base + i * (nc + 1) + j
-                    value = eta_root + (eta[line + i] - eta_root) * ratio
-                    new_eta[here] = value
-                    point = nodes[here]
-                    if i != root:
-                        m = search_line(eta, line, n, value)
-                        f = (value - eta[line + m]) / (eta[line + m + 1] - eta[line + m])
-                        point = ((wp.float64(1.0) - f) * nodes[base + m * (nc + 1) + j]
-                                 + f * nodes[base + (m + 1) * (nc + 1) + j])
-                    new_nodes[here] = point
-            kind = LAID_MODE
+                wp.atomic_max(longest, p, wet)
+            value = eta_root + (eta[line + i] - eta_root) * ratio
+            new_eta[q] = value
+            point = nodes[q]
+            if i != root:
+                m = search_line(eta, line, n, value)
+                f = (value - eta[line + m]) / (eta[line + m + 1] - eta[line + m])
+                point = ((wp.float64(1.0) - f) * nodes[base + m * (nc + 1) + j]
+                         + f * nodes[base + (m + 1) * (nc + 1) + j])
+            new_nodes[q] = point
+    block_sync()
+
+    # Stage 3.
+    for p in range(tid, parts, BLOCK):
+        strut = part_strut[p]
+        found = tests[p]
+        n = part_span[p]
+        root = laid_root(strut, found, n)
+        flags = wp.int32(0)
+        kind = wp.int32(0)
+        if (found & SOME_WET) == 0:
+            kind = DRY_MODE
+            if strut == 0:
+                flags = FOIL_FLAG
+        elif root >= 0:
             # The floor of R10 on the wet span and on the depth of each root ring node (the
             # snapped nodes at a junction; rule 9 of `reference.cut`).
-            shallowest = plane_depth(plane, g, ring_node64(corners, first, n, nc, root, 0))  # pyright: ignore[reportArgumentType]
-            for j in range(1, nc + 1):
-                node = ring_node64(corners, first, n, nc, root, j)  # pyright: ignore[reportArgumentType]
-                shallowest = wp.min(shallowest, plane_depth(plane, g, node))
-            if largest < part_floor[p] or shallowest < part_floor[p]:
+            kind = LAID_MODE
+            nc = part_chord[p]
+            thin = longest[p] < part_floor[p]
+            for j in range(nc + 1):
+                node = ring_node64(corners, part_ring[p], n, nc, root, j)
+                if plane_depth(plane, part_group[p], node) < part_floor[p]:
+                    thin = True
+            if thin:
                 kind = DRY_MODE
-        elif node_above != 0 and any_above != 0:
-            kind = ZERO_MODE
-            flags = STRUT_FLAG
-    elif any_above != 0:
-        kind = ZERO_MODE
-        flags = FOIL_FLAG
-    if strut == 0:
-        for r in range(first, first + part_rings[p]):
-            if plane_depth(plane, g, collocation[r]) < part_shallow[p]:
-                flags = flags | SHALLOW_FLAG
-    mode[p] = kind
-    root_line[p] = root
-    out[offset + p] = wp.float32(flags)  # pyright: ignore[reportOperatorIssue, reportArgumentType]
+        elif (found & SOME_ABOVE) != 0:
+            if strut == 0:
+                kind = ZERO_MODE
+                flags = FOIL_FLAG
+            elif (found & NODE_ABOVE) != 0:
+                kind = ZERO_MODE
+                flags = STRUT_FLAG
+        if (found & SHALLOW_POINT) != 0:
+            flags = flags | SHALLOW_FLAG
+        mode[p] = kind
+        root_line[p] = wp.max(root, 0)
+        out[offset + p] = wp.float32(flags)
 
 
 @wp.func

@@ -1063,3 +1063,61 @@ The steps of a flight do not change: they use no threads of the BLAS (measured w
 kernels of `hydrosandbox.kernels` again (17 s for the SiFly with 6 other programs).
 
 Script: `~/claude-scratch/2026-12-31/explore/startbench.sh`.
+
+## The solve stops when it is done (2026-12-31)
+
+The solve of a step made 5 iterations each time. The source has a stop test (`kelley1995` Algorithm
+3.6.3, step 2: an iteration starts only while `|r| > epsilon |b|`). It is now in the kernel, with
+`epsilon` 2^-23, the spacing of the fp32 numbers at 1. The largest count stays 5.
+
+The relative residual `|b - A x| / |b|` for a fixed count and with the stop test (300 steps in calm
+water, 500 steps in waves, the command of the trim held):
+
+| Count | MiniPOC calm, largest | MiniPOC 0.3 m, median / largest | POC calm, largest | POC 1.0 m, median / largest |
+|---|---|---|---|---|
+| 2 | 1.8e-07 | 2.8e-07 / 8.9e-06 | 1.8e-07 | 3.9e-07 / 3.3e-06 |
+| 3 | 1.8e-07 | 2.1e-07 / 5.9e-06 | 1.8e-07 | 3.1e-07 / 4.6e-07 |
+| 5 (before) | 1.8e-07 | 2.0e-07 / 4.2e-06 | 1.8e-07 | 3.1e-07 / 4.0e-07 |
+| Stop test, at most 5 (now) | 1.7e-07 | 2.0e-07 / 4.1e-06 | 1.8e-07 | 3.1e-07 / 4.3e-07 |
+
+| GPU time, us | MiniPOC, solve | MiniPOC, step | POC, solve | POC, step |
+|---|---|---|---|---|
+| 5 iterations | 108 | 1201 | 248 | 2121 |
+| Stop test | about 35 | 1128 | 71 | 1949 |
+
+A norm that is not finite does not stop the iterations: they carry the value into the circulation,
+and the step gives its fault as before.
+
+### The cut at the water runs in parallel
+
+`cut_parts` had one thread for each part, so one thread did all rings and nodes of a strut. It now
+has one block of 1024 threads and three stages with a barrier between them (as the solve): the tests
+of each ring and node, the new place of each strut node, the mode of each part. The equations and the
+order of each sum are the same.
+
+| GPU time, us | MiniPOC, cut | MiniPOC, step | POC, cut | POC, step |
+|---|---|---|---|---|
+| One thread for each part | 93 | 1128 | 164 | 1949 |
+| One block of threads | less than 13 | 1051 | less than 20 | 1791 |
+
+### The three changes of this day together
+
+Wall time of a step, ms, on a machine with no other work (RTX 5060 Ti, median of 300 steps, the
+largest of two runs): `main` 94ea5c4d against the far wake, the stop test and the parallel cut.
+
+| Case | `main` | Now | GPU part, `main` | GPU part, now |
+|---|---|---|---|---|
+| POC, calm | 2.79 | 1.86 | 2.80 | 1.86 |
+| POC, waves of 1.0 m | 2.96 | 2.27 | 2.97 | 2.12 |
+| MiniPOC, calm | 1.71 | 1.42 | 1.58 | 1.11 |
+| MiniPOC, waves of 0.3 m | 2.23 | 2.19 | 1.72 | 1.32 |
+
+The MiniPOC in waves waits for the host (2.2 ms), so the wall time does not change on this machine.
+On a slower GPU the GPU part counts: not measured. Scripts:
+`~/claude-scratch/2026-12-31/explore/iters.py`, `wm/tr2.sh`, `wm/bench2.sh`.
+
+Eight flights with the controller (`scripts/boat_take_off.py`: take-off in calm water and in waves,
+landing, crash; MiniPOC and POC, 18 s and 45 s) against `main` 94ea5c4d: the height differs by
+0.035 mm at most, the speed by 0.1 mm/s, the pitch by 0.0005 degrees. The time of the last touch,
+the deepest hull point and the largest acceleration are the same (crash: 0.66 g up for the MiniPOC,
+1.37 g for the POC).

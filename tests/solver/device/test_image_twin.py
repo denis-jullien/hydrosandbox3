@@ -264,11 +264,13 @@ stage 5 plan task 4): 91 and 151, 108 and 151. Then the solve in one kernel (ker
 1: 53 launches of a solve become 1; the captive case has two solves). The third copy of a step is
 the fault flag after the wake phase (step time 3). A count has `wp.launch` and
 `wp.launch_tiled`."""
-NONE_DIGESTS = {None: "c725786b94713014", 0.0: "90bb794cfc8bcc0d"}
+NONE_DIGESTS = {None: "6ddd7e127d0c6049", 0.0: "ca035606bda4daa9"}
 """The digest of the results of `_none_digest` on the RTX 5060 Ti (the bits of the device depend
 on the GPU, the driver and the Warp version, as the `sim/warp` keys of the baseline). Written
-again with the far wake (`tests/baseline/rulings.md`, the section of 2026-12-31): the chunks of a
-wake sum are those of the live rows, so the sum has another order. Before: a07c237f2328aec4 and
+again with the stop test of the solve (`tests/baseline/rulings.md`, the last section of
+2026-12-31): fewer iterations. Before: c725786b94713014 and 90bb794cfc8bcc0d (the far wake, the
+first section of 2026-12-31 with `sim/warp` keys: the chunks of a wake sum are those of the live
+rows, so the sum has another order); a07c237f2328aec4 and
 2d7fd3e9b3c9918e (step time 2, the section of 2026-12-30: the records and the cheaper form of the
 wake sum); 12b36c0cc0b9ff7d and 6aac5af6f002424d (fast math V1, the section of 2026-12-11, design 19.42: the velocity kernels
 compile with fast math);
