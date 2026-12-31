@@ -1,7 +1,7 @@
 # The loss of lift at the transom in a landing
 
 Date: 2026-12-31. Status: proposed, with a trial. No code of HS is changed. Trial code and results:
-`~/claude-scratch/2026-12-31/transom` (`trial-mean.patch`, `naca.py`).
+`~/claude-scratch/2026-12-31/transom` (`trial-mean.patch`, `trial-entry-crossflow.patch`, `naca.py`, `st.py`).
 
 ## 1. The problem
 
@@ -62,14 +62,63 @@ The theory also covers 30 and 40 deg of deadrise. The CFD rows are median errors
 - **MiniPOC held up by its hulls alone:** no change to 4 m/s. At 6 m/s it is 21 mm higher, with -0.7 deg of
   trim in place of 1.0 (rule with the width at the end of the step).
 
-Not done: flights with the foils and the controller, a sea, the time of a step.
+The rule adds no time to a step (0.19 ms for all hulls, before and after).
 
-## 5. What to do
+Not done: flights with the foils and the controller, a sea.
 
-- **A. Build the rule (recommended).** It is a small change in `hull_load`. The new check with the 25 measured
+## 5. More trials: can it be better?
+
+**The entry force.** `milwitzky1948` eq. 45 gives the added mass of a wedge as
+`(pi / (2 beta) - 1)^2 rho pi/2 z^2`. As a pile-up factor in HS it is nearer to the drop tests of
+`tveitnes2001` (table 6-1; at 60 deg his CFD):
+
+| Deadrise | 5 | 10 | 15 | 30 | 45 | 60 deg |
+|---|---|---|---|---|---|---|
+| HS today | +14 % | +19 % | +20 % | +15 % | +10 % | +25 % |
+| `milwitzky1948` | +10 % | +12 % | +9 % | -3 % | -12 % | -4 % |
+
+I expected that the short length of the theory, 0.45 b, would then be right. **It is not:**
+
+| Check | Proposed (section 3) | New entry, 0.45 b | New entry, 1.1 b |
+|---|---|---|---|
+| Measured landings, largest draught, median | 0.99 | 0.88 | 1.00 |
+| the same, within 10 % | 19 of 24 | 11 of 24 | 21 of 24 |
+| Measured landings, peak load, median | 1.01 | 1.16 | 1.01 |
+| the same, within 10 % | 20 of 25 | 6 of 25 | 21 of 25 |
+| Theory, draught within 20 % | 26 of 27 | 25 of 27 | 25 of 27 |
+| Lift against CFD, MiniPOC, C_v below 2 / above | 4.2 / 14.6 % | 4.3 / 10.0 % | 4.2 / 13.2 % |
+| Lift against CFD, POC, C_v below 2 / above | 17.1 / 18.3 % | 19.6 / 21.1 % | 18.1 / 20.3 % |
+
+So the entry force explains only a part of the length 1.36 b. With 1.1 b (a fit to the landings, no source)
+the gain is small and the POC gets worse. **Not proposed.**
+
+**The lift of stations with wet chines** (`tveitnes2001` eq. 7-3 and 7-24, `1.08 cos^2(beta) rho/2 w^2 b`). HS
+has no such term. It changes the CFD errors by 0.3 % at most and the landings by 2 % in the median. **Not
+proposed.**
+
+**Two hull steps in one step.** This does help. The table gives the error of the peak load, mean of 8 places
+of the touch in a step, against a fine step. The limit is 5 %:
+
+| Boat | One hull step | Two hull steps |
+|---|---|---|
+| MiniPOC, worst of 8 touches | -7.7 % | +4.5 % |
+| POC, worst of 12 touches | -8.9 % | -4.6 % |
+| Touches at 5 % or more, both boats | 7 of 20 | 0 of 20 |
+
+- One single place of a MiniPOC touch stays at +10 % (+8.6 % with one hull step).
+- Cost: about +0.19 ms for each step with a wet hull, 0 in dry flight.
+- Two other ways do not help: the end pose from the acceleration of the step before, and a repeated step.
+- The trial had hulls only, so the whole body made half steps. In a flight the loads of the foils stay
+  constant over the two hull steps. **That form is not tested.**
+
+## 6. What to do
+
+- **A. Build the rule only.** It is a small change in `hull_load`. The new check with the 25 measured
   landings goes into `validate_hull.py`.
-- **B. Leave it.** Landings stay too deep.
+- **B. Build the rule and two hull steps (recommended now).** Two commits, the rule first. The second one stays
+  only if the touches keep the limit of 5 % with the foils on, at +0.25 ms or less for a wet step.
+- **C. Leave it.** Landings stay too deep.
 
 Checks of the build: the table above again, take-off, landing and crash flights of the MiniPOC and the POC
-before and after, the time of a step (limit +0.02 ms), and all tests. Stored values of flights that touch
+before and after, the time of a step (limit +0.02 ms for the rule), and all tests. Stored values of flights that touch
 the water will move.
