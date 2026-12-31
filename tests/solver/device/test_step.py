@@ -111,11 +111,12 @@ def test_the_engine_of_a_default_build_is_the_engine_of_the_device_tests(gpu):
     # boat has the same settings, the same wake capacity (the low speed of the plan), the same
     # preconditioner (the reference speed of the plan) and the same straight wake of a captive
     # case (its length and its steady inverse). The settings of the device tests have
-    # `free_wake_m` None; the default build has 0, the free wake (design 19.31).
+    # `free_wake_m` None and `wake_merge` 0; the default build has 0, the free wake (design 19.31),
+    # and 0.2, the merged far wake.
     vessel, mesh, _, settings = craft("boat")
     warp = hs.build(vessel, mesh, mesh.solve)._engine
     assert isinstance(warp, WarpEngine)
-    free = dataclasses.replace(settings, free_wake_m=0.0)
+    free = dataclasses.replace(settings, free_wake_m=0.0, wake_merge=0.2)
     built, tested = warp._engine, engine_of("boat", free)
     assert built._settings == tested._settings == free
     assert built.capacity == tested.capacity

@@ -224,14 +224,14 @@ def launch_wake_induced(points: wp.array, point_part: wp.array, point_core: wp.a
     `free.FreeWake.wake_core`). The core rule of a side is that of `launch_induced`: the radius
     when `point_part` is not the part of its ring (`wake.part`), the smaller of it and
     `point_core`. `partial` (P, `CHUNKS`) vec3: the partial sums (`partial_sums`). Chunk c
-    holds the segments `c * chunk` to `(c + 1) * chunk - 1`, with `chunk = ceil(M / CHUNKS)`;
+    holds the segments `c * chunk` to `(c + 1) * chunk - 1`, with `chunk` the count of the
+    segments of the live rows over `CHUNKS`, rounded up on the device;
     then the total of each point in the order of the chunks, so each run gives the same bits.
     `active_index`, `active_count`: the list of the points to sum, as `launch_induced`.
 
     A side of a ring of a row that is not live has corners 0 and circulation 0: it gives 0.
     So both kernels stop at the end of the live rows, `segs.row_end[wake.live[0] - 1]` (0 with
-    no live row), read on the device (the graph is captured). The chunks stay the fixed split of
-    all M segments, so each sum keeps its order and its bits. `wake_lines` stops there too: the
+    no live row), read on the device (the graph is captured). `wake_lines` stops there too: the
     flags after it are never read. The segment count M is a Python int of the build (no launch
     argument reads a device value). `segs.pair` is written by each launch: one launch at a time
     for one table.
@@ -256,7 +256,6 @@ def launch_wake_induced(points: wp.array, point_part: wp.array, point_core: wp.a
         raise ValueError(f"{site}: partial has the shape {partial.shape}, not "
                          f"{(size, CHUNKS)} (use partial_sums)")
     count = segs.count
-    chunk = max(1, -(-count // CHUNKS))
     # The flags "one line" come from the corners and radii that this sum reads, in the launch
     # just before it: a flag of an earlier sum is never read.
     wp.launch(wake_lines, dim=count, device=device,
@@ -268,6 +267,6 @@ def launch_wake_induced(points: wp.array, point_part: wp.array, point_core: wp.a
     wp.launch(wake_chunks, dim=(CHUNKS, lanes), device=device, block_dim=128,
               inputs=[points, point_part, point_core, active_index, active_count, wake.corners,
                       wake.gamma, core, wake.part, segs.side_a, segs.pair, segs.start, segs.end,
-                      segs.part, segs.row_end, wake.live, count, chunk, lanes],
+                      segs.part, segs.row_end, wake.live, count, lanes],
               outputs=[partial])
     _launch_total(partial, active_index, active_count, image, out, device)

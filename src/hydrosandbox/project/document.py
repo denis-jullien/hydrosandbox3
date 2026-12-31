@@ -131,6 +131,7 @@ from hydrosandbox.definition.source import (
 from hydrosandbox.errors import HsError, InvalidDefinition, MissingKeys, UnknownKeys, nearest
 from hydrosandbox.handles import Control, Quantity, Signal
 from hydrosandbox.mesh.solve import (
+    FAR_WAKE_FIELDS,
     LIFT_FIELDS,
     LOW_SPEED_FIELDS,
     SAMPLING_FIELDS,
@@ -166,12 +167,16 @@ a solve document with no field reads as `"none"` (unbounded water), `to_document
 field out at `"none"` and writes `"wave"` and `"image"`, and `identity` leaves it out at
 `"none"`: a saved solve and a kept result of before keep their flow id."""
 
-_ABSENT: Mapping[tuple[str, str], object] = MappingProxyType({("Solve", "free_surface"): "none"})
+_ABSENT: Mapping[tuple[str, str], object] = MappingProxyType({
+    ("Solve", "free_surface"): "none",
+    ("Solve", "wake_merge"): 0.0,
+})
 """The value that a document with no such field means: the behaviour of before the field. The
 key is the record type and the field. `from_document` gives this value to a missing field, and
 `to_document` (for a field of `_LEFT_OUT`), `identity` and `compare` leave a field out when it
 has this value (in place of the dataclass default). `Solve.free_surface`: `"none"`, the
-unbounded water of before stage 5 (the default is `"wave"`)."""
+unbounded water of before stage 5 (the default is `"wave"`). `Solve.wake_merge`: 0, the sums over
+each wake row (the default is 0.2)."""
 
 _FIRST_ORDER_DEFAULTS: Mapping[str, str] = MappingProxyType({"rate_limit": "null"})
 """The canonical text of the default of each field of a `FirstOrder` document that `identity`
@@ -188,7 +193,7 @@ _LEFT_OUT: Mapping[type, frozenset[str]] = MappingProxyType({
     Strut: frozenset({"sections", "source", "end_gap_m", "faired_ends"}),
     Flap: frozenset({"span_m", "elements"}),
     Solve: frozenset((*SAMPLING_FIELDS, *LIFT_FIELDS, *SURFACE_FIELDS, *SEA_FIELDS,
-                      *LOW_SPEED_FIELDS, *VENTILATION_FIELDS)),
+                      *LOW_SPEED_FIELDS, *VENTILATION_FIELDS, *FAR_WAKE_FIELDS)),
     Prescribed: frozenset({"pose", "sea", "heading_deg"}),
     Captive: frozenset({"pose"}),
     Hull: frozenset({"stern_edge_x_m", "wave_drag"}),

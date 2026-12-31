@@ -64,7 +64,7 @@ class Run:
     """A march of the proof probe: the craft, the step count, the motion and the angle laws
     (`angles(craft)`), the gust, and the wake settings of the case (None: those of
     `cases.craft`). `free_wake_m`: the free wake of design 19.31 (`FlowSettings.free_wake_m`;
-    None: no free wake, as `cases.craft`)."""
+    None: no free wake, as `cases.craft`). `wake_merge`: `FlowSettings.wake_merge`."""
 
     craft: str
     steps: int
@@ -74,6 +74,7 @@ class Run:
     wake_length_m: float | None = None
     wake_core: float | None = None
     free_wake_m: float | None = None
+    wake_merge: float = 0.0
 
 
 FL = hs.flight
@@ -129,11 +130,12 @@ RUNS: dict[str, Run] = {
                    v.thing("rake", hs.Joint).angle: hs.Step(0.0, 0.02, at_s=0.05)},
         free_wake_m=0.0),
 }
+RUNS["boat merged turn"] = dataclasses.replace(RUNS["boat free turn"], steps=90, wake_merge=0.2)
 
 FREE_RUNS = ("boat free", "boat free all", "boat free stop and go", "minipoc free",
              "kitefoil free", "boat free turn")
 """The runs with the free wake (design 19.31, test 8)."""
-PROBE_RUNS = tuple(name for name in RUNS if name not in FREE_RUNS)
+PROBE_RUNS = tuple(name for name in RUNS if name not in (*FREE_RUNS, "boat merged turn"))
 """The twelve runs of the proof probe of design 19.25 (`scripts/validate_stage2a.py` has the same
 marches)."""
 
@@ -152,7 +154,7 @@ def settings_of(run: Run) -> FlowSettings:
     length = settings.wake_length_m if run.wake_length_m is None else run.wake_length_m
     core = settings.wake_core if run.wake_core is None else run.wake_core
     return dataclasses.replace(settings, wake_length_m=length, wake_core=core,
-                               free_wake_m=run.free_wake_m)
+                               free_wake_m=run.free_wake_m, wake_merge=run.wake_merge)
 
 
 @functools.cache

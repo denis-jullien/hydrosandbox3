@@ -200,9 +200,9 @@ def _check(dl: DeviceLayout, free: FreeWake, wake: WakeBuffer, site: str) -> Non
 
 
 def launch_free(dl: DeviceLayout, form: PatchForm, free: FreeWake, inputs: StepInputs,
-                geometry: StepGeometry, patch: StepPatch, wake: WakeBuffer, segs: WakeSegments,
-                gamma: wp.array, free_wake_m: float, wake_core: float, device: Any,
-                image: SurfaceArrays | None = None) -> None:
+                geometry: StepGeometry, patch: StepPatch, wake: WakeBuffer,
+                read_wake: WakeBuffer, segs: WakeSegments, gamma: wp.array, free_wake_m: float,
+                wake_core: float, device: Any, image: SurfaceArrays | None = None) -> None:
     """The twin of `free_wake.wake_free` and of rule 9 in `step`: moves the corners of the live
     rows of `wake` in place and writes the moved start corners into `free.lead`. Rule 9 (no
     node moves with `nu[0] <= 0`) is in this launch on the device.
@@ -210,7 +210,8 @@ def launch_free(dl: DeviceLayout, form: PatchForm, free: FreeWake, inputs: StepI
     `geometry`: the geometry of the step, with the aft corners. `patch`: the patch of the step
     (its start corners `lead`, its triangles and their radii). `gamma` (R,) fp32: the
     circulation of the step. `wake`: the rows of the step, with their circulation and radii;
-    `segs`: their segments (`segments.wake_segments`).
+    `read_wake`: the wake whose velocity moves the nodes: `wake`, or its merged rows
+    (`far_wake.MergedWake.rows`); `segs`: the segments of both (`segments.wake_segments`).
     `inputs.scalars[0]` is `dt_s`. `free_wake_m`: 0, a length in m, or `math.inf`.
     `wake_core`: `delta_v` (0: no core in the wake and bound rings; the patch has its own radii,
     `patch.core`).
@@ -266,19 +267,21 @@ def launch_free(dl: DeviceLayout, form: PatchForm, free: FreeWake, inputs: StepI
     wp.launch(bound_radii, dim=dl.rings, device=device,
               inputs=[geometry.corners, float(wake_core)], outputs=[free.bound_core])
     wp.launch(wake_node_radii, dim=rows * strips, device=device,
-              inputs=[wake.core, wake.live, dl.te_ring, free.bound_core, float(wake_core)],
+              inputs=[read_wake.core, read_wake.live, dl.te_ring, free.bound_core,
+                      float(wake_core)],
               outputs=[free.wake_core])
     index, count = free.active_index, free.active_count
-    launch_wake_induced(free.points, free.point_part, free.point_core, wake, free.wake_core,
-                        segs, free.velocity, free.partial, device, active_index=index,
-                        active_count=count)
+    launch_wake_induced(free.points, free.point_part, free.point_core, read_wake,
+                        free.wake_core, segs, free.velocity, free.partial, device,
+                        active_index=index, active_count=count)
     launch_patch_velocity(dl, form, patch, free.points, free.point_part, gamma, free.velocity,
                           device, active_index=index, active_count=count)
     launch_induced(free.points, free.point_part, free.point_core, geometry.corners, gamma,
                    free.bound_core, dl.ring_part, dl.rings, free.bound_velocity, free.partial,
                    device, active_index=index, active_count=count)
     if image is not None:
-        _launch_image(dl, form, free, inputs, geometry, patch, wake, segs, gamma, image, device)
+        _launch_image(dl, form, free, inputs, geometry, patch, wake, read_wake, segs, gamma,
+                      image, device)
         return
     wp.launch(displace, dim=(rows, strips), device=device,
               inputs=[free.strip_line, lines, wake.live, free.active, free.weight, free.velocity,
@@ -309,15 +312,16 @@ def launch_wake_fault(free: FreeWake, wake: WakeBuffer, fault: wp.array, device:
 
 
 def _launch_image(dl: DeviceLayout, form: PatchForm, free: FreeWake, inputs: StepInputs,
-                  geometry: StepGeometry, patch: StepPatch, wake: WakeBuffer, segs: WakeSegments,
-                  gamma: wp.array, image: SurfaceArrays, device: Any) -> None:
+                  geometry: StepGeometry, patch: StepPatch, wake: WakeBuffer,
+                  read_wake: WakeBuffer, segs: WakeSegments, gamma: wp.array,
+                  image: SurfaceArrays, device: Any) -> None:
     """The part of `launch_free` with the image (its docstring), after the three sums of the
     real sources at the active nodes."""
     index, count, pose = free.active_index, free.active_count, image.pose
     launch_mirror_listed(pose, free.points, index, count, image.nodes, device)
-    launch_wake_induced(image.nodes, free.point_part, free.point_core, wake, free.wake_core,
-                        segs, free.velocity, free.partial, device, active_index=index,
-                        active_count=count, image=pose)
+    launch_wake_induced(image.nodes, free.point_part, free.point_core, read_wake,
+                        free.wake_core, segs, free.velocity, free.partial, device,
+                        active_index=index, active_count=count, image=pose)
     launch_patch_velocity(dl, form, patch, image.nodes, free.point_part, gamma, free.velocity,
                           device, active_index=index, active_count=count, image=pose)
     launch_induced(image.nodes, free.point_part, free.point_core, geometry.corners, gamma,

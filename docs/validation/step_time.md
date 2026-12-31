@@ -979,3 +979,58 @@ So the margin is small: a step that makes the large POC block takes up to 11 ms 
 Not measured: the laptop.
 
 Scripts: `~/claude-scratch/2026-12-30/late/` (`steps.py`, `blocks.py`, `bench.py`, `resid.py`, `sea.py`).
+
+## The far wake (2026-12-31)
+
+Design: `docs/superpowers/specs/2026-12-31-far-wake-design.md`. The sums over the wake read the far
+rows in groups (`Solve.wake_merge` 0.2), and the threads of a sum share the live rows equally (before:
+all rows of the buffer, so the last threads had no work).
+
+**The GPU work of one step** (kernel times of nsys, calm water, the RTX 5060 Ti), us:
+
+| | MiniPOC, all | MiniPOC, wake sums | POC, all | POC, wake sums |
+|---|---|---|---|---|
+| Before | 1508 | 718 | 2733 | 1263 |
+| Equal share of the live rows only | 1491 | 698 | 2686 | 1212 |
+| And merged rows, 0.2 | 1201 | 382 | 2126 | 603 |
+
+The three kernels that make the merged rows take 36 us. The share of 0.4 gives 1131 and 2011 us in
+the trial form, 0.8 gives 1098 and 1968 us.
+
+**The time of one plant step**, median of 300, ms (the branch and the main checkout in turn, two
+times, alone on the machine; the second pass):
+
+| | Before | After |
+|---|---|---|
+| POC, calm | 2.79 | 2.19 |
+| POC, waves of 1.0 m | 2.96 | 2.51 |
+| MiniPOC, calm | 1.69 | 1.57 |
+| MiniPOC, waves of 0.3 m | 2.18 | 2.20 |
+
+The MiniPOC in waves does not get faster on this machine: its host part (2.2 ms) is the longer part.
+On a slower GPU the smaller GPU work counts. Not measured: the laptop.
+
+**The error.** Largest difference to the same flight with each row, over the flight (the command of
+the trim held, from the trim):
+
+| Flight | Range of the height, mm | Height, mm | Pitch, deg | Roll, deg |
+|---|---|---|---|---|
+| POC, flap pulse of 0.05 rad, 3 s | 329 | 0.007 | 0.0000 | 0.0000 |
+| POC, rudder step of 0.03 rad, 3 s | 19 | 0.001 | 0.0000 | 0.0000 |
+| POC, waves of 1.0 m, 5 s | 405 | 0.023 | 0.0002 | 0.0000 |
+| MiniPOC, flap pulse, 2 s | 203 | 0.49 | 0.022 | 0.025 |
+| MiniPOC, rudder step, 2 s | 27 | 0.000 | 0.0000 | 0.0001 |
+| MiniPOC, waves of 0.3 m, 4 s | 487 | 0.21 | 0.018 | 0.026 |
+
+The time step makes a larger error: 2.6 mm for the MiniPOC and 4.8 mm for the POC (the tables of
+"The laptop with an RTX A2000"). In the flap pulse of the MiniPOC the difference is below 0.001 mm
+until the craft is 17 cm higher, and then goes up. The cause was not looked at.
+
+**The settled loads** (`tests/validation/test_free_wake_craft.py`): the elevator load of the reference
+boat is 72.9937 N with each row and with the merged rows. It is 0.0015 N off a cubic over the speed
+range (0.0016 N before). The eigenvalues of the linear model of the boat move by 2.2e-4 1/s at most.
+
+**Not kept.** The velocity at each second free node only, with linear interpolation between them: 60
+to 120 us less, but the MiniPOC in calm water then differs by 3.8 mm after 2 s.
+
+Scripts: `~/claude-scratch/2026-12-31/explore/wm/` (`tr.sh`, `bench.sh`, `acc2.sh`, `fly.py`).

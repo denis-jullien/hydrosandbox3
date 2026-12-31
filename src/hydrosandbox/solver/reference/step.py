@@ -177,7 +177,12 @@ from hydrosandbox._site import caller_site
 from hydrosandbox.errors import MissingKeys
 from hydrosandbox.handles import Signal
 from hydrosandbox.health import HealthLine, Kind
-from hydrosandbox.mesh.solve import TE_FRACTION_RANGE, check_free_wake, check_wake_core
+from hydrosandbox.mesh.solve import (
+    TE_FRACTION_RANGE,
+    check_free_wake,
+    check_wake_core,
+    check_wake_merge,
+)
 from hydrosandbox.solver.drag_tables import StripDrag, StripTables
 from hydrosandbox.solver.layout import Geometry, Layout
 from hydrosandbox.solver.lift_tables import (
@@ -190,6 +195,7 @@ from hydrosandbox.solver.lift_tables import (
 )
 from hydrosandbox.solver.reference.cut import cut, cut_lines, dry_rows, wet_geometry
 from hydrosandbox.solver.reference.drag import section_drag
+from hydrosandbox.solver.reference.far_wake import merged_wake
 from hydrosandbox.solver.reference.free_wake import wake_free
 from hydrosandbox.solver.reference.image import image_matrix, image_velocity
 from hydrosandbox.solver.reference.junction import JunctionWake, junction_wake
@@ -328,13 +334,16 @@ class FlowSettings:
 
     - `pods`: the tables of the flow that the pods make at the lattice (`pod_flow.PodFlow`), or
       None (the default): no pod changes the flow.
+    - `wake_merge`: the share of the merged rows of the far wake (`far_wake`): a merged row is
+      not longer than this share of its distance behind the craft. 0 (the default): the sums
+      read each row.
 
     Refused (`InvalidDefinition`, owner `FlowSettings`, with the field and `declared_at`):
     `dt_s`, `wake_length_m` or `density_kgm3` that is not a finite number > 0, `te_fraction`
     outside 0.2 to 0.3, `wake_core` that is not a finite number of 0 or more, `free_wake_m` that
     is not None, 0 or a length in m, or `math.inf`, `free_surface` that is not one of
     `surface.FREE_SURFACES`, `free_surface="wave"` with no `wave`, `sea_moves_wake` that is not
-    a bool. The numbers are stored as floats.
+    a bool, `wake_merge` that is not 0 to 1. The numbers are stored as floats.
     """
 
     dt_s: float
@@ -349,6 +358,7 @@ class FlowSettings:
     wave: WaveSetup | None = None
     sea_moves_wake: bool = True
     pods: PodFlow | None = None
+    wake_merge: float = 0.0
     declared_at: str = field(default_factory=caller_site, compare=False, repr=False)
 
     def __post_init__(self) -> None:
@@ -369,6 +379,7 @@ class FlowSettings:
         object.__setattr__(self, "te_fraction", fraction)
         object.__setattr__(self, "wake_core", check_wake_core(owner, self.wake_core, site))
         object.__setattr__(self, "free_wake_m", check_free_wake(owner, self.free_wake_m, site))
+        object.__setattr__(self, "wake_merge", check_wake_merge(owner, self.wake_merge, site))
         if not isinstance(self.free_surface, str) or self.free_surface not in FREE_SURFACES:
             raise refused(
                 owner,
@@ -1159,6 +1170,9 @@ def step(
     health = [*health_cut, *phase.health_lines]
     step_geometry, wake = phase.geometry, phase.wake
     wake_gamma = phase.row_gamma.reshape(-1)
+    # The wake that the sums read: the far rows are merged (`far_wake`).
+    read_wake, read_gamma = merged_wake(wake, phase.rows, phase.row_gamma,
+                                        step_geometry.te_nodes, settings.wake_merge)
 
     # 3. assemble
     joints = np.array([float(angles.get(s, 0.0)) for s in layout.joint_signals])
@@ -1174,9 +1188,9 @@ def step(
         pod_wet = settings.pods.wet(layout, angles, pose)
         at = settings.pods.read_m.reshape(-1, 3)
         pod_water = (induced_velocity(
-            at, wake.corners, wake_gamma, core_m=wake.core_m,
-            point_part=None if wake.core_m is None else np.full(len(at), -1),
-            ring_part=wake.part) + onset_at(at) - onset_of_body(nu, at)).reshape(
+            at, read_wake.corners, read_gamma, core_m=read_wake.core_m,
+            point_part=None if read_wake.core_m is None else np.full(len(at), -1),
+            ring_part=read_wake.part) + onset_at(at) - onset_of_body(nu, at)).reshape(
                 settings.pods.read_m.shape)
     inverse, key = state.inverse, state.inverse_key
     pose_key = None if pose is None else np.array([pose.z0_m, *pose.down], dtype=np.float64)
@@ -1204,7 +1218,7 @@ def step(
                else (joints, phase.offset, settings.wake_core, pose_key))
 
     # 4. right_side (the wake rows only: the patch is in the matrix); 5. solve
-    right = right_side(step_geometry, onset, wake, wake_gamma, point_part=layout.ring_part,
+    right = right_side(step_geometry, onset, read_wake, read_gamma, point_part=layout.ring_part,
                        lift=lift, pose=pose)
     if settings.pods is not None and pod_wet is not None and pod_water is not None:
         made_flow = settings.pods.velocity(pod_wet, nu, pod_water, None)[:len(right)]
@@ -1300,7 +1314,7 @@ def step(
     # A load that overflows is the fault text below, not a NumPy warning.
     with np.errstate(over="ignore", invalid="ignore"):
         out = loads(layout, step_geometry, gamma, gamma_rate,
-                    onset_at(segment_middles(step_geometry)), wake, wake_gamma,
+                    onset_at(segment_middles(step_geometry)), read_wake, read_gamma,
                     settings.density_kgm3, middle_velocity=middle_velocity,
                     junction_core=settings.wake_core, pose=pose,
                     ring_wet=None if made is None else made.ring_wet, wave_velocity=middle_wave)
@@ -1322,7 +1336,7 @@ def step(
         # A node that overflows is the fault text below, not a NumPy warning.
         with np.errstate(over="ignore", invalid="ignore"):
             rows, lead, on_plane = wake_free(
-                layout, settings, step_geometry, gamma, wake, phase.rows, phase.row_gamma,
+                layout, settings, step_geometry, gamma, read_wake, phase.rows, read_gamma,
                 phase.junction.lead, float(nu[0]) * settings.dt_s, pose=pose)
         if _not_finite(rows) or _not_finite(lead):
             return StepFault(time_s, (*health, not_a_number_line("the wake")))

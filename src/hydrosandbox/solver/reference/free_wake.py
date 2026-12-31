@@ -295,7 +295,7 @@ def wake_free(
     gamma: ArrayLike,
     wake: StepWake,
     rows: ArrayLike,
-    row_gamma: ArrayLike,
+    wake_gamma: ArrayLike,
     lead: ArrayLike,
     row_m: float,
     *,
@@ -305,8 +305,9 @@ def wake_free(
     of a step, in new arrays, and the count of free nodes put on the plane.
 
     `geometry`: the geometry of the step, with the aft corners. `gamma` (R,): the circulation
-    of the step. `wake`: the `StepWake` of the step, with the rings of `rows`; `row_gamma`
-    (K, S): their circulation. `lead`: the start corners of the step (`JunctionWake.lead`).
+    of the step. `wake`: the `StepWake` whose velocity moves the nodes: that of the step, with
+    the rings of `rows` (K, S, 4, 3), or its merged rows (`far_wake.merged_wake`); `wake_gamma`
+    (W,): its circulation. `lead`: the start corners of the step (`JunctionWake.lead`).
 
     `row_m` (above 0): `nu[0] * dt_s` of the step, the length of one wake row.
 
@@ -333,7 +334,7 @@ def wake_free(
     on_plane = 0
     if np.any(free):
         velocity = node_velocity(points[free], layout, geometry, gamma, wake,
-                                 np.asarray(row_gamma, dtype=np.float64).reshape(-1),
+                                 np.asarray(wake_gamma, dtype=np.float64).reshape(-1),
                                  settings.wake_core, pose)
         moved = (settings.dt_s * weight[free])[:, None] * velocity
         if pose is not None:

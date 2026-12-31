@@ -411,16 +411,15 @@ def wake_chunks(
     row_end: wp.array(dtype=wp.int32),
     live: wp.array(dtype=wp.int32),
     count: int,
-    chunk: int,
     lanes: int,
     partial: wp.array2d(dtype=wp.vec3),
 ):
     """One thread for each (chunk c, point i): `partial[i, c]`, the velocity at point i of the
-    wake segments `c * chunk` to `min((c + 1) * chunk, count) - 1` (`segments.WakeSegments`),
-    summed in their order, and only the segments of the live rows (`live_end`): the segments
-    after them add 0, so the bits of the sum stay. A chunk past `count` or past the live rows
-    gives 0. The threads of one warp have one chunk and 32 points, so each branch on a segment
-    is the same in the warp.
+    wake segments `c * chunk` to `(c + 1) * chunk - 1` (`segments.WakeSegments`), summed in
+    their order. Only the segments of the live rows are summed (`live_end`), and `chunk` is
+    their count over `CHUNKS`, rounded up: each thread of a point has the same work. A chunk past
+    the live rows gives 0. The threads of one warp have one chunk and 32 points, so each branch
+    on a segment is the same in the warp.
 
     Segment j is the record `start[j]`, `end[j]`, `segment_part[j]` of `wake_lines`: side a with
     `gamma[a]`, or for a pair on one line with `gamma[a] - gamma[b]`. With `pair[j] = -2 - b` (a
@@ -430,8 +429,10 @@ def wake_chunks(
 
     `index`, `index_count`: as `induced_chunks`."""
     c, lane = wp.tid()  # pyright: ignore[reportAssignmentType, reportGeneralTypeIssues]
+    end_live = wp.min(count, live_end(row_end, live))
+    chunk = (end_live + CHUNKS - 1) // CHUNKS
     first = c * chunk
-    last = wp.min(wp.min(first + chunk, count), live_end(row_end, live))
+    last = wp.min(first + chunk, end_live)
     for t in range(lane, points.shape[0], lanes):
         i = listed_point(t, index, index_count)
         if i < 0:

@@ -226,3 +226,16 @@ The keys that `--remove` deleted from or `--change` wrote again in `typed_crafts
 - prefixes: `appendages/pods`
 - keys added: 2, two for the one pod
 - ruling: the pods (Denis 2026-12-30 "yes" to the pods design): the added mass and the length factor of the pod, left out on 2026-12-30 because this craft runs only in the slow tests (Denis 2026-12-31 "yes" to this step); no old value changed
+
+## 2026-12-31: file_minipoc_gomboc, mass_on_joint, reference_boat, saved_kitefoil, saved_minipoc, user_boat
+
+- kind: change
+- prefixes: `sim/result`, `sim/trim`, `sim/advance`, `sim/warp`, `captive`, `sim/appendage_loads`
+- keys changed: 1300
+- digest file_minipoc_gomboc: 6e166ed47660660fc6dbae639f9653b852158a6f9a33b6dc1edcf8b0e18a0d20
+- digest mass_on_joint: e7d1d9d4ffcd649c81c584a3d94baa607fe26c4ffa563641c01c51c803abe8c1
+- digest reference_boat: 7fad02b3530a91210fa132b5f48933a12f9e95630d374dfa0fee1bd6c3b3d320
+- digest saved_kitefoil: 595921934f4a853fcc67fbaab1a08cd8ddd86dc2b90e70b209229d955c0a4029
+- digest saved_minipoc: 2090adf9bd28500e1711a528efab3db2b37acc4a6068800514aae3fae00afd20
+- digest user_boat: 8a4652d3c03de148e46690488757d4897cfe4d6a9a1c8e794e8b199b92b7138c
+- ruling: the far wake (built in the free exploration that Denis gave on 2026-12-31): the sums read the far wake rows in groups (`Solve.wake_merge` 0.2, a choice set by the measured error), and the chunks of a sum are those of the live rows; keys changed: `sim/warp` 1128, `sim/advance` 155, `sim/trim` 17 (the last two: the flight of the reference boat); `sim/appendage_loads` 0 (named because the section of 2026-12-30 has it with the others); outside these prefixes 0 changed, 0 new, 0 gone; the band of design 19.40 item 3 against main 94ea5c4d for the GPU keys of the 5 other crafts, largest of each row (margin): loads and flow 4.51e-05 of the largest value of its group (user_boat sim/warp/advance/step1/joint_load/pitch/total_nm; 0.45), Jacobian and linear model rel 4.13e-05 (user_boat sim/warp/linear/a; 0.41), sorted eigenvalues abs 5.35e-04 1/s (user_boat; 0.53), trim angles abs 3.0e-08 rad (0.00), trim residual rows abs 1.79e-04 N (saved_minipoc sim/warp/trim/row/force_z; 0.18), settle counts trims +2 steps, Jacobians +9 and +13 steps; no row: the Jacobian spread changes by up to 0.96 of its largest value (saved_minipoc); the reference boat (195 keys, with its fp64 flight) is inside the same bands, its fp64 loads within 6.7e-07; record docs/validation/step_time.md, "The far wake"

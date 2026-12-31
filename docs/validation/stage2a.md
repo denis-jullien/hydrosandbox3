@@ -793,12 +793,12 @@ The propelled boat at 6 m/s.
 | Rake command (deg) | -1.6141 | -0.8188 | - |
 | Shaft speed (rev/s) | 60.68 | 54.12 | 1.121 |
 | Thrust of the propellers (N) | 63.72 | 40.22 | 1.584 |
-| Lattice, minus its force along x (N) | -7.08 | 2.16 | - |
+| Lattice, minus its force along x (N) | -7.09 | 2.16 | - |
 | Section drag (N) | 49.54 | 26.00 | 1.905 |
 | Junction drag (N) | 0.85 | 0.85 | - |
 | Pod drag (N) | 0.00 | 0.00 | - |
 | Weight and buoyancy, minus their force along x (N) | 20.42 | 11.22 | - |
-| Thrust minus the drag terms (N) | 0.00001 | 0.00002 | - |
+| Thrust minus the drag terms (N) | 0.00000 | 0.00002 | - |
 | Tolerance of the row `force_x` (N) | 0.00686 | 0.00686 | - |
 | `prop`: advance ratio J | 0.9884 | 1.1085 | - |
 | `prop`: shaft power (W) | 591.9 | 357.6 | 1.655 |
@@ -828,7 +828,7 @@ The MiniPOC at 6 m/s.
 | Junction drag (N) | 5.78 | 5.78 | - |
 | Pod drag (N) | 9.93 | 7.79 | - |
 | Weight and buoyancy, minus their force along x (N) | -20.28 | -26.25 | - |
-| Thrust minus the drag terms (N) | -0.00003 | -0.00002 | - |
+| Thrust minus the drag terms (N) | -0.00003 | -0.00004 | - |
 | Tolerance of the row `force_x` (N) | 0.00697 | 0.00697 | - |
 | `prop_port`: advance ratio J | 1.0599 | 1.1249 | - |
 | `prop_port`: shaft power (W) | 438.1 | 332.9 | 1.316 |
@@ -854,11 +854,11 @@ The linear model of the MiniPOC at its trim at 6 m/s (`sim.linear_model`, GPU en
 
 | Setting | Pitch (deg) | Shaft (rev/s) | dT/du (N s/m) | a(u, u) (1/s) | Slow poles | Fast poles |
 |---|---|---|---|---|---|---|
-| none | -2.7278 | 40.48 | -25.73 | -0.5455 | -0.743, +0.303, +0.666 | -38.141, -24.068, -20.001, -18.453, -10.392 |
+| none | -2.7278 | 40.48 | -25.73 | -0.5455 | -0.743, +0.303, +0.667 | -38.141, -24.068, -20.000, -18.453, -10.392 |
 | tripped | -1.7684 | 56.58 | -33.67 | -0.9746 | -1.571, +0.639, +0.675 | -29.543, -26.260, -20.925, -17.903, -9.883 |
-| free | -2.2895 | 53.29 | -31.75 | -0.8405 | -1.380, +0.633, +0.668 | -39.316, -26.666, -21.031, -19.791, -10.659 |
+| free | -2.2895 | 53.29 | -31.75 | -0.8405 | -1.380, +0.633, +0.668 | -39.316, -26.665, -21.032, -19.791, -10.659 |
 
-Reading (measured, no band). With the drag the two real slow poles of the MiniPOC move apart: -0.743, +0.303 with no viscous record, -1.571, +0.639 tripped and -1.380, +0.633 free; the pole of the roll (the largest slow pole of each row) is +0.666, +0.675 and +0.668. The free MiniPOC has two unstable poles in each setting. The thrust slope is steeper at the higher shaft speed of a trim with drag. The cause of the move of the poles with the drag is not measured. With no viscous record, task 11 of the plan 2026-11-27-force-balance measured the cause of the two real poles (a probe outside the repository): the thrust falls with the surge and acts 0.425 m below the body origin; with only the row `force_x` of these slopes the pair stays a damped pair.
+Reading (measured, no band). With the drag the two real slow poles of the MiniPOC move apart: -0.743, +0.303 with no viscous record, -1.571, +0.639 tripped and -1.380, +0.633 free; the pole of the roll (the largest slow pole of each row) is +0.667, +0.675 and +0.668. The free MiniPOC has two unstable poles in each setting. The thrust slope is steeper at the higher shaft speed of a trim with drag. The cause of the move of the poles with the drag is not measured. With no viscous record, task 11 of the plan 2026-11-27-force-balance measured the cause of the two real poles (a probe outside the repository): the thrust falls with the surge and acts 0.425 m below the body origin; with only the row `force_x` of these slopes the pair stays a damped pair.
 
 ## 18. The kitefoil against the towing tank and the RANS
 

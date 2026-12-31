@@ -20,17 +20,17 @@ stand-in of `test_unsteady_bands.py` (aspect ratio 2000, chord 0.1 m, 8 x 1 ring
 regular head sea 100 chords long. The orbital speed at the foil is 0.005 U. The lift
 in the sea is compared with the lift of the same foil in a heave of the same encounter
 frequency and the same normal velocity amplitude. Bands: 2 % in amplitude, 2 degrees
-in phase. The values are those of the run of task 9 (commit 885df2f); P1 is not in
+in phase. The values are those of the run of 2026-12-31 (with the far wake); P1 is not in
 `sea.json`. The two engines agree to 1e-5 degrees and 1e-7 in the ratio.
 
 Command: `pixi run pytest tests/validation/test_sea_bands.py -q -s -m validation_slow`
 
 | k_e | steps | sea / heave amplitude | phase (deg) |
 |---|---|---|---|
-| 0.05 | 1508 | 0.999458 (-0.054 %) | -0.903 |
-| 0.10 | 754 | 0.998965 (-0.103 %) | -0.907 |
+| 0.05 | 1508 | 0.999459 (-0.054 %) | -0.903 |
+| 0.10 | 754 | 0.998962 (-0.104 %) | -0.907 |
 | 0.20 | 377 | 0.997788 (-0.221 %) | -0.911 |
-| 0.30 | 252 | 0.996449 (-0.355 %) | -0.900 |
+| 0.30 | 252 | 0.996452 (-0.355 %) | -0.900 |
 
 Stated limit: the phase difference is -0.90 to -0.91 degrees at each k_e. It is equal
 to `k_w c / 4` for this sea of 100 chords: the sea moves over the chord, a heave does

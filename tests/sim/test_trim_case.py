@@ -149,6 +149,7 @@ def test_each_field_of_the_solve_moves_an_id_of_the_solve() -> None:
         "wake_length_m": base.with_(wake_length_m=3.0),
         "wake_core": base.with_(wake_core=base.wake_core / 2.0),
         "free_wake_m": base.with_(free_wake_m=None),
+        "wake_merge": base.with_(wake_merge=0.0),
         "density_kgm3": base.with_(density_kgm3=1000.0),
         "free_surface": base.with_(free_surface="image"),
         "wave_table": base.with_(wave_table="wave-table.npz"),

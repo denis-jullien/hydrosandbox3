@@ -18,6 +18,9 @@ the launches of one march step in one graph, in the order of `step.step`:
     (the factors of the strips at the speed of the strip onset, the turned kinematic normals,
     the onset with the flap rate times `f_d`); with no lift record the graph has no launch of
     part A, and the right side reads `lift.no_lift` (the right side of today, bit for bit);
+4b. only with `FlowSettings.wake_merge` above 0: `far_wake.launch_merged`, the merged rows of
+    the far wake; the wake sums of 5, 8 and 10 and of the pods read them in place of the rows of
+    the step;
 5. `wake.launch_right_side`, with the arrays of part A;
 6. `solve.launch_solve`, from the circulation of the last valid step (the state);
 6a. only with part B of the lift corrections (`StripLift.mode` `"coupled"`, lift-corrections
@@ -307,6 +310,7 @@ from hydrosandbox.solver.device.drag import (
     step_drag,
     unpack_drag,
 )
+from hydrosandbox.solver.device.far_wake import MergedWake, launch_merged, merged_wake
 from hydrosandbox.solver.device.free import FreeWake, free_wake, launch_free, launch_wake_fault
 from hydrosandbox.solver.device.geometry import (
     Gust,
@@ -878,6 +882,13 @@ class DeviceEngine:
         self._wake = wake_buffer(dl, self.capacity, device)
         self._segments = wake_segments(layout.strip_line, layout.strip_part, self.capacity,
                                        device)
+        # The wake that the sums of a step read: the merged rows (`far_wake`), or the rows of the
+        # step with `wake_merge` 0.
+        self._merged: MergedWake | None = None
+        self._read_wake = self._wake
+        if settings.wake_merge > 0.0:
+            self._merged = merged_wake(dl, self.capacity, device)
+            self._read_wake = self._merged.rows
         self._scratch = wake_scratch(dl, self.capacity, device)
         rings = dl.rings
         self._matrix = wp.zeros((rings, rings), dtype=wp.float32, device=device)
@@ -1279,9 +1290,11 @@ class DeviceEngine:
         if self._lift is not None:
             launch_lift_factors(dl, inputs, geometry, self._lift, self._ring_lift, device,
                                 sea=water)
-        segs = self._segments
-        launch_right_side(dl, geometry, self._ring_lift, wake, segs, self._right, self._scratch,
-                          device, image=image, pods=pods)
+        segs, read_wake = self._segments, self._read_wake
+        if self._merged is not None:
+            launch_merged(self._merged, wake, geometry.te_nodes, settings.wake_merge, device)
+        launch_right_side(dl, geometry, self._ring_lift, read_wake, segs, self._right,
+                          self._scratch, device, image=image, pods=pods)
         if pods is not None:
             launch_pod_right(pods, inputs, geometry, self._right, device, sea=sea)
         if wave is not None and cut is not None and image is not None:
@@ -1311,7 +1324,7 @@ class DeviceEngine:
                                  self._right, device, apply=False)
         wp.launch(circulation_rate, dim=dl.rings, device=device,
                   inputs=[solver.x, state.gamma, inputs.scalars], outputs=[self._rate])
-        launch_loads(dl, form, geometry, wake, segs, patch, solver.x, self._rate,
+        launch_loads(dl, form, geometry, read_wake, segs, patch, solver.x, self._rate,
                      settings.density_kgm3, settings.wake_core, loads, device, image=image,
                      wave=None if wave is None or cut is None else (wave, cut),
                      pods=None if pods is None else (pods, inputs))
@@ -1352,8 +1365,8 @@ class DeviceEngine:
             # The free wake moves the work rows in place and writes the start corners into
             # `free.lead`. `launch_wake` copied `patch.lead` into corners 0 and 1 of row 0, so
             # node (0, l) and lead node l have the same bits.
-            launch_free(dl, form, free, inputs, geometry, patch, wake, segs, solver.x,
-                        settings.free_wake_m, settings.wake_core, device, image=image)
+            launch_free(dl, form, free, inputs, geometry, patch, wake, self._read_wake, segs,
+                        solver.x, settings.free_wake_m, settings.wake_core, device, image=image)
             launch_wake_fault(free, wake, self._fault, device)
             lead = free.lead
             if image is not None:

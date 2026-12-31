@@ -188,6 +188,11 @@ VENTILATION_FIELDS = ("ventilation",)
 """The ventilation setting of a `Solve`. The document and the flow id hold it only when it is not
 `"off"` (the pattern of `SEA_FIELDS`)."""
 
+FAR_WAKE_FIELDS = ("wake_merge",)
+"""The setting of the merged rows of the far wake. A document with no field means 0 (each row, the
+behaviour of before it; `hydrosandbox.project.document`, `_ABSENT`), and the default is 0.2: the
+document and the flow id hold it when it is not 0 (the pattern of `free_surface`)."""
+
 _MESH_FIELDS = (
     "dt_s", "reference_speed_ms", "speed_range_ms", "parts", "step_ratio_limits", *SAMPLING_FIELDS
 )
@@ -204,6 +209,7 @@ _FLOW_FIELDS = (
     *SURFACE_FIELDS,
     *SEA_FIELDS,
     *LOW_SPEED_FIELDS,
+    *FAR_WAKE_FIELDS,
     *VENTILATION_FIELDS,
 )
 LIFT_FIELDS = ("lift", "lift_passes")
@@ -254,6 +260,21 @@ def check_free_wake(owner: str, value: object, site: str) -> float | None:
             value=value,
         )
     return number
+
+
+def check_wake_merge(owner: str, value: object, site: str) -> float:
+    """`value` as the share of the merged far wake: a real number from 0 to 1. Each other value
+    is refused (`InvalidDefinition`, with the field, the value and the site)."""
+    share = check_real(owner, "wake_merge", value, site)
+    if not 0.0 <= share <= 1.0:
+        raise refused(
+            owner,
+            f"wake_merge={share:g} is not a share from 0 (each wake row) to 1",
+            site,
+            field="wake_merge",
+            value=share,
+        )
+    return share
 
 
 def _check_counts(owner: str, counts: PartMesh | PartChange) -> None:
@@ -421,6 +442,12 @@ class Solve:
       Reverse is not valid with either wake; a rule here has no source. A captive case keeps a
       straight wake for each value. A value that is not None, a number of 0 or more, or
       `math.inf` is refused.
+    - `wake_merge`: the merged rows of the far wake (`solver.reference.far_wake`; `leishman2006`
+      section 10.5, `willis2006` section 5.2.3). In a march, the sums over the wake read a few
+      rows far behind the craft as one row. A merged row is not longer than this share of its
+      distance behind the aftmost trailing edge. The default 0.2 is a choice with no source,
+      set by the measured error (`docs/validation/step_time.md`). 0: the sums read each row.
+      A captive case does not read it.
     - `density_kgm3`: the water density. It moves to the sea record when the sea arrives
       (stage 6, with the waves).
     - `free_surface`: the calm-water plane (free-surface design, stage 5). `"wave"` (the
@@ -550,6 +577,7 @@ class Solve:
     wake_length_m: float | None = None
     wake_core: float = WAKE_CORE
     free_wake_m: float | None = 0.0
+    wake_merge: float = 0.2
     density_kgm3: float = 1025.0
     free_surface: Literal["none", "image", "wave"] = "wave"
     wave_table: str | None = None
@@ -611,6 +639,7 @@ class Solve:
             object.__setattr__(self, "wake_length_m", length)
         object.__setattr__(self, "wake_core", check_wake_core(owner, self.wake_core, site))
         object.__setattr__(self, "free_wake_m", check_free_wake(owner, self.free_wake_m, site))
+        object.__setattr__(self, "wake_merge", check_wake_merge(owner, self.wake_merge, site))
         density = check_positive(owner, "density_kgm3", self.density_kgm3, site)
         object.__setattr__(self, "density_kgm3", density)
         if not isinstance(self.free_surface, str) or self.free_surface not in FREE_SURFACES:
@@ -834,7 +863,7 @@ class Solve:
         # pair under the key `lift_setting`, which is not a field.
         wanted = [n for n in names if n not in LIFT_FIELDS]
         optional = (*SAMPLING_FIELDS, *SURFACE_FIELDS, *SEA_FIELDS, *LOW_SPEED_FIELDS,
-                    *VENTILATION_FIELDS)
+                    *VENTILATION_FIELDS, *FAR_WAKE_FIELDS)
         given = {name: doc[name] for name in wanted if name in doc or name not in optional}
         if layer == "flow" and self.free_surface == "wave":
             given["wave_table"] = self.wave_table_key

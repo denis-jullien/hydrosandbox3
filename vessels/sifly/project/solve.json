@@ -22,5 +22,6 @@
  "type": "Solve",
  "viscosity_m2s": 1.189e-06,
  "wake_core": 1.0,
- "wake_length_m": null
+ "wake_length_m": null,
+ "wake_merge": 0.2
 }

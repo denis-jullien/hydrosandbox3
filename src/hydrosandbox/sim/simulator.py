@@ -1101,6 +1101,7 @@ class Simulator:
             density_kgm3=solve.density_kgm3,
             wake_core=solve.wake_core,
             free_wake_m=solve.free_wake_m,
+            wake_merge=solve.wake_merge,
             tables=self._strip_tables,
             lift=self._strip_lift,
             free_surface=solve.free_surface,
