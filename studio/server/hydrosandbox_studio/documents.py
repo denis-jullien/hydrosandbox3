@@ -566,6 +566,8 @@ def _flap_rows(part: hs.Foil, flap: hs.Flap) -> list[Row]:
         # a flap given in metres: the two ends as fractions of the span (`flap_range`)
         start, end = flap_range(part, flap)
         rows.append(("place on the span", f"{_n(start)} to {_n(end)} of the span"))
+    if flap.lift_effect != 1.0:
+        rows.append(("lift effect", f"{_n(flap.lift_effect)} of a sealed flap"))
     return [*rows, ("command", str(flap.command))]
 
 

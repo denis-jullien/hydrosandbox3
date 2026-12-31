@@ -14,6 +14,7 @@ value is clamped or replaced.
 
 from __future__ import annotations
 
+import dataclasses
 import math
 from collections.abc import Sequence
 from dataclasses import dataclass
@@ -23,6 +24,7 @@ import numpy as np
 from numpy.typing import ArrayLike, NDArray
 
 from hydrosandbox.definition.craft import Craft
+from hydrosandbox.definition.parts import Foil
 from hydrosandbox.definition.section_table import SETTINGS, SectionTable
 from hydrosandbox.errors import InvalidDefinition
 from hydrosandbox.health import HealthLine, Kind
@@ -438,6 +440,40 @@ def _pad(array: NDArray[np.float64], shape: tuple[int, ...]) -> NDArray[np.float
     return np.pad(array, extra, mode="edge")
 
 
+def _flap_effects(craft: Craft) -> list[float]:
+    """`Flap.lift_effect` of each row of `Layout.flap_signals`: by part, the flaps in the order of
+    `Foil.flaps`, then the moving panels (1; `strip_flap` of their strips is -1)."""
+    effects: list[float] = []
+    for part in craft.lifting_parts():
+        if isinstance(part, Foil):
+            effects += [flap.lift_effect for flap in part.flaps] + [1.0] * len(part.panels)
+    return effects
+
+
+def _rows_of_effects(
+    craft: Craft, lay: Layout, strip_table: NDArray[np.int64], tables: int
+) -> tuple[NDArray[np.int64], NDArray[np.int64], NDArray[np.float64]]:
+    """The rows of the lift record: `strip_table (S, 2)` of the rows, and the table and the lift
+    effect of each row.
+
+    The rows start with the `tables` tables at the effect 1. Each other pair (table, lift effect)
+    of a strip adds one row, in order of first use. So a craft with sealed flaps only has the
+    rows of its tables."""
+    effects = _flap_effects(craft)
+    rows = [(index, 1.0) for index in range(tables)]
+    out = np.array(strip_table)
+    for s, flap in enumerate(lay.strip_flap):
+        effect = effects[int(flap)] if flap >= 0 else 1.0
+        if effect == 1.0:
+            continue
+        for column in range(2):
+            pair = (int(strip_table[s, column]), effect)
+            if pair not in rows:
+                rows.append(pair)
+            out[s, column] = rows.index(pair)
+    return out, np.array([r[0] for r in rows], dtype=np.int64), np.array([r[1] for r in rows])
+
+
 def strip_lift(
     craft: Craft, lay: Layout, solve: Solve, tables: StripTables
 ) -> tuple[StripLift | None, tuple[HealthLine, ...]]:
@@ -453,6 +489,11 @@ def strip_lift(
     the table (`InvalidDefinition`, naming the section, the Reynolds node and the value).
     A `solve` with no tables, or with `tables="kept"` (`table_jobs.kept_solve` must run first),
     is refused (`InvalidDefinition`).
+
+    A flap with a lift effect `k` below 1 (`Flap.lift_effect`, an open hinge gap) has its own rows:
+    the row holds the lift of the table at the flap angle `k delta`. So its flap axis is the axis
+    of the table divided by `k`, and its flap efficiency is `k tau_v`. `phillips2004` eq. 1.7.13
+    has the hinge as a factor on the flap effectiveness in this way (its hinge efficiency).
     """
     found = solve.tables
     if found is None or isinstance(found, str):
@@ -489,6 +530,12 @@ def strip_lift(
         max(b.n_flap for b in branches), res, max(b.n_alpha for b in branches)
     )
     alpha_0p, tau_p = strip_potential(lay)
+    strip_table, row, effect = _rows_of_effects(craft, lay, tables.strip_table, len(found))
+    branches = [
+        dataclasses.replace(branches[i], flap0_rad=branches[i].flap0_rad / k,
+                            dflap_rad=branches[i].dflap_rad / k) if k != 1.0 else branches[i]
+        for i, k in zip(row, effect, strict=True)
+    ]
     cl = np.stack([_pad(b.cl, shape) for b in branches])
     lift = StripLift(
         mode=solve.lift,
@@ -504,10 +551,10 @@ def strip_lift(
         n_flap=np.array([b.n_flap for b in branches], dtype=np.int64),
         cl=cl,
         attached_rad=attached_nodes(cl, branches),
-        a_v=a_v,
-        alpha_0v=alpha_0v,
-        tau_v=tau_v,
-        strip_table=tables.strip_table,
+        a_v=a_v[row],
+        alpha_0v=alpha_0v[row],
+        tau_v=tau_v[row] * effect[:, None],
+        strip_table=strip_table,
         strip_mix=tables.strip_mix,
         alpha_0p=alpha_0p,
         tau_p=tau_p,

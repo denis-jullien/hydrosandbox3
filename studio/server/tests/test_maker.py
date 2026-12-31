@@ -158,6 +158,14 @@ def test_the_craft_names_the_digest_of_the_text_that_it_was_made_from(small, mon
     assert one(messages, "scene")["mass"]["body"]["mass_kg"] == 13.0
 
 
+def test_a_flap_with_a_lift_effect_shows_it(small):
+    maker, sent = made(small)
+    assert "lift effect" not in rows(one(picture(maker, sent, 1), "craft")["things"]["flaps.flap"])
+    small.write_text(small.read_text().replace("eta=(0.6, 1.0)", "eta=(0.6, 1.0), lift_effect=0.9"))
+    flap = one(picture(maker, sent, 2), "craft")["things"]["flaps.flap"]
+    assert rows(flap)["lift effect"] == "0.9 of a sealed flap"
+
+
 def test_the_things_have_their_keys_lines_and_rows(small):
     maker, sent = made(small)
     craft = one(picture(maker, sent, 1), "craft")

@@ -89,12 +89,13 @@ def test_the_reflection_of_a_typed_foil_with_a_flap_and_a_joint():
 
 
 def test_a_flap_on_the_whole_span_keeps_exact_ends():
-    flap = hs.Flap("wing_flap", 0.7, limits_deg=(-10.0, 10.0))
+    flap = hs.Flap("wing_flap", 0.7, limits_deg=(-10.0, 10.0), lift_effect=0.8)
     wing = hs.Foil("wing", (hs.Section((0.0, 0.1, 0.5), 0.1, AF0012),
                             hs.Section((0.0, 0.5, 0.5), 0.1, AF0012)), flaps=(flap,))
     (image,) = hs.reflected(wing, name="wing_port").flaps
     assert bits(image.eta) == bits((0.0, 1.0))
     assert image.limits_rad == flap.limits_rad  # radians kept, no second conversion
+    assert image.lift_effect == 0.8
 
 
 def test_two_flaps_keep_their_order_in_the_tuple():

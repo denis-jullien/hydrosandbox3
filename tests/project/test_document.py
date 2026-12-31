@@ -481,6 +481,13 @@ def test_a_flap_with_no_elements_has_the_document_of_before():
     assert "elements" not in to_document(hs.Flap("flap", 0.7, limits_deg=(-9, 15), eta=(0.2, 0.8)))
 
 
+def test_the_lift_effect_of_a_flap_is_in_its_document_only_when_it_is_not_one():
+    assert "lift_effect" not in to_document(hs.Flap("flap", 0.7, limits_deg=(-9, 15)))
+    flap = hs.Flap("flap", 0.7, limits_deg=(-9, 15), lift_effect=0.8)
+    doc = to_document(flap)
+    assert doc["lift_effect"] == 0.8 and from_document(doc) == flap
+
+
 def test_a_flap_by_elements_goes_through_the_document():
     flap = hs.Flap("flap", 0.7, limits_deg=(-9, 15), elements=("Inner", "Outer"))
     doc = to_document(flap)

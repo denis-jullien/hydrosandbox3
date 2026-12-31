@@ -463,7 +463,7 @@ class Flap:
     """A trailing-edge flap of a foil, with a name: a thing that turns.
 
     `Flap(name, hinge_x_over_c=None, *, limits_deg=None, limits_rad=None, eta=None,
-    span_m=None, elements=None)`:
+    span_m=None, elements=None, lift_effect=1.0)`:
 
     - `hinge_x_over_c`: the hinge, a fraction of the chord in (0, 1). None: the hinge of the
       shape source of the foil (`ShapeSource.flap_hinge`). A foil with sections (a typed foil)
@@ -485,6 +485,12 @@ class Flap:
       `elements`.
     - The travel: give exactly one of `limits_deg` and `limits_rad` (ruling T7). The record
       keeps radians (`limits_rad`).
+    - `lift_effect`: the lift effect of the flap against the smooth, sealed flap of the section
+      tables, in (0, 1]. The tables have no hinge gap. An open gap makes the flap less effective
+      (`phillips2004` section 1.7: "reduced by 20 percent" for a flap with no seal; `grumman1965`
+      Table 3.3.1.5-I). The lift of the strips of the flap is the table lift at the flap angle
+      times `lift_effect` (`solver.lift_tables.strip_lift`). The drag and the hinge moment keep
+      the true angle, and `Solve.lift="lattice"` does not read this value. 1.0: a sealed flap.
 
     The flap keeps the values that the person gave. The readers ask the foil for the hinge and
     the `eta` range that they use (`flap_hinge`, `flap_range`): a flap is not copied with
@@ -503,6 +509,7 @@ class Flap:
     eta: tuple[float, float] | None = (0.0, 1.0)
     span_m: tuple[tuple[str, tuple[float, float]], ...] | None = None
     elements: tuple[str, ...] | None = None
+    lift_effect: float = 1.0
     declared_at: str = field(default="", compare=False, repr=False)
 
     def __init__(
@@ -517,6 +524,7 @@ class Flap:
         | Iterable[tuple[str, tuple[float, float]]]
         | None = None,
         elements: str | Iterable[str] | None = None,
+        lift_effect: float = 1.0,
         declared_at: str | None = None,
     ) -> None:
         site = caller_site() if declared_at is None else declared_at
@@ -554,12 +562,17 @@ class Flap:
             names = _elements(owner, elements, site)
         else:
             place = check_eta(owner, (0.0, 1.0) if eta is None else eta, site)
+        effect = check_real(owner, "lift_effect", lift_effect, site)
+        if not 0.0 < effect <= 1.0:
+            raise refused(owner, f"lift_effect={effect:g} must be in (0, 1]", site,
+                          field="lift_effect", value=effect)
         _set(self, "name", name)
         _set(self, "hinge_x_over_c", hinge)
         _set(self, "limits_rad", _limits_rad(owner, limits_deg, limits_rad, site))
         _set(self, "eta", place)
         _set(self, "span_m", spans)
         _set(self, "elements", names)
+        _set(self, "lift_effect", effect)
         _set(self, "declared_at", site)
 
     @property

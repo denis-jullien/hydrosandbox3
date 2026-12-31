@@ -18,7 +18,7 @@ the name of its class. A tuple becomes a list; it comes back as a tuple.
   `Flap` gives its name, hinge (`null`: the hinge of the shape source), travel (`limits_rad`)
   and `eta` (`null` for a flap given by `span_m` or `elements`), `span_m` (a list of `[element
   name, [from_m, to_m]]`) when it is given, and `elements` (a list of element names) when it is
-  given. A `MovingPanel` gives its name, pivot
+  given, and `lift_effect` when it is not 1. A `MovingPanel` gives its name, pivot
   (`pivot_x_over_c`), `sections` (`[i, j]`) and travel (`limits_rad`). A `Foil` gives
   `"panels"` only when it has a panel: so the saved files and the ids of the crafts of before do
   not move.
@@ -191,7 +191,7 @@ _LEFT_OUT: Mapping[type, frozenset[str]] = MappingProxyType({
                           "torque_curve"}),
     Foil: frozenset({"sections", "source", "panels", "end_gap_m"}),
     Strut: frozenset({"sections", "source", "end_gap_m", "faired_ends"}),
-    Flap: frozenset({"span_m", "elements"}),
+    Flap: frozenset({"span_m", "elements", "lift_effect"}),
     Solve: frozenset((*SAMPLING_FIELDS, *LIFT_FIELDS, *SURFACE_FIELDS, *SEA_FIELDS,
                       *LOW_SPEED_FIELDS, *VENTILATION_FIELDS, *FAR_WAKE_FIELDS)),
     Prescribed: frozenset({"pose", "sea", "heading_deg"}),
@@ -202,8 +202,8 @@ _LEFT_OUT: Mapping[type, frozenset[str]] = MappingProxyType({
 the value of that table; the document rule): a
 propeller with no open-water record or no motor limit, a typed part (no `source`), a part with
 a source (no `sections`), a foil with no moving panel, a foil or a strut with no `end_gap_m`,
-a strut with no `faired_ends`, a flap with no
-`span_m` and no `elements`, a solve with the default sampling, lift and free-surface settings,
+a strut with no `faired_ends`, a flap with no `span_m`, no `elements` and the lift effect 1,
+a solve with the default sampling, lift and free-surface settings,
 a captive or a prescribed case with no pose, a hull with no stern edge and no
 wave drag.
 Each came after saved files: with this rule the
@@ -1065,9 +1065,10 @@ _FLAP_LAYERS: Mapping[str, tuple[str, ...]] = MappingProxyType({
     "eta": (_SHAPE,),
     "span_m": (_SHAPE,),
     "elements": (_SHAPE,),
+    "lift_effect": (_SHAPE,),
 })
-"""The layers of each field of a flap: the mesh reads its place and its hinge; the mechanism
-holds the thing (its name) and its travel. Read-only."""
+"""The layers of each field of a flap: the mesh reads its place and its hinge, the lift of a
+strip its lift effect; the mechanism holds the thing (its name) and its travel. Read-only."""
 
 _PANEL_LAYERS: Mapping[str, tuple[str, ...]] = MappingProxyType({
     "name": (_MECHANISM,),

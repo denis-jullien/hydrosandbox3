@@ -22,6 +22,7 @@ from hydrosandbox.solver.lift_tables import (
     read_factors,
     strip_lift,
     strip_potential,
+    table_cl,
 )
 
 ALPHA_DEG = np.arange(-16.0, 20.5, 0.5)
@@ -467,3 +468,54 @@ def test_low_confidence_in_the_window_is_a_build_note():
     assert note.subject[:2] == (low.name, low.section)  # the section, as for a drag table
     assert note.text.startswith(f"lift fit: section {low.name!r} ({low.section}): ")
     assert "confidence" in note.text and "0012" in note.text
+
+
+# The lift effect of a flap (`Flap.lift_effect`).
+
+
+def _craft_with_effect(airfoil, effect):
+    """The craft of `_craft_and_layout` with a flap of the lift effect `effect`, its layout."""
+    craft, _ = _craft_and_layout(airfoil, 4, flap_at=0.75)
+    foil = craft.parts[0]
+    flap = dataclasses.replace(foil.flaps[0], lift_effect=effect)
+    changed = hs.Craft("wing", [dataclasses.replace(foil, flaps=(flap,))], body=craft.body)
+    plan = hs.Solve(dt_s=0.005, reference_speed_ms=6.0, speed_range_ms=(4.0, 10.0),
+                    parts={foil.name: hs.PartMesh(chordwise=4, max_ring_aspect=4.0,
+                                                  tip_inset=0.0, least_strips=8)})
+    return changed, layout(changed, hs.mesh_unchecked(changed, plan))
+
+
+def test_a_full_lift_effect_gives_the_same_record():
+    """The default 1 adds no table row: every array is the array of before."""
+    airfoil = hs.Airfoil.naca4("0012")
+    table = _table_for_airfoil(airfoil, 5.0, -0.02, 0.5, 0.75)
+    craft, lay = _craft_with_effect(airfoil, 1.0)
+    lift, _ = _lift_record(craft, lay, (table,))
+    assert lift.cl.shape[0] == 1 and (lift.strip_table == 0).all()
+    assert lift.dflap_rad[0] == pytest.approx(math.radians(5.0), rel=1e-12)
+
+
+def test_the_lift_effect_scales_the_flap_angle_of_the_lift_table():
+    """A flap at 10 deg with the lift effect 0.8 gives the lift of the full flap at 8 deg, in
+    part A (`f_d`) and in the table read of part B; the lift at flap 0 does not change."""
+    airfoil = hs.Airfoil.naca4("0012")
+    table = _table_for_airfoil(airfoil, 5.0, -0.02, 0.5, 0.75)
+    full = _lift_record(*_craft_with_effect(airfoil, 1.0), (table,))[0]
+    part = _lift_record(*_craft_with_effect(airfoil, 0.8), (table,))[0]
+    count = full.strip_mix.size
+    speed, chord = np.full(count, 1.189), np.full(count, 0.2)
+    one, two = read_factors(full, speed, chord), read_factors(part, speed, chord)
+    assert np.allclose(two.f_d, 0.8 * one.f_d, rtol=1e-12)
+    assert np.allclose(two.f_s, one.f_s, rtol=1e-12)
+    assert np.allclose(two.incidence_rad, one.incidence_rad, atol=1e-14)
+    alpha, log_re = np.full(count, 0.03), np.full(count, math.log10(2e5))
+    for flap_deg in (-10.0, 0.0, 3.0, 10.0):
+        got = table_cl(part, alpha, log_re, np.full(count, math.radians(flap_deg)))
+        want = table_cl(full, alpha, log_re, np.full(count, math.radians(0.8 * flap_deg)))
+        assert np.allclose(got, want, rtol=1e-12)
+
+
+@pytest.mark.parametrize("effect", (0.0, -0.5, 1.01, math.nan))
+def test_a_lift_effect_out_of_range_is_refused(effect):
+    with pytest.raises(InvalidDefinition, match="lift_effect"):
+        hs.Flap("flap", 0.75, limits_deg=(-10.0, 10.0), lift_effect=effect)

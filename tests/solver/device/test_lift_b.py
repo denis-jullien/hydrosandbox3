@@ -472,11 +472,38 @@ def test_the_coupled_stall_line_on_the_warp_engine(gpu, monkeypatch):
     assert stall["warp"] == stall["reference"]
 
 
-def _flap_wing():
+def _flap_wing(lift_effect: float = 1.0):
     """The wing of aspect ratio 2 with a flap at 0.75 c and a linear table whose flap axis is
-    -10 to 10 deg (the travel of the flap is +-0.3 rad): `(craft, lay, solve, tables, lift)`."""
+    -10 to 10 deg (the travel of the flap is +-0.3 rad): `(craft, lay, solve, tables, lift)`.
+    `lift_effect`: `Flap.lift_effect` of the flap."""
     craft_, lay = _wing(0.8, flap_at=0.75)
+    foil = craft_.parts[0]
+    flap = dataclasses.replace(foil.flaps[0], lift_effect=lift_effect)
+    craft_ = hs.Craft(craft_.name, [dataclasses.replace(foil, flaps=(flap,))], body=craft_.body)
     return (craft_, lay, *_records(craft_, lay, _flap_table(), lift="coupled"))
+
+
+@pytest.mark.gpu
+def test_twin_of_a_flap_with_a_lift_effect_below_one(gpu):
+    """`Flap.lift_effect` 0.8 (an open hinge gap): the flap gives 0.8 of the lift of the sealed
+    flap, and the two engines agree within `RUN_BAND`."""
+    nu = _nu(math.radians(2.0))
+    wrench = {}
+    for effect, flap_deg in ((0.8, 5.0), (1.0, 5.0)):
+        _, lay, solve, tables, lift = _flap_wing(effect)
+        angles = {lay.flap_signals[0]: math.radians(flap_deg)}
+        expected = captive_solve(lay, solve, nu, angles, largest_span_m(lay), tables=tables,
+                                 lift=lift)
+        found = make_engine(lay, _settings(tables, lift), solve).captive(nu, angles)
+        force, moment = wrench_errors(found.part_wrench, expected.loads.part_wrench)
+        assert force <= RUN_BAND and moment <= RUN_BAND, (force, moment)
+        wrench[effect] = -expected.loads.part_wrench[0, 2]
+    angles = {lay.flap_signals[0]: 0.0}
+    none = -captive_solve(lay, solve, nu, angles, largest_span_m(lay), tables=tables,
+                          lift=lift).loads.part_wrench[0, 2]
+    ratio = (wrench[0.8] - none) / (wrench[1.0] - none)
+    print(f"\nflap lift with the effect 0.8 over the full one: {ratio:.4f}")
+    assert ratio == pytest.approx(0.8, abs=0.01)
 
 
 @pytest.mark.gpu
