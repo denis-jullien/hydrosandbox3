@@ -93,6 +93,7 @@ from typing import TYPE_CHECKING, Any, NamedTuple
 import numpy as np
 from numpy.typing import NDArray
 
+from hydrosandbox._blas import blas_on_one_thread
 from hydrosandbox._checks import check_type, is_real, refused
 from hydrosandbox._site import caller_site
 from hydrosandbox._version import code_id
@@ -952,6 +953,7 @@ class Simulator:
     of the test solve of a GPU build (None with the engine `"reference"`).
     """
 
+    @blas_on_one_thread
     def __init__(self, craft: Craft, mesh: Mesh, solve: Solve, *,
                  device: str | None = None, store: Store | None = None,
                  sensors: SensorSuite | None = None, hulls: bool = True,

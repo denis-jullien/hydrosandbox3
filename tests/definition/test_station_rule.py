@@ -285,7 +285,9 @@ STATED_HOLDERS = {
     "most KEPT_FILES STEP files, and its one open kernel session",
     "hydrosandbox.importers.foil_file._parsed": "the read of a .foil file, kept by the SHA-256 "
     "of its bytes, for at most KEPT_FILES files (functools.lru_cache)",
-    # Five caches of a function that reads no craft:
+    # Six caches of a function that reads no craft:
+    "hydrosandbox._blas._controller": "the handle of the BLAS library of NumPy, looked for one "
+    "time (functools.cache; no argument: one value; it sets a thread count, it is not a result)",
     "hydrosandbox.axes.turn_of": "the index and the sign of each body axis of three axis words "
     "(functools.cache; 24 rotations at most: a refusal is not kept)",
     "hydrosandbox.solver.device.runtime._warp": "the Warp module, started one time "

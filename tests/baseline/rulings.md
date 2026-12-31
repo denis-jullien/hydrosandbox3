@@ -239,3 +239,16 @@ The keys that `--remove` deleted from or `--change` wrote again in `typed_crafts
 - digest saved_minipoc: 2090adf9bd28500e1711a528efab3db2b37acc4a6068800514aae3fae00afd20
 - digest user_boat: 8a4652d3c03de148e46690488757d4897cfe4d6a9a1c8e794e8b199b92b7138c
 - ruling: the far wake (built in the free exploration that Denis gave on 2026-12-31): the sums read the far wake rows in groups (`Solve.wake_merge` 0.2, a choice set by the measured error), and the chunks of a sum are those of the live rows; keys changed: `sim/warp` 1128, `sim/advance` 155, `sim/trim` 17 (the last two: the flight of the reference boat); `sim/appendage_loads` 0 (named because the section of 2026-12-30 has it with the others); outside these prefixes 0 changed, 0 new, 0 gone; the band of design 19.40 item 3 against main 94ea5c4d for the GPU keys of the 5 other crafts, largest of each row (margin): loads and flow 4.51e-05 of the largest value of its group (user_boat sim/warp/advance/step1/joint_load/pitch/total_nm; 0.45), Jacobian and linear model rel 4.13e-05 (user_boat sim/warp/linear/a; 0.41), sorted eigenvalues abs 5.35e-04 1/s (user_boat; 0.53), trim angles abs 3.0e-08 rad (0.00), trim residual rows abs 1.79e-04 N (saved_minipoc sim/warp/trim/row/force_z; 0.18), settle counts trims +2 steps, Jacobians +9 and +13 steps; no row: the Jacobian spread changes by up to 0.96 of its largest value (saved_minipoc); the reference boat (195 keys, with its fp64 flight) is inside the same bands, its fp64 loads within 6.7e-07; record docs/validation/step_time.md, "The far wake"
+
+## 2026-12-31: file_kitefoil, file_minipoc_gomboc, file_sifly, saved_kitefoil, saved_minipoc, user_boat
+
+- kind: change
+- prefixes: `captive`, `sim/result`, `sim/trim`, `sim/advance`, `sim/warp`, `sim/appendage_loads`, `appendages/pods`
+- keys changed: 159
+- digest file_kitefoil: a2968b304888cf7f3b4773fb2aab4c7494050d663edf79b4b5622b89cff40c4c
+- digest file_minipoc_gomboc: 80852754b2306ea877893c23ebb9de36f8ba11728b7112668585b2d579d30880
+- digest file_sifly: ae5da2e880e5290c2c0146fdccb32c16ea2ac46bd805e6278e0111e66ccb289e
+- digest saved_kitefoil: e08c6fd39d426a6205ef12c4505ea0ec40968760ee29a9f26fbfa0e159abadc8
+- digest saved_minipoc: afe0014c2c0dcc0d5676de0d3cb559005ce5f435ce02859d030eba04d7dd8ccc
+- digest user_boat: 3769caaaccf13d93daa25a61fabbc8bb9e997bbe1b294f7b2b5aabc707bcb534
+- ruling: the fast start (built in the free exploration that Denis gave on 2026-12-31): the source panels of the pods are compiled code (numba, `katz1991` 10.4.1, the same equations), and the build and the kept net of a pod use one BLAS thread; the order of the sums changed, so the last bits changed: the largest difference 1.6e-15 of the group (band 1e-4)

@@ -51,6 +51,7 @@ import numpy as np
 import warp as wp
 from numpy.typing import NDArray
 
+from hydrosandbox._blas import blas_on_one_thread
 from hydrosandbox.handles import Signal
 from hydrosandbox.solver.device._solve_kernels import BLOCK, solve_block
 from hydrosandbox.solver.layout import Layout
@@ -131,6 +132,7 @@ def group_inverse(layout: Layout, settings: FlowSettings, speed_ms: float, *,
     return inverse
 
 
+@blas_on_one_thread
 def finite_inverse(matrix: NDArray[np.float64]) -> NDArray[np.float64] | None:
     """The fp64 inverse of `matrix` (`numpy.linalg.inv`), or None when the matrix is not finite,
     when `numpy.linalg.inv` refuses it, or when the inverse is not finite after a cast to fp32.

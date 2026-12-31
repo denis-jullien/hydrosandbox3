@@ -16,6 +16,7 @@ requires-pixi = ">=0.71.0"
 python = "3.14.*"
 numpy = ">=2"                  # one numpy: conda-forge, also for the PyPI requirement of hydrosandbox
 numba = ">=0.68"               # the compiled kernels of the host (hydrosandbox/kernels.py), conda-forge
+threadpoolctl = ">=3.5"        # the thread count of the BLAS of NumPy (BSD-3), imported by hydrosandbox/_blas.py only
 
 [pypi-dependencies]
 hydrosandbox = { path = ".", editable = true }

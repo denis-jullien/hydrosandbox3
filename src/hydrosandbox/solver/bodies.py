@@ -19,10 +19,12 @@ from collections.abc import Callable
 from concurrent.futures import ThreadPoolExecutor
 from dataclasses import dataclass
 from functools import lru_cache
+from itertools import pairwise
 
 import numpy as np
 from numpy.typing import NDArray
 
+from hydrosandbox._blas import blas_on_one_thread
 from hydrosandbox.solver.surface import Pose
 
 _Array = NDArray[np.float64]
@@ -31,77 +33,44 @@ PANELS_LONG = 48
 """Panels from the nose to the tail (a choice: the spheroids of the test are within 2 %)."""
 
 THREADS, GROUP = 6, 50_000
-"""The threads of a large sum over panels, and the pairs of a point and a panel in one group (a
-choice of speed only: small arrays stay in the cache of the processor)."""
+"""The threads of a large sum over panels, and the smallest count of pairs of a point and a panel
+for one thread (a choice of speed only)."""
 
 PANELS_ROUND = 24
 """Panels around the axis (a choice, as `PANELS_LONG`). A multiple of 4 keeps the symmetry."""
 
 
-def _edges(points: _Array, corners: _Array) -> tuple[_Array, _Array, _Array, _Array]:
-    """For `points` (P, 3) and flat panels `corners` (N, 4, 3): the logarithm of each edge
-    (P, N, 4), the outward normal of each edge in the plane (N, 4, 3), the distance from the
-    point to the line of the edge along that normal (P, N, 4) and the signed solid angle (P, N),
-    positive on the side of the panel normal."""
-    along = np.roll(corners, -1, axis=1) - corners
-    length = np.linalg.norm(along, axis=2)
-    normal = np.cross(corners[:, 2] - corners[:, 0], corners[:, 3] - corners[:, 1])
-    normal /= np.linalg.norm(normal, axis=1, keepdims=True)
-    outward = np.cross(along, normal[:, None])
-    outward /= np.where(length > 0.0, length, 1.0)[:, :, None]
-    to = corners[None] - points[:, None, None]  # (P, N, 4, 3)
-    far = np.linalg.norm(to, axis=3)
-    both = far + np.roll(far, -1, axis=2)
-    log = np.where(length > 0.0,
-                   np.log((both + length) / np.maximum(both - length, 1e-300)), 0.0)
-    distance = np.sum(to * outward[None], axis=3)
-    angle = np.zeros(far.shape[:2])
-    for i, j in ((1, 2), (2, 3)):
-        a, b, c = to[:, :, 0], to[:, :, i], to[:, :, j]
-        ra, rb, rc = far[:, :, 0], far[:, :, i], far[:, :, j]
-        top = np.sum(a * np.cross(b, c), axis=2)
-        below = (ra * rb * rc + np.sum(a * b, axis=2) * rc + np.sum(b * c, axis=2) * ra
-                 + np.sum(a * c, axis=2) * rb)
-        angle -= 2.0 * np.arctan2(top, below)
-    return log, outward, distance, angle
-
-
-def _on_threads(value: Callable[[_Array, _Array], _Array], points: _Array, corners: _Array
-                ) -> _Array:
-    """`value(points, corners)`, with the points in groups on `THREADS` threads. The value of a
-    point does not depend on the other points."""
-    groups = max(1, len(points) * len(corners) // GROUP)
-    if groups == 1:
-        return value(points, corners)
-    with ThreadPoolExecutor(THREADS) as pool:
-        parts = np.array_split(points, groups)
-        return np.concatenate(list(pool.map(lambda part: value(part, corners), parts)))
+def _in_groups(kernel: Callable[[_Array, _Array, _Array], None], points: _Array, corners: _Array,
+               out: _Array) -> _Array:
+    """`out` with the values of `kernel(points, corners, out)` (`hydrosandbox.kernels`), with the
+    points in groups on `THREADS` threads. The value of a point does not depend on the other
+    points."""
+    points = np.ascontiguousarray(points, dtype=np.float64)
+    corners = np.ascontiguousarray(corners, dtype=np.float64)
+    groups = min(THREADS, len(points) * len(corners) // GROUP)
+    if groups <= 1:
+        kernel(points, corners, out)
+        return out
+    ends = np.linspace(0, len(points), groups + 1).astype(int)
+    parts = [slice(a, b) for a, b in pairwise(ends)]
+    with ThreadPoolExecutor(groups) as pool:
+        list(pool.map(lambda at: kernel(points[at], corners, out[at]), parts))
+    return out
 
 
 def panel_flow(points: _Array, corners: _Array) -> _Array:
     """The velocity (P, N, 3) at `points` (P, 3) of flat panels `corners` (N, 4, 3), each with a
     source strength of 1 (volume of water for each second and square metre). On the panel itself
     the value is the mean of its two sides."""
-    return _on_threads(_panel_flow, points, corners)
-
-
-def _panel_flow(points: _Array, corners: _Array) -> _Array:
-    log, outward, _, angle = _edges(points, corners)
-    normal = np.cross(corners[:, 2] - corners[:, 0], corners[:, 3] - corners[:, 1])
-    normal /= np.linalg.norm(normal, axis=1, keepdims=True)
-    height = np.einsum("pnk,nk->pn", points[:, None] - corners[None, :, 0], normal)
-    flat = np.abs(height) < 1e-12 * np.sqrt(np.linalg.norm(corners, axis=2).max() ** 2 + 1e-300)
-    angle = np.where(flat, 0.0, angle)
-    return (np.einsum("pne,nek->pnk", log, outward) + angle[:, :, None] * normal) / (4.0 * np.pi)
+    from hydrosandbox.kernels import panel_flow as compiled
+    return _in_groups(compiled, points, corners, np.empty((len(points), len(corners), 3)))
 
 
 def _potential(points: _Array, corners: _Array) -> _Array:
     """The velocity potential (P, N) of the same panels."""
-    log, _, distance, angle = _edges(points, corners)
-    normal = np.cross(corners[:, 2] - corners[:, 0], corners[:, 3] - corners[:, 1])
-    normal /= np.linalg.norm(normal, axis=1, keepdims=True)
-    height = np.einsum("pnk,nk->pn", points[:, None] - corners[None, :, 0], normal)
-    return -(np.sum(distance * log, axis=2) - np.abs(height * angle)) / (4.0 * np.pi)
+    from hydrosandbox.kernels import panel_potential
+    return _in_groups(panel_potential, points, corners,
+                      np.empty((len(points), len(corners))))
 
 
 @dataclass(frozen=True, eq=False)
@@ -127,9 +96,11 @@ class Body:
 
 
 @lru_cache(maxsize=16)
+@blas_on_one_thread
 def body_of(stations: tuple[tuple[float, float], ...]) -> Body:
     """The `Body` of the stations of a pod: `(x from the nose, radius)`, as `Pod.stations`. Kept:
-    the two pods of a boat with the same stations are solved one time."""
+    the two pods of a boat with the same stations are solved one time. With one BLAS thread, so
+    that the kept bits do not depend on the thread count of the first caller."""
     x, radius = np.array(stations, dtype=np.float64).T
     length = float(x[-1] - x[0])
     at = x[0] + length * (1.0 - np.cos(np.linspace(0.0, np.pi, PANELS_LONG + 1))) / 2.0
@@ -180,7 +151,7 @@ def added_mass(body: Body) -> _Array:
     arm = body.centres - body.centre_m
     motion = np.concatenate([body.normals, np.cross(arm, body.normals)], axis=1)  # (N, 6)
     strength = body._inverse @ motion
-    potential = _on_threads(_potential, body.centres, body.corners) @ strength
+    potential = _potential(body.centres, body.corners) @ strength
     matrix = -(potential * body.areas_m2[:, None]).T @ motion
     matrix = 0.5 * (matrix + matrix.T)
     matrix.setflags(write=False)

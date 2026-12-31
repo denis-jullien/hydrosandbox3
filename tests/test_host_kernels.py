@@ -114,3 +114,50 @@ def test_the_nearest_water_is_the_foot_on_the_tangent_plane():
     assert np.allclose(found, expected, rtol=0.0, atol=1e-11)
     under = np.array([3.0, -8.0, -sea.height_m(place[:2], time_s)[0]])
     assert sea._nearest(under, time_s, 3) is None
+
+
+def _panels(points, corners):
+    """The velocity (P, N, 3) and the potential (P, N) of flat source panels (`katz1991` section
+    10.4.1), in NumPy."""
+    along = np.roll(corners, -1, axis=1) - corners
+    length = np.linalg.norm(along, axis=2)
+    normal = np.cross(corners[:, 2] - corners[:, 0], corners[:, 3] - corners[:, 1])
+    normal /= np.linalg.norm(normal, axis=1, keepdims=True)
+    outward = np.cross(along, normal[:, None]) / np.where(length > 0.0, length, 1.0)[:, :, None]
+    to = corners[None] - points[:, None, None]
+    far = np.linalg.norm(to, axis=3)
+    both = far + np.roll(far, -1, axis=2)
+    log = np.where(length > 0.0, np.log((both + length) / np.maximum(both - length, 1e-300)), 0.0)
+    angle = np.zeros(far.shape[:2])
+    for i, j in ((1, 2), (2, 3)):
+        a, b, c = to[:, :, 0], to[:, :, i], to[:, :, j]
+        ra, rb, rc = far[:, :, 0], far[:, :, i], far[:, :, j]
+        top = np.sum(a * np.cross(b, c), axis=2)
+        below = (ra * rb * rc + np.sum(a * b, axis=2) * rc + np.sum(b * c, axis=2) * ra
+                 + np.sum(a * c, axis=2) * rb)
+        angle -= 2.0 * np.arctan2(top, below)
+    height = np.einsum("pnk,nk->pn", -to[:, :, 0], normal)
+    distance = np.sum(to * outward[None], axis=3)
+    potential = -(np.sum(distance * log, axis=2) - np.abs(height * angle)) / (4.0 * np.pi)
+    angle = np.where(np.abs(height) < 1e-12, 0.0, angle)
+    flow = np.einsum("pne,nek->pnk", log, outward) + angle[:, :, None] * normal
+    return flow / (4.0 * np.pi), potential
+
+
+def test_the_compiled_panels_are_the_closed_formula():
+    from hydrosandbox import kernels
+    draw = np.random.default_rng(3)
+    # A quadrilateral and a triangle (two corners at one point) in each of 30 planes.
+    flat = np.array([[[0, 0], [1, 0.1], [1.2, 0.9], [-0.1, 1.1]],
+                     [[0, 0], [1, 0.1], [0.4, 0.8], [0.4, 0.8]]], dtype=np.float64)
+    turns = np.linalg.qr(draw.normal(size=(30, 3, 3)))[0]
+    corners = (np.einsum("qek,tkx->tqex", flat, turns[:, :2])
+               + draw.uniform(-2.0, 2.0, (30, 1, 1, 3))).reshape(-1, 4, 3)
+    middle = corners.mean(axis=1)  # each one is in the plane of its own panel
+    points = np.concatenate([draw.uniform(-3.0, 3.0, (50, 3)), middle])
+    flow, potential = np.empty((len(points), 60, 3)), np.empty((len(points), 60))
+    kernels.panel_flow(points, corners, flow)
+    kernels.panel_potential(points, corners, potential)
+    expected = _panels(points, corners)
+    np.testing.assert_allclose(flow, expected[0], rtol=0.0, atol=1e-12)
+    np.testing.assert_allclose(potential, expected[1], rtol=0.0, atol=1e-12)

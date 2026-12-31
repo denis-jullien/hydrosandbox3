@@ -15,6 +15,7 @@ MEASURE = "hydrosandbox.reference.measure"  # the one module that imports igl (l
 DEVICE = "hydrosandbox.solver.device"  # the GPU engine: its modules alone import warp
 FMU_DRIVE = "hydrosandbox.plant.fmu_drive"  # the one module that imports fmpy, inside its functions only
 HOST_KERNELS = "hydrosandbox.kernels"  # the one module that imports numba (sensors design 10.2)
+BLAS = "hydrosandbox._blas"  # the one module that imports threadpoolctl
 
 # Paths from this file, so that the test reads the package from any working folder.
 SRC = Path(__file__).resolve().parents[1] / "src"
@@ -70,6 +71,8 @@ def test_core_imports_only_numpy_and_stdlib():
             if top == "fmpy" and module == FMU_DRIVE and in_function:
                 continue
             if top == "numba" and module == HOST_KERNELS:
+                continue
+            if top == "threadpoolctl" and module == BLAS:
                 continue
             if top in FORBIDDEN or (top not in sys.stdlib_module_names
                                     and top not in ALLOWED_THIRD_PARTY and top != "hydrosandbox"):
@@ -243,6 +246,7 @@ def test_a_build_with_the_reference_engine_does_not_import_warp(surface, pose):
 
 LAYERS = {
     # base: no import of a higher layer
+    "_blas": 0,                         # the one module that imports threadpoolctl
     "_checks": 0, "_cross": 0, "_site": 0, "_version": 0, "conventions": 0, "errors": 0,
     "flight": 0,
     "kernels": 0,                       # the compiled kernels; the one module that imports numba

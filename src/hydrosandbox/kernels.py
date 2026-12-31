@@ -12,6 +12,8 @@ file could keep old machine code of it.
   factors `pile_up` and `side_drag_coefficient`.
 - `hinge_moments`: the moment of each flap from the section tables
   (`solver.hinge.flap_section_moments`).
+- `panel_flow`, `panel_potential`: the velocity and the potential of flat source panels
+  (`solver.bodies`).
 
 The sensor modules keep the objects (`Sample`, the values, `DelayQueue`, `NoiseSource`, the
 statuses and the reasons) and give plain arrays and numbers to these functions:
@@ -67,7 +69,8 @@ from numba.extending import intrinsic
 
 __all__ = ["clip_volume", "echo_set", "hinge_moments", "hull_immersion", "hull_load",
            "hull_waves",
-           "imu_errors_into", "nearest_water", "pile_up", "point_motion", "quaternion_xyzw",
+           "imu_errors_into", "nearest_water", "panel_flow", "panel_potential", "pile_up",
+           "point_motion", "quaternion_xyzw",
            "radar_frame", "radar_measure", "sea_heights", "sea_surface", "sea_velocities",
            "side_drag_coefficient", "track", "vn300_step", "wave_read"]
 
@@ -1599,3 +1602,103 @@ def hinge_moments(axes, counts, cl_low, cl_high, ch, borrowed, rows, flap_of, ta
         strip_ch[s] = value
         flap_nm[flap_of[n]] += (0.5 * density * (fast * fast) * (chord[n] * chord[n])
                                 * (width[n] * wet[s]) * value * hinge_cos[n])
+
+
+
+@_jit
+def _panel_frames(corners, length, outward, normal):
+    """Of flat panels `corners` (N, 4, 3): the length (N, 4) and the outward unit normal in the
+    plane (N, 4, 3) of each edge, and the unit normal (N, 3)."""
+    for n in range(len(corners)):
+        c = corners[n]
+        ax, ay, az = c[2, 0] - c[0, 0], c[2, 1] - c[0, 1], c[2, 2] - c[0, 2]
+        bx, by, bz = c[3, 0] - c[1, 0], c[3, 1] - c[1, 1], c[3, 2] - c[1, 2]
+        nx, ny, nz = ay * bz - az * by, az * bx - ax * bz, ax * by - ay * bx
+        size = math.sqrt(nx * nx + ny * ny + nz * nz)
+        nx, ny, nz = nx / size, ny / size, nz / size
+        normal[n, 0], normal[n, 1], normal[n, 2] = nx, ny, nz
+        for e in range(4):
+            f = (e + 1) % 4
+            dx, dy, dz = c[f, 0] - c[e, 0], c[f, 1] - c[e, 1], c[f, 2] - c[e, 2]
+            size = math.sqrt(dx * dx + dy * dy + dz * dz)
+            length[n, e] = size
+            if size == 0.0:
+                size = 1.0
+            outward[n, e, 0] = (dy * nz - dz * ny) / size
+            outward[n, e, 1] = (dz * nx - dx * nz) / size
+            outward[n, e, 2] = (dx * ny - dy * nx) / size
+
+
+@_jit
+def _panel_read(point, c, length, to, far, log):
+    """For one point (3,) and one panel `c` (4, 3): the vectors `to` (4, 3) to its corners, their
+    lengths `far` (4,), the logarithm `log` (4,) of each edge (0 for an edge with no length), and
+    the solid angle, positive on the side of the panel normal."""
+    for e in range(4):
+        for k in range(3):
+            to[e, k] = c[e, k] - point[k]
+        far[e] = math.sqrt(to[e, 0] * to[e, 0] + to[e, 1] * to[e, 1] + to[e, 2] * to[e, 2])
+    for e in range(4):
+        both = far[e] + far[(e + 1) % 4]
+        log[e] = 0.0
+        if length[e] > 0.0:
+            log[e] = math.log((both + length[e]) / max(both - length[e], 1e-300))
+    angle = 0.0
+    a = to[0]
+    for i in range(1, 3):
+        b, d = to[i], to[i + 1]
+        top = (a[0] * (b[1] * d[2] - b[2] * d[1]) + a[1] * (b[2] * d[0] - b[0] * d[2])
+               + a[2] * (b[0] * d[1] - b[1] * d[0]))
+        ab = a[0] * b[0] + a[1] * b[1] + a[2] * b[2]
+        bd = b[0] * d[0] + b[1] * d[1] + b[2] * d[2]
+        ad = a[0] * d[0] + a[1] * d[1] + a[2] * d[2]
+        below = far[0] * far[i] * far[i + 1] + ab * far[i + 1] + bd * far[0] + ad * far[i]
+        angle -= 2.0 * math.atan2(top, below)
+    return angle
+
+
+@_jit
+def panel_flow(points, corners, out):
+    """The velocity `out` (P, N, 3) at `points` (P, 3) of flat panels `corners` (N, 4, 3), each
+    with a source strength of 1 (`solver.bodies.panel_flow`; `katz1991` section 10.4.1). In the
+    plane of a panel the solid angle has no part."""
+    count = len(corners)
+    length, outward, normal = np.empty((count, 4)), np.empty((count, 4, 3)), np.empty((count, 3))
+    _panel_frames(corners, length, outward, normal)
+    to, far, log = np.empty((4, 3)), np.empty(4), np.empty(4)
+    longest = 0.0
+    for n in range(count):
+        for e in range(4):
+            c = corners[n, e]
+            longest = max(longest, c[0] * c[0] + c[1] * c[1] + c[2] * c[2])
+    flat = 1e-12 * math.sqrt(longest + 1e-300)
+    by = 1.0 / (4.0 * math.pi)
+    for p in range(len(points)):
+        for n in range(count):
+            angle = _panel_read(points[p], corners[n], length[n], to, far, log)
+            height = -(to[0, 0] * normal[n, 0] + to[0, 1] * normal[n, 1] + to[0, 2] * normal[n, 2])
+            if abs(height) < flat:
+                angle = 0.0
+            for k in range(3):
+                total = angle * normal[n, k]
+                for e in range(4):
+                    total += log[e] * outward[n, e, k]
+                out[p, n, k] = total * by
+
+
+@_jit
+def panel_potential(points, corners, out):
+    """The velocity potential `out` (P, N) of the panels of `panel_flow`."""
+    count = len(corners)
+    length, outward, normal = np.empty((count, 4)), np.empty((count, 4, 3)), np.empty((count, 3))
+    _panel_frames(corners, length, outward, normal)
+    to, far, log = np.empty((4, 3)), np.empty(4), np.empty(4)
+    for p in range(len(points)):
+        for n in range(count):
+            angle = _panel_read(points[p], corners[n], length[n], to, far, log)
+            height = -(to[0, 0] * normal[n, 0] + to[0, 1] * normal[n, 1] + to[0, 2] * normal[n, 2])
+            total = 0.0
+            for e in range(4):
+                total += log[e] * (to[e, 0] * outward[n, e, 0] + to[e, 1] * outward[n, e, 1]
+                                   + to[e, 2] * outward[n, e, 2])
+            out[p, n] = -(total - abs(height * angle)) / (4.0 * math.pi)

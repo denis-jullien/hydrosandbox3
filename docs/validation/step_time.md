@@ -1034,3 +1034,32 @@ range (0.0016 N before). The eigenvalues of the linear model of the boat move by
 to 120 us less, but the MiniPOC in calm water then differs by 3.8 mm after 2 s.
 
 Scripts: `~/claude-scratch/2026-12-31/explore/wm/` (`tr.sh`, `bench.sh`, `acc2.sh`, `fly.py`).
+
+## The start of a flight on a machine with other work (2026-12-31)
+
+OpenBLAS (the BLAS of NumPy) starts one thread for each logical processor. When other programs use
+some of them, its threads wait for each other in a loop. With 6 other programs on the 24 logical
+processors of the record machine, the inverse of a matrix of 224 x 224 takes 680 ms with 24 threads,
+and 1 ms with 1, 4, 6 or 12 threads. A captive case with the calm-water plane makes one inverse on
+the host, and a trim makes some tens of them.
+
+Now the build of a simulator and the inverse of a captive case use one BLAS thread
+(`hydrosandbox._blas`). The result also does not depend on the count of processors any more. The sums
+over the source panels of the pods are compiled (`kernels.panel_flow`, `kernels.panel_potential`):
+the value is the same within 1.4e-14 for a largest value of 81, and the time is 0.03 s in place of
+0.39 s for 800 points and 1152 panels.
+
+The time from the start of Python to the second step of a flight, s:
+
+| | 6 other programs, before | 6 other programs, after | Quiet machine, before | Quiet machine, after |
+|---|---|---|---|---|
+| SiFly (with a trim) | 30.3 | 6.9 | 3.3 | 2.7 |
+| MiniPOC | 24.8 | 10.7 | 5.8 | 4.6 |
+| POC | 25.5 | 11.8 | 6.9 | 5.9 |
+
+In the last column 0.4 s is taken off: the worktree of the measurement had no compiled Python files.
+The steps of a flight do not change: they use no threads of the BLAS (measured with 1, 4 and
+24 threads). The first flight after an update compiles the
+kernels of `hydrosandbox.kernels` again (17 s for the SiFly with 6 other programs).
+
+Script: `~/claude-scratch/2026-12-31/explore/startbench.sh`.
