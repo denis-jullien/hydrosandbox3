@@ -112,24 +112,16 @@ class FlightHulls:
         end_attitude, end_position = body.pose_step(attitude, position_m, nu, dt_s)
         end = Pose(body.rotation(end_attitude), end_position)
         was = (None,) * len(self._strips) if last is None else last.loads
-        # The velocity of the water costs as much as its height, so it is read with the height
-        # for a hull that was in the water, and for another one only when its load needs it.
-        ends = [self._water(strips, end, sea, time_s + dt_s, moving=before is not None)
-                for strips, before in zip(self._strips, was, strict=True)]
+        ends = [self._water(strips, end, sea, time_s + dt_s) for strips in self._strips]
         clearance = tuple(-float(strips.immersion_m(end, water.height_m).max())
                           for strips, water in zip(self._strips, ends, strict=True))
         loads: list[HullLoad | None] = [None] * len(self._strips)
         added, wrench, wet = np.zeros((6, 6)), np.zeros(6), False
         if last is None or last.wet or min(clearance) < 0.0:
             for i, strips in enumerate(self._strips):
-                near = was[i] is not None or clearance[i] < 0.0
-                water = self._water(strips, start, sea, time_s, moving=near)
+                water = self._water(strips, start, sea, time_s)
                 if clearance[i] >= 0.0 and strips.immersion_m(start, water.height_m).max() <= 0.0:
                     continue
-                if was[i] is None:
-                    ends[i] = self._water(strips, end, sea, time_s + dt_s, moving=True)
-                    if not near:
-                        water = self._water(strips, start, sea, time_s, moving=True)
                 load = strips.load(start=start, end=end, nu=nu, dt_s=dt_s, water_start=water,
                                    water_end=ends[i], last=was[i])
                 loads[i], wet = load, True
@@ -167,16 +159,12 @@ class FlightHulls:
         self.step(deep, level, still, 1e-3, 0.0, sea, None)
 
     @staticmethod
-    def _water(strips: HullStrips, pose: Pose, sea: Sea | None, time_s: float, *, moving: bool
-               ) -> Water:
-        """The sea at the stations of a hull. `moving`: with the velocity of the water; else that
-        velocity is 0 and only the height is good."""
+    def _water(strips: HullStrips, pose: Pose, sea: Sea | None, time_s: float) -> Water:
+        """The sea at the stations of a hull."""
         if sea is None:
             return Water.calm(len(strips.x_m))
-        points = strips.points_ned(pose)[:, :2]
-        if moving:
-            return Water(*sea._surface(points, time_s))
-        return Water(sea._height(points, time_s), np.zeros((len(points), 3)))
+        start, step = strips.line_ned(pose)
+        return Water(*sea._along(start[:2], step[:2], len(strips.x_m), time_s))
 
     def lines(self, step: HullStep) -> tuple[HealthLine, ...]:
         """The health lines of a step."""

@@ -1121,3 +1121,30 @@ landing, crash; MiniPOC and POC, 18 s and 45 s) against `main` 94ea5c4d: the hei
 0.035 mm at most, the speed by 0.1 mm/s, the pitch by 0.0005 degrees. The time of the last touch,
 the deepest hull point and the largest acceleration are the same (crash: 0.66 g up for the MiniPOC,
 1.37 g for the POC).
+
+## The CPU part of the step (2026-12-31)
+
+Many small calculations of the host are compiled now (`hydrosandbox.kernels`), with the same
+equations: the side load of a pod (`pod_side`), the strut section at the water (`strut_waterline`),
+the wet volume of a loft (`wet_loft`) and the fit of the plane of the sea (`plane_fit`). The hull
+stations are at equal distances on a line, so the phase of each component of the sea goes on by one
+angle from station to station (`sea_line`): the sea at the stations needs a sine and a cosine at
+the first station and for the step only. The motion of each frame is made one time for a step.
+
+Median time, ms, 300 steps, quiet machine (Ryzen 9 5900X, RTX 5060 Ti):
+
+| | CPU part, before | CPU part, after | Step, before | Step, after |
+|---|---|---|---|---|
+| MiniPOC, calm water | 1.36 | 0.98 | 1.40 | 1.34 |
+| MiniPOC, waves of 0.3 m | 2.17 | 1.60 | 2.17 | 1.76 |
+| POC, calm water | 1.25 | 0.86 | 1.85 | 1.85 |
+| POC, waves of 1.0 m | 1.63 | 1.18 | 2.26 | 2.13 |
+
+In waves the CPU part is still the limit of the MiniPOC (GPU part 1.32 ms). The rest of the CPU
+part is in many small parts. The first start after an update compiles the kernels: 16.8 s in place
+of 15.6 s. The next starts do not change (4.3 s).
+
+The values change by the rounding: 183 values of the baseline by at most 1.3e-12 of their size, and
+eight flights with the controller by at most 0.0002 mm of height.
+
+Script: `~/claude-scratch/2026-12-31/cpu/bench.sh`.

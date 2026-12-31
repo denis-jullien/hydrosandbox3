@@ -149,25 +149,27 @@ def wet_load(
     motion `x -> rotation x + position` of the part (the motion at the joint angles) and the
     pose `pose` of the craft (free-surface design 5.4). `rest` is the load of the loft at zero
     joint angles (`lofts`: its volume and centroid). `clip`: the tables of the clip of `loft`
-    (`LoftClip.of`) when the caller keeps them (a flight step), or None: they are made when the
-    plane crosses the loft.
+    (`LoftClip.of`) when the caller keeps them (a flight step), or None: they are made here.
 
     The plane is moved into the axes of the loft (`z0 + down . position`, `rotation^T down`), the
     loft is clipped there (`LoftClip.wet`; SOURCE `newman2018` §6.16; GAP: no hydrofoil source
     for a partly wet part, the clip is the general rule) and the centroid is moved back.
     A loft with each point in the water gives `rest` at its moved centroid (the bits of the rule
     of design 19.32); a loft with no point in the water gives the volume 0."""
-    rotation = np.asarray(rotation, dtype=np.float64)
-    position = np.asarray(position, dtype=np.float64)
-    down = np.asarray(pose.down, dtype=np.float64)
-    local = Pose(float(pose.z0_m + down @ position), rotation.T @ down)
-    depth = local.z0_m + loft.points @ local.down
-    if np.all(depth > 0.0):
-        return rest.value, rotation @ np.asarray(rest.at_m, dtype=np.float64) + position
-    if not np.any(depth > 0.0):
-        return 0.0, rotation @ np.asarray(rest.at_m, dtype=np.float64) + position
-    volume, centroid = (LoftClip.of(loft) if clip is None else clip).wet(local)
-    return volume, rotation @ centroid + position
+    from hydrosandbox.kernels import wet_loft
+
+    clip = LoftClip.of(loft) if clip is None else clip
+    place = np.empty(3)
+    volume = wet_loft(
+        loft.points, clip.triangles, clip.det, clip.normal, clip.corners, clip.mean,
+        float(pose.z0_m), _plain(pose.down), _plain(rotation), _plain(position),
+        float(rest.value), _plain(rest.at_m), place)
+    return volume, place
+
+
+def _plain(values: Any) -> NDArray[np.float64]:
+    """A new float64 C-contiguous array: Numba compiles a kernel again for a read-only one."""
+    return np.array(values, dtype=np.float64, order="C")
 
 
 def weight_wrench(

@@ -116,7 +116,7 @@ def test_the_clip_is_continuous_across_a_loop_of_the_loft():
 
 def test_none_buoyancy_unchanged():
     """`volumes` with no pose is the rule of design 19.32 (each part wet in full); a pose with
-    each part in the water gives the same bits; a pose with the craft above the water gives no
+    each part in the water gives the same volumes at the same places (to the rounding); a pose with the craft above the water gives no
     volume."""
     vessel, mesh = _boat()
     angles = {vessel.thing("rake", hs.Joint).angle: 0.05, vessel.thing("yaw", hs.Joint).angle: 0.02}
@@ -127,7 +127,7 @@ def test_none_buoyancy_unchanged():
     assert [load.name for load in deep] == [load.name for load in before]
     for a, b in zip(deep, before, strict=True):
         assert a.value == b.value
-        assert np.array_equal(a.at_m, b.at_m)
+        np.testing.assert_allclose(a.at_m, b.at_m, rtol=0.0, atol=1e-15)
     dry = statics.volumes(vessel, mesh, angles, pose_of(2.0, 0.0, 0.0))
     assert all(load.value == 0.0 for load in dry)
     for loft in mesh.lofts.values():

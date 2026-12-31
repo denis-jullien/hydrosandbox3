@@ -41,6 +41,7 @@ The captive and prescribed results, the trim (its rows), `linearize` (each diffe
 
 from __future__ import annotations
 
+import math
 from collections.abc import Mapping
 from dataclasses import dataclass
 from itertools import pairwise
@@ -49,7 +50,6 @@ from typing import NamedTuple
 import numpy as np
 from numpy.typing import NDArray
 
-from hydrosandbox._cross import cross
 from hydrosandbox.definition.craft import Craft
 from hydrosandbox.definition.frames import FrameTree
 from hydrosandbox.definition.parts import Pod, Strut, frame_of
@@ -61,10 +61,8 @@ from hydrosandbox.sim.statics import G_MS2
 from hydrosandbox.solver.bodies import Body, Slices, added_mass, body_of
 from hydrosandbox.solver.layout import Layout
 from hydrosandbox.solver.pod_flow import PodPlace
-from hydrosandbox.solver.reference.step import onset_of_body
 from hydrosandbox.solver.sea_step import SeaStep, water_velocity
 from hydrosandbox.solver.surface import Pose
-from hydrosandbox.wrench import Wrench
 
 THIN_STRUT = 0.054
 """Below this `t/c` the junction formula is negative (design 19.36)."""
@@ -450,24 +448,19 @@ def waterline_of(item: WaterlineItem, rotation: _Array, position: _Array, pose: 
     and the section read here is that at the middle of the chord. This test is not the end-line
     test of the cut (`reference.cut`, ruling R10), so near the switch of the cut (a wet span
     under about 1e-3 of a strip width) the drag and the cut can disagree for that small span."""
-    points = item.points_m @ np.asarray(rotation).T + np.asarray(position)
-    depth = pose.z0_m + points @ pose.down
-    wet = depth > 0.0
-    if wet[0] == wet[-1]:
+    from hydrosandbox.kernels import strut_waterline
+
+    out = np.empty(6)
+    if not strut_waterline(item.points_m, item.chord_m, item.thickness_m, item.eta,
+                           _plain(rotation), _plain(position), float(pose.z0_m),
+                           _plain(pose.down), out):
         return None
-    if wet[0]:
-        b = int(np.argmin(wet))  # the first station above the plane from the wet end
-        a = b - 1
-    else:
-        a = int(np.argmax(wet))  # the first wet station from the dry end
-        b = a - 1
-    f = float(depth[a] / (depth[a] - depth[b]))
-    return Waterline(
-        points[a] + f * (points[b] - points[a]),
-        float(item.chord_m[a] + f * (item.chord_m[b] - item.chord_m[a])),
-        float(item.thickness_m[a] + f * (item.thickness_m[b] - item.thickness_m[a])),
-        float(item.eta[a] + f * (item.eta[b] - item.eta[a])),
-    )
+    return Waterline(out[:3], *out[3:].tolist())
+
+
+def _plain(values: _Array) -> _Array:
+    """A new float64 C-contiguous array: Numba compiles a kernel again for a read-only one."""
+    return np.array(values, dtype=np.float64, order="C")
 
 
 def _moved(
@@ -507,36 +500,36 @@ def _motion(
     return motions[frame]
 
 
-def _wrench(point: _Array, onset: _Array, drag: float, speed: float) -> _Array:
-    return Wrench._at(drag * onset / speed, point).as_array()
+def _onset(nu: list[float], point: list[float], water: list[float] | None) -> list[float]:
+    """The onset (3) at `point` (3) for the body velocity `nu` (6) and the velocity of the water
+    there (3, or None for water at rest): `water - (nu[:3] + nu[3:] x point)`
+    (`solver.reference.step.onset_of_body`, in plain numbers)."""
+    u, v, w, p, q, r = nu
+    x, y, z = point
+    onset = [-(u + (q * z - r * y)), -(v + (r * x - p * z)), -(w + (p * y - q * x))]
+    return onset if water is None else [a + b for a, b in zip(onset, water, strict=True)]
+
+
+def _wrench(point: list[float], onset: list[float], factor: float) -> list[float]:
+    """The wrench (6) about the body origin of the force `factor * onset` at `point`."""
+    x, y, z = point
+    fx, fy, fz = (factor * value for value in onset)
+    return [fx, fy, fz, y * fz - z * fy, z * fx - x * fz, x * fy - y * fx]
 
 
 def _pod_side(item: PodItem, rotation: _Array, position: _Array, nu: _Array, density: float,
               pose: Pose | None) -> tuple[_Array, _Array]:
     """The wrench (6,) of a pod in an oblique flow and its added mass (6, 6), about the body
-    origin, body axes (module docstring). `nu` (6,): the body velocity relative to the water."""
-    wet = item.slices.wet(rotation, position, pose)
-    share = float(wet @ item.slices.share)
-    if share == 0.0:
-        return np.zeros(6), np.zeros((6, 6))
-    x, y, z = (rotation @ item.point_m + position).tolist()
-    # The velocity of the centre and the turn rate in pod axes, from `nu`.
-    to_pod = np.zeros((6, 6))
-    to_pod[:3, :3] = to_pod[3:, 3:] = rotation.T
-    to_pod[:3, 3:] = rotation.T @ np.array([[0.0, z, -y], [-z, 0.0, x], [y, -x, 0.0]])
-    added = density * share * (to_pod.T @ item.added @ to_pod)
-    momentum = added @ nu
-    push, turn = momentum[:3], momentum[3:]
-    wrench = -np.concatenate([cross(nu[3:], push), cross(nu[3:], turn) + cross(nu[:3], push)])
-    points = item.slices.middle_m @ rotation.T + position
-    axis = rotation[:, 0]
-    onset = onset_of_body(nu, points)
-    across = onset - (onset @ axis)[:, None] * axis
-    size = (item.eta * CROSS_FLOW_DRAG * density * item.slices.length_m
-            * item.slices.radius_m * wet * np.sqrt(np.sum(across * across, axis=1)))
-    force = size[:, None] * across
-    wrench[:3] += force.sum(axis=0)
-    wrench[3:] += cross(points, force).sum(axis=0)
+    origin, body axes (module docstring; `kernels.pod_side`). `nu` (6,): the body velocity
+    relative to the water."""
+    from hydrosandbox.kernels import pod_side
+
+    slices, wrench, added = item.slices, np.empty(6), np.empty((6, 6))
+    pod_side(slices.middle_m, slices.radius_m, slices.share, item.added, _plain(item.point_m),
+             item.eta * CROSS_FLOW_DRAG * density * slices.length_m, pose is not None,
+             0.0 if pose is None else float(pose.z0_m),
+             np.zeros(3) if pose is None else _plain(pose.down), _plain(rotation),
+             _plain(position), _plain(nu), density, wrench, added)
     return wrench, added
 
 
@@ -568,44 +561,37 @@ def appendage_loads(
     nu = np.asarray(nu, dtype=np.float64)
     line = friction_tripped if solve.transition == "tripped" else friction_free
     motions: dict[Frame, tuple[_Array, _Array]] = {}
-    junction_points = [_moved(frames, item.frame, angles, item.point_m, motions, poses)
-                       for item in items.junctions]
-    pod_points = [_moved(frames, item.frame, angles, item.point_m, motions, poses)
-                  for item in items.pods]
+    points = [_moved(frames, item.frame, angles, item.point_m, motions, poses)
+              for item in (*items.junctions, *items.pods)]
     water = None
-    if sea is not None and (junction_points or pod_points):
-        water = water_velocity(sea, np.array(junction_points + pod_points))
+    if sea is not None and points:
+        water = water_velocity(sea, np.array(points))
+    flow = [None] * len(points) if water is None else water.tolist()
+    motion = nu.tolist()
     junction = np.zeros((len(items.junctions), 6))
     for row, item in enumerate(items.junctions):
-        point = junction_points[row]
-        onset = onset_of_body(nu, point)
-        if water is not None:
-            onset = onset + water[row]
-        speed = float(np.linalg.norm(onset))
-        if speed == 0.0:
-            continue
-        drag = 0.5 * density_kgm3 * speed**2 * item.thickness_m**2 * item.coefficient
-        junction[row] = _wrench(point, onset, drag, speed)
+        point = points[row].tolist()
+        onset = _onset(motion, point, flow[row])
+        speed = math.hypot(*onset)
+        area = item.thickness_m**2 * item.coefficient
+        junction[row] = _wrench(point, onset, 0.5 * density_kgm3 * speed * area)
     pod = np.zeros((len(items.pods), 6))
     added = np.zeros((len(items.pods), 6, 6))
-    pod_water = (np.zeros((len(items.pods), 3)) if water is None
-                 else np.asarray(water[len(junction_points):], dtype=np.float64))
+    pod_water = np.zeros((len(items.pods), 3))
+    if water is not None:
+        pod_water[:] = water[len(items.junctions):]
     for row, item in enumerate(items.pods):
         relative = nu.copy()
         relative[:3] -= pod_water[row]
-        side, added[row] = _pod_side(item, *_motion(frames, item.frame, angles, motions, poses),
-                                     relative, density_kgm3, pose)
-        pod[row] = side
-        point = pod_points[row]
-        onset = onset_of_body(nu, point)
-        if water is not None:
-            onset = onset + water[len(junction_points) + row]
-        speed = float(np.linalg.norm(onset))
-        if speed == 0.0:
-            continue
-        re = speed * item.length_m / solve.viscosity_m2s
-        drag = 0.5 * density_kgm3 * speed**2 * item.wetted_m2 * line(re) * item.factor
-        pod[row] += _wrench(point, onset, drag, speed)
+        pod[row], added[row] = _pod_side(
+            item, *_motion(frames, item.frame, angles, motions, poses), relative, density_kgm3,
+            pose)
+        place = len(items.junctions) + row
+        point = points[place].tolist()
+        onset = _onset(motion, point, flow[place])
+        speed = math.hypot(*onset)
+        area = item.wetted_m2 * line(speed * item.length_m / solve.viscosity_m2s) * item.factor
+        pod[row] += _wrench(point, onset, 0.5 * density_kgm3 * speed * area)
     return AppendageLoads(junction, pod, junction.sum(axis=0) + pod.sum(axis=0), added, pod_water)
 
 
@@ -633,6 +619,7 @@ def strut_loads(
     `appendage_loads`; sea design 5.2), made in one call for all the section points."""
     nu = np.asarray(nu, dtype=np.float64)
     motions: dict[Frame, tuple[_Array, _Array]] = {}
+    motion = nu.tolist()
     wrench = np.zeros((len(items), 6))
     lines: list[HealthLine] = []
     sections = []
@@ -652,14 +639,13 @@ def strut_loads(
         section = sections[row]
         if section is None:
             continue
-        onset = onset_of_body(nu, section.point_m)
-        if water is not None:
-            onset = onset + water[row]
-        speed = float(np.linalg.norm(onset))
+        point = section.point_m.tolist()
+        onset = _onset(motion, point, None if water is None else water[row].tolist())
+        speed = math.hypot(*onset)
         drag, line = strut_waterline_drag(section.thickness_m, speed, section.chord_m,
                                           density_kgm3, strut=waterline.part.name)
         if line is not None:
             lines.append(line)
         if speed > 0.0:
-            wrench[row] = _wrench(section.point_m, onset, drag, speed)
+            wrench[row] = _wrench(point, onset, drag / speed)
     return StrutLoads(wrench, wrench.sum(axis=0), tuple(lines))

@@ -265,3 +265,15 @@ The keys that `--remove` deleted from or `--change` wrote again in `typed_crafts
 - digest saved_minipoc: c791e9592115ece0e4645934799ebdd9d0fb3fee6e69e68d1df96bb77aa9a43a
 - digest user_boat: eaa70a8e7e0fb15ef65de5ccc1cc472ccc9e811a67586fa0b6b662c8eab2f0da
 - ruling: the stop test of the solve and the parallel cut (built in the free exploration that Denis gave on 2026-12-31): the iterations of the GPU solve stop at a relative residual of 2^-23 (`kelley1995` Algorithm 3.6.3; before: always 5), and `cut_parts` runs in one block of threads with the same equations; only `sim/warp` keys changed: 1143 of them, all in the bands of 19.40 (trim angles 8.8e-9 rad of 1e-5)
+
+## 2026-12-31: file_minipoc_gomboc, mass_on_joint, reference_boat, saved_minipoc, user_boat
+
+- kind: change
+- prefixes: `captive`, `sim/result`, `sim/trim`, `sim/advance`, `sim/warp`, `sim/appendage_loads`, `sim/statics`
+- keys changed: 183
+- digest file_minipoc_gomboc: f84e847a45a6a8728c1b0fec193b6dd5425e87fcd4cce4ac6e7510a7eee8c5b9
+- digest mass_on_joint: 21c6942570e09e332ec647ce4a321222265c168a8f2011823add3a056dd1c51e
+- digest reference_boat: 03b38d7fc1901f758ad6e4ca55a43b0a67793c720f8892af7bc5f23cc15525b1
+- digest saved_minipoc: 803c7d7e5c6840ceab5ec25b17c954804d1b82344f69bc9c69adc5358d295a7e
+- digest user_boat: da304587677549976e597f726fd149cc91a18066f6e0cf467bf2cbfb2cdff67e
+- ruling: the CPU part of the step (Denis 2026-12-31 "yes" to the compiled small calculations): the side load of a pod, the strut section at the water, the wet volume of a loft, the fit of the plane of the sea and the sea at the hull stations are compiled code (numba) with the same equations; the order of the sums changed, so the last bits changed

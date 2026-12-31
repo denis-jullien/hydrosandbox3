@@ -432,17 +432,18 @@ class Sea:
         """The height (P,) at the points (P, 2), with no check."""
         return self._rows(points, time_s, None)[0]
 
-    def _surface(
-        self, points: NDArray[np.float64], time_s: float
+    def _along(
+        self, start_ne: NDArray[np.float64], step_ne: NDArray[np.float64], count: int, time_s: float
     ) -> tuple[NDArray[np.float64], NDArray[np.float64]]:
-        """The bits of `_height` and of `_velocity` at the depth 0 at the points (P, 2), in one
-        read, with no check."""
-        from hydrosandbox.kernels import sea_surface
+        """`_height` (P,) and `_velocity` at the depth 0 (P, 3) at the `count` points `start_ne + i
+        step_ne` of a line, in one read, with no check (`kernels.sea_line`: equal to them within
+        the rounding)."""
+        from hydrosandbox.kernels import sea_line
 
         wave = self._wave
-        height, velocity = np.empty(len(points)), np.empty((len(points), 3))
-        sea_surface(
-            np.ascontiguousarray(points), time_s, self._wave_vectors, wave.cos_chi, wave.sin_chi,
+        height, velocity = np.empty(count), np.empty((count, 3))
+        sea_line(
+            start_ne, step_ne, time_s, self._wave_vectors, wave.cos_chi, wave.sin_chi,
             self.phase_rad, self.omega_rads, self.amplitude_m, height, velocity)
         return height, velocity
 

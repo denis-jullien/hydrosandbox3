@@ -112,11 +112,26 @@ def _angle(frame: Frame, signal: Signal, value: object) -> float:
     return float(cast(float, value))
 
 
+_IDENTITY = np.eye(3)
+_IDENTITY.setflags(write=False)
+
+
 def _rodrigues(axis: NDArray[np.float64], angle: float) -> NDArray[np.float64]:
     """Rotation by `angle` about the unit `axis`, right-hand rule: I + sin K + (1 - cos) K^2."""
+    k = _spin(axis)
+    return _turned(k, k @ k, angle)
+
+
+def _spin(axis: NDArray[np.float64]) -> NDArray[np.float64]:
+    """The matrix `K` of the cross product with `axis`: `K v = axis x v`."""
     x, y, z = axis
-    k = np.array([[0.0, -z, y], [z, 0.0, -x], [-y, x, 0.0]])
-    return np.eye(3) + math.sin(angle) * k + (1.0 - math.cos(angle)) * (k @ k)
+    return np.array([[0.0, -z, y], [z, 0.0, -x], [-y, x, 0.0]])
+
+
+def _turned(k: NDArray[np.float64], square: NDArray[np.float64], angle: float
+            ) -> NDArray[np.float64]:
+    """`I + sin K + (1 - cos) K^2`."""
+    return _IDENTITY + math.sin(angle) * k + (1.0 - math.cos(angle)) * square
 
 
 def _show(vector: Vec3) -> str:
@@ -162,8 +177,7 @@ class FrameJoint:
 
 
 _MotionChain = tuple[
-    tuple[tuple[Signal | None, NDArray[np.float64] | None, NDArray[np.float64] | None,
-                NDArray[np.float64]], ...],
+    tuple[tuple[Signal | None, NDArray[np.float64], NDArray[np.float64], NDArray[np.float64]], ...],
     NDArray[np.float64],
     NDArray[np.float64],
 ]
@@ -195,6 +209,8 @@ class FrameTree:
             joints[record.frame] = record
         self._joints: dict[Frame, FrameJoint] = joints
         self._chains: dict[Frame, _MotionChain] = {}
+        self._motions: dict[
+            Frame, tuple[tuple[float, ...], NDArray[np.float64], NDArray[np.float64]]] = {}
 
     # Reading
 
@@ -288,26 +304,31 @@ class FrameTree:
         No `Pose` record is made and no check is done: the caller has checked the angles (a
         real number in rad for each revolute joint on the chain of `frame`; a missing one
         raises `KeyError`). For `BODY` the result is the identity and zeros.
+
+        The last result of each frame is kept, and each call gives new arrays: one flight step
+        asks for the same angles two times (the inputs of the engine and the loads of the host).
         """
         steps, inverse_rotation, rest_position = self._motion_chain(frame)
+        turned = tuple([angles[step[0]] for step in steps if step[0] is not None])
+        kept = self._motions.get(frame)
+        if kept is not None and kept[0] == turned:
+            return kept[1].copy(), kept[2].copy()
         rotation, position = np.eye(3), np.zeros(3)
-        for signal, axis, constant, at in steps:
-            if signal is not None and axis is not None:
-                turn = _rodrigues(axis, angles[signal])
-            else:
-                assert constant is not None  # a mount has a constant turn
-                turn = constant
+        for signal, turn, square, at in steps:
+            if signal is not None:
+                turn = _turned(turn, square, angles[signal])
             position = rotation @ at + position
             rotation = rotation @ turn
-        return (
-            rotation @ inverse_rotation,
-            rotation @ -(inverse_rotation @ rest_position) + position,
-        )
+        position = rotation @ -(inverse_rotation @ rest_position) + position
+        rotation = rotation @ inverse_rotation
+        self._motions[frame] = (turned, rotation, position)
+        return rotation.copy(), position.copy()
 
     def _motion_chain(self, frame: Frame) -> _MotionChain:
         """The parts of `motion_arrays` that do not depend on the angles, made one time for each
         frame (the tree does not change): for each joint from the body to `frame` the angle
-        signal (None for a mount), the unit axis, the constant turn of a mount and the place;
+        signal (None for a mount), `K` of `_spin` and its square (for a mount: its constant turn,
+        two times) and the place;
         then the transposed rotation and the place of the frame at zero angles."""
         made = self._chains.get(frame)
         if made is not None:
@@ -324,10 +345,11 @@ class FrameTree:
             at = np.array(joint.at_m)
             if joint.axis is None:
                 turn = np.array(joint.rotation)
-                steps.append((None, None, turn, at))
+                steps.append((None, turn, turn, at))
                 rest_turn = turn
             else:
-                steps.append((cast(Signal, joint.angle), np.array(joint.axis), None, at))
+                k = _spin(np.array(joint.axis))
+                steps.append((cast(Signal, joint.angle), k, k @ k, at))
                 rest_turn = np.eye(3)
             rest_position = rest_rotation @ at + rest_position
             rest_rotation = rest_rotation @ rest_turn

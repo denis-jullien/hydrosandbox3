@@ -212,9 +212,11 @@ class HullStrips:
             sharp_stern, *map(_plain, waves), float(fluid.density_kgm3), float(fluid.viscosity_m2s),
             float(fluid.gravity_ms2))
 
-    def points_ned(self, pose: Pose) -> Array:
-        """The places (S, 3) of the axis of each station, NED."""
-        return pose.position_m + self._axis @ pose.rotation.T
+    def line_ned(self, pose: Pose) -> tuple[Array, Array]:
+        """The place of the axis of the first station (3,), NED, and the step (3,) from one station
+        to the next: the stations are the middles of equal slices."""
+        return (pose.position_m + pose.rotation @ self._axis[0],
+                pose.rotation[:, 0] * self.tables.length_m)
 
     def immersion_m(self, pose: Pose, height_m: Array) -> Array:
         """The immersion (S) of each station with the surface `height_m` (S) above calm water, in

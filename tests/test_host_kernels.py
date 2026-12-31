@@ -9,7 +9,12 @@ from numpy.typing import NDArray
 
 import hydrosandbox as hs
 from hydrosandbox._cross import cross
+from hydrosandbox.handles import BODY
+from hydrosandbox.kernels import plane_fit, pod_side, strut_waterline
 from hydrosandbox.mesh.loft import Loft, LoftClip
+from hydrosandbox.sim.statics import RestLoad, wet_load
+from hydrosandbox.solver.bodies import Slices
+from hydrosandbox.solver.surface import Pose
 
 
 class Level(NamedTuple):
@@ -161,3 +166,102 @@ def test_the_compiled_panels_are_the_closed_formula():
     expected = _panels(points, corners)
     np.testing.assert_allclose(flow, expected[0], rtol=0.0, atol=1e-12)
     np.testing.assert_allclose(potential, expected[1], rtol=0.0, atol=1e-12)
+
+
+def _turned(rng):
+    """A turn of about 0.3 rad and a move."""
+    turn, _ = np.linalg.qr(np.eye(3) + 0.3 * rng.normal(size=(3, 3)))
+    return turn * np.sign(np.linalg.det(turn)), rng.normal(size=3) * 0.2
+
+
+def test_the_volume_of_a_moved_loft_is_that_of_the_moved_plane():
+    rng = np.random.default_rng(3)
+    box, down = _box((2.0, 1.0, 3.0)), np.array([0.1, -0.2, 1.0]) / np.sqrt(1.05)
+    rest = RestLoad("box", 6.0, np.array([1.0, 0.5, 1.5]), BODY)
+    rotation, position = _turned(rng)
+    middle = float(down @ (rotation @ rest.at_m + position))
+    for z0, state in ((-middle + 0.2, "cut"), (50.0, "wet"), (-50.0, "dry")):
+        volume, place = wet_load(box, rest, rotation, position, Pose(z0, down))
+        moved = LoftClip.of(Loft(part="box", points=box.points @ rotation.T + position,
+                                 quads=box.quads, tris=box.tris, pairs=box.pairs,
+                                 loops=box.loops))
+        expected, at = moved.wet(Level(z0, down))
+        assert volume == pytest.approx(expected, rel=1e-12)
+        assert (0.0 < volume < 6.0) == (state == "cut")
+        if state != "dry":
+            assert place == pytest.approx(at, rel=1e-12)
+
+
+def test_the_plane_fit_is_the_least_squares_solution():
+    rng = np.random.default_rng(4)
+    points, weight, height = rng.normal(size=(48, 3)), rng.uniform(0.1, 2.0, 48), rng.normal(size=48)
+    rotation, position = _turned(rng)
+    out = np.empty(5)
+    assert plane_fit(points, weight, height, rotation, position, out)
+    place = points @ rotation.T + position
+    root = np.sqrt(weight)
+    level, north, east = np.linalg.lstsq(
+        np.column_stack((np.ones(48), place[:, :2])) * root[:, None], height * root, rcond=None)[0]
+    normal = np.array([north, east, 1.0]) / np.sqrt(1.0 + north**2 + east**2)
+    assert out[1:4] == pytest.approx(rotation.T @ normal, abs=1e-13)
+    assert out[0] == pytest.approx(normal @ (position + [0.0, 0.0, level]), abs=1e-13)
+    fitted = level + place[:, :2] @ [north, east]
+    assert out[4] == pytest.approx(np.abs(fitted - height).max(), rel=1e-12)
+    # Points on one line do not fix the slope across it.
+    line = np.outer(np.linspace(-1.0, 1.0, 48), [1.0, 2.0, 0.0])
+    assert not plane_fit(line, weight, height, np.eye(3), position, out)
+
+
+@pytest.mark.parametrize("case", [None, 0.0, 9.0, -9.0])
+def test_the_side_load_of_a_pod_is_the_formula(case):
+    z0 = case
+    rng = np.random.default_rng(5)
+    count, density = 12, 1025.0
+    middle = np.column_stack((np.linspace(0.6, -0.6, count), np.zeros(count), np.zeros(count)))
+    radius = np.linspace(0.05, 0.1, count)
+    share = radius**2 / np.sum(radius**2)
+    own = rng.normal(size=(6, 6))
+    own = own @ own.T
+    at, nu = np.array([0.1, 0.0, 0.0]), np.array([8.0, 0.5, -0.7, 0.2, -0.3, 0.4])
+    rotation, position = _turned(rng)
+    down = np.array([0.1, 0.05, 0.99])
+    if z0 is not None:
+        z0 -= float(down @ position)  # 0: the plane cuts the pod
+    wrench, added = np.empty(6), np.empty((6, 6))
+    pod_side(middle, radius, share, own, at, 70.0, z0 is not None, z0 or 0.0, down, rotation,
+             position, nu, density, wrench, added)
+    wet = Slices(middle, radius, 0.1, share).wet(rotation, position,
+                                                 None if z0 is None else Pose(z0, down))
+    assert {None: wet.min() == 1.0, 0.0: 0.0 < wet @ share < 1.0, 9.0: wet.min() == 1.0,
+            -9.0: wet.max() == 0.0}[case]
+    x, y, z = rotation @ at + position
+    to_pod = np.zeros((6, 6))
+    to_pod[:3, :3] = to_pod[3:, 3:] = rotation.T
+    to_pod[:3, 3:] = rotation.T @ np.array([[0.0, z, -y], [-z, 0.0, x], [y, -x, 0.0]])
+    mass = density * float(wet @ share) * (to_pod.T @ own @ to_pod)
+    push, turn = (mass @ nu)[:3], (mass @ nu)[3:]
+    expected = -np.concatenate((np.cross(nu[3:], push),
+                                np.cross(nu[3:], turn) + np.cross(nu[:3], push)))
+    place = middle @ rotation.T + position
+    onset = -(nu[:3] + np.cross(nu[3:], place))
+    across = onset - np.outer(onset @ rotation[:, 0], rotation[:, 0])
+    force = (70.0 * radius * wet * np.linalg.norm(across, axis=1))[:, None] * across
+    expected += np.concatenate((force.sum(axis=0), np.cross(place, force).sum(axis=0)))
+    assert added == pytest.approx(mass, rel=1e-11, abs=1e-9)
+    assert wrench == pytest.approx(expected, rel=1e-11, abs=1e-9)
+
+
+@pytest.mark.parametrize("flip", [False, True])
+def test_the_waterline_of_a_strut_is_the_change_nearest_the_first_station(flip):
+    # The depths change sign three times: the first change from station 0 is read.
+    z = np.array([1.0, 0.5, -0.5, -1.0, 0.5, -1.0])
+    z = -z if flip else z
+    points = np.column_stack((np.arange(6.0), np.zeros(6), z))
+    eta = np.linspace(0.0, 1.0, 6)
+    out = np.empty(6)
+    down, still = np.array([0.0, 0.0, 1.0]), np.zeros(3)
+    assert strut_waterline(points, 1.0 + eta, 0.1 * (1.0 + eta), eta, np.eye(3), still, 0.0, down,
+                           out)
+    assert out == pytest.approx([1.5, 0.0, 0.0, 1.3, 0.13, 0.3], abs=1e-12)
+    assert not strut_waterline(points[:5], eta[:5], eta[:5], eta[:5],
+                               np.eye(3), still, 0.0, down, out)

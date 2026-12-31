@@ -107,12 +107,18 @@ def _held(height: NDArray[np.float64]) -> NDArray[np.float64]:
 def fit_plane(sea: Sea, frame: SeaFrame, points_body: ArrayLike, weights: ArrayLike) -> Plane:
     """The plane that fits the sea height at the fit points (spec 5.3; the fit is of the
     designer): the weighted least-squares solution of `level + s . (X_h - c) = eta`, with `c` the
-    weighted mean of the horizontal places. `lstsq` gives the smallest slope when the points do
-    not fix a slope. The sum of the weights must be above 0 (no check here: a sum of 0 gives
-    NaN; `solver.sea_step.sea_steps` checks it)."""
-    points = np.asarray(points_body, dtype=np.float64)
-    weight = np.asarray(weights, dtype=np.float64)
+    weighted mean of the horizontal places (`kernels.plane_fit`). When the points do not fix the
+    slope well, `lstsq` does the fit: it gives the smallest slope. The sum of the weights must be
+    above 0 (no check here: a sum of 0 gives NaN; `solver.sea_step.sea_steps` checks it)."""
+    from hydrosandbox.kernels import plane_fit
+
+    points = np.array(points_body, dtype=np.float64, order="C")
+    weight = np.array(weights, dtype=np.float64, order="C")
     eta = height_at(sea, frame, points)
+    out = np.empty(5)
+    if plane_fit(points, weight, eta, np.array(frame.rotation, dtype=np.float64, order="C"),
+                 np.array(frame.position_ned, dtype=np.float64), out):
+        return Plane(float(out[0]), out[1:4].copy(), float(out[4]), _held(eta))
     horizontal = _ned(frame, points)[:, :2]
     centre = weight @ horizontal / np.sum(weight)
     around = horizontal - centre

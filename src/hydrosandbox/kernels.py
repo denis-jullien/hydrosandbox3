@@ -3,10 +3,14 @@ components of a sea and the clip of a loft by the water. All of them are in this
 disk cache of Numba sees only the file of a function, so a kernel that called a kernel of another
 file could keep old machine code of it.
 
-- `sea_heights`, `sea_velocities`, `sea_surface`, `nearest_water`: the height, the slope and the
+- `sea_heights`, `sea_velocities`, `sea_line`, `nearest_water`: the height, the slope and the
   water velocity of a sea (`sea.sea.Sea`), and the water that is nearest to a point (the A212
   radar).
-- `clip_volume`: the volume of a loft below a plane (`mesh.loft.LoftClip.wet`).
+- `clip_volume`: the volume of a loft below a plane (`mesh.loft.LoftClip.wet`); `wet_loft`: the
+  same for a loft that moved with its frame (`sim.statics.wet_load`).
+- `plane_fit`: the plane of the water under the craft (`sea.frame.fit_plane`).
+- `strut_waterline`, `pod_side`: the section of a strut at the water and the side load of a pod
+  (`sim.appendages`).
 - `hull_waves`: the waves that the hulls make (`hull.radiation`);
 - `hull_load`, `hull_immersion`: the load of one hull over one step (`hull.forces`), with its
   factors `pile_up` and `side_drag_coefficient`.
@@ -70,9 +74,10 @@ from numba.extending import intrinsic
 __all__ = ["clip_volume", "echo_set", "hinge_moments", "hull_immersion", "hull_load",
            "hull_waves",
            "imu_errors_into", "nearest_water", "panel_flow", "panel_potential", "pile_up",
-           "point_motion", "quaternion_xyzw",
-           "radar_frame", "radar_measure", "sea_heights", "sea_surface", "sea_velocities",
-           "side_drag_coefficient", "track", "vn300_step", "wave_read"]
+           "plane_fit", "pod_side", "point_motion", "quaternion_xyzw",
+           "radar_frame", "radar_measure", "sea_heights", "sea_line", "sea_velocities",
+           "side_drag_coefficient", "strut_waterline", "track", "vn300_step", "wave_read",
+           "wet_loft"]
 
 def _jit(function):
     """Compile with the settings of this module: no fast-math, NumPy error model, disk cache."""
@@ -682,23 +687,31 @@ def sea_velocities(points, depth, time_s, waves, k, cos_chi, sin_chi, phase, ome
 
 
 @_jit
-def sea_surface(points, time_s, waves, cos_chi, sin_chi, phase, omega, amplitude, height, out):
+def sea_line(start, step, time_s, waves, cos_chi, sin_chi, phase, omega, amplitude, height, out):
     """The height of the sea in `height` (P,) and the velocity of the water at its surface in `out`
-    (P, 3) at the `points` (P, 2) at `time_s`: the bits of `sea_heights` and of `sea_velocities` at
-    the depth 0, with one sine and cosine for the two."""
+    (P, 3) at `time_s`, at the points `start + i step` (2,) (north, east) of a line. The sums are
+    those of `sea_heights` and of `sea_velocities` at the depth 0. The phase of each component goes
+    on by the same angle from one point to the next, so its cosine and sine come from those of
+    the point before by the formulas of the sum of two angles: a sine and a cosine for each
+    component at the first point and for the step only. The rounding grows with the number of the
+    point (some 1e-16 a point)."""
     n = amplitude.shape[0]
-    timed, still = np.empty(n), np.empty(n)
-    psi, c, s = np.empty(n), np.empty(n), np.empty(n)
+    still, psi, turn = np.empty(n), np.empty(n), np.empty(n)
+    c, s, ct, st = np.empty(n), np.empty(n), np.empty(n), np.empty(n)
     for j in range(n):
-        timed[j] = phase[j] - omega[j] * time_s
         still[j] = amplitude[j] * omega[j]
-    for i in range(points.shape[0]):
-        north, east = points[i, 0], points[i, 1]
-        for j in range(n):
-            psi[j] = (north * waves[0, j] + east * waves[1, j]) + timed[j]
-        _cos_sin_row(psi, c, s, True)
+        psi[j] = ((start[0] * waves[0, j] + start[1] * waves[1, j])
+                  + (phase[j] - omega[j] * time_s))
+        turn[j] = step[0] * waves[0, j] + step[1] * waves[1, j]
+    _cos_sin_row(psi, c, s, True)
+    _cos_sin_row(turn, ct, st, True)
+    for i in range(height.shape[0]):
         height[i] = _height_sum(amplitude, c)
         out[i, 0], out[i, 1], out[i, 2] = _velocity_sums(still, c, s, cos_chi, sin_chi)
+        for j in range(n):
+            before = c[j]
+            c[j] = before * ct[j] - s[j] * st[j]
+            s[j] = s[j] * ct[j] + before * st[j]
 
 
 @_jit
@@ -813,6 +826,188 @@ def clip_volume(points, triangles, det, normal, corners, mean, z0_m, down, centr
     for i in range(3):
         centroid[i] = mean[i] + (o[i] * total + sums[1 + i]) / (4.0 * total)
     return 0, total
+
+
+@_jit
+def wet_loft(points, triangles, det, normal, corners, mean, z0_m, down, rotation, position,
+             rest_volume, rest_at, place):
+    """The volume of a loft that moved with `x -> rotation x + position`, below the plane of the
+    depth `z0_m + down . x`, and its centroid after the motion in `place` (3,)
+    (`sim.statics.wet_load`; the tables are those of `mesh.loft.LoftClip`). A loft with each point
+    in the water gives `rest_volume` at `rest_at`; one with no point in the water gives 0.0 at
+    `rest_at`."""
+    local, at = np.empty(3), np.empty(3)
+    depth = z0_m
+    for i in range(3):
+        depth += down[i] * position[i]
+        local[i] = (rotation[0, i] * down[0] + rotation[1, i] * down[1]
+                    + rotation[2, i] * down[2])
+    state, volume = clip_volume(points, triangles, det, normal, corners, mean, depth, local, at)
+    if state != 0:
+        volume = rest_volume if state == 1 else 0.0
+        for i in range(3):
+            at[i] = rest_at[i]
+    _turn(rotation, at[0], at[1], at[2], place, 0)
+    for i in range(3):
+        place[i] += position[i]
+    return volume
+
+
+@_jit
+def plane_fit(points, weight, height, rotation, position, out):
+    """The plane through the heights `height` (P,) of the water (positive up) at the body points
+    `points` (P, 3) by weighted least squares (`sea.frame.fit_plane`), for the pose `rotation`
+    (body to NED) and `position` (NED). `out` (5,): the depth of the body origin below the plane,
+    the unit normal in body axes (into the water) and the largest distance of the heights from
+    the plane. Returns False, with nothing in `out`, when the points do not fix the slope well
+    (the determinant of the normal equations is below 1e-8 of the square of their trace)."""
+    count = points.shape[0]
+    place = np.empty((count, 3))
+    total = north = east = level = 0.0
+    for p in range(count):
+        _turn(rotation, points[p, 0], points[p, 1], points[p, 2], place[p], 0)
+        place[p, 0] += position[0]
+        place[p, 1] += position[1]
+        total += weight[p]
+        north += weight[p] * place[p, 0]
+        east += weight[p] * place[p, 1]
+        level += weight[p] * height[p]
+    north, east, level = north / total, east / total, level / total
+    nn = ne = ee = hn = he = 0.0
+    for p in range(count):
+        n, e, h = place[p, 0] - north, place[p, 1] - east, height[p] - level
+        nn += weight[p] * n * n
+        ne += weight[p] * n * e
+        ee += weight[p] * e * e
+        hn += weight[p] * h * n
+        he += weight[p] * h * e
+    det = nn * ee - ne * ne
+    if not det > 1e-8 * (nn + ee) * (nn + ee):
+        return False
+    slope_n, slope_e = (ee * hn - ne * he) / det, (nn * he - ne * hn) / det
+    miss = 0.0
+    for p in range(count):
+        miss = max(miss, abs(level + slope_n * (place[p, 0] - north)
+                             + slope_e * (place[p, 1] - east) - height[p]))
+    size = math.sqrt(1.0 + slope_n * slope_n + slope_e * slope_e)
+    a, b, c = slope_n / size, slope_e / size, 1.0 / size
+    out[0] = a * (position[0] - north) + b * (position[1] - east) + c * (position[2] + level)
+    for i in range(3):
+        out[1 + i] = rotation[0, i] * a + rotation[1, i] * b + rotation[2, i] * c
+    out[4] = miss
+    return True
+
+
+@_jit
+def strut_waterline(points, chord, thickness, eta, rotation, position, z0_m, down, out):
+    """The section of a strut at the plane of the depth `z0_m + down . x`
+    (`sim.appendages.waterline_of`, which has the rule of the search): `out` (6,) is the place of
+    the middle of the chord after the motion `x -> rotation x + position`, the chord, the thickness
+    and `eta`. Returns False, with nothing in `out`, when the plane does not cross the strut."""
+    count = points.shape[0]
+    place, depth = np.empty((count, 3)), np.empty(count)
+    for i in range(count):
+        _turn(rotation, points[i, 0], points[i, 1], points[i, 2], place[i], 0)
+        depth[i] = z0_m
+        for k in range(3):
+            place[i, k] += position[k]
+            depth[i] += place[i, k] * down[k]
+    first = depth[0] > 0.0
+    if first == (depth[count - 1] > 0.0):
+        return False
+    change = 1
+    while (depth[change] > 0.0) == first:
+        change += 1
+    a, b = (change - 1, change) if first else (change, change - 1)  # the wet one, the dry one
+    f = depth[a] / (depth[a] - depth[b])
+    for k in range(3):
+        out[k] = place[a, k] + f * (place[b, k] - place[a, k])
+    out[3] = chord[a] + f * (chord[b] - chord[a])
+    out[4] = thickness[a] + f * (thickness[b] - thickness[a])
+    out[5] = eta[a] + f * (eta[b] - eta[a])
+    return True
+
+
+@_jit
+def _cross_into(ax, ay, az, bx, by, bz, out, at):
+    """`out[at:at + 3] += a x b`."""
+    out[at] += ay * bz - az * by
+    out[at + 1] += az * bx - ax * bz
+    out[at + 2] += ax * by - ay * bx
+
+
+@_jit
+def pod_side(middle, radius, share, own, at, drag, has_plane, z0_m, down, rotation, position, nu,
+             density, wrench, added):
+    """The wrench (6,) of a pod in an oblique flow, in `wrench`, and the added mass (6, 6) of its
+    wet part, in `added`, both about the body origin (`sim.appendages`, module docstring, has the
+    equations and their sources). `middle`, `radius`, `share`: the slices (`solver.bodies.Slices`);
+    `own` (6, 6): the added mass about the point `at` for a density of 1; `drag`: the cross-flow
+    drag for each m^2 of side area over the dynamic pressure, times the length of a slice and the
+    density; `nu` (6,): the body velocity relative to the water. The wet part of a slice is that of
+    `Slices.wet`; `has_plane` False: wet in full."""
+    wrench[:] = 0.0
+    added[:, :] = 0.0
+    count = middle.shape[0]
+    place, wet = np.empty((count, 3)), np.ones(count)
+    part = 0.0
+    for i in range(count):
+        _turn(rotation, middle[i, 0], middle[i, 1], middle[i, 2], place[i], 0)
+        depth = z0_m
+        for k in range(3):
+            place[i, k] += position[k]
+            depth += place[i, k] * down[k]
+        if has_plane:
+            s = min(max(depth / radius[i], -1.0), 1.0)
+            wet[i] = 0.5 + (math.asin(s) + s * math.sqrt(1.0 - s * s)) / math.pi
+        part += wet[i] * share[i]
+    if part == 0.0:
+        return
+    c = np.empty(3)
+    _turn(rotation, at[0], at[1], at[2], c, 0)
+    x, y, z = c[0] + position[0], c[1] + position[1], c[2] + position[2]
+    # The velocity of the centre and the turn rate in pod axes, from `nu`.
+    to_pod = np.zeros((6, 6))
+    for i in range(3):
+        r0, r1, r2 = rotation[0, i], rotation[1, i], rotation[2, i]
+        to_pod[i, 0] = to_pod[3 + i, 3] = r0
+        to_pod[i, 1] = to_pod[3 + i, 4] = r1
+        to_pod[i, 2] = to_pod[3 + i, 5] = r2
+        to_pod[i, 3] = r2 * y - r1 * z
+        to_pod[i, 4] = r0 * z - r2 * x
+        to_pod[i, 5] = r1 * x - r0 * y
+    half = np.zeros((6, 6))
+    for i in range(6):
+        for k in range(6):
+            for j in range(6):
+                half[i, j] += own[i, k] * to_pod[k, j]
+    for k in range(6):
+        for i in range(6):
+            for j in range(6):
+                added[i, j] += to_pod[k, i] * half[k, j]
+    momentum = np.zeros(6)
+    for i in range(6):
+        for j in range(6):
+            added[i, j] *= density * part
+            momentum[i] += added[i, j] * nu[j]
+    px, py, pz = momentum[0], momentum[1], momentum[2]
+    _cross_into(px, py, pz, nu[3], nu[4], nu[5], wrench, 0)
+    _cross_into(momentum[3], momentum[4], momentum[5], nu[3], nu[4], nu[5], wrench, 3)
+    _cross_into(px, py, pz, nu[0], nu[1], nu[2], wrench, 3)
+    ax, ay, az = rotation[0, 0], rotation[1, 0], rotation[2, 0]
+    for i in range(count):
+        x, y, z = place[i, 0], place[i, 1], place[i, 2]
+        u = -(nu[0] + nu[4] * z - nu[5] * y)
+        v = -(nu[1] + nu[5] * x - nu[3] * z)
+        w = -(nu[2] + nu[3] * y - nu[4] * x)
+        along = u * ax + v * ay + w * az
+        u, v, w = u - along * ax, v - along * ay, w - along * az
+        size = drag * radius[i] * wet[i] * math.sqrt(u * u + v * v + w * w)
+        fx, fy, fz = size * u, size * v, size * w
+        wrench[0] += fx
+        wrench[1] += fy
+        wrench[2] += fz
+        _cross_into(x, y, z, fx, fy, fz, wrench, 3)
 
 
 # The load of a hull over one step (`hydrosandbox.hull.forces` has the equations and their sources).

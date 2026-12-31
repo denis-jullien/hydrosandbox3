@@ -183,8 +183,6 @@ def test_the_pose_of_a_wet_step_moves_with_the_mean_velocity(hulls: FlightHulls,
 
 
 def test_the_first_touch_of_a_hull_reads_the_same_water_as_the_next_one(hulls: FlightHulls):
-    # A hull that was dry gets the height of its water first and the velocity only for its load; a
-    # hull that was wet gets the two in one read. The loads are the same bits.
     sea = hs.Sea.jonswap(significant_height_m=0.2, peak_period_s=2.5, from_deg=30.0, seed=2)
     nu = [5.0, 0.2, 0.4, 0.05, 0.02, 0.1]
     fresh = _step(hulls, 0.08, nu, sea=sea)
@@ -192,10 +190,13 @@ def test_the_first_touch_of_a_hull_reads_the_same_water_as_the_next_one(hulls: F
     assert fresh.wet and after_dry.wet and fresh.clearance_m == after_dry.clearance_m
     assert np.array_equal(fresh.wrench, after_dry.wrench)
     assert np.array_equal(fresh.added, after_dry.added)
-    points = hulls._strips[0].points_ned(Pose(np.eye(3), np.array([0.0, 0.0, 0.08])))[:, :2]
-    height, velocity = sea._surface(points, 0.7)
-    assert np.array_equal(height, sea._height(points, 0.7))
-    assert np.array_equal(velocity, sea._velocity(points, 0.0, 0.7))
+    turn = body.rotation(np.array([0.9, 0.05, 0.1, 0.4]) / np.sqrt(0.9825))
+    place = np.array([1500.0, -800.0, 0.08])
+    points = (place + hulls._strips[0]._axis @ turn.T)[:, :2]
+    water = hulls._water(hulls._strips[0], Pose(turn, place), sea, 0.7)
+    np.testing.assert_allclose(water.height_m, sea._height(points, 0.7), rtol=0.0, atol=1e-13)
+    np.testing.assert_allclose(water.velocity_ms, sea._velocity(points, 0.0, 0.7), rtol=0.0,
+                               atol=1e-13)
 
 
 def test_the_warm_step_of_the_hulls_makes_a_load_in_a_sea(hulls: FlightHulls, monkeypatch):
