@@ -27,9 +27,15 @@ slamming and the added-mass force are one term. It is linear in the acceleration
 `beta = atan(immersion / half water line beam)`: exact for a wedge, a choice with no source for a
 round section. For a deep section `beta` goes to 90 deg and the factor to 1.
 
-**The transom.** The 2-D load, with the weight of the water, is multiplied by
-`tanh(2.5 x1 / a)`, `a = 0.34 B C_v` (`garme2005` eq. 21, 22), `x1` the distance to the transom,
-`B` the largest beam. Its source has `C_v = U / sqrt(g B)` of 2 and more.
+**The transom.** The 2-D load, with the weight of the water, is multiplied by `tanh(2.5 x1 / a)`
+(`garme2005` eq. 21, 22), `x1` the distance to the transom, `a = min(0.34 B C_v, 1.36 b)`. `B` is
+the largest beam, `b` the water line beam at the transom, the mean of its values at the start and
+the end of the step. A dry transom has no loss. The first term is the source, for steady planing
+with wet chines and `C_v = U / sqrt(g B)` of 2 to 4. The second is `0.34 x 4 b`: the source at the
+end of its range, with the wet width in place of `B`. In a fast landing only a narrow part is wet,
+and the loss goes with the wet width (`milwitzky1948` eq. 48, 49; the discussion of `garme2005`).
+The factor 1.36 with `b` is a choice, checked with the landings of `smiley1952`: `milwitzky1948` has
+0.45, but the entry force of HS is 10 to 25 % too high and 1.36 makes up for a part of that.
 
 **The static pressure on a dry stern** (a hull with `Hull.stern_edge_x_m` only). The weight of the
 displaced water is along the vertical: the horizontal pressures on a closed hull that is wet all

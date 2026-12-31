@@ -11,12 +11,12 @@ two hulls at 0.400 m to each side, 55.54 kg, each hull 124.3 l.
 ## What you can use it for
 
 - **Good:** a hull that touches the water in flight, the floating position, the lift of the hulls
-  up to about 6 kt (median error 4 %), the peak load of a landing (section 9: within 20 %).
+  up to about 6 kt (median error 4 %), the peak load and the depth of a landing (section 14: all but 1 of 25
+  measured landings within 20 %).
 - **Good:** the drag of the hulls at a Froude number of 0.6 to 1 on the wet length (median error 6 %
   on the MiniPOC, 5 % on the POC). This is the speed range of most of a take-off.
 - **Fair:** the drag outside this range. Below 0.6 it is about 16 % high, above 1 about 25 % low.
-- **Not good:** how deep a hull goes in a landing on a flat path (up to 51 % too deep, section 9),
-  and a crash that puts the deck in the water (section 11).
+- **Not good:** a crash that puts the deck in the water (section 11).
 - **Fair:** the damping of heave and pitch by the waves of the hulls (section 13): the median error is
   6 to 25 % on a catamaran, and 38 to 70 % for heave before.
 - **Not in the model:** the waves of sway, roll and yaw (a floating boat has too little roll damping),
@@ -51,6 +51,8 @@ water. HS reads its tables.
 - HS against the mesh: +0.016 mm and +0.0022 deg. The limit is 1 mm and 0.05 deg: **pass**.
 
 ## 3. The length of the step
+
+**Since 2026-12-31 the loss at the transom has another length. Section 14 has the new values.**
 
 A free contact at 5 ms steps against 0.25 ms, for 8 places of the first touch in a step. The value
 is the largest mean over 20 ms of the upward acceleration at the centre of gravity. The last two
@@ -227,6 +229,8 @@ than 1 kN. All rows: the command prints them.
 
 ### 7.3 The length of the step
 
+**Since 2026-12-31 the loss at the transom has another length. Section 14 has the new values.**
+
 Steps of 12.5 ms against 0.5 ms, 0.5 s, the weight carried by the foils. The value is the largest
 mean over 50 ms (4 steps). The errors of the last three columns are at the end.
 
@@ -338,6 +342,8 @@ The wave drag adds 0.08 ms for each hull and step (0.42 against 0.34 ms). `hs hu
 in about 5 s for each boat.
 
 ## 9. Landings on a fixed trim
+
+**Since 2026-12-31 the loss at the transom has another length. Section 14 has the new values.**
 
 `scripts/validate_hull.py landing`: a prismatic hull with its weight carried comes down on a path at
 a fixed trim. The theory is `milwitzky1948`, which its author compared with NACA landing tests.
@@ -509,6 +515,8 @@ The landing (`land`) is the same within 2 mm and 0.01 g. In the `crash` the hull
 
 ## 11. A crash with no foils
 
+**Since 2026-12-31 the loss at the transom has another length. Section 14 has the new values.**
+
 `scripts/validate_hull.py crash --vessel minipoc|poc` (check D2): the hulls and the weight alone, at
 the speed of flight, down to 15 deg of bow-down trim and 25 deg of heel. There are no foils and no
 thrust. The first group is at the step of the flight, the second at a quarter of it. Accelerations are
@@ -655,3 +663,104 @@ is 0.3 ms more: **pass**. A dry step does not call the waves.
   the short waves and a check of each table entry stop this.
 - **No source for a speed between rest and Fn 0.4.**
 - **Not done:** the check R3 of the design (the forces on seven segments of a 2 m hull, `sun2012`).
+
+## 14. The loss at the transom with the wet width (2026-12-31)
+
+Design: `docs/superpowers/specs/2026-12-31-hull-transom-loss-design.md`. The length of the loss at the
+transom is now `min(0.34 B C_v, 1.36 b)`, with `b` the width of the water line at the transom. Before, it
+was `0.34 B C_v` with the full beam `B`. Records: `~/claude-scratch/2026-12-31/transom`.
+
+### 14.1 Measured landings
+
+`scripts/validate_hull.py measured`: 25 landings of a V hull with 22.5 deg of deadrise that `smiley1952`
+measured (table II). The trim is fixed and the weight is carried. The three last columns are HS divided by
+the test. One landing has no draught in the table. The five drops with no speed are left out.
+
+| Run | Trim | Path angle | Weight, lb | Peak load, HS / test | Draught at the peak | Largest draught |
+|---|---|---|---|---|---|---|
+| 4 | 3.2 | 7.2 | 1177 | 1.09 | 0.97 | 0.96 |
+| 5 | 3.2 | 10.7 | 1177 | 1.16 | 0.96 | 0.92 |
+| 6 | 6.3 | 10.4 | 1177 | 1.06 | 0.97 | 0.98 |
+| 7 | 9.3 | 4.6 | 1177 | 1.05 | 0.98 | 0.99 |
+| 8 | 9.3 | 10.2 | 1177 | 1.02 | 1.00 | 1.03 |
+| 9 | 9.3 | 4.9 | 1177 | 0.93 | 0.98 | 1.05 |
+| 10 | 12.4 | 6.3 | 1177 | 1.00 | 1.01 | 1.05 |
+| 11 | 12.4 | 6.3 | 1177 | 0.98 | 0.96 | 0.99 |
+| 12 | 12.4 | 10.6 | 1177 | 1.05 | 0.92 | 0.98 |
+| 13 | 12.4 | 12.8 | 1177 | 1.03 | 0.90 | 0.99 |
+| 14 | 12.4 | 12.9 | 1177 | 1.03 | 0.95 | 0.99 |
+| 15 | 20.5 | 15.4 | 1177 | 1.01 | 1.02 | 1.09 |
+| 16 | 30.3 | 25.9 | 1177 | 1.25 | 0.79 | 0.85 |
+| 19 | 6.3 | 5.5 | 2369 | 1.05 | 0.94 | 0.90 |
+| 20 | 6.3 | 7.6 | 2369 | 1.08 | 0.95 | 0.88 |
+| 21 | 6.3 | 10.0 | 2369 | 1.08 | 0.92 | 0.92 |
+| 22 | 12.4 | 5.4 | 2369 | 0.95 | 0.99 | 1.02 |
+| 23 | 12.4 | 13.7 | 2369 | 0.97 | 0.99 | 0.99 |
+| 24 | 15.4 | 10.2 | 2369 | 0.92 | 1.03 | 1.03 |
+| 25 | 15.4 | 14.1 | 2369 | 0.99 | 0.99 | 0.99 |
+| 26 | 20.5 | 5.4 | 2369 | 0.81 | 1.07 | 1.12 |
+| 27 | 20.5 | 7.5 | 2369 | 0.84 | 1.10 | 1.12 |
+| 28 | 20.5 | 10.0 | 2369 | 0.90 | 1.09 | 1.08 |
+| 29 | 20.5 | 15.0 | 2369 | 0.98 | 1.02 | 1.01 |
+| 30 | 30.3 | 14.7 | 2369 | 0.98 | nan | nan |
+
+| Value | Before | HS | |
+|---|---|---|---|
+| Peak load | 1.01, 22 of 25 within 20 % | 1.01 (0.81 to 1.25), 24 of 25 | **one is out** |
+| Draught at the peak | 14 of 24 | 0.98 (0.79 to 1.10), 23 of 24 | **one is out** |
+| Largest draught | 1.12 (0.85 to 1.46), 16 of 24 | 0.99 (0.85 to 1.12), 24 of 24 | **pass** |
+
+The factor 1.36 was chosen with these tests in view, so they are not an independent proof of it.
+
+### 14.2 The other checks
+
+| Check | Before | HS |
+|---|---|---|
+| Theory of section 9, peak load within 20 % | 27 of 27 | 27 of 27, median 1.01: **pass** |
+| Theory of section 9, largest draught within 20 % | 16 of 27 | 26 of 27, median 1.01, 0.75 to 1.20: **one is out** |
+| Lift against CFD, MiniPOC, `C_v` below 2 / 2 and more | 4.2 / 15.5 % | 4.2 / 14.6 % |
+| Lift against CFD, POC, `C_v` below 2 / 2 and more | 17.1 / 18.3 % | 17.1 / 18.3 % |
+| Step length, worst mean error of the peak, MiniPOC / POC | -7.6 / 8.2 % | -7.7 / -8.9 %: **not a pass** (limit 5 %) |
+| Crash with no foils, deepest, MiniPOC (15 deg bow down) | 0.229 m | 0.213 m |
+| Crash with no foils, deepest, POC (15 deg bow down) | 1.79 m | 1.71 m |
+
+"Before" has the waves of section 13. The hulls alone carry the MiniPOC as before up to 4 m/s. At 6 m/s it is
+21 mm higher, with -0.7 deg of trim in place of 1.0 deg.
+
+### 14.3 Flights
+
+`scripts/boat_take_off.py`, with the FS2 controller, before and after the change (sections 10.3, 10.4):
+
+| Value | MiniPOC before | HS | POC before | HS |
+|---|---|---|---|---|
+| Last wet step of the take-off, calm / sea, s | 5.81 / 7.68 | 5.80 / 7.69 | 16.25 / 15.94 | 16.25 / 15.95 |
+| Pitch in the take-off, calm and sea, deg | -4.2 to 6.9 | the same | -1.6 to 3.6 | the same |
+| Landing, deepest, m | 0.068 | 0.068 | 0.873 | 0.873 |
+| Crash, deepest, m | 0.175 | 0.178 | 1.087 | 1.087 |
+| Crash, up, largest mean of 4 steps, g | 0.57 | 0.62 | 0.52 | 0.60 |
+| Crash, up, largest single step, g | 0.59 | 0.64 | 1.03 | 1.37 |
+
+All 16 flights are finite. The rule is important for a fast, flat landing on the hulls alone. In these
+flights the foils carry most of the weight, so only the peak of the crash changes: +10 to +14 %.
+
+**The board of the SiFly** (`sifly.md`, T5 and T6): the towed board has the same positions and drag. The peak
+load of a touch changes by 3 % at most. The step error of one touch (1 m/s down, 3 deg bow up, 4.5 m/s) goes from
+4.7 to 8.3 %; the worst one goes from 11.6 to 12.1 %.
+
+### 14.4 The error of the step length
+
+Two hull steps in one step were built and tried, and are **not kept**: the worst touch stays at -7.4 %
+(MiniPOC) and -8.9 % (POC). The cause is not the hull. It is the body update of the flight step:
+
+- it moves the boat over the step with the velocity at the end of the step;
+- it takes the turning-axes term (`w x m v`) at the start of the step.
+
+A trial with the hulls alone takes both at the middle of the step, with one hull step. The value is the
+largest mean error of the peak load, from the change of the velocity:
+
+| | Now | Middle of the step |
+|---|---|---|
+| MiniPOC, 8 touches | -7.7 % | +4.2 % |
+| POC, 12 touches | -8.8 % | -3.4 % |
+
+HS does not have this change: it touches each flight, also with dry hulls, and it is not tested with foils.

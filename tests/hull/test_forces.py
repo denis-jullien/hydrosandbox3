@@ -152,6 +152,32 @@ def test_a_dry_stern_has_the_drag_of_the_static_lift(strips: HullStrips):
     assert not more(0.0, pitch).any() and not more(4.0, -pitch).any()
 
 
+def test_the_loss_at_the_transom_goes_with_the_wet_width_there(strips: HullStrips):
+    """`a = min(0.34 B C_v, 1.36 b)`, `b` the water line beam at the transom, mean of the start and
+    the end of the step; no loss for a dry transom."""
+    def weight(u: float) -> np.ndarray:
+        nu = [u, 0.0, 0.0, 0.0, 0.0, 0.0]
+        return strips.load(**poses(0.08, nu), nu=nu, dt_s=STEP).weight_m
+
+    def expected(reach: float) -> np.ndarray:
+        return LENGTH / 8 * np.tanh(2.5 * strips.x_m / reach)
+
+    slow = 0.34 * 2 * HALF / np.sqrt(9.81 * 2 * HALF)
+    np.testing.assert_allclose(weight(3.0), expected(3.0 * slow), rtol=5e-3)
+    np.testing.assert_allclose(weight(20.0), expected(1.36 * 0.16), rtol=5e-3)
+    np.testing.assert_array_equal(weight(40.0), weight(20.0))
+    # Up out of the water in one step: the width at the end is 0, so the reach is half.
+    up = strips.load(start=poses(0.08, [0.0] * 6)["start"], end=poses(-0.01, [0.0] * 6)["start"],
+                     nu=[20.0, 0.0, 0.0, 0.0, 0.0, 0.0], dt_s=STEP)
+    np.testing.assert_allclose(up.weight_m, expected(0.5 * 1.36 * 0.16), rtol=5e-3)
+    # Bow down: the transom is dry and the bow is wet.
+    down = np.radians(-6.0)
+    nu = [20.0, 0.0, 0.0, 0.0, 0.0, 0.0]
+    dry = strips.load(**poses(-0.05, nu, pitch=down), nu=nu, dt_s=STEP)
+    assert dry.immersion_m[0] == 0.0 and dry.immersion_m[-1] > 0.0
+    np.testing.assert_allclose(dry.weight_m, LENGTH / 8)
+
+
 def test_the_two_sides_are_mirrors(strips: HullStrips):
     mirror = np.array([1.0, -1.0, 1.0, -1.0, 1.0, -1.0])
     nu = np.array([5.0, 0.4, 0.3, 0.1, 0.05, 0.2])

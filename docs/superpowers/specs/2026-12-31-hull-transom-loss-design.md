@@ -1,6 +1,7 @@
 # The loss of lift at the transom in a landing
 
-Date: 2026-12-31. Status: proposed, with a trial. No code of HS is changed. Trial code and results:
+Date: 2026-12-31. Status: the rule of section 3 is built (Denis, 2026-12-31). The two hull steps
+were built, did not keep their limit and are not in HS (section 7). Trial code and results:
 `~/claude-scratch/2026-12-31/transom` (`trial-mean.patch`, `trial-entry-crossflow.patch`, `naca.py`, `st.py`).
 
 ## 1. The problem
@@ -122,3 +123,15 @@ of the touch in a step, against a fine step. The limit is 5 %:
 Checks of the build: the table above again, take-off, landing and crash flights of the MiniPOC and the POC
 before and after, the time of a step (limit +0.02 ms for the rule), and all tests. Stored values of flights that touch
 the water will move.
+
+## 7. Result of the build (2026-12-31)
+
+- **The rule** is in `kernels.hull_load`. The numbers are those of the trial: `hull.md` section 14.
+- **`WAVE_VERSION` is 2.** The wave tables have the drag of the strips in them, so they go with the rule. Each
+  store needs new wave tables: `hs hull <craft file>`. The other hull tables stay.
+- **Two hull steps: not kept.** With the hulls in half steps and the body in whole steps the worst touches stay at
+  -7.4 and -8.9 %. The trial of section 5 also had the body in half steps, and that part gave the gain. The
+  text of section 5 is thus wrong about the cause. `hull.md` section 14.4 has the cause and the values.
+  The code of this part: `two-parts-not-kept.patch` in the folder of the trial.
+- **Open:** a body update with its position and its turning-axes term at the middle of the step. It needs its own
+  design, because it touches each flight.

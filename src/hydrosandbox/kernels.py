@@ -969,6 +969,17 @@ def wave_read(speeds, slopes, depths, net, speed, slope, deepest):
 
 
 @_jit
+def _transom_reach(table, depths, h, f, immersion, long):
+    """The length `a` of the loss at the transom (`hull.forces`): `long`, at most 1.36 times the
+    water line beam of the station at the transom; 0 when that station is dry."""
+    if not immersion > 0.0:
+        return 0.0
+    wide = np.empty(1)
+    _read_into(table, depths, 0, h, f, immersion, HULL_BEAM, HULL_BEAM + 1, wide)
+    return min(long, 1.36 * wide[0])
+
+
+@_jit
 def hull_load(heels, depths, table, lowest, slopes, x, axis, ends, length, beam, transom,
               sharp_stern, wave_speeds, wave_slopes, wave_depths, wave_net, density, viscosity,
               gravity, turn0, z0, turn1, z1, nu, dt, height0, water0, height1, water1, has_last,
@@ -1046,7 +1057,9 @@ def hull_load(heels, depths, table, lowest, slopes, x, axis, ends, length, beam,
     _added_into(table, depths, h1, f1, imm1, after)
     for i in range(count):
         deep[i] = max(imm1[i], 0.0)
-    reach = 0.34 * beam * froude if speed > 0.0 else 0.0
+    long = 0.34 * beam * froude if speed > 0.0 else 0.0
+    reach = 0.5 * (_transom_reach(table, depths, h, f, immersion[0], long)
+                   + _transom_reach(table, depths, h1, f1, imm1[0], long))
     was, start, change, moved = np.empty(9), np.empty(3), np.empty(3), np.empty((3, 6))
     k = 0
     for i in range(count):
