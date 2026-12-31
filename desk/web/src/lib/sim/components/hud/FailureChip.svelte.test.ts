@@ -79,7 +79,7 @@ describe('FailureChip', () => {
         const t = mountChip();
         service();
         send([['flap_port', 'hold']]);
-        expect(t.text()).toBe('failure: flap_port hold');
+        expect(t.text()).toBe('1 failure');
         expect(t.chip()!.className).toContain('red');
         t.open();
         expect(t.choice('flap_port', 'hold').getAttribute('aria-pressed')).toBe('true');

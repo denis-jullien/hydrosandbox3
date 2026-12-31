@@ -265,9 +265,8 @@ Air that ends some steps later has no such line. The button is disabled:
 
 The button **failure** is there while the bridge offers `/fcs/plant/fail`. It opens a list of the flaps, the
 joints, the propellers and the sensors, each with its modes (`ros/README.md`, "Failures"). A choice starts
-the failure at the next step of the plant, and it stays until the reset. The button is red and names the
-failure while one acts; with more than one it shows their count, and its title names each. The list stays
-open after a choice. A refusal shows its reason at the top of the list.
+the failure at the next step of the plant, and it stays until the reset. The button is red and shows the
+number of failures while one acts, and its title names each. The list stays open after a choice. A refusal shows its reason at the top of the list.
 
 ## Building
 

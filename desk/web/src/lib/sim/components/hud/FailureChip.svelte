@@ -1,7 +1,8 @@
 <!--
   FailureChip — beside the start-air chip while the bridge offers the plant's /fcs/plant/fail: a list of
   the things and the sensors of /fcs/plant/failures, each with its modes. A choice starts the failure at
-  the next step; it stays until the reset. The chip is red and names the failure while one acts. The
+  the next step; it stays until the reset. The chip is red and gives the number of failures while one acts;
+  its title and the list name them. It stays short: a longer one put the reset out of a narrow viewer. The
   list stays open after a choice, so more than one failure can be started.
 -->
 <script lang="ts">
@@ -18,7 +19,7 @@
     let root = $state<HTMLElement>();
     const active = $derived($failures?.active ?? []);
     const text = $derived(active.map((f) => `${f.name} ${f.mode}`).join(', '));
-    const label = $derived(active.length === 0 ? 'failure' : active.length === 1 ? `failure: ${text}` : `${active.length} failures`);
+    const label = $derived(active.length === 0 ? 'failure' : `${active.length} failure${active.length === 1 ? '' : 's'}`);
     const title = $derived(!$failures ? 'no list of failures from the plant'
         : active.length ? `Failures until the reset: ${text}`
         : 'Start a failure of a thing or a sensor at the next step of the plant (/fcs/plant/fail)');
@@ -51,7 +52,7 @@
     <div bind:this={root}>
         <button type="button" data-failure bind:this={chip} aria-expanded={open} {title} disabled={!$failures}
             onclick={() => { open = !open; reason = ''; }}
-            class="block h-full max-w-[16rem] truncate px-2 py-1 rounded-md border font-mono text-[11px] backdrop-blur-sm transition-colors {active.length
+            class="block h-full px-2 py-1 rounded-md border font-mono text-[11px] backdrop-blur-sm transition-colors {active.length
                 ? 'bg-red-500/25 border-red-400/60 text-red-50'
                 : 'bg-slate-900/70 border-slate-700 text-slate-400 enabled:hover:text-slate-100 disabled:opacity-50'}">
             {label}
