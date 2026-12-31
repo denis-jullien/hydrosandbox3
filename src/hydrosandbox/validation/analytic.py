@@ -129,6 +129,41 @@ def theodorsen_lift(
     return complex(added + circulatory)
 
 
+def theodorsen_flap_lift(
+    k: float,
+    *,
+    flap_rad: complex,
+    flap_chord_ratio: float,
+    semichord_m: float,
+    speed_ms: float,
+    density_kgm3: float,
+) -> complex:
+    """The complex amplitude of the lift for each metre of span of a 2-D thin airfoil whose flap
+    is in harmonic motion, N/m, positive up. The airfoil itself does not move.
+
+    The motion is `beta = flap_rad e^{i w t}` (positive trailing edge down) with `w = k U / b`.
+    The lift is minus the force P (positive down) of `theodorsen1935` eq. XVIII with only the terms
+    of beta: `L = rho b^2 (-U T4 beta' - T1 b beta'') + 2 pi rho U b C(k) [T10 U beta / pi +
+    b T11 beta' / (2 pi)]`. T1, T4, T10 and T11 are the constants of that report for the hinge at
+    `c = 1 - 2 flap_chord_ratio` (semichords aft of the midchord).
+    """
+    b, u, rho = semichord_m, speed_ms, density_kgm3
+    c = 1.0 - 2.0 * flap_chord_ratio
+    root, arc = math.sqrt(1.0 - c * c), math.acos(c)
+    t1 = -root * (2.0 + c * c) / 3.0 + c * arc
+    t4 = -arc + c * root
+    t10 = root + arc
+    t11 = arc * (1.0 - 2.0 * c) + root * (2.0 - c)
+    omega = k * u / b
+    beta = complex(flap_rad)
+    rate, accel = 1j * omega * beta, -(omega**2) * beta
+    added = rho * b**2 * (-u * t4 * rate - t1 * b * accel)
+    circulatory = 2.0 * math.pi * rho * u * b * complex(theodorsen(k)) * (
+        t10 * u * beta / math.pi + b * t11 * rate / (2.0 * math.pi)
+    )
+    return complex(added + circulatory)
+
+
 def sears_lift(
     k: float, *, gust_ms: complex, semichord_m: float, speed_ms: float, density_kgm3: float
 ) -> complex:

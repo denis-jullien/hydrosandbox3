@@ -50,19 +50,27 @@ import pytest
 from numpy.typing import NDArray
 
 import hydrosandbox as hs
-from hydrosandbox.validation.analytic import sears_lift, theodorsen_lift, wagner
+from hydrosandbox.validation.analytic import (
+    sears_lift,
+    theodorsen_flap_lift,
+    theodorsen_lift,
+    wagner,
+)
 from hydrosandbox.validation.measure import harmonic, lift_drag
 from hydrosandbox.validation.wings import rectangular
 from scripts.validate_stage2a import (
     CHORD_M,
     DENSITY_KGM3,
+    FLAP_CHORD_RATIO,
     OSCILLATING_FINER,
     SPEED_MS,
     Motion,
+    flap_steady,
     oscillating_harmonics,
     oscillating_settings,
     record_wing,
     rounded,
+    stand_in,
 )
 
 pytestmark = pytest.mark.validation_slow
@@ -176,6 +184,32 @@ def test_theodorsen_pitch(k):
                                 semichord_m=SEMICHORD_M, speed_ms=SPEED_MS,
                                 density_kgm3=DENSITY_KGM3)
     _check(harmonic(time_s, lift / SPAN_M, frequency), reference)
+
+
+@pytest.mark.parametrize("k", REDUCED_FREQUENCIES)
+def test_theodorsen_flap(k):
+    # An oscillating flap of 0.25 chord, 1 degree, on the 2-D stand-in at rest in incidence, against
+    # theodorsen1935 eq. XVIII. The steady lift of a flap is 5.4 % too small at 8 rings (design
+    # 19.10, item 5: the section tables carry the flap effectiveness), so the lift is divided by the
+    # steady ratio of the same lattice, and this test looks only at the unsteady part. Band:
+    # amplitude 2 %, phase 2 degrees, the limits of the other unsteady cases (design 19.7).
+    # Measured 2026-12-31: +0.01, +0.02, +0.86 %; +0.05, +0.12, +0.38 degrees.
+    # Mapping: beta = beta_a sin(w t) = Re(-i beta_a e^{i w t}).
+    _, frequency = _frequency(k)
+    vessel, plan = stand_in(8, flap=True)
+    config = dataclasses.replace(plan, density_kgm3=DENSITY_KGM3, te_fraction=0.2,
+                                 wake_length_m=75.0 * CHORD_M, engine="reference")
+    beta_a = math.radians(1.0)
+    angle = hs.Sine(0.0, beta_a, frequency)
+    result = hs.build(vessel, hs.mesh_unchecked(vessel, plan), config).prescribed(
+        hs.Prescribed({hs.flight.surge: SPEED_MS}, {vessel.thing("flap", hs.Flap).angle: angle},
+                      duration_s=_three_periods(k)))
+    steady = flap_steady(8)
+    reference = theodorsen_flap_lift(k, flap_rad=-1j * beta_a, flap_chord_ratio=FLAP_CHORD_RATIO,
+                                     semichord_m=SEMICHORD_M, speed_ms=SPEED_MS,
+                                     density_kgm3=DENSITY_KGM3)
+    lift = harmonic(result.time_s, -result.total_wrench_body[:, 2] / SPAN_M, frequency)
+    _check(lift, reference * steady["effectiveness"] / steady["reference"])
 
 
 @pytest.mark.parametrize("k", REDUCED_FREQUENCIES)

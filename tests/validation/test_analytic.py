@@ -11,6 +11,7 @@ from hydrosandbox.validation.analytic import (
     flap_effectiveness,
     sears_lift,
     theodorsen,
+    theodorsen_flap_lift,
     theodorsen_lift,
     wagner,
 )
@@ -77,6 +78,22 @@ def _katz_13_73a(k, heave_down, pitch):
     rate_a, accel_a = 1j * omega * pitch, -omega**2 * pitch
     return (np.pi * RHO * U * c * complex(theodorsen(k)) * (U * pitch - rate_h + 0.75 * c * rate_a)
             + np.pi * RHO * c**2 / 4 * (U * rate_a - accel_h + c / 2 * accel_a))
+
+
+def test_theodorsen_flap_lift_with_the_hinge_at_the_leading_edge_is_a_pitch_about_it():
+    # A flap of the whole chord is the airfoil in pitch about its leading edge (a = -1).
+    same = {"semichord_m": 0.05, "speed_ms": 6.0, "density_kgm3": 1025.0}
+    for k in (0.05, 0.25, 1.0):
+        flap = theodorsen_flap_lift(k, flap_rad=0.02, flap_chord_ratio=1.0, **same)
+        pitch = theodorsen_lift(k, pitch_rad=0.02, axis_a=-1.0, **same)
+        assert abs(flap / pitch - 1.0) < 1e-12
+
+
+def test_theodorsen_flap_lift_at_zero_frequency_is_the_flap_effectiveness():
+    lift = theodorsen_flap_lift(1e-8, flap_rad=0.02, flap_chord_ratio=0.25, semichord_m=0.05,
+                                speed_ms=6.0, density_kgm3=1025.0)
+    steady = np.pi * 1025.0 * 6.0**2 * 0.1 * 0.02 * flap_effectiveness(0.25)
+    assert abs(lift / steady - 1.0) < 1e-6
 
 
 def test_theodorsen_lift_with_the_axis_at_the_leading_edge_is_katz_eq_13_73a():
