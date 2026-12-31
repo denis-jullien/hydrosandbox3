@@ -446,6 +446,9 @@ No new test above about 10 s without Denis; the table build is a script, not a t
 - The steady wave part in unsteady motion: no source gives its error (19.x 9.5); `walree1999`
   Table 5.3 (heave) shows the unsteady wave part matters at Fn_c 1.6 and 3.2. Check W4 records the
   lag only, not this.
+  Note 2026-12-31: the error is now measured (`docs/validation/wave_memory.md`): 3 to 7 % of the
+  oscillating lift of the elevators of the MiniPOC and the POC, up to 11 % for the POC at 9 m/s, and 4
+  to 19 % for foils 25 chords apart (`walree1999`, measured).
 - The wave part acts through straight trailing legs, not through the free wake (`godo2023`
   §2.5.2).
 - The zero-lift angle moves near the surface; a lattice cannot find it (`walree1999` §3.3 Fig. 3.8;
