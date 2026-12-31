@@ -219,3 +219,10 @@ The keys that `--remove` deleted from or `--change` wrote again in `typed_crafts
 - prefixes: `sim/appendage_loads`
 - keys added: 10, two for each case
 - ruling: the pods (Denis 2026-12-30 "yes" to the pods design): the added mass and the water of the pods in the loads
+
+## 2026-12-31: file_kitefoil
+
+- kind: add
+- prefixes: `appendages/pods`
+- keys added: 2, two for the one pod
+- ruling: the pods (Denis 2026-12-30 "yes" to the pods design): the added mass and the length factor of the pod, left out on 2026-12-30 because this craft runs only in the slow tests (Denis 2026-12-31 "yes" to this step); no old value changed

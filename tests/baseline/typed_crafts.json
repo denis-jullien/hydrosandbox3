@@ -1828,6 +1828,8 @@
   "sim/warp/trim/lines": 3
  },
  "file_kitefoil": {
+  "appendages/pods/0/added": "2cc8928c82e8dc943c029e80a3bf3af0003efddf7c64a71be423f29e750773fe",
+  "appendages/pods/0/eta": "0.7526593539816732",
   "layout/strip_ends": "3c2cf3e5501be88beb6511a80fd0befd967c8ce6f236ea6229330887f7cd339c",
   "layout/ring_arm_sign": "1a23cbaae49eb6b8c18280e74cbaa9b1b4c31b1c2fcb0a5848ed7ae05885f80b",
   "layout/flap_whole": "9ec7e6b2ea4de1828717ab053b723d6fd8cc850cdb9e264d53a8a3ada120926b",
