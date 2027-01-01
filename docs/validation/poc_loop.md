@@ -605,3 +605,53 @@ these differences. The result files are not kept.
 
 Not measured at 12.5 ms: a real-time flight, turns, a sea, the ends of the speed band in flight,
 and the records that the FS2 model is fitted on (section 6; they are at 10 ms).
+
+## 11. Two times the rings on the rudders and elevators (2027-01-01): not kept
+
+The mesh of the craft file makes the yaw damping about 30 % too high
+(`docs/superpowers/specs/2027-01-01-hydraulic-linear-load-design.md`, section 5). This section tries 6 rings along the
+chord of each elevator and 8 of each rudder (3 and 4 in the craft file), at the same step of 12.5 ms.
+
+The port yaw turned by 1 deg at 1 and 3 Hz, 35 kt, against 12 and 16 rings at 3.1 ms:
+
+| Rings, elevator and rudder | Step, ms | Yaw damping | Yaw load | Rake damping | Rake load |
+| --- | --- | --- | --- | --- | --- |
+| 3 and 4 (the craft file) | 12.5 | 1.30 to 1.32 | 1.01 to 1.09 | 1.03 | 0.98 to 0.99 |
+| 6 and 7 | 12.5 | 1.15 to 1.16 | 1.01 to 1.02 | 1.08 | 0.98 to 1.00 |
+| 6 and 8 | 12.5 | 1.12 to 1.13 | 1.00 | 1.08 | 0.98 to 1.00 |
+| 6 and 8 | 3.1 | 1.14 | 1.02 to 1.07 | 0.99 | 1.01 |
+
+The mean lift at 12.5 ms is 0.96 to 0.97 of the fine mesh with 3 and 4 rings, and 1.01 to 1.02 with 6 and 8.
+
+Two mesh gates refuse 6 and 8 rings. `step_ratio` is 3.48 at 35 kt (limit 2); the last two rows show that a step 4 times
+shorter moves the damping by 9 % and the load by 7 % at most. `ring_aspect` is 4.07 on the rudders (limit 4.04); 11
+strips on each rudder in place of 10 pass it. The flights below have 6 and 8 rings, 11 strips on each rudder (572
+rings, 88 strips) and the limit 3.5 for `step_ratio`.
+
+| | Craft file (364 rings) | Finer (572 rings) |
+| --- | --- | --- |
+| Usual step, calm, ms (RTX 5060 Ti) | 1.79 | 2.76 |
+| Usual step, waves of 1 m, ms | 2.31 | 3.49 |
+| Trim at 25 kt: rake / flap / shaft | 0.366 deg / 1.221 deg / 23.295 rev/s | 0.325 deg / 1.227 deg / 23.296 rev/s |
+
+Flights of 40 s with `mpc` and the hydraulic model (`plant_hydraulic.py`). "Pump off": the pump stops at 10 s and the
+safe state follows. The accelerations are those of `scripts/failure_flights.py`: in the horizontal plane of the
+earth / in the plane of the deck. The difference with the pump off is that of the first 12 s.
+
+| Flight | Craft file, g | Finer, g | Largest difference: height, pitch, roll |
+| --- | --- | --- | --- |
+| Turn of 8 deg/s | 0.185 / 0.027 | 0.185 / 0.027 | 1 mm, 0.02 deg, 0.00 deg |
+| Turn, pump off | 0.185 / 0.206 | 0.185 / 0.205 | 1 mm, 0.02 deg, 0.00 deg |
+| Sea of 1 m, 5 s | 0.086 / 0.088 | 0.085 / 0.089 | 5 mm, 0.05 deg, 0.04 deg |
+| Sea, pump off | 0.174 / 0.212 | 0.173 / 0.212 | 10 mm, 0.04 deg, 0.05 deg |
+
+So the finer mesh costs 1.0 to 1.2 ms in each step and the boat flies the same. The craft file keeps 3 and 4 rings. Use the
+finer mesh for a study of the yaw actuators alone.
+
+**The nonlinear section lift in the same turn.** With `Solve(lift="coupled")` on the finer mesh, the turn is the same as
+with `"factors"` to 1 mm and 0.0001 g. With the pump off: 7 mm, 0.04 deg of roll and 0.004 g over the whole flight, with the
+same largest values (0.185 / 0.205 g). No stall line and no residual line of the coupling came. These flights do
+not show what a stalled foil does.
+
+Scripts and the patch of the craft file: `~/claude-scratch/2027-01-01/aft-rings/` (`ratio.py`, `time.py`, `fly.py`,
+`aft_rings.patch`).
