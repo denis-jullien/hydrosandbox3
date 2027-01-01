@@ -58,14 +58,16 @@ LINKS = tuple(
 
 # The failures of the model (hydraulic safe state design, 2027-01-01). A rod retracts for + flap and
 # extends for + rake, so the port that the servo valve opens to the pressure is not the same one:
-# +1 is P to A (extend), -1 is P to B (retract). The yaws get another safety (not in the model).
+# +1 is P to A (extend), -1 is P to B (retract). `<thing>_enable` `off` wins over a
+# valve that is driven open: the spool goes to its spring position (section 11 of the design).
 FAILURES = {
-    "safety_valve": {"open": fmu_drive.InputFailure(
-        "safety_open_in", 1.0, "has no power and opens the gallery to the tank")},
     "pump": {"off": fmu_drive.InputFailure("pump_off_in", 1.0, "gives no flow")},
+    **{f"{kind}_{side}_enable": {"off": fmu_drive.InputFailure(
+        f"{kind}_{letter}_off_in", 1.0, "is off: the servo valve goes to its spring position")}
+       for kind in ("flap", "rake", "yaw") for side, letter in (("port", "P"), ("stbd", "S"))},
     **{f"{kind}_{side}": {
         mode: fmu_drive.InputFailure(f"{kind}_{letter}_stuck_in", sign * up,
-                                     f"has its servo valve stuck open to its {end} limit")
+                                     f"has its servo valve driven open to its {end} limit")
         for mode, sign, end in (("valve_low", -1.0, "lower"), ("valve_high", 1.0, "upper"))}
        for kind, up in (("flap", -1.0), ("rake", 1.0), ("yaw", 1.0))
        for side, letter in (("port", "P"), ("stbd", "S"))},

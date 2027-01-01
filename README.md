@@ -3226,8 +3226,9 @@ run = dataclasses.replace(run, failures=(
 - A propeller can keep its speed (`hold`), stop (`off`) or go to its largest speed (`high`).
 - A sensor can give no samples (`silent`) or repeat its last value (`frozen`).
 - The model of the actuators can have its own failures (`Drive.failures`). The hydraulics of the POC have:
-  `safety_valve` `open` (no power: the flaps and the rakes go to their less-lift ends), `pump` `off`, and
-  `valve_low` or `valve_high` of a flap, a rake or a yaw (its servo valve is stuck open).
+  `<thing>_enable` `off` of a flap, a rake or a yaw (its servo valve goes to its spring position: a flap and a
+  rake go to their less-lift ends, a yaw stays near its angle), `pump` `off`, and `valve_low` or `valve_high`
+  of a flap, a rake or a yaw (its servo valve is driven open; `<thing>_enable` `off` stops it).
 
 `Plant.failure_modes` gives the names and the modes of a run. In these texts a thing is a joint, a flap,
 a moving panel, a propeller, a sensor or a part of the hydraulics.

@@ -10,7 +10,8 @@
 
 `fly` flies each motion (`--motion`, repeatable; the default is straight and turn) with each failure
 (`--failure`, repeatable: `name:mode`, or more than one with `+`, and `@s` after one that starts `s`
-seconds later; the default is the list of the motion, `FAILURES`, or with `--safe` the cases of the
+seconds later, or `@low` after one that starts when the supply pressure is low; the default is the
+list of the motion, `FAILURES`, or with `--safe` the cases of the
 hydraulic safe state, `SAFE`) and, with no `--safe`, one flight with none. It writes
 `<strategy>_<motion>_<failure>.json`. A file that is there is not flown again. `report` prints the
 table of all the files. The folder must be outside the repository. The environment `ros` has the
@@ -66,23 +67,41 @@ FAILURES = {
 }
 SENSOR_FAILURES = ("imu:silent", "imu:frozen", "+".join(f"{name}:silent" for name in RADARS),
                    "+".join(f"{name}:frozen" for name in RADARS), "radar_bow_port:frozen")
-# The safe state (docs/superpowers/specs/2027-01-01-hydraulic-safe-state-design.md): the safety
-# valve has no power and the engines are off, 0.2 s after a servo valve is stuck open (choice), or
-# at once with a loss of the electrical power. The position of a servo valve with no power is not
-# known, so a loss of power is flown with the loops alive and with each servo valve at the two
-# stops. A pump that stops opens no safety valve here; the accumulator keeps the
-# pressure for some seconds. The yaws lock where they are when the common pressure is gone.
-POWER = "safety_valve:open+" + ENGINES
-VALVES = tuple(f"{thing}_{side}" for thing in ("flap", "rake", "yaw") for side in ("port", "stbd"))
-STUCK = tuple(f"{thing}_{{}}:valve_{end}+" + "+".join(f"{one}@0.2" for one in POWER.split("+"))
-              for thing in ("flap", "rake", "yaw") for end in ("low", "high"))
+# The safe state (docs/superpowers/specs/2027-01-01-hydraulic-safe-state-design.md, section 11): a
+# servo valve with no enable goes to its spring position: a flap and a rake toward less lift, a yaw
+# stays. After a fault of a flap or a rake the four lift valves go off together, with the engines,
+# and the yaws continue to steer. After a fault of a yaw only its own valve goes off and the flight
+# continues. A safety controller does this `DETECT_S` after the fault (choice). A pump that stops:
+# all six when the supply pressure is below `LOW_BAR` ("@low"): the accumulator is almost empty
+# then, and a yaw whose valve follows its command with no pressure is free: it went to 35 deg,
+# 2.6 g. With no electrical power all go at once.
+DETECT_S, LOW_BAR = 0.2, 200.0
+"""`LOW_BAR`: choice; below the dips of a normal flight (233 bar in the short-sea replay)."""
+LIFT = tuple(f"{thing}_{side}" for thing in ("flap", "rake") for side in ("port", "stbd"))
+YAWS = ("yaw_port", "yaw_stbd")
+
+
+def _then(names: tuple[str, ...], late: str = "", engines: bool = True) -> str:
+    parts = [*(f"{name}_enable:off" for name in names), *(ENGINES.split("+") if engines else ())]
+    return "+".join(part + late for part in parts)
+
+
+def _fault(name: str, one: str) -> str:
+    """The case of the fault `one` of a servo valve, with what the safety controller does."""
+    if name in YAWS:
+        return one if one.startswith(f"{name}_enable") else "+".join(
+            (one, _then((name,), f"@{DETECT_S}", engines=False)))
+    others = tuple(n for n in LIFT if not one.startswith(f"{n}_enable"))
+    return "+".join((one, _then(others, f"@{DETECT_S}")))
+
+
 SAFE_CASES = {
-    "power": POWER,
-    **{f"power-valves-{end}": "+".join((POWER, *(f"{name}:valve_{end}" for name in VALVES)))
-       for end in ("low", "high")},
+    "power": _then((*LIFT, *YAWS)),
     "pump-off": "pump:off",
-    **{f"{case.split(':')[0].format(side)}-{case.split(':')[1].split('+')[0]}-safe":
-       case.format(side) for case in STUCK for side in ("port", "stbd")},
+    "pump-off-safe": "pump:off+" + _then((*LIFT, *YAWS), "@low"),
+    **{f"{name}-{mode}-safe": _fault(name, f"{name}:{mode}")
+       for name in (*LIFT, *YAWS) for mode in ("valve_low", "valve_high")},
+    **{f"{name}-no_enable-safe": _fault(name, f"{name}_enable:off") for name in (*LIFT, *YAWS)},
 }
 SAFE = {motion: tuple(case for name, case in SAFE_CASES.items()
                       if motion == "turn" or "stbd" not in name) for motion in FAILURES}
@@ -167,7 +186,11 @@ def fly(strategy: str, motion: str, failure: str, run: Any, folder: Path,
 
     import hydrosandbox as hs
 
-    planned = tuple((time_s, hs.plant.Failure(*one)) for time_s, one in starts(failure))
+    parts = starts(failure)
+    planned = tuple((time_s, hs.plant.Failure(*one)) for time_s, one in parts
+                    if math.isfinite(time_s))
+    waiting = [one for time_s, one in parts if not math.isfinite(time_s)]
+    low_at: float | None = None
     sea = None if motion != "sea" else hs.Sea.jonswap(
         significant_height_m=SEA[0], peak_period_s=SEA[1], from_deg=0.0, seed=1)
     # The commands come from `answer`, so a stale command cannot be: one instant is one period.
@@ -209,6 +232,11 @@ def fly(strategy: str, motion: str, failure: str, run: Any, folder: Path,
                                             if line.kind.fault)]
                     break
                 samples += [_sent(sample) for sample in record.samples]
+                if waiting and record.drive["p_junction"] < LOW_BAR * 1e5:
+                    for one in waiting:
+                        if (why := plant.fail(*one)) is not None:
+                            raise SystemExit(f"{tag}: failure refused: {why}")
+                    waiting, low_at = [], record.time_s
                 roll, pitch = state[flight.roll], state[flight.pitch]
                 body = np.array(record.truth.velocity_body_ms) + np.cross(
                     record.truth.rate_body_rads, arm)
@@ -236,18 +264,19 @@ def fly(strategy: str, motion: str, failure: str, run: Any, folder: Path,
         plant.close()
     return {"strategy": strategy, "motion": motion, "failure": failure, "rows": rows,
             "things": things, "names": list(plant.record.actuators), "raised": raised,
-            "ended": ended}
+            "ended": ended, "low_at": low_at}
 
 
 def starts(failure: str) -> list[tuple[float, tuple[str, str]]]:
-    """The time and the (name, mode) of each part of a failure of `--failure`."""
+    """The time and the (name, mode) of each part of a failure of `--failure`; the time of a part
+    that waits for a low supply pressure is infinite."""
     if failure == "none":
         return []
     found = []
     for part in failure.split("+"):
         one, _, late = part.partition("@")
         name, mode = one.split(":")
-        found.append((FAIL_S + float(late or 0.0), (name, mode)))
+        found.append((math.inf if late == "low" else FAIL_S + float(late or 0.0), (name, mode)))
     return found
 
 

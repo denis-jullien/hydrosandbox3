@@ -490,7 +490,8 @@ def test_a_file_that_is_not_an_fmu_is_a_fault(tmp_path):
 
 
 FAILURES = {
-    "safety_valve": {"open": InputFailure("safety_open_in", 1.0, "opens the gallery to the tank")},
+    **{f"{kind}_{side}_enable": {"off": InputFailure(f"{kind}_{letter}_off_in", 1.0, "is off")}
+       for kind in ("flap", "rake", "yaw") for side, letter in (("port", "P"), ("stbd", "S"))},
     "pump": {"off": InputFailure("pump_off_in", 1.0, "gives no flow")},
     "flap_port": {"valve_high": InputFailure("flap_P_stuck_in", -1.0, "x"),
                   "valve_low": InputFailure("flap_P_stuck_in", 1.0, "x")},
@@ -518,12 +519,41 @@ def _deg(step: DriveStep, thing: str) -> float:
     return math.degrees(step.angles[thing])
 
 
-def test_the_open_safety_valve_lets_the_load_move_the_flaps_and_the_rakes_to_their_low_ends():
-    step = _flown({"safety_valve": "open"}, 1.5)
+def _on(drive: FmuDrive, loads: dict[str, float], steps: int) -> DriveStep:
+    """The last of `steps` steps of 0.01 s."""
+    for _ in range(steps - 1):
+        drive.step(TRIM, loads, 0.01)
+    return drive.step(TRIM, loads, 0.01)
+
+
+LIFT_OFF = {f"{kind}_{side}_enable": "off" for kind in ("flap", "rake") for side in ("port", "stbd")}
+
+
+def test_servo_valves_with_no_enable_move_the_flaps_and_the_rakes_to_their_low_ends():
+    step = _flown(LIFT_OFF | {"yaw_port_enable": "off", "yaw_stbd_enable": "off"}, 4.0)
     for side in ("port", "stbd"):
         assert _deg(step, f"flap_{side}") == pytest.approx(-9.0, abs=0.1)
         assert _deg(step, f"rake_{side}") == pytest.approx(-4.0, abs=0.1)
         assert _deg(step, f"yaw_{side}") == pytest.approx(0.0, abs=0.5)
+
+
+def test_with_no_oil_pressure_the_load_moves_the_flaps_to_their_low_ends():
+    """The pump is off and the accumulator is empty before the valves lose their enable."""
+    drive = FmuDrive(FMU, SIX, internal_step_s=5e-5, settle_s=2.0, failures=FAILURES)
+    try:
+        drive.start(TRIM, LOADS)
+        drive.fail("pump", "off")
+        step = _on(drive, LOADS, 1000)
+        assert step.signals["p_junction"] < 10e5
+        assert _deg(step, "flap_port") > 0.5
+        for name, mode in LIFT_OFF.items():
+            drive.fail(name, mode)
+        step = _on(drive, LOADS, 200)
+    finally:
+        drive.close()
+    for side in ("port", "stbd"):
+        assert _deg(step, f"flap_{side}") == pytest.approx(-9.0, abs=0.1)
+        assert _deg(step, f"rake_{side}") < TRIM_DEG["rake"] - 0.5
 
 
 def test_a_stuck_servo_valve_moves_its_thing_to_the_end_of_the_mode():
@@ -534,34 +564,44 @@ def test_a_stuck_servo_valve_moves_its_thing_to_the_end_of_the_mode():
     assert _deg(_flown({"flap_port": "valve_low"}, 0.2), "flap_port") < TRIM_DEG["flap"] - 4.0
 
 
-def test_the_safe_state_takes_back_a_flap_whose_servo_valve_is_stuck_high():
-    step = _flown({"flap_port": "valve_high", "safety_valve": "open"}, 1.5)
+def test_a_valve_with_no_enable_takes_back_a_flap_that_its_electronics_drive_high():
+    """The enable wins over the failure, and at once: the spool is not past its stop."""
+    drive = FmuDrive(FMU, SIX, internal_step_s=5e-5, settle_s=2.0, failures=FAILURES)
+    try:
+        drive.start(TRIM, LOADS)
+        drive.fail("flap_port", "valve_high")
+        high = _on(drive, LOADS, 20)
+        drive.fail("flap_port_enable", "off")
+        largest = max(_deg(drive.step(TRIM, LOADS, 0.01), "flap_port") for _ in range(10))
+        step = _on(drive, LOADS, 290)
+    finally:
+        drive.close()
+    assert _deg(high, "flap_port") > TRIM_DEG["flap"] + 4.0
+    assert largest < _deg(high, "flap_port") + 0.5
     assert _deg(step, "flap_port") == pytest.approx(-9.0, abs=0.1)
 
 
 @pytest.mark.parametrize(("mode", "load_nm"), [("valve_high", 3000.0), ("valve_high", -3000.0),
                                                ("valve_low", 3000.0), ("valve_low", -3000.0)])
-def test_the_open_safety_valve_locks_a_yaw_whose_servo_valve_is_stuck(mode: str, load_nm: float):
+def test_a_yaw_whose_valve_loses_its_enable_stays_where_it_is(mode: str, load_nm: float):
     """3 kN m is about the largest yaw load of the flights. The yaw must stop where it is, with the
-    load in the two directions, and the other yaw must not move."""
+    load in the two directions, and then move by the leakage of the valve only. The other yaw
+    must not move."""
     loads = {**LOADS, "yaw_port": load_nm, "yaw_stbd": load_nm}
     drive = FmuDrive(FMU, SIX, internal_step_s=5e-5, settle_s=2.0, failures=FAILURES)
     try:
         drive.start(TRIM, loads)
         drive.fail("yaw_port", mode)
-        for _ in range(20):
-            step = drive.step(TRIM, loads, 0.01)
+        step = _on(drive, loads, 20)
         sign = 1.0 if mode == "valve_high" else -1.0
         assert 2.0 < sign * _deg(step, "yaw_port") < 10.0
-        drive.fail("safety_valve", "open")
-        for _ in range(10):
-            stopped = drive.step(TRIM, loads, 0.01)
+        drive.fail("yaw_port_enable", "off")
+        stopped = _on(drive, loads, 10)
         assert sign * (_deg(stopped, "yaw_port") - _deg(step, "yaw_port")) < 1.5
-        for _ in range(150):
-            last = drive.step(TRIM, loads, 0.01)
+        last = _on(drive, loads, 150)
     finally:
         drive.close()
-    assert _deg(last, "yaw_port") == pytest.approx(_deg(stopped, "yaw_port"), abs=0.3)
+    assert _deg(last, "yaw_port") == pytest.approx(_deg(stopped, "yaw_port"), abs=0.7)
     assert _deg(last, "yaw_stbd") == pytest.approx(0.0, abs=0.3)
 
 

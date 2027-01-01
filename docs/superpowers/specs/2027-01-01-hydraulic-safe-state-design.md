@@ -1,6 +1,7 @@
 # A hydraulic safe state for the POC
 
-Date: 2027-01-01. State: the circuit of the flaps and the rakes is for the build.
+Date: 2027-01-01. State: **section 11 is the circuit of the build.** Sections 1 to 10 are the record of the
+circuits before it; where they differ, section 11 is valid.
 
 **The yaws are out of this design.** Denis, 2027-01-01: "yaw will have independent safety, so we can leave it out
 for now". So V2 and R3 are not built, a yaw hard-over is not a case of the build, and the two parts stay below only
@@ -181,3 +182,58 @@ return restrictor; with the lock only it does not change.
 
 **The hand pump.** 55 to 65 cm3 for 10 deg of one yaw, about 100 bar at 3 kN m (the cylinder 44/19, lever 0.25 m). It
 works with no electrical power, no pressure and a stuck servo valve. It is not for flight. It was not modelled.
+
+## 11. The circuit of the build, 2027-01-01: the enable of the servo valves
+
+Denis, 2027-01-01: "so the safety controller could just deactivate the d636 valve ?", "i would do without jammed spool
+protection for our first fmea", "not ordered yet, so we are free", "would keep 10l for rakes". So V1, the check valves and
+restrictors of the flaps and the rakes, and the lock valves of the yaws are not in the circuit. Each valve is ordered with a
+spring position that is safe.
+
+**Source of the valve data:** Moog, "D636/D637 series" catalogue, March 2010, ordering code. Position 6 is the spool
+position without electrical supply: M, middle; F, P to B and A to T; D, P to A and B to T; F and D about 10 % open.
+
+| Valve | Nominal flow | Code | Without the enable |
+|---|---|---|---|
+| 2 flaps | 20 l/min | D | -9 deg, trailing edge up, less lift |
+| 2 rakes | 10 l/min | F | -4 deg |
+| 2 yaws | 10 l/min | M | stays, slow drift |
+
+The return restrictor of each yaw (1.1 mm, section 10) stays, with the leakage port Y of these valves to the tank.
+
+**What the safety controller does.** One enable wire for each valve. It does not use the CANopen bus. It reads its own
+angle sensors and the supply pressure, and it can stop the engines. The cut of the 24 V supply of the valves is the backup.
+
+| What it finds | What it does |
+|---|---|
+| A flap or a rake does not follow | The four lift valves off, engines off. The yaws steer |
+| A yaw does not follow | That yaw valve off. The flight goes on |
+| Supply pressure below 200 bar | The six valves off, engines off |
+| No electrical power | The same, with no action |
+
+0.2 s for the detection and 200 bar are choices. 200 bar is the pre-charge of the accumulator in the model (a placeholder).
+At that pressure the accumulator is almost empty, so a yaw with an active valve cannot hold its angle.
+
+**Bench** (the FMU, loads of the trim):
+
+- The flaps are at -9 deg after 1.3 s with the pump, and after 1.4 s with an empty accumulator. The water moves them.
+- The rakes are at -4 deg after about 3 s with the pump and 6.5 s without it.
+- A yaw drifts by 0.06 to 0.1 deg/s, and by 0.3 deg/s with 3 kN m.
+- A flap driven to more lift for 0.2 s goes to 8.4 deg and is at -9 deg after 2.4 s. A yaw in the same case stops at 5 deg.
+- With no pressure and no reaction, the flaps move by 0.7 deg in one minute. So the boat flies with no control and the
+  crew does not see it at once: the action on the pressure is necessary.
+
+- **Cost of the yaw restrictor.** From the end of its travel at 35 deg a yaw is back at 0 deg (0.1 deg) after 1.97 s; the shaped
+  reference alone takes 1.70 s. From -35 deg it is 1.71 s. Two cases of
+  `tests/vessels/test_poc_actuator_loop.py::test_the_rod_comes_back_from_a_reference_outside_the_travel` (yaw) fail for this
+  reason. Their limit is not changed: Denis decides.
+
+**To confirm with Moog before the order:** the enable version (proposal: L, motor without current, spool position on pin 11;
+it needs the 11-pole connector) together with CANopen and these spring positions; that the valve does not start again by
+itself when the enable comes back; the time of the spring to its position.
+
+**Open items for the FMEA:** a jammed spool (one flap to less lift: hull touch after 0.9 to 1.8 s and up to 27 deg of roll,
+`docs/validation/failures.md`); a broken hose of a yaw (the yaw is loose, so the valve should be on the cylinder); a wrong
+angle sensor of the safety controller.
+
+**The hand pump** of section 10 stays in the design, with its lever valve at the yaw cylinders. It is not in the model.

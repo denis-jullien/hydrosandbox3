@@ -7,9 +7,6 @@
     <simulationlogsettings numsamples="10500" starttime="0"/>
     <parameters>
       <parameter name="p_set" value="25000000.0" type="double" unit="Pa" description="system pressure (Denis 2026-12-15: 250 bar operating, sized for 350; review deck: flap circuit 280 bar)"/>
-      <parameter name="d_safety" value="0.01" type="double" unit="m" description="safety valve: spool diameter (model)"/>
-      <parameter name="x_safety" value="0.0012" type="double" unit="m" description="safety valve: spool stroke (model; about 3 bar at 40 l/min, choice)"/>
-      <parameter name="w_safety" value="100.0" type="double" unit="rad/s" description="safety valve: 2nd-order frequency (choice: about 50 ms to open)"/>
     </parameters>
     <aliases/>
     <hopsangui><pose x="0" y="0" flipped="false" a="0"/><viewport x="2600" y="2300" zoom="0.8"/><graphics type="iso"/>
@@ -32,38 +29,6 @@
         </parameters>
         <hopsangui><pose x="2540.00" y="2478.00" flipped="false" a="0"/><nametext position="0" visible="1"/></hopsangui>
       </component>
-      <component typename="HydraulicVolumeMultiPort" name="P_supply">
-        <parameters>
-          <parameter value="5e-05" type="double" name="V#Value"/>
-          <parameter value="1000000000.0" type="double" name="Beta_e#Value"/>
-          <parameter value="p_set" type="double" name="P1#Pressure"/>
-        </parameters>
-        <hopsangui><pose x="2360.00" y="2392.00" flipped="false" a="0"/><nametext position="0" visible="1"/></hopsangui>
-      </component>
-      <component typename="Hydraulic32DirectionalValve" name="safety_valve">
-        <parameters>
-          <parameter value="0.67" type="double" name="C_q#Value"/>
-          <parameter value="870.0" type="double" name="rho#Value"/>
-          <parameter value="d_safety" type="double" name="d#Value"/>
-          <parameter value="1.0" type="double" name="f#Value"/>
-          <parameter value="x_safety" type="double" name="x_vmax#Value"/>
-          <parameter value="x_safety" type="double" name="xv#Value"/>
-          <parameter value="w_safety" type="double" name="omega_h"/>
-          <parameter value="1.0" type="double" name="delta_h"/>
-        </parameters>
-        <hopsangui><pose x="2430.00" y="2302.00" flipped="false" a="0"/><nametext position="0" visible="1"/></hopsangui>
-      </component>
-      <component typename="SignalSubtract" name="safety_on">
-        <parameters>
-          <parameter value="1.0" type="double" name="in1#Value"/>
-        </parameters>
-        <hopsangui><pose x="2300.00" y="2310.00" flipped="false" a="0"/><nametext position="0" visible="1"/></hopsangui>
-      </component>
-      <component typename="SignalInputInterface" name="safety_open_in">
-        <parameters>
-        </parameters>
-        <hopsangui><pose x="2200.00" y="2262.00" flipped="false" a="0"/><nametext position="0" visible="1"/></hopsangui>
-      </component>
       <component typename="SignalInputInterface" name="pump_off_in">
         <parameters>
         </parameters>
@@ -73,6 +38,11 @@
         <parameters>
         </parameters>
         <hopsangui><pose x="2810.00" y="2094.00" flipped="false" a="0"/><nametext position="0" visible="1"/></hopsangui>
+      </component>
+      <component typename="SignalInputInterface" name="flap_P_off_in">
+        <parameters>
+        </parameters>
+        <hopsangui><pose x="2720.00" y="1992.00" flipped="false" a="0"/><nametext position="0" visible="1"/></hopsangui>
       </component>
       <component typename="SignalInputInterface" name="flap_P_ref_in">
         <parameters>
@@ -112,47 +82,57 @@
       <component typename="SignalInputInterface" name="flap_S_stuck_in">
         <parameters>
         </parameters>
-        <hopsangui><pose x="3490.00" y="2094.00" flipped="false" a="0"/><nametext position="0" visible="1"/></hopsangui>
+        <hopsangui><pose x="3570.00" y="2094.00" flipped="false" a="0"/><nametext position="0" visible="1"/></hopsangui>
+      </component>
+      <component typename="SignalInputInterface" name="flap_S_off_in">
+        <parameters>
+        </parameters>
+        <hopsangui><pose x="3480.00" y="1992.00" flipped="false" a="0"/><nametext position="0" visible="1"/></hopsangui>
       </component>
       <component typename="SignalInputInterface" name="flap_S_ref_in">
         <parameters>
         </parameters>
-        <hopsangui><pose x="3490.00" y="2024.00" flipped="false" a="0"/><nametext position="0" visible="1"/></hopsangui>
+        <hopsangui><pose x="3570.00" y="2024.00" flipped="false" a="0"/><nametext position="0" visible="1"/></hopsangui>
       </component>
       <component typename="SignalInputInterface" name="flap_S_force_in">
         <parameters>
         </parameters>
-        <hopsangui><pose x="3555.00" y="2070.00" flipped="false" a="0"/><nametext position="0" visible="1"/></hopsangui>
+        <hopsangui><pose x="3635.00" y="2070.00" flipped="false" a="0"/><nametext position="0" visible="1"/></hopsangui>
       </component>
       <component typename="SignalOutputInterface" name="out_flap_S_x">
         <parameters>
         </parameters>
-        <hopsangui><pose x="3820.00" y="1933.33" flipped="false" a="0"/><nametext position="0" visible="1"/></hopsangui>
+        <hopsangui><pose x="3900.00" y="1933.33" flipped="false" a="0"/><nametext position="0" visible="1"/></hopsangui>
       </component>
       <component typename="SignalOutputInterface" name="out_flap_S_p_in">
         <parameters>
         </parameters>
-        <hopsangui><pose x="3915.00" y="1966.67" flipped="false" a="0"/><nametext position="0" visible="1"/></hopsangui>
+        <hopsangui><pose x="3995.00" y="1966.67" flipped="false" a="0"/><nametext position="0" visible="1"/></hopsangui>
       </component>
       <component typename="SignalOutputInterface" name="out_flap_S_pA">
         <parameters>
         </parameters>
-        <hopsangui><pose x="4010.00" y="2000.00" flipped="false" a="0"/><nametext position="0" visible="1"/></hopsangui>
+        <hopsangui><pose x="4090.00" y="2000.00" flipped="false" a="0"/><nametext position="0" visible="1"/></hopsangui>
       </component>
       <component typename="SignalOutputInterface" name="out_flap_S_pB">
         <parameters>
         </parameters>
-        <hopsangui><pose x="3820.00" y="2033.33" flipped="false" a="0"/><nametext position="0" visible="1"/></hopsangui>
+        <hopsangui><pose x="3900.00" y="2033.33" flipped="false" a="0"/><nametext position="0" visible="1"/></hopsangui>
       </component>
       <component typename="SignalOutputInterface" name="out_flap_S_q">
         <parameters>
         </parameters>
-        <hopsangui><pose x="3915.00" y="2066.67" flipped="false" a="0"/><nametext position="0" visible="1"/></hopsangui>
+        <hopsangui><pose x="3995.00" y="2066.67" flipped="false" a="0"/><nametext position="0" visible="1"/></hopsangui>
       </component>
       <component typename="SignalInputInterface" name="rake_P_stuck_in">
         <parameters>
         </parameters>
         <hopsangui><pose x="2810.00" y="2514.00" flipped="false" a="0"/><nametext position="0" visible="1"/></hopsangui>
+      </component>
+      <component typename="SignalInputInterface" name="rake_P_off_in">
+        <parameters>
+        </parameters>
+        <hopsangui><pose x="2720.00" y="2412.00" flipped="false" a="0"/><nametext position="0" visible="1"/></hopsangui>
       </component>
       <component typename="SignalInputInterface" name="rake_P_ref_in">
         <parameters>
@@ -192,47 +172,57 @@
       <component typename="SignalInputInterface" name="rake_S_stuck_in">
         <parameters>
         </parameters>
-        <hopsangui><pose x="3490.00" y="2514.00" flipped="false" a="0"/><nametext position="0" visible="1"/></hopsangui>
+        <hopsangui><pose x="3570.00" y="2514.00" flipped="false" a="0"/><nametext position="0" visible="1"/></hopsangui>
+      </component>
+      <component typename="SignalInputInterface" name="rake_S_off_in">
+        <parameters>
+        </parameters>
+        <hopsangui><pose x="3480.00" y="2412.00" flipped="false" a="0"/><nametext position="0" visible="1"/></hopsangui>
       </component>
       <component typename="SignalInputInterface" name="rake_S_ref_in">
         <parameters>
         </parameters>
-        <hopsangui><pose x="3490.00" y="2444.00" flipped="false" a="0"/><nametext position="0" visible="1"/></hopsangui>
+        <hopsangui><pose x="3570.00" y="2444.00" flipped="false" a="0"/><nametext position="0" visible="1"/></hopsangui>
       </component>
       <component typename="SignalInputInterface" name="rake_S_force_in">
         <parameters>
         </parameters>
-        <hopsangui><pose x="3555.00" y="2490.00" flipped="false" a="0"/><nametext position="0" visible="1"/></hopsangui>
+        <hopsangui><pose x="3635.00" y="2490.00" flipped="false" a="0"/><nametext position="0" visible="1"/></hopsangui>
       </component>
       <component typename="SignalOutputInterface" name="out_rake_S_x">
         <parameters>
         </parameters>
-        <hopsangui><pose x="3820.00" y="2353.33" flipped="false" a="0"/><nametext position="0" visible="1"/></hopsangui>
+        <hopsangui><pose x="3900.00" y="2353.33" flipped="false" a="0"/><nametext position="0" visible="1"/></hopsangui>
       </component>
       <component typename="SignalOutputInterface" name="out_rake_S_p_in">
         <parameters>
         </parameters>
-        <hopsangui><pose x="3915.00" y="2386.67" flipped="false" a="0"/><nametext position="0" visible="1"/></hopsangui>
+        <hopsangui><pose x="3995.00" y="2386.67" flipped="false" a="0"/><nametext position="0" visible="1"/></hopsangui>
       </component>
       <component typename="SignalOutputInterface" name="out_rake_S_pA">
         <parameters>
         </parameters>
-        <hopsangui><pose x="4010.00" y="2420.00" flipped="false" a="0"/><nametext position="0" visible="1"/></hopsangui>
+        <hopsangui><pose x="4090.00" y="2420.00" flipped="false" a="0"/><nametext position="0" visible="1"/></hopsangui>
       </component>
       <component typename="SignalOutputInterface" name="out_rake_S_pB">
         <parameters>
         </parameters>
-        <hopsangui><pose x="3820.00" y="2453.33" flipped="false" a="0"/><nametext position="0" visible="1"/></hopsangui>
+        <hopsangui><pose x="3900.00" y="2453.33" flipped="false" a="0"/><nametext position="0" visible="1"/></hopsangui>
       </component>
       <component typename="SignalOutputInterface" name="out_rake_S_q">
         <parameters>
         </parameters>
-        <hopsangui><pose x="3915.00" y="2486.67" flipped="false" a="0"/><nametext position="0" visible="1"/></hopsangui>
+        <hopsangui><pose x="3995.00" y="2486.67" flipped="false" a="0"/><nametext position="0" visible="1"/></hopsangui>
       </component>
       <component typename="SignalInputInterface" name="yaw_P_stuck_in">
         <parameters>
         </parameters>
         <hopsangui><pose x="2810.00" y="2934.00" flipped="false" a="0"/><nametext position="0" visible="1"/></hopsangui>
+      </component>
+      <component typename="SignalInputInterface" name="yaw_P_off_in">
+        <parameters>
+        </parameters>
+        <hopsangui><pose x="2720.00" y="2832.00" flipped="false" a="0"/><nametext position="0" visible="1"/></hopsangui>
       </component>
       <component typename="SignalInputInterface" name="yaw_P_ref_in">
         <parameters>
@@ -272,42 +262,47 @@
       <component typename="SignalInputInterface" name="yaw_S_stuck_in">
         <parameters>
         </parameters>
-        <hopsangui><pose x="3490.00" y="2934.00" flipped="false" a="0"/><nametext position="0" visible="1"/></hopsangui>
+        <hopsangui><pose x="3570.00" y="2934.00" flipped="false" a="0"/><nametext position="0" visible="1"/></hopsangui>
+      </component>
+      <component typename="SignalInputInterface" name="yaw_S_off_in">
+        <parameters>
+        </parameters>
+        <hopsangui><pose x="3480.00" y="2832.00" flipped="false" a="0"/><nametext position="0" visible="1"/></hopsangui>
       </component>
       <component typename="SignalInputInterface" name="yaw_S_ref_in">
         <parameters>
         </parameters>
-        <hopsangui><pose x="3490.00" y="2864.00" flipped="false" a="0"/><nametext position="0" visible="1"/></hopsangui>
+        <hopsangui><pose x="3570.00" y="2864.00" flipped="false" a="0"/><nametext position="0" visible="1"/></hopsangui>
       </component>
       <component typename="SignalInputInterface" name="yaw_S_force_in">
         <parameters>
         </parameters>
-        <hopsangui><pose x="3555.00" y="2910.00" flipped="false" a="0"/><nametext position="0" visible="1"/></hopsangui>
+        <hopsangui><pose x="3635.00" y="2910.00" flipped="false" a="0"/><nametext position="0" visible="1"/></hopsangui>
       </component>
       <component typename="SignalOutputInterface" name="out_yaw_S_x">
         <parameters>
         </parameters>
-        <hopsangui><pose x="3820.00" y="2773.33" flipped="false" a="0"/><nametext position="0" visible="1"/></hopsangui>
+        <hopsangui><pose x="3900.00" y="2773.33" flipped="false" a="0"/><nametext position="0" visible="1"/></hopsangui>
       </component>
       <component typename="SignalOutputInterface" name="out_yaw_S_p_in">
         <parameters>
         </parameters>
-        <hopsangui><pose x="3915.00" y="2806.67" flipped="false" a="0"/><nametext position="0" visible="1"/></hopsangui>
+        <hopsangui><pose x="3995.00" y="2806.67" flipped="false" a="0"/><nametext position="0" visible="1"/></hopsangui>
       </component>
       <component typename="SignalOutputInterface" name="out_yaw_S_pA">
         <parameters>
         </parameters>
-        <hopsangui><pose x="4010.00" y="2840.00" flipped="false" a="0"/><nametext position="0" visible="1"/></hopsangui>
+        <hopsangui><pose x="4090.00" y="2840.00" flipped="false" a="0"/><nametext position="0" visible="1"/></hopsangui>
       </component>
       <component typename="SignalOutputInterface" name="out_yaw_S_pB">
         <parameters>
         </parameters>
-        <hopsangui><pose x="3820.00" y="2873.33" flipped="false" a="0"/><nametext position="0" visible="1"/></hopsangui>
+        <hopsangui><pose x="3900.00" y="2873.33" flipped="false" a="0"/><nametext position="0" visible="1"/></hopsangui>
       </component>
       <component typename="SignalOutputInterface" name="out_yaw_S_q">
         <parameters>
         </parameters>
-        <hopsangui><pose x="3915.00" y="2906.67" flipped="false" a="0"/><nametext position="0" visible="1"/></hopsangui>
+        <hopsangui><pose x="3995.00" y="2906.67" flipped="false" a="0"/><nametext position="0" visible="1"/></hopsangui>
       </component>
       <component typename="SignalOutputInterface" name="out_p_pump">
         <parameters>
@@ -373,53 +368,48 @@
       <system typename="Subsystem" name="flap_P" external_path="flap_actuator.hmf">
         <parameters><parameter name="ps_design" value="p_set" type="double"/></parameters>
         <hopsangui><pose x="3000.00" y="2000.00" flipped="false" a="0"/><nametext position="0" visible="1"/>
-          <hopsanobjectappearance version="0.3"><modelobject displayname="flap_P" typename="Subsystem"><icons><icon type="user" path="icons/flap_actuator.svg" scale="1" iconrotation="ON"/><icon type="iso" path="icons/flap_actuator.svg" scale="1" iconrotation="ON"/><icon type="defaultmissing" path="subsystemDefault.svg"/></icons><ports><port name="D" x="0.0" y="0.41" a="180.0" autoplaced="false" enabled="true"/><port name="stuck" x="0.0" y="0.97" a="180.0" autoplaced="false" enabled="true"/><port name="P" x="0.0" y="0.12" a="180.0" autoplaced="false" enabled="true"/><port name="T" x="0.0" y="0.3" a="180.0" autoplaced="false" enabled="true"/><port name="ref" x="0.0" y="0.62" a="180.0" autoplaced="false" enabled="true"/><port name="force" x="0.0" y="0.85" a="180.0" autoplaced="false" enabled="true"/><port name="x" x="1.0" y="0.16666666666666666" a="0.0" autoplaced="false" enabled="true"/><port name="p_in" x="1.0" y="0.3333333333333333" a="0.0" autoplaced="false" enabled="true"/><port name="pA" x="1.0" y="0.5" a="0.0" autoplaced="false" enabled="true"/><port name="pB" x="1.0" y="0.6666666666666666" a="0.0" autoplaced="false" enabled="true"/><port name="q" x="1.0" y="0.8333333333333334" a="0.0" autoplaced="false" enabled="true"/></ports></modelobject></hopsanobjectappearance>
+          <hopsanobjectappearance version="0.3"><modelobject displayname="flap_P" typename="Subsystem"><icons><icon type="user" path="icons/flap_actuator.svg" scale="1" iconrotation="ON"/><icon type="iso" path="icons/flap_actuator.svg" scale="1" iconrotation="ON"/><icon type="defaultmissing" path="subsystemDefault.svg"/></icons><ports><port name="off" x="0.0" y="0.46" a="180.0" autoplaced="false" enabled="true"/><port name="stuck" x="0.0" y="0.97" a="180.0" autoplaced="false" enabled="true"/><port name="P" x="0.0" y="0.12" a="180.0" autoplaced="false" enabled="true"/><port name="T" x="0.0" y="0.3" a="180.0" autoplaced="false" enabled="true"/><port name="ref" x="0.0" y="0.62" a="180.0" autoplaced="false" enabled="true"/><port name="force" x="0.0" y="0.85" a="180.0" autoplaced="false" enabled="true"/><port name="x" x="1.0" y="0.16666666666666666" a="0.0" autoplaced="false" enabled="true"/><port name="p_in" x="1.0" y="0.3333333333333333" a="0.0" autoplaced="false" enabled="true"/><port name="pA" x="1.0" y="0.5" a="0.0" autoplaced="false" enabled="true"/><port name="pB" x="1.0" y="0.6666666666666666" a="0.0" autoplaced="false" enabled="true"/><port name="q" x="1.0" y="0.8333333333333334" a="0.0" autoplaced="false" enabled="true"/></ports></modelobject></hopsanobjectappearance>
         </hopsangui>
       </system>
       <system typename="Subsystem" name="flap_S" external_path="flap_actuator.hmf">
         <parameters><parameter name="ps_design" value="p_set" type="double"/></parameters>
-        <hopsangui><pose x="3680.00" y="2000.00" flipped="false" a="0"/><nametext position="0" visible="1"/>
-          <hopsanobjectappearance version="0.3"><modelobject displayname="flap_S" typename="Subsystem"><icons><icon type="user" path="icons/flap_actuator.svg" scale="1" iconrotation="ON"/><icon type="iso" path="icons/flap_actuator.svg" scale="1" iconrotation="ON"/><icon type="defaultmissing" path="subsystemDefault.svg"/></icons><ports><port name="D" x="0.0" y="0.41" a="180.0" autoplaced="false" enabled="true"/><port name="stuck" x="0.0" y="0.97" a="180.0" autoplaced="false" enabled="true"/><port name="P" x="0.0" y="0.12" a="180.0" autoplaced="false" enabled="true"/><port name="T" x="0.0" y="0.3" a="180.0" autoplaced="false" enabled="true"/><port name="ref" x="0.0" y="0.62" a="180.0" autoplaced="false" enabled="true"/><port name="force" x="0.0" y="0.85" a="180.0" autoplaced="false" enabled="true"/><port name="x" x="1.0" y="0.16666666666666666" a="0.0" autoplaced="false" enabled="true"/><port name="p_in" x="1.0" y="0.3333333333333333" a="0.0" autoplaced="false" enabled="true"/><port name="pA" x="1.0" y="0.5" a="0.0" autoplaced="false" enabled="true"/><port name="pB" x="1.0" y="0.6666666666666666" a="0.0" autoplaced="false" enabled="true"/><port name="q" x="1.0" y="0.8333333333333334" a="0.0" autoplaced="false" enabled="true"/></ports></modelobject></hopsanobjectappearance>
+        <hopsangui><pose x="3760.00" y="2000.00" flipped="false" a="0"/><nametext position="0" visible="1"/>
+          <hopsanobjectappearance version="0.3"><modelobject displayname="flap_S" typename="Subsystem"><icons><icon type="user" path="icons/flap_actuator.svg" scale="1" iconrotation="ON"/><icon type="iso" path="icons/flap_actuator.svg" scale="1" iconrotation="ON"/><icon type="defaultmissing" path="subsystemDefault.svg"/></icons><ports><port name="off" x="0.0" y="0.46" a="180.0" autoplaced="false" enabled="true"/><port name="stuck" x="0.0" y="0.97" a="180.0" autoplaced="false" enabled="true"/><port name="P" x="0.0" y="0.12" a="180.0" autoplaced="false" enabled="true"/><port name="T" x="0.0" y="0.3" a="180.0" autoplaced="false" enabled="true"/><port name="ref" x="0.0" y="0.62" a="180.0" autoplaced="false" enabled="true"/><port name="force" x="0.0" y="0.85" a="180.0" autoplaced="false" enabled="true"/><port name="x" x="1.0" y="0.16666666666666666" a="0.0" autoplaced="false" enabled="true"/><port name="p_in" x="1.0" y="0.3333333333333333" a="0.0" autoplaced="false" enabled="true"/><port name="pA" x="1.0" y="0.5" a="0.0" autoplaced="false" enabled="true"/><port name="pB" x="1.0" y="0.6666666666666666" a="0.0" autoplaced="false" enabled="true"/><port name="q" x="1.0" y="0.8333333333333334" a="0.0" autoplaced="false" enabled="true"/></ports></modelobject></hopsanobjectappearance>
         </hopsangui>
       </system>
       <system typename="Subsystem" name="rake_P" external_path="rake_actuator.hmf">
         <parameters><parameter name="ps_design" value="p_set" type="double"/></parameters>
         <hopsangui><pose x="3000.00" y="2420.00" flipped="false" a="0"/><nametext position="0" visible="1"/>
-          <hopsanobjectappearance version="0.3"><modelobject displayname="rake_P" typename="Subsystem"><icons><icon type="user" path="icons/rake_actuator.svg" scale="1" iconrotation="ON"/><icon type="iso" path="icons/rake_actuator.svg" scale="1" iconrotation="ON"/><icon type="defaultmissing" path="subsystemDefault.svg"/></icons><ports><port name="D" x="0.0" y="0.41" a="180.0" autoplaced="false" enabled="true"/><port name="stuck" x="0.0" y="0.97" a="180.0" autoplaced="false" enabled="true"/><port name="P" x="0.0" y="0.12" a="180.0" autoplaced="false" enabled="true"/><port name="T" x="0.0" y="0.3" a="180.0" autoplaced="false" enabled="true"/><port name="ref" x="0.0" y="0.62" a="180.0" autoplaced="false" enabled="true"/><port name="force" x="0.0" y="0.85" a="180.0" autoplaced="false" enabled="true"/><port name="x" x="1.0" y="0.16666666666666666" a="0.0" autoplaced="false" enabled="true"/><port name="p_in" x="1.0" y="0.3333333333333333" a="0.0" autoplaced="false" enabled="true"/><port name="pA" x="1.0" y="0.5" a="0.0" autoplaced="false" enabled="true"/><port name="pB" x="1.0" y="0.6666666666666666" a="0.0" autoplaced="false" enabled="true"/><port name="q" x="1.0" y="0.8333333333333334" a="0.0" autoplaced="false" enabled="true"/></ports></modelobject></hopsanobjectappearance>
+          <hopsanobjectappearance version="0.3"><modelobject displayname="rake_P" typename="Subsystem"><icons><icon type="user" path="icons/rake_actuator.svg" scale="1" iconrotation="ON"/><icon type="iso" path="icons/rake_actuator.svg" scale="1" iconrotation="ON"/><icon type="defaultmissing" path="subsystemDefault.svg"/></icons><ports><port name="off" x="0.0" y="0.46" a="180.0" autoplaced="false" enabled="true"/><port name="stuck" x="0.0" y="0.97" a="180.0" autoplaced="false" enabled="true"/><port name="P" x="0.0" y="0.12" a="180.0" autoplaced="false" enabled="true"/><port name="T" x="0.0" y="0.3" a="180.0" autoplaced="false" enabled="true"/><port name="ref" x="0.0" y="0.62" a="180.0" autoplaced="false" enabled="true"/><port name="force" x="0.0" y="0.85" a="180.0" autoplaced="false" enabled="true"/><port name="x" x="1.0" y="0.16666666666666666" a="0.0" autoplaced="false" enabled="true"/><port name="p_in" x="1.0" y="0.3333333333333333" a="0.0" autoplaced="false" enabled="true"/><port name="pA" x="1.0" y="0.5" a="0.0" autoplaced="false" enabled="true"/><port name="pB" x="1.0" y="0.6666666666666666" a="0.0" autoplaced="false" enabled="true"/><port name="q" x="1.0" y="0.8333333333333334" a="0.0" autoplaced="false" enabled="true"/></ports></modelobject></hopsanobjectappearance>
         </hopsangui>
       </system>
       <system typename="Subsystem" name="rake_S" external_path="rake_actuator.hmf">
         <parameters><parameter name="ps_design" value="p_set" type="double"/></parameters>
-        <hopsangui><pose x="3680.00" y="2420.00" flipped="false" a="0"/><nametext position="0" visible="1"/>
-          <hopsanobjectappearance version="0.3"><modelobject displayname="rake_S" typename="Subsystem"><icons><icon type="user" path="icons/rake_actuator.svg" scale="1" iconrotation="ON"/><icon type="iso" path="icons/rake_actuator.svg" scale="1" iconrotation="ON"/><icon type="defaultmissing" path="subsystemDefault.svg"/></icons><ports><port name="D" x="0.0" y="0.41" a="180.0" autoplaced="false" enabled="true"/><port name="stuck" x="0.0" y="0.97" a="180.0" autoplaced="false" enabled="true"/><port name="P" x="0.0" y="0.12" a="180.0" autoplaced="false" enabled="true"/><port name="T" x="0.0" y="0.3" a="180.0" autoplaced="false" enabled="true"/><port name="ref" x="0.0" y="0.62" a="180.0" autoplaced="false" enabled="true"/><port name="force" x="0.0" y="0.85" a="180.0" autoplaced="false" enabled="true"/><port name="x" x="1.0" y="0.16666666666666666" a="0.0" autoplaced="false" enabled="true"/><port name="p_in" x="1.0" y="0.3333333333333333" a="0.0" autoplaced="false" enabled="true"/><port name="pA" x="1.0" y="0.5" a="0.0" autoplaced="false" enabled="true"/><port name="pB" x="1.0" y="0.6666666666666666" a="0.0" autoplaced="false" enabled="true"/><port name="q" x="1.0" y="0.8333333333333334" a="0.0" autoplaced="false" enabled="true"/></ports></modelobject></hopsanobjectappearance>
+        <hopsangui><pose x="3760.00" y="2420.00" flipped="false" a="0"/><nametext position="0" visible="1"/>
+          <hopsanobjectappearance version="0.3"><modelobject displayname="rake_S" typename="Subsystem"><icons><icon type="user" path="icons/rake_actuator.svg" scale="1" iconrotation="ON"/><icon type="iso" path="icons/rake_actuator.svg" scale="1" iconrotation="ON"/><icon type="defaultmissing" path="subsystemDefault.svg"/></icons><ports><port name="off" x="0.0" y="0.46" a="180.0" autoplaced="false" enabled="true"/><port name="stuck" x="0.0" y="0.97" a="180.0" autoplaced="false" enabled="true"/><port name="P" x="0.0" y="0.12" a="180.0" autoplaced="false" enabled="true"/><port name="T" x="0.0" y="0.3" a="180.0" autoplaced="false" enabled="true"/><port name="ref" x="0.0" y="0.62" a="180.0" autoplaced="false" enabled="true"/><port name="force" x="0.0" y="0.85" a="180.0" autoplaced="false" enabled="true"/><port name="x" x="1.0" y="0.16666666666666666" a="0.0" autoplaced="false" enabled="true"/><port name="p_in" x="1.0" y="0.3333333333333333" a="0.0" autoplaced="false" enabled="true"/><port name="pA" x="1.0" y="0.5" a="0.0" autoplaced="false" enabled="true"/><port name="pB" x="1.0" y="0.6666666666666666" a="0.0" autoplaced="false" enabled="true"/><port name="q" x="1.0" y="0.8333333333333334" a="0.0" autoplaced="false" enabled="true"/></ports></modelobject></hopsanobjectappearance>
         </hopsangui>
       </system>
       <system typename="Subsystem" name="yaw_P" external_path="yaw_actuator.hmf">
         <parameters><parameter name="ps_design" value="p_set" type="double"/></parameters>
         <hopsangui><pose x="3000.00" y="2840.00" flipped="false" a="0"/><nametext position="0" visible="1"/>
-          <hopsanobjectappearance version="0.3"><modelobject displayname="yaw_P" typename="Subsystem"><icons><icon type="user" path="icons/yaw_actuator.svg" scale="1" iconrotation="ON"/><icon type="iso" path="icons/yaw_actuator.svg" scale="1" iconrotation="ON"/><icon type="defaultmissing" path="subsystemDefault.svg"/></icons><ports><port name="D" x="0.0" y="0.41" a="180.0" autoplaced="false" enabled="true"/><port name="stuck" x="0.0" y="0.97" a="180.0" autoplaced="false" enabled="true"/><port name="P" x="0.0" y="0.12" a="180.0" autoplaced="false" enabled="true"/><port name="T" x="0.0" y="0.3" a="180.0" autoplaced="false" enabled="true"/><port name="ref" x="0.0" y="0.62" a="180.0" autoplaced="false" enabled="true"/><port name="force" x="0.0" y="0.85" a="180.0" autoplaced="false" enabled="true"/><port name="x" x="1.0" y="0.16666666666666666" a="0.0" autoplaced="false" enabled="true"/><port name="p_in" x="1.0" y="0.3333333333333333" a="0.0" autoplaced="false" enabled="true"/><port name="pA" x="1.0" y="0.5" a="0.0" autoplaced="false" enabled="true"/><port name="pB" x="1.0" y="0.6666666666666666" a="0.0" autoplaced="false" enabled="true"/><port name="q" x="1.0" y="0.8333333333333334" a="0.0" autoplaced="false" enabled="true"/></ports></modelobject></hopsanobjectappearance>
+          <hopsanobjectappearance version="0.3"><modelobject displayname="yaw_P" typename="Subsystem"><icons><icon type="user" path="icons/yaw_actuator.svg" scale="1" iconrotation="ON"/><icon type="iso" path="icons/yaw_actuator.svg" scale="1" iconrotation="ON"/><icon type="defaultmissing" path="subsystemDefault.svg"/></icons><ports><port name="off" x="0.0" y="0.46" a="180.0" autoplaced="false" enabled="true"/><port name="stuck" x="0.0" y="0.97" a="180.0" autoplaced="false" enabled="true"/><port name="P" x="0.0" y="0.12" a="180.0" autoplaced="false" enabled="true"/><port name="T" x="0.0" y="0.3" a="180.0" autoplaced="false" enabled="true"/><port name="ref" x="0.0" y="0.62" a="180.0" autoplaced="false" enabled="true"/><port name="force" x="0.0" y="0.85" a="180.0" autoplaced="false" enabled="true"/><port name="x" x="1.0" y="0.16666666666666666" a="0.0" autoplaced="false" enabled="true"/><port name="p_in" x="1.0" y="0.3333333333333333" a="0.0" autoplaced="false" enabled="true"/><port name="pA" x="1.0" y="0.5" a="0.0" autoplaced="false" enabled="true"/><port name="pB" x="1.0" y="0.6666666666666666" a="0.0" autoplaced="false" enabled="true"/><port name="q" x="1.0" y="0.8333333333333334" a="0.0" autoplaced="false" enabled="true"/></ports></modelobject></hopsanobjectappearance>
         </hopsangui>
       </system>
       <system typename="Subsystem" name="yaw_S" external_path="yaw_actuator.hmf">
         <parameters><parameter name="ps_design" value="p_set" type="double"/></parameters>
-        <hopsangui><pose x="3680.00" y="2840.00" flipped="false" a="0"/><nametext position="0" visible="1"/>
-          <hopsanobjectappearance version="0.3"><modelobject displayname="yaw_S" typename="Subsystem"><icons><icon type="user" path="icons/yaw_actuator.svg" scale="1" iconrotation="ON"/><icon type="iso" path="icons/yaw_actuator.svg" scale="1" iconrotation="ON"/><icon type="defaultmissing" path="subsystemDefault.svg"/></icons><ports><port name="D" x="0.0" y="0.41" a="180.0" autoplaced="false" enabled="true"/><port name="stuck" x="0.0" y="0.97" a="180.0" autoplaced="false" enabled="true"/><port name="P" x="0.0" y="0.12" a="180.0" autoplaced="false" enabled="true"/><port name="T" x="0.0" y="0.3" a="180.0" autoplaced="false" enabled="true"/><port name="ref" x="0.0" y="0.62" a="180.0" autoplaced="false" enabled="true"/><port name="force" x="0.0" y="0.85" a="180.0" autoplaced="false" enabled="true"/><port name="x" x="1.0" y="0.16666666666666666" a="0.0" autoplaced="false" enabled="true"/><port name="p_in" x="1.0" y="0.3333333333333333" a="0.0" autoplaced="false" enabled="true"/><port name="pA" x="1.0" y="0.5" a="0.0" autoplaced="false" enabled="true"/><port name="pB" x="1.0" y="0.6666666666666666" a="0.0" autoplaced="false" enabled="true"/><port name="q" x="1.0" y="0.8333333333333334" a="0.0" autoplaced="false" enabled="true"/></ports></modelobject></hopsanobjectappearance>
+        <hopsangui><pose x="3760.00" y="2840.00" flipped="false" a="0"/><nametext position="0" visible="1"/>
+          <hopsanobjectappearance version="0.3"><modelobject displayname="yaw_S" typename="Subsystem"><icons><icon type="user" path="icons/yaw_actuator.svg" scale="1" iconrotation="ON"/><icon type="iso" path="icons/yaw_actuator.svg" scale="1" iconrotation="ON"/><icon type="defaultmissing" path="subsystemDefault.svg"/></icons><ports><port name="off" x="0.0" y="0.46" a="180.0" autoplaced="false" enabled="true"/><port name="stuck" x="0.0" y="0.97" a="180.0" autoplaced="false" enabled="true"/><port name="P" x="0.0" y="0.12" a="180.0" autoplaced="false" enabled="true"/><port name="T" x="0.0" y="0.3" a="180.0" autoplaced="false" enabled="true"/><port name="ref" x="0.0" y="0.62" a="180.0" autoplaced="false" enabled="true"/><port name="force" x="0.0" y="0.85" a="180.0" autoplaced="false" enabled="true"/><port name="x" x="1.0" y="0.16666666666666666" a="0.0" autoplaced="false" enabled="true"/><port name="p_in" x="1.0" y="0.3333333333333333" a="0.0" autoplaced="false" enabled="true"/><port name="pA" x="1.0" y="0.5" a="0.0" autoplaced="false" enabled="true"/><port name="pB" x="1.0" y="0.6666666666666666" a="0.0" autoplaced="false" enabled="true"/><port name="q" x="1.0" y="0.8333333333333334" a="0.0" autoplaced="false" enabled="true"/></ports></modelobject></hopsanobjectappearance>
         </hopsangui>
       </system>
     </objects>
     <connections>
-      <connect startcomponent="safety_on" startport="out" endcomponent="safety_valve" endport="in"><hopsangui><coordinates><coordinate x="2312.5000" y="2310.0000"/><coordinate x="2370.5000" y="2310.0000"/></coordinates><geometries><geometry>vertical</geometry></geometries><style>dashed</style></hopsangui></connect>
-      <connect startcomponent="Supply" startport="P" endcomponent="P_supply" endport="P1"><hopsangui><coordinates><coordinate x="2280.0000" y="2392.0000"/><coordinate x="2360.0000" y="2392.0000"/></coordinates><geometries><geometry>vertical</geometry></geometries><style>solid</style></hopsangui></connect>
-      <connect startcomponent="P_supply" startport="P1" endcomponent="safety_valve" endport="PP"><hopsangui><coordinates><coordinate x="2360.0000" y="2392.0000"/><coordinate x="2459.7500" y="2392.0000"/><coordinate x="2459.7500" y="2322.0000"/></coordinates><geometries><geometry>vertical</geometry><geometry>horizontal</geometry></geometries><style>solid</style></hopsangui></connect>
-      <connect startcomponent="safety_valve" startport="PA" endcomponent="P_junction" endport="P1"><hopsangui><coordinates><coordinate x="2459.7500" y="2282.0000"/><coordinate x="2459.7500" y="2268.0000"/><coordinate x="2490.0000" y="2268.0000"/><coordinate x="2490.0000" y="2392.0000"/><coordinate x="2540.0000" y="2392.0000"/></coordinates><geometries><geometry>horizontal</geometry><geometry>vertical</geometry><geometry>horizontal</geometry><geometry>vertical</geometry></geometries><style>solid</style></hopsangui></connect>
-      <connect startcomponent="safety_valve" startport="PT" endcomponent="T_junction" endport="P1"><hopsangui><coordinates><coordinate x="2479.3850" y="2322.0000"/><coordinate x="2479.3850" y="2478.0000"/><coordinate x="2540.0000" y="2478.0000"/></coordinates><geometries><geometry>horizontal</geometry><geometry>vertical</geometry></geometries><style>solid</style></hopsangui></connect>
+      <connect startcomponent="Supply" startport="P" endcomponent="P_junction" endport="P1"><hopsangui><coordinates><coordinate x="2280.0000" y="2392.0000"/><coordinate x="2540.0000" y="2392.0000"/></coordinates><geometries><geometry>vertical</geometry></geometries><style>solid</style></hopsangui></connect>
       <connect startcomponent="Supply" startport="T" endcomponent="T_junction" endport="P1"><hopsangui><coordinates><coordinate x="2280.0000" y="2448.0000"/><coordinate x="2280.0000" y="2478.0000"/><coordinate x="2540.0000" y="2478.0000"/></coordinates><geometries><geometry>horizontal</geometry><geometry>vertical</geometry></geometries><style>solid</style></hopsangui></connect>
-      <connect startcomponent="safety_open_in" startport="out" endcomponent="safety_on" endport="in2"><hopsangui><coordinates><coordinate x="2212.5000" y="2262.0000"/><coordinate x="2226.5000" y="2262.0000"/><coordinate x="2226.5000" y="2330.0000"/><coordinate x="2300.0000" y="2330.0000"/><coordinate x="2300.0000" y="2297.5000"/></coordinates><geometries><geometry>vertical</geometry><geometry>horizontal</geometry><geometry>vertical</geometry><geometry>horizontal</geometry></geometries><style>dashed</style></hopsangui></connect>
       <connect startcomponent="pump_off_in" startport="out" endcomponent="Supply" endport="pump_off"><hopsangui><coordinates><coordinate x="1412.5000" y="2420.0000"/><coordinate x="1460.0000" y="2420.0000"/></coordinates><geometries><geometry>vertical</geometry></geometries><style>dashed</style></hopsangui></connect>
       <connect startcomponent="P_junction" startport="P1" endcomponent="flap_P" endport="P"><hopsangui><coordinates><coordinate x="2540.0000" y="2392.0000"/><coordinate x="2620.0000" y="2392.0000"/><coordinate x="2620.0000" y="1924.0000"/><coordinate x="2920.0000" y="1924.0000"/></coordinates><geometries><geometry>vertical</geometry><geometry>horizontal</geometry><geometry>vertical</geometry></geometries><style>solid</style></hopsangui></connect>
       <connect startcomponent="T_junction" startport="P1" endcomponent="flap_P" endport="T"><hopsangui><coordinates><coordinate x="2540.0000" y="2478.0000"/><coordinate x="2660.0000" y="2478.0000"/><coordinate x="2660.0000" y="1960.0000"/><coordinate x="2920.0000" y="1960.0000"/></coordinates><geometries><geometry>vertical</geometry><geometry>horizontal</geometry><geometry>vertical</geometry></geometries><style>solid</style></hopsangui></connect>
-      <connect startcomponent="P_junction" startport="P1" endcomponent="flap_P" endport="D"><hopsangui><coordinates><coordinate x="2540.0000" y="2392.0000"/><coordinate x="2640.0000" y="2392.0000"/><coordinate x="2640.0000" y="1982.0000"/><coordinate x="2920.0000" y="1982.0000"/></coordinates><geometries><geometry>vertical</geometry><geometry>horizontal</geometry><geometry>vertical</geometry></geometries><style>solid</style></hopsangui></connect>
       <connect startcomponent="flap_P_stuck_in" startport="out" endcomponent="flap_P" endport="stuck"><hopsangui><coordinates><coordinate x="2822.5000" y="2094.0000"/><coordinate x="2920.0000" y="2094.0000"/></coordinates><geometries><geometry>vertical</geometry></geometries><style>dashed</style></hopsangui></connect>
+      <connect startcomponent="flap_P_off_in" startport="out" endcomponent="flap_P" endport="off"><hopsangui><coordinates><coordinate x="2732.5000" y="1992.0000"/><coordinate x="2920.0000" y="1992.0000"/></coordinates><geometries><geometry>vertical</geometry></geometries><style>dashed</style></hopsangui></connect>
       <connect startcomponent="flap_P_ref_in" startport="out" endcomponent="flap_P" endport="ref"><hopsangui><coordinates><coordinate x="2822.5000" y="2024.0000"/><coordinate x="2920.0000" y="2024.0000"/></coordinates><geometries><geometry>vertical</geometry></geometries><style>dashed</style></hopsangui></connect>
       <connect startcomponent="flap_P_force_in" startport="out" endcomponent="flap_P" endport="force"><hopsangui><coordinates><coordinate x="2887.5000" y="2070.0000"/><coordinate x="2920.0000" y="2070.0000"/></coordinates><geometries><geometry>vertical</geometry></geometries><style>dashed</style></hopsangui></connect>
       <connect startcomponent="flap_P" startport="x" endcomponent="out_flap_P_x" endport="in"><hopsangui><coordinates><coordinate x="3080.0000" y="1933.3333"/><coordinate x="3127.5000" y="1933.3333"/></coordinates><geometries><geometry>vertical</geometry></geometries><style>dashed</style></hopsangui></connect>
@@ -427,21 +417,21 @@
       <connect startcomponent="flap_P" startport="pA" endcomponent="out_flap_P_pA" endport="in"><hopsangui><coordinates><coordinate x="3080.0000" y="2000.0000"/><coordinate x="3317.5000" y="2000.0000"/></coordinates><geometries><geometry>vertical</geometry></geometries><style>dashed</style></hopsangui></connect>
       <connect startcomponent="flap_P" startport="pB" endcomponent="out_flap_P_pB" endport="in"><hopsangui><coordinates><coordinate x="3080.0000" y="2033.3333"/><coordinate x="3127.5000" y="2033.3333"/></coordinates><geometries><geometry>vertical</geometry></geometries><style>dashed</style></hopsangui></connect>
       <connect startcomponent="flap_P" startport="q" endcomponent="out_flap_P_q" endport="in"><hopsangui><coordinates><coordinate x="3080.0000" y="2066.6667"/><coordinate x="3222.5000" y="2066.6667"/></coordinates><geometries><geometry>vertical</geometry></geometries><style>dashed</style></hopsangui></connect>
-      <connect startcomponent="P_junction" startport="P1" endcomponent="flap_S" endport="P"><hopsangui><coordinates><coordinate x="2540.0000" y="2392.0000"/><coordinate x="2620.0000" y="2392.0000"/><coordinate x="2620.0000" y="1750.0000"/><coordinate x="3560.0000" y="1750.0000"/><coordinate x="3560.0000" y="1924.0000"/><coordinate x="3600.0000" y="1924.0000"/></coordinates><geometries><geometry>vertical</geometry><geometry>horizontal</geometry><geometry>vertical</geometry><geometry>horizontal</geometry><geometry>vertical</geometry></geometries><style>solid</style></hopsangui></connect>
-      <connect startcomponent="T_junction" startport="P1" endcomponent="flap_S" endport="T"><hopsangui><coordinates><coordinate x="2540.0000" y="2478.0000"/><coordinate x="2660.0000" y="2478.0000"/><coordinate x="2660.0000" y="1775.0000"/><coordinate x="3540.0000" y="1775.0000"/><coordinate x="3540.0000" y="1960.0000"/><coordinate x="3600.0000" y="1960.0000"/></coordinates><geometries><geometry>vertical</geometry><geometry>horizontal</geometry><geometry>vertical</geometry><geometry>horizontal</geometry><geometry>vertical</geometry></geometries><style>solid</style></hopsangui></connect>
-      <connect startcomponent="P_junction" startport="P1" endcomponent="flap_S" endport="D"><hopsangui><coordinates><coordinate x="2540.0000" y="2392.0000"/><coordinate x="2640.0000" y="2392.0000"/><coordinate x="2640.0000" y="1725.0000"/><coordinate x="3580.0000" y="1725.0000"/><coordinate x="3580.0000" y="1982.0000"/><coordinate x="3600.0000" y="1982.0000"/></coordinates><geometries><geometry>vertical</geometry><geometry>horizontal</geometry><geometry>vertical</geometry><geometry>horizontal</geometry><geometry>vertical</geometry></geometries><style>solid</style></hopsangui></connect>
-      <connect startcomponent="flap_S_stuck_in" startport="out" endcomponent="flap_S" endport="stuck"><hopsangui><coordinates><coordinate x="3502.5000" y="2094.0000"/><coordinate x="3600.0000" y="2094.0000"/></coordinates><geometries><geometry>vertical</geometry></geometries><style>dashed</style></hopsangui></connect>
-      <connect startcomponent="flap_S_ref_in" startport="out" endcomponent="flap_S" endport="ref"><hopsangui><coordinates><coordinate x="3502.5000" y="2024.0000"/><coordinate x="3600.0000" y="2024.0000"/></coordinates><geometries><geometry>vertical</geometry></geometries><style>dashed</style></hopsangui></connect>
-      <connect startcomponent="flap_S_force_in" startport="out" endcomponent="flap_S" endport="force"><hopsangui><coordinates><coordinate x="3567.5000" y="2070.0000"/><coordinate x="3600.0000" y="2070.0000"/></coordinates><geometries><geometry>vertical</geometry></geometries><style>dashed</style></hopsangui></connect>
-      <connect startcomponent="flap_S" startport="x" endcomponent="out_flap_S_x" endport="in"><hopsangui><coordinates><coordinate x="3760.0000" y="1933.3333"/><coordinate x="3807.5000" y="1933.3333"/></coordinates><geometries><geometry>vertical</geometry></geometries><style>dashed</style></hopsangui></connect>
-      <connect startcomponent="flap_S" startport="p_in" endcomponent="out_flap_S_p_in" endport="in"><hopsangui><coordinates><coordinate x="3760.0000" y="1966.6667"/><coordinate x="3902.5000" y="1966.6667"/></coordinates><geometries><geometry>vertical</geometry></geometries><style>dashed</style></hopsangui></connect>
-      <connect startcomponent="flap_S" startport="pA" endcomponent="out_flap_S_pA" endport="in"><hopsangui><coordinates><coordinate x="3760.0000" y="2000.0000"/><coordinate x="3997.5000" y="2000.0000"/></coordinates><geometries><geometry>vertical</geometry></geometries><style>dashed</style></hopsangui></connect>
-      <connect startcomponent="flap_S" startport="pB" endcomponent="out_flap_S_pB" endport="in"><hopsangui><coordinates><coordinate x="3760.0000" y="2033.3333"/><coordinate x="3807.5000" y="2033.3333"/></coordinates><geometries><geometry>vertical</geometry></geometries><style>dashed</style></hopsangui></connect>
-      <connect startcomponent="flap_S" startport="q" endcomponent="out_flap_S_q" endport="in"><hopsangui><coordinates><coordinate x="3760.0000" y="2066.6667"/><coordinate x="3902.5000" y="2066.6667"/></coordinates><geometries><geometry>vertical</geometry></geometries><style>dashed</style></hopsangui></connect>
+      <connect startcomponent="P_junction" startport="P1" endcomponent="flap_S" endport="P"><hopsangui><coordinates><coordinate x="2540.0000" y="2392.0000"/><coordinate x="2620.0000" y="2392.0000"/><coordinate x="2620.0000" y="1750.0000"/><coordinate x="3640.0000" y="1750.0000"/><coordinate x="3640.0000" y="1924.0000"/><coordinate x="3680.0000" y="1924.0000"/></coordinates><geometries><geometry>vertical</geometry><geometry>horizontal</geometry><geometry>vertical</geometry><geometry>horizontal</geometry><geometry>vertical</geometry></geometries><style>solid</style></hopsangui></connect>
+      <connect startcomponent="T_junction" startport="P1" endcomponent="flap_S" endport="T"><hopsangui><coordinates><coordinate x="2540.0000" y="2478.0000"/><coordinate x="2660.0000" y="2478.0000"/><coordinate x="2660.0000" y="1775.0000"/><coordinate x="3620.0000" y="1775.0000"/><coordinate x="3620.0000" y="1960.0000"/><coordinate x="3680.0000" y="1960.0000"/></coordinates><geometries><geometry>vertical</geometry><geometry>horizontal</geometry><geometry>vertical</geometry><geometry>horizontal</geometry><geometry>vertical</geometry></geometries><style>solid</style></hopsangui></connect>
+      <connect startcomponent="flap_S_stuck_in" startport="out" endcomponent="flap_S" endport="stuck"><hopsangui><coordinates><coordinate x="3582.5000" y="2094.0000"/><coordinate x="3680.0000" y="2094.0000"/></coordinates><geometries><geometry>vertical</geometry></geometries><style>dashed</style></hopsangui></connect>
+      <connect startcomponent="flap_S_off_in" startport="out" endcomponent="flap_S" endport="off"><hopsangui><coordinates><coordinate x="3492.5000" y="1992.0000"/><coordinate x="3680.0000" y="1992.0000"/></coordinates><geometries><geometry>vertical</geometry></geometries><style>dashed</style></hopsangui></connect>
+      <connect startcomponent="flap_S_ref_in" startport="out" endcomponent="flap_S" endport="ref"><hopsangui><coordinates><coordinate x="3582.5000" y="2024.0000"/><coordinate x="3680.0000" y="2024.0000"/></coordinates><geometries><geometry>vertical</geometry></geometries><style>dashed</style></hopsangui></connect>
+      <connect startcomponent="flap_S_force_in" startport="out" endcomponent="flap_S" endport="force"><hopsangui><coordinates><coordinate x="3647.5000" y="2070.0000"/><coordinate x="3680.0000" y="2070.0000"/></coordinates><geometries><geometry>vertical</geometry></geometries><style>dashed</style></hopsangui></connect>
+      <connect startcomponent="flap_S" startport="x" endcomponent="out_flap_S_x" endport="in"><hopsangui><coordinates><coordinate x="3840.0000" y="1933.3333"/><coordinate x="3887.5000" y="1933.3333"/></coordinates><geometries><geometry>vertical</geometry></geometries><style>dashed</style></hopsangui></connect>
+      <connect startcomponent="flap_S" startport="p_in" endcomponent="out_flap_S_p_in" endport="in"><hopsangui><coordinates><coordinate x="3840.0000" y="1966.6667"/><coordinate x="3982.5000" y="1966.6667"/></coordinates><geometries><geometry>vertical</geometry></geometries><style>dashed</style></hopsangui></connect>
+      <connect startcomponent="flap_S" startport="pA" endcomponent="out_flap_S_pA" endport="in"><hopsangui><coordinates><coordinate x="3840.0000" y="2000.0000"/><coordinate x="4077.5000" y="2000.0000"/></coordinates><geometries><geometry>vertical</geometry></geometries><style>dashed</style></hopsangui></connect>
+      <connect startcomponent="flap_S" startport="pB" endcomponent="out_flap_S_pB" endport="in"><hopsangui><coordinates><coordinate x="3840.0000" y="2033.3333"/><coordinate x="3887.5000" y="2033.3333"/></coordinates><geometries><geometry>vertical</geometry></geometries><style>dashed</style></hopsangui></connect>
+      <connect startcomponent="flap_S" startport="q" endcomponent="out_flap_S_q" endport="in"><hopsangui><coordinates><coordinate x="3840.0000" y="2066.6667"/><coordinate x="3982.5000" y="2066.6667"/></coordinates><geometries><geometry>vertical</geometry></geometries><style>dashed</style></hopsangui></connect>
       <connect startcomponent="P_junction" startport="P1" endcomponent="rake_P" endport="P"><hopsangui><coordinates><coordinate x="2540.0000" y="2392.0000"/><coordinate x="2620.0000" y="2392.0000"/><coordinate x="2620.0000" y="2344.0000"/><coordinate x="2920.0000" y="2344.0000"/></coordinates><geometries><geometry>vertical</geometry><geometry>horizontal</geometry><geometry>vertical</geometry></geometries><style>solid</style></hopsangui></connect>
       <connect startcomponent="T_junction" startport="P1" endcomponent="rake_P" endport="T"><hopsangui><coordinates><coordinate x="2540.0000" y="2478.0000"/><coordinate x="2660.0000" y="2478.0000"/><coordinate x="2660.0000" y="2380.0000"/><coordinate x="2920.0000" y="2380.0000"/></coordinates><geometries><geometry>vertical</geometry><geometry>horizontal</geometry><geometry>vertical</geometry></geometries><style>solid</style></hopsangui></connect>
-      <connect startcomponent="P_junction" startport="P1" endcomponent="rake_P" endport="D"><hopsangui><coordinates><coordinate x="2540.0000" y="2392.0000"/><coordinate x="2640.0000" y="2392.0000"/><coordinate x="2640.0000" y="2402.0000"/><coordinate x="2920.0000" y="2402.0000"/></coordinates><geometries><geometry>vertical</geometry><geometry>horizontal</geometry><geometry>vertical</geometry></geometries><style>solid</style></hopsangui></connect>
       <connect startcomponent="rake_P_stuck_in" startport="out" endcomponent="rake_P" endport="stuck"><hopsangui><coordinates><coordinate x="2822.5000" y="2514.0000"/><coordinate x="2920.0000" y="2514.0000"/></coordinates><geometries><geometry>vertical</geometry></geometries><style>dashed</style></hopsangui></connect>
+      <connect startcomponent="rake_P_off_in" startport="out" endcomponent="rake_P" endport="off"><hopsangui><coordinates><coordinate x="2732.5000" y="2412.0000"/><coordinate x="2920.0000" y="2412.0000"/></coordinates><geometries><geometry>vertical</geometry></geometries><style>dashed</style></hopsangui></connect>
       <connect startcomponent="rake_P_ref_in" startport="out" endcomponent="rake_P" endport="ref"><hopsangui><coordinates><coordinate x="2822.5000" y="2444.0000"/><coordinate x="2920.0000" y="2444.0000"/></coordinates><geometries><geometry>vertical</geometry></geometries><style>dashed</style></hopsangui></connect>
       <connect startcomponent="rake_P_force_in" startport="out" endcomponent="rake_P" endport="force"><hopsangui><coordinates><coordinate x="2887.5000" y="2490.0000"/><coordinate x="2920.0000" y="2490.0000"/></coordinates><geometries><geometry>vertical</geometry></geometries><style>dashed</style></hopsangui></connect>
       <connect startcomponent="rake_P" startport="x" endcomponent="out_rake_P_x" endport="in"><hopsangui><coordinates><coordinate x="3080.0000" y="2353.3333"/><coordinate x="3127.5000" y="2353.3333"/></coordinates><geometries><geometry>vertical</geometry></geometries><style>dashed</style></hopsangui></connect>
@@ -449,21 +439,21 @@
       <connect startcomponent="rake_P" startport="pA" endcomponent="out_rake_P_pA" endport="in"><hopsangui><coordinates><coordinate x="3080.0000" y="2420.0000"/><coordinate x="3317.5000" y="2420.0000"/></coordinates><geometries><geometry>vertical</geometry></geometries><style>dashed</style></hopsangui></connect>
       <connect startcomponent="rake_P" startport="pB" endcomponent="out_rake_P_pB" endport="in"><hopsangui><coordinates><coordinate x="3080.0000" y="2453.3333"/><coordinate x="3127.5000" y="2453.3333"/></coordinates><geometries><geometry>vertical</geometry></geometries><style>dashed</style></hopsangui></connect>
       <connect startcomponent="rake_P" startport="q" endcomponent="out_rake_P_q" endport="in"><hopsangui><coordinates><coordinate x="3080.0000" y="2486.6667"/><coordinate x="3222.5000" y="2486.6667"/></coordinates><geometries><geometry>vertical</geometry></geometries><style>dashed</style></hopsangui></connect>
-      <connect startcomponent="P_junction" startport="P1" endcomponent="rake_S" endport="P"><hopsangui><coordinates><coordinate x="2540.0000" y="2392.0000"/><coordinate x="2620.0000" y="2392.0000"/><coordinate x="2620.0000" y="2170.0000"/><coordinate x="3560.0000" y="2170.0000"/><coordinate x="3560.0000" y="2344.0000"/><coordinate x="3600.0000" y="2344.0000"/></coordinates><geometries><geometry>vertical</geometry><geometry>horizontal</geometry><geometry>vertical</geometry><geometry>horizontal</geometry><geometry>vertical</geometry></geometries><style>solid</style></hopsangui></connect>
-      <connect startcomponent="T_junction" startport="P1" endcomponent="rake_S" endport="T"><hopsangui><coordinates><coordinate x="2540.0000" y="2478.0000"/><coordinate x="2660.0000" y="2478.0000"/><coordinate x="2660.0000" y="2195.0000"/><coordinate x="3540.0000" y="2195.0000"/><coordinate x="3540.0000" y="2380.0000"/><coordinate x="3600.0000" y="2380.0000"/></coordinates><geometries><geometry>vertical</geometry><geometry>horizontal</geometry><geometry>vertical</geometry><geometry>horizontal</geometry><geometry>vertical</geometry></geometries><style>solid</style></hopsangui></connect>
-      <connect startcomponent="P_junction" startport="P1" endcomponent="rake_S" endport="D"><hopsangui><coordinates><coordinate x="2540.0000" y="2392.0000"/><coordinate x="2640.0000" y="2392.0000"/><coordinate x="2640.0000" y="2145.0000"/><coordinate x="3580.0000" y="2145.0000"/><coordinate x="3580.0000" y="2402.0000"/><coordinate x="3600.0000" y="2402.0000"/></coordinates><geometries><geometry>vertical</geometry><geometry>horizontal</geometry><geometry>vertical</geometry><geometry>horizontal</geometry><geometry>vertical</geometry></geometries><style>solid</style></hopsangui></connect>
-      <connect startcomponent="rake_S_stuck_in" startport="out" endcomponent="rake_S" endport="stuck"><hopsangui><coordinates><coordinate x="3502.5000" y="2514.0000"/><coordinate x="3600.0000" y="2514.0000"/></coordinates><geometries><geometry>vertical</geometry></geometries><style>dashed</style></hopsangui></connect>
-      <connect startcomponent="rake_S_ref_in" startport="out" endcomponent="rake_S" endport="ref"><hopsangui><coordinates><coordinate x="3502.5000" y="2444.0000"/><coordinate x="3600.0000" y="2444.0000"/></coordinates><geometries><geometry>vertical</geometry></geometries><style>dashed</style></hopsangui></connect>
-      <connect startcomponent="rake_S_force_in" startport="out" endcomponent="rake_S" endport="force"><hopsangui><coordinates><coordinate x="3567.5000" y="2490.0000"/><coordinate x="3600.0000" y="2490.0000"/></coordinates><geometries><geometry>vertical</geometry></geometries><style>dashed</style></hopsangui></connect>
-      <connect startcomponent="rake_S" startport="x" endcomponent="out_rake_S_x" endport="in"><hopsangui><coordinates><coordinate x="3760.0000" y="2353.3333"/><coordinate x="3807.5000" y="2353.3333"/></coordinates><geometries><geometry>vertical</geometry></geometries><style>dashed</style></hopsangui></connect>
-      <connect startcomponent="rake_S" startport="p_in" endcomponent="out_rake_S_p_in" endport="in"><hopsangui><coordinates><coordinate x="3760.0000" y="2386.6667"/><coordinate x="3902.5000" y="2386.6667"/></coordinates><geometries><geometry>vertical</geometry></geometries><style>dashed</style></hopsangui></connect>
-      <connect startcomponent="rake_S" startport="pA" endcomponent="out_rake_S_pA" endport="in"><hopsangui><coordinates><coordinate x="3760.0000" y="2420.0000"/><coordinate x="3997.5000" y="2420.0000"/></coordinates><geometries><geometry>vertical</geometry></geometries><style>dashed</style></hopsangui></connect>
-      <connect startcomponent="rake_S" startport="pB" endcomponent="out_rake_S_pB" endport="in"><hopsangui><coordinates><coordinate x="3760.0000" y="2453.3333"/><coordinate x="3807.5000" y="2453.3333"/></coordinates><geometries><geometry>vertical</geometry></geometries><style>dashed</style></hopsangui></connect>
-      <connect startcomponent="rake_S" startport="q" endcomponent="out_rake_S_q" endport="in"><hopsangui><coordinates><coordinate x="3760.0000" y="2486.6667"/><coordinate x="3902.5000" y="2486.6667"/></coordinates><geometries><geometry>vertical</geometry></geometries><style>dashed</style></hopsangui></connect>
+      <connect startcomponent="P_junction" startport="P1" endcomponent="rake_S" endport="P"><hopsangui><coordinates><coordinate x="2540.0000" y="2392.0000"/><coordinate x="2620.0000" y="2392.0000"/><coordinate x="2620.0000" y="2170.0000"/><coordinate x="3640.0000" y="2170.0000"/><coordinate x="3640.0000" y="2344.0000"/><coordinate x="3680.0000" y="2344.0000"/></coordinates><geometries><geometry>vertical</geometry><geometry>horizontal</geometry><geometry>vertical</geometry><geometry>horizontal</geometry><geometry>vertical</geometry></geometries><style>solid</style></hopsangui></connect>
+      <connect startcomponent="T_junction" startport="P1" endcomponent="rake_S" endport="T"><hopsangui><coordinates><coordinate x="2540.0000" y="2478.0000"/><coordinate x="2660.0000" y="2478.0000"/><coordinate x="2660.0000" y="2195.0000"/><coordinate x="3620.0000" y="2195.0000"/><coordinate x="3620.0000" y="2380.0000"/><coordinate x="3680.0000" y="2380.0000"/></coordinates><geometries><geometry>vertical</geometry><geometry>horizontal</geometry><geometry>vertical</geometry><geometry>horizontal</geometry><geometry>vertical</geometry></geometries><style>solid</style></hopsangui></connect>
+      <connect startcomponent="rake_S_stuck_in" startport="out" endcomponent="rake_S" endport="stuck"><hopsangui><coordinates><coordinate x="3582.5000" y="2514.0000"/><coordinate x="3680.0000" y="2514.0000"/></coordinates><geometries><geometry>vertical</geometry></geometries><style>dashed</style></hopsangui></connect>
+      <connect startcomponent="rake_S_off_in" startport="out" endcomponent="rake_S" endport="off"><hopsangui><coordinates><coordinate x="3492.5000" y="2412.0000"/><coordinate x="3680.0000" y="2412.0000"/></coordinates><geometries><geometry>vertical</geometry></geometries><style>dashed</style></hopsangui></connect>
+      <connect startcomponent="rake_S_ref_in" startport="out" endcomponent="rake_S" endport="ref"><hopsangui><coordinates><coordinate x="3582.5000" y="2444.0000"/><coordinate x="3680.0000" y="2444.0000"/></coordinates><geometries><geometry>vertical</geometry></geometries><style>dashed</style></hopsangui></connect>
+      <connect startcomponent="rake_S_force_in" startport="out" endcomponent="rake_S" endport="force"><hopsangui><coordinates><coordinate x="3647.5000" y="2490.0000"/><coordinate x="3680.0000" y="2490.0000"/></coordinates><geometries><geometry>vertical</geometry></geometries><style>dashed</style></hopsangui></connect>
+      <connect startcomponent="rake_S" startport="x" endcomponent="out_rake_S_x" endport="in"><hopsangui><coordinates><coordinate x="3840.0000" y="2353.3333"/><coordinate x="3887.5000" y="2353.3333"/></coordinates><geometries><geometry>vertical</geometry></geometries><style>dashed</style></hopsangui></connect>
+      <connect startcomponent="rake_S" startport="p_in" endcomponent="out_rake_S_p_in" endport="in"><hopsangui><coordinates><coordinate x="3840.0000" y="2386.6667"/><coordinate x="3982.5000" y="2386.6667"/></coordinates><geometries><geometry>vertical</geometry></geometries><style>dashed</style></hopsangui></connect>
+      <connect startcomponent="rake_S" startport="pA" endcomponent="out_rake_S_pA" endport="in"><hopsangui><coordinates><coordinate x="3840.0000" y="2420.0000"/><coordinate x="4077.5000" y="2420.0000"/></coordinates><geometries><geometry>vertical</geometry></geometries><style>dashed</style></hopsangui></connect>
+      <connect startcomponent="rake_S" startport="pB" endcomponent="out_rake_S_pB" endport="in"><hopsangui><coordinates><coordinate x="3840.0000" y="2453.3333"/><coordinate x="3887.5000" y="2453.3333"/></coordinates><geometries><geometry>vertical</geometry></geometries><style>dashed</style></hopsangui></connect>
+      <connect startcomponent="rake_S" startport="q" endcomponent="out_rake_S_q" endport="in"><hopsangui><coordinates><coordinate x="3840.0000" y="2486.6667"/><coordinate x="3982.5000" y="2486.6667"/></coordinates><geometries><geometry>vertical</geometry></geometries><style>dashed</style></hopsangui></connect>
       <connect startcomponent="P_junction" startport="P1" endcomponent="yaw_P" endport="P"><hopsangui><coordinates><coordinate x="2540.0000" y="2392.0000"/><coordinate x="2620.0000" y="2392.0000"/><coordinate x="2620.0000" y="2764.0000"/><coordinate x="2920.0000" y="2764.0000"/></coordinates><geometries><geometry>vertical</geometry><geometry>horizontal</geometry><geometry>vertical</geometry></geometries><style>solid</style></hopsangui></connect>
       <connect startcomponent="T_junction" startport="P1" endcomponent="yaw_P" endport="T"><hopsangui><coordinates><coordinate x="2540.0000" y="2478.0000"/><coordinate x="2660.0000" y="2478.0000"/><coordinate x="2660.0000" y="2800.0000"/><coordinate x="2920.0000" y="2800.0000"/></coordinates><geometries><geometry>vertical</geometry><geometry>horizontal</geometry><geometry>vertical</geometry></geometries><style>solid</style></hopsangui></connect>
-      <connect startcomponent="P_junction" startport="P1" endcomponent="yaw_P" endport="D"><hopsangui><coordinates><coordinate x="2540.0000" y="2392.0000"/><coordinate x="2640.0000" y="2392.0000"/><coordinate x="2640.0000" y="2822.0000"/><coordinate x="2920.0000" y="2822.0000"/></coordinates><geometries><geometry>vertical</geometry><geometry>horizontal</geometry><geometry>vertical</geometry></geometries><style>solid</style></hopsangui></connect>
       <connect startcomponent="yaw_P_stuck_in" startport="out" endcomponent="yaw_P" endport="stuck"><hopsangui><coordinates><coordinate x="2822.5000" y="2934.0000"/><coordinate x="2920.0000" y="2934.0000"/></coordinates><geometries><geometry>vertical</geometry></geometries><style>dashed</style></hopsangui></connect>
+      <connect startcomponent="yaw_P_off_in" startport="out" endcomponent="yaw_P" endport="off"><hopsangui><coordinates><coordinate x="2732.5000" y="2832.0000"/><coordinate x="2920.0000" y="2832.0000"/></coordinates><geometries><geometry>vertical</geometry></geometries><style>dashed</style></hopsangui></connect>
       <connect startcomponent="yaw_P_ref_in" startport="out" endcomponent="yaw_P" endport="ref"><hopsangui><coordinates><coordinate x="2822.5000" y="2864.0000"/><coordinate x="2920.0000" y="2864.0000"/></coordinates><geometries><geometry>vertical</geometry></geometries><style>dashed</style></hopsangui></connect>
       <connect startcomponent="yaw_P_force_in" startport="out" endcomponent="yaw_P" endport="force"><hopsangui><coordinates><coordinate x="2887.5000" y="2910.0000"/><coordinate x="2920.0000" y="2910.0000"/></coordinates><geometries><geometry>vertical</geometry></geometries><style>dashed</style></hopsangui></connect>
       <connect startcomponent="yaw_P" startport="x" endcomponent="out_yaw_P_x" endport="in"><hopsangui><coordinates><coordinate x="3080.0000" y="2773.3333"/><coordinate x="3127.5000" y="2773.3333"/></coordinates><geometries><geometry>vertical</geometry></geometries><style>dashed</style></hopsangui></connect>
@@ -471,17 +461,17 @@
       <connect startcomponent="yaw_P" startport="pA" endcomponent="out_yaw_P_pA" endport="in"><hopsangui><coordinates><coordinate x="3080.0000" y="2840.0000"/><coordinate x="3317.5000" y="2840.0000"/></coordinates><geometries><geometry>vertical</geometry></geometries><style>dashed</style></hopsangui></connect>
       <connect startcomponent="yaw_P" startport="pB" endcomponent="out_yaw_P_pB" endport="in"><hopsangui><coordinates><coordinate x="3080.0000" y="2873.3333"/><coordinate x="3127.5000" y="2873.3333"/></coordinates><geometries><geometry>vertical</geometry></geometries><style>dashed</style></hopsangui></connect>
       <connect startcomponent="yaw_P" startport="q" endcomponent="out_yaw_P_q" endport="in"><hopsangui><coordinates><coordinate x="3080.0000" y="2906.6667"/><coordinate x="3222.5000" y="2906.6667"/></coordinates><geometries><geometry>vertical</geometry></geometries><style>dashed</style></hopsangui></connect>
-      <connect startcomponent="P_junction" startport="P1" endcomponent="yaw_S" endport="P"><hopsangui><coordinates><coordinate x="2540.0000" y="2392.0000"/><coordinate x="2620.0000" y="2392.0000"/><coordinate x="2620.0000" y="2590.0000"/><coordinate x="3560.0000" y="2590.0000"/><coordinate x="3560.0000" y="2764.0000"/><coordinate x="3600.0000" y="2764.0000"/></coordinates><geometries><geometry>vertical</geometry><geometry>horizontal</geometry><geometry>vertical</geometry><geometry>horizontal</geometry><geometry>vertical</geometry></geometries><style>solid</style></hopsangui></connect>
-      <connect startcomponent="T_junction" startport="P1" endcomponent="yaw_S" endport="T"><hopsangui><coordinates><coordinate x="2540.0000" y="2478.0000"/><coordinate x="2660.0000" y="2478.0000"/><coordinate x="2660.0000" y="2615.0000"/><coordinate x="3540.0000" y="2615.0000"/><coordinate x="3540.0000" y="2800.0000"/><coordinate x="3600.0000" y="2800.0000"/></coordinates><geometries><geometry>vertical</geometry><geometry>horizontal</geometry><geometry>vertical</geometry><geometry>horizontal</geometry><geometry>vertical</geometry></geometries><style>solid</style></hopsangui></connect>
-      <connect startcomponent="P_junction" startport="P1" endcomponent="yaw_S" endport="D"><hopsangui><coordinates><coordinate x="2540.0000" y="2392.0000"/><coordinate x="2640.0000" y="2392.0000"/><coordinate x="2640.0000" y="2565.0000"/><coordinate x="3580.0000" y="2565.0000"/><coordinate x="3580.0000" y="2822.0000"/><coordinate x="3600.0000" y="2822.0000"/></coordinates><geometries><geometry>vertical</geometry><geometry>horizontal</geometry><geometry>vertical</geometry><geometry>horizontal</geometry><geometry>vertical</geometry></geometries><style>solid</style></hopsangui></connect>
-      <connect startcomponent="yaw_S_stuck_in" startport="out" endcomponent="yaw_S" endport="stuck"><hopsangui><coordinates><coordinate x="3502.5000" y="2934.0000"/><coordinate x="3600.0000" y="2934.0000"/></coordinates><geometries><geometry>vertical</geometry></geometries><style>dashed</style></hopsangui></connect>
-      <connect startcomponent="yaw_S_ref_in" startport="out" endcomponent="yaw_S" endport="ref"><hopsangui><coordinates><coordinate x="3502.5000" y="2864.0000"/><coordinate x="3600.0000" y="2864.0000"/></coordinates><geometries><geometry>vertical</geometry></geometries><style>dashed</style></hopsangui></connect>
-      <connect startcomponent="yaw_S_force_in" startport="out" endcomponent="yaw_S" endport="force"><hopsangui><coordinates><coordinate x="3567.5000" y="2910.0000"/><coordinate x="3600.0000" y="2910.0000"/></coordinates><geometries><geometry>vertical</geometry></geometries><style>dashed</style></hopsangui></connect>
-      <connect startcomponent="yaw_S" startport="x" endcomponent="out_yaw_S_x" endport="in"><hopsangui><coordinates><coordinate x="3760.0000" y="2773.3333"/><coordinate x="3807.5000" y="2773.3333"/></coordinates><geometries><geometry>vertical</geometry></geometries><style>dashed</style></hopsangui></connect>
-      <connect startcomponent="yaw_S" startport="p_in" endcomponent="out_yaw_S_p_in" endport="in"><hopsangui><coordinates><coordinate x="3760.0000" y="2806.6667"/><coordinate x="3902.5000" y="2806.6667"/></coordinates><geometries><geometry>vertical</geometry></geometries><style>dashed</style></hopsangui></connect>
-      <connect startcomponent="yaw_S" startport="pA" endcomponent="out_yaw_S_pA" endport="in"><hopsangui><coordinates><coordinate x="3760.0000" y="2840.0000"/><coordinate x="3997.5000" y="2840.0000"/></coordinates><geometries><geometry>vertical</geometry></geometries><style>dashed</style></hopsangui></connect>
-      <connect startcomponent="yaw_S" startport="pB" endcomponent="out_yaw_S_pB" endport="in"><hopsangui><coordinates><coordinate x="3760.0000" y="2873.3333"/><coordinate x="3807.5000" y="2873.3333"/></coordinates><geometries><geometry>vertical</geometry></geometries><style>dashed</style></hopsangui></connect>
-      <connect startcomponent="yaw_S" startport="q" endcomponent="out_yaw_S_q" endport="in"><hopsangui><coordinates><coordinate x="3760.0000" y="2906.6667"/><coordinate x="3902.5000" y="2906.6667"/></coordinates><geometries><geometry>vertical</geometry></geometries><style>dashed</style></hopsangui></connect>
+      <connect startcomponent="P_junction" startport="P1" endcomponent="yaw_S" endport="P"><hopsangui><coordinates><coordinate x="2540.0000" y="2392.0000"/><coordinate x="2620.0000" y="2392.0000"/><coordinate x="2620.0000" y="2590.0000"/><coordinate x="3640.0000" y="2590.0000"/><coordinate x="3640.0000" y="2764.0000"/><coordinate x="3680.0000" y="2764.0000"/></coordinates><geometries><geometry>vertical</geometry><geometry>horizontal</geometry><geometry>vertical</geometry><geometry>horizontal</geometry><geometry>vertical</geometry></geometries><style>solid</style></hopsangui></connect>
+      <connect startcomponent="T_junction" startport="P1" endcomponent="yaw_S" endport="T"><hopsangui><coordinates><coordinate x="2540.0000" y="2478.0000"/><coordinate x="2660.0000" y="2478.0000"/><coordinate x="2660.0000" y="2615.0000"/><coordinate x="3620.0000" y="2615.0000"/><coordinate x="3620.0000" y="2800.0000"/><coordinate x="3680.0000" y="2800.0000"/></coordinates><geometries><geometry>vertical</geometry><geometry>horizontal</geometry><geometry>vertical</geometry><geometry>horizontal</geometry><geometry>vertical</geometry></geometries><style>solid</style></hopsangui></connect>
+      <connect startcomponent="yaw_S_stuck_in" startport="out" endcomponent="yaw_S" endport="stuck"><hopsangui><coordinates><coordinate x="3582.5000" y="2934.0000"/><coordinate x="3680.0000" y="2934.0000"/></coordinates><geometries><geometry>vertical</geometry></geometries><style>dashed</style></hopsangui></connect>
+      <connect startcomponent="yaw_S_off_in" startport="out" endcomponent="yaw_S" endport="off"><hopsangui><coordinates><coordinate x="3492.5000" y="2832.0000"/><coordinate x="3680.0000" y="2832.0000"/></coordinates><geometries><geometry>vertical</geometry></geometries><style>dashed</style></hopsangui></connect>
+      <connect startcomponent="yaw_S_ref_in" startport="out" endcomponent="yaw_S" endport="ref"><hopsangui><coordinates><coordinate x="3582.5000" y="2864.0000"/><coordinate x="3680.0000" y="2864.0000"/></coordinates><geometries><geometry>vertical</geometry></geometries><style>dashed</style></hopsangui></connect>
+      <connect startcomponent="yaw_S_force_in" startport="out" endcomponent="yaw_S" endport="force"><hopsangui><coordinates><coordinate x="3647.5000" y="2910.0000"/><coordinate x="3680.0000" y="2910.0000"/></coordinates><geometries><geometry>vertical</geometry></geometries><style>dashed</style></hopsangui></connect>
+      <connect startcomponent="yaw_S" startport="x" endcomponent="out_yaw_S_x" endport="in"><hopsangui><coordinates><coordinate x="3840.0000" y="2773.3333"/><coordinate x="3887.5000" y="2773.3333"/></coordinates><geometries><geometry>vertical</geometry></geometries><style>dashed</style></hopsangui></connect>
+      <connect startcomponent="yaw_S" startport="p_in" endcomponent="out_yaw_S_p_in" endport="in"><hopsangui><coordinates><coordinate x="3840.0000" y="2806.6667"/><coordinate x="3982.5000" y="2806.6667"/></coordinates><geometries><geometry>vertical</geometry></geometries><style>dashed</style></hopsangui></connect>
+      <connect startcomponent="yaw_S" startport="pA" endcomponent="out_yaw_S_pA" endport="in"><hopsangui><coordinates><coordinate x="3840.0000" y="2840.0000"/><coordinate x="4077.5000" y="2840.0000"/></coordinates><geometries><geometry>vertical</geometry></geometries><style>dashed</style></hopsangui></connect>
+      <connect startcomponent="yaw_S" startport="pB" endcomponent="out_yaw_S_pB" endport="in"><hopsangui><coordinates><coordinate x="3840.0000" y="2873.3333"/><coordinate x="3887.5000" y="2873.3333"/></coordinates><geometries><geometry>vertical</geometry></geometries><style>dashed</style></hopsangui></connect>
+      <connect startcomponent="yaw_S" startport="q" endcomponent="out_yaw_S_q" endport="in"><hopsangui><coordinates><coordinate x="3840.0000" y="2906.6667"/><coordinate x="3982.5000" y="2906.6667"/></coordinates><geometries><geometry>vertical</geometry></geometries><style>dashed</style></hopsangui></connect>
       <connect startcomponent="Supply" startport="p_pump" endcomponent="out_p_pump" endport="in"><hopsangui><coordinates><coordinate x="1528.3333" y="2490.0000"/><coordinate x="1528.3333" y="2537.5000"/></coordinates><geometries><geometry>horizontal</geometry></geometries><style>dashed</style></hopsangui></connect>
       <connect startcomponent="Supply" startport="p_acc" endcomponent="out_p_acc" endport="in"><hopsangui><coordinates><coordinate x="1596.6667" y="2490.0000"/><coordinate x="1596.6667" y="2587.5000"/></coordinates><geometries><geometry>horizontal</geometry></geometries><style>dashed</style></hopsangui></connect>
       <connect startcomponent="Supply" startport="p_junction" endcomponent="out_p_junction" endport="in"><hopsangui><coordinates><coordinate x="1665.0000" y="2490.0000"/><coordinate x="1665.0000" y="2537.5000"/></coordinates><geometries><geometry>horizontal</geometry></geometries><style>dashed</style></hopsangui></connect>

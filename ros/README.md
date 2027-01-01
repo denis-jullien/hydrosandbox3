@@ -268,9 +268,9 @@ the sensors and the reader: the controller does not know of it (failure events d
 - The modes of a flap, a joint and a moving panel: `hold` (it stays where it is), `low` and `high` (it
   goes to the end of its travel at the speed of its actuator). A propeller: `hold`, `off` (not driven),
   `high`. A sensor: `silent` (no samples), `frozen` (the last value again, with new times).
-  The hydraulics of the POC (`vessels/poc/plant_hydraulic.py`) add `safety_valve` (`open`), `pump` (`off`),
-  and `valve_low` and `valve_high` of each flap, rake and yaw. To fly a loss of the electrical power, call
-  `safety_valve` `open` and then `off` for each propeller.
+  The hydraulics of the POC (`vessels/poc/plant_hydraulic.py`) add `<thing>_enable` (`off`) and `valve_low`
+  and `valve_high` of each flap, rake and yaw, and `pump` (`off`). To fly a loss of the electrical power, call
+  `off` for the six enables and for each propeller.
 - A run file can plan failures: `Run(..., failures=((10.0, hs.plant.Failure("flap_port", "hold")),))`. One that
   cannot start at its time gives the note "failure refused: <name> <mode>: <reason>" on
   `/diagnostics`, one time.

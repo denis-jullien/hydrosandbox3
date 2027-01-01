@@ -2,6 +2,7 @@
 
 import importlib.util
 import json
+import math
 from pathlib import Path
 from typing import Any
 
@@ -75,17 +76,35 @@ def test_an_impact_of_some_steps_counts(script: Any, tmp_path: Path, capsys: Any
     assert line(script, rows, tmp_path, capsys)[3:5] == ["0.50, 0.00", "above 2"]
 
 
-def test_the_cases_of_the_safe_state(script):
-    """The engines and the safety valve follow a stuck servo valve after 0.2 s."""
+def test_a_fault_of_a_flap_or_a_rake_stops_the_four_lift_valves_and_the_engines(script):
     case = script.SAFE_CASES["flap_port-valve_high-safe"]
     assert script.starts(case) == [
-        (10.0, ("flap_port", "valve_high")), (10.2, ("safety_valve", "open")),
+        (10.0, ("flap_port", "valve_high")),
+        *((10.2, (f"{name}_enable", "off"))
+          for name in ("flap_port", "flap_stbd", "rake_port", "rake_stbd")),
         (10.2, ("prop_port", "off")), (10.2, ("prop_stbd", "off"))]
     assert script.short(case) == "flap_port-valve_high-safe"
+    # A valve that has lost its own enable is not asked again.
+    assert [one for _, one in script.starts(script.SAFE_CASES["rake_stbd-no_enable-safe"])] == [
+        ("rake_stbd_enable", "off"), ("flap_port_enable", "off"), ("flap_stbd_enable", "off"),
+        ("rake_port_enable", "off"), ("prop_port", "off"), ("prop_stbd", "off")]
+
+
+def test_a_fault_of_a_yaw_stops_only_its_valve_and_the_flight_continues(script):
+    assert script.starts(script.SAFE_CASES["yaw_port-valve_low-safe"]) == [
+        (10.0, ("yaw_port", "valve_low")), (10.2, ("yaw_port_enable", "off"))]
+    assert script.starts(script.SAFE_CASES["yaw_port-no_enable-safe"]) == [
+        (10.0, ("yaw_port_enable", "off"))]
+
+
+def test_the_other_cases_of_the_safe_state(script):
     assert script.starts("none") == []
     assert script.starts("imu:silent") == [(10.0, ("imu", "silent"))]
-    assert script.starts(script.SAFE_CASES["yaw_port-valve_low-safe"])[0] == (
-        10.0, ("yaw_port", "valve_low"))
+    power = script.starts(script.SAFE_CASES["power"])
+    assert len(power) == 8 and {time_s for time_s, _ in power} == {10.0}
+    first, *low = script.starts(script.SAFE_CASES["pump-off-safe"])
+    assert first == (10.0, ("pump", "off"))
+    assert len(low) == 8 and all(math.isinf(time_s) for time_s, _ in low)
     names = [script.short(one) for one in script.SAFE["straight"]]
-    assert len(set(names)) == len(names) == 10
+    assert len(set(names)) == len(names) == 12
     assert not any("stbd" in name for name in names)

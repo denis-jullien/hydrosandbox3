@@ -165,7 +165,13 @@ def test_the_six_links(run: Run, monkeypatch: pytest.MonkeyPatch):
     # +1 is P to A: the rod extends, which is - flap and + rake.
     assert {(name, mode): (one.input, one.value)
             for name, modes in failures.items() for mode, one in modes.items()} == {
-        ("safety_valve", "open"): ("safety_open_in", 1.0), ("pump", "off"): ("pump_off_in", 1.0),
+        ("pump", "off"): ("pump_off_in", 1.0),
+        ("flap_port_enable", "off"): ("flap_P_off_in", 1.0),
+        ("flap_stbd_enable", "off"): ("flap_S_off_in", 1.0),
+        ("rake_port_enable", "off"): ("rake_P_off_in", 1.0),
+        ("rake_stbd_enable", "off"): ("rake_S_off_in", 1.0),
+        ("yaw_port_enable", "off"): ("yaw_P_off_in", 1.0),
+        ("yaw_stbd_enable", "off"): ("yaw_S_off_in", 1.0),
         ("flap_port", "valve_low"): ("flap_P_stuck_in", 1.0),
         ("flap_port", "valve_high"): ("flap_P_stuck_in", -1.0),
         ("flap_stbd", "valve_low"): ("flap_S_stuck_in", 1.0),
@@ -246,21 +252,21 @@ def test_the_run_with_sensors_reads_the_water_below_its_six_radars_and_the_attit
     assert last["imu"].value.vel_body_ms[0] == pytest.approx(12.86, abs=0.2)
 
 
-def test_with_no_power_the_water_moves_the_two_flaps_to_their_low_ends(
+def test_with_no_enable_the_flaps_go_to_their_low_ends_and_the_yaws_stay(
         plant: Plant, run: Run) -> None:
-    """The safety valve opens in flight (hydraulic safe state design, 2027-01-01): the loads of the
-    craft, and not the commands, move the surfaces. The end: -9 deg, the low limit of the craft
-    file. The flaps go together, so the boat does not roll. The rakes start toward their low end;
-    their load can change its sign later (`docs/validation/safe_state.md`), so their end is not
-    judged."""
+    """The six servo valves lose their enable in flight (hydraulic safe state design, 2027-01-01,
+    section 11): their springs, and not the commands, set the spools. The end of the flaps: -9 deg,
+    the low limit of the craft file. The flaps go together, so the boat does not roll."""
     _fly(plant, run, 4)
     before = plant.record
-    assert plant.fail("safety_valve", "open") is None
-    records = _fly_on(plant, run, 120)   # 1.5 s
+    for name in DRIVEN:
+        assert plant.fail(f"{name}_enable", "off") is None
+    records = _fly_on(plant, run, 160)   # 2 s
     for side in ("port", "stbd"):
         assert all(_degrees(r, f"flap_{side}") == pytest.approx(-9.0, abs=0.1)
-                   for r in records[80:])
-        assert _degrees(records[24], f"rake_{side}") < _degrees(before, f"rake_{side}") - 0.5
+                   for r in records[140:])
+        assert _degrees(records[-1], f"rake_{side}") < _degrees(before, f"rake_{side}") - 1.0
+        assert abs(_degrees(records[-1], f"yaw_{side}") - _degrees(before, f"yaw_{side}")) < 1.0
     apart = [abs(_degrees(r, "flap_port") - _degrees(r, "flap_stbd")) for r in records]
     assert max(apart) < 0.5
     w, x, y, z = records[-1].truth.quaternion_wxyz
