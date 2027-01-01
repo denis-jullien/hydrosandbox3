@@ -231,9 +231,9 @@ At that pressure the accumulator is almost empty, so a yaw with an active valve 
   yaws by 1.5 deg at most in 15 s, and with the two yaws fixed 3 deg off the largest value is 0.27 g. So there is no
   accumulator for the yaws.
 - **Cost of the yaw restrictor.** From the end of its travel at 35 deg a yaw is back at 0 deg (0.1 deg) after 1.97 s; the shaped
-  reference alone takes 1.70 s. From -35 deg it is 1.71 s. Two cases of
-  `tests/vessels/test_poc_actuator_loop.py::test_the_rod_comes_back_from_a_reference_outside_the_travel` (yaw) fail for this
-  reason. Their limit is not changed: Denis decides.
+  reference alone takes 1.70 s. From -35 deg it is 1.71 s. Denis accepted this on
+  2027-01-01: the limit of the yaw in
+  `tests/vessels/test_poc_actuator_loop.py::test_the_rod_comes_back_from_a_reference_outside_the_travel` is 2.0 s.
 
 **To confirm with Moog before the order:** the enable version (proposal: L, motor without current, spool position on pin 11;
 it needs the 11-pole connector) together with CANopen and these spring positions; that the valve does not start again by

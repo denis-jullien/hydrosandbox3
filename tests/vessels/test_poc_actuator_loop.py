@@ -128,7 +128,9 @@ def test_the_rod_comes_back_from_a_reference_outside_the_travel(thing, outside_d
     #
     # The accepted time is that of the shaped reference alone, from the end of the travel to 0.1 deg
     # from 0 deg: the travel at `v_max`, then the lag `t_ref`. Nothing is added for the rod: the
-    # speed feedforward keeps it with the shaped reference.
+    # speed feedforward keeps it with the shaped reference. The yaw is the exception: the restrictor
+    # in its return line makes it slower (1.97 s from +35 deg, the reference 1.70 s), and its limit
+    # is 2.0 s (Denis, 2027-01-01).
     kind = thing.partition("_")[0]
     link = next(link for link in SIX if link.thing == thing)
     middle_m, v_max, t_ref_s = link.rod_m(0.0), V_MAX_M_S[kind], 1e-3 * T_REF_MS
@@ -136,6 +138,8 @@ def test_the_rod_comes_back_from_a_reference_outside_the_travel(thing, outside_d
     travel_m = abs(end_m - middle_m)
     near_m = abs(link.rod_m(math.radians(0.1)) - middle_m)
     back_s = travel_m / v_max + t_ref_s * (math.log(v_max * t_ref_s / near_m) - 1.0)
+    if kind == "yaw":
+        back_s = 2.0
     load = LOADS_NM[kind]
     held = round(4.0 / EXCHANGE_S)
     angles = moved_deg(thing, [(4.0, outside_deg, load), (back_s, 0.0, load)], _six(LOADS_NM))
