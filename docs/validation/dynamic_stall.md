@@ -50,8 +50,10 @@ each strip, with the constants of `dossantos2021a` (NACA 0012) for these Mach nu
 | Time of the vortex over the chord, half chords | `dossantos2021a` | 4.5 | 4.5 |
 | Decay of the vortex lift, half chords | `boutet2020` eq. 2.41, 2.42, table 2.3 | 6 | 6 |
 
-The value 6 is a choice: `boutet2020` gives 4 and 8.8. The composition of the two papers and the
-use of the lattice lift as the input have no source. The equations are not the full model of either
+The value 6 is a choice: `boutet2020` gives 4 and 8.8. `dossantos2019` joins a stall lag to a vortex
+lattice on this same wing: the lag reads the lift of each strip of the lattice, and the stall part is
+added after the solve. The trial here puts the stall part in the solve, as part B does. That step,
+and the composition of the equations of two papers, have no source. The equations are not the full model of either
 paper. The vortex lift goes into the circulation of the strip, which is also a choice.
 
 The form of the model was chosen with the 13 +- 4 deg data in view. The 15 +- 4 deg data were read
@@ -87,10 +89,8 @@ Misses of the lag model that stay:
 
 - Water, our sections, a flap, a free surface, ventilation or cavitation with this model.
 - Drag and pitching moment in dynamic stall. The constants are for NACA 0012 in air.
-- How often a foil of our boats goes past stall, and the cost on the GPU. Found in the saved text
-  records: two POC flights, both in waves with the oil pressure lost. The starboard elevator got a
-  lift coefficient of -1.47 and -1.48, and its section table ends at -1.24 and -1.23. The saved
-  crash-landing runs keep no stall messages, so they say nothing.
+- How often a foil of our boats goes past stall, and the cost on the GPU: measured in
+  `docs/superpowers/specs/2027-01-01-stall-delay-design.md`, section 2.
 
 Records (scratch, not kept for ever): `~/claude-scratch/2027-01-01/piziali/` (`dyn.py`, `wing.py`,
 `walls.py`, `readdyn*.py`, `score*.txt`, `sum.py`).
