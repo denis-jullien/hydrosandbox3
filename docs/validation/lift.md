@@ -185,6 +185,8 @@ No case runs in this part. Part B is shown in attached flow only. Past the attac
 
 With `omega` 1 past stall (a test wing of aspect ratio 8 at 14 deg, a section table with a negative lift slope above its knee, a march on the reference engine): the march residual moves between 0.04 and 0.6 and does not converge. Source: `~/claude-scratch/2026-12-08/lift/sdd/task-6-report.md, concern 7 (scratch run records, not kept for ever; the values are in this record)`; command: none kept: a probe of task 6 of the plan, not a test of the repository.
 
+Dated note, 2027-01-01: this holds for that wing and table only. The wing of `docs/validation/dynamic_stall.md` (aspect ratio 10, 32 strips) settles at each steady angle from 2 to 20 deg; a pitching wing does not converge past stall.
+
 The coupled runs of this record stay in attached flow: C7 has 0 stall lines in 5 flights (3600 steps) and 2 trims; C9 has 0 stall lines in its coupled rows (15 tripped, 15 free). The count is of the lines of the record that hold a stall text of `DragCheck`. So the rule of design 6.3 (`omega` 0.1 to 0.3, measured past stall) is not measured: a decision for Denis (design 9.5, item 4).
 
 ## Part B past the flap axis of a table (ruling R22)

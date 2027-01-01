@@ -1615,6 +1615,10 @@ def _stall_section(record: dict[str, Any]) -> list[str]:
          + ("converges" if probe["converged"] else "does not converge")
          + f". Source: `{probe['source']}`; command: {probe['command']}."),
         "",
+        ("Dated note, 2027-01-01: this holds for that wing and table only. The wing of "
+         "`docs/validation/dynamic_stall.md` (aspect ratio 10, 32 strips) settles at each steady "
+         "angle from 2 to 20 deg; a pitching wing does not converge past stall."),
+        "",
         ("The coupled runs of this record "
          + ("stay in attached flow" if attached else "do not all stay in attached flow")
          + f": C7 has {c7_lines} stall lines "
