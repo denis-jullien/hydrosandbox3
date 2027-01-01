@@ -223,13 +223,13 @@ At that pressure the accumulator is almost empty, so a yaw with an active valve 
 - With no pressure and no reaction, the flaps move by 0.7 deg in one minute. So the boat flies with no control and the
   crew does not see it at once: the action on the pressure is necessary.
 
-- **With no pressure the yaws do not stay held (open).** The supply pressure keeps the two chambers of a yaw full through the
-  leakage of its valve. With no pressure they empty, and the yaw gets a free play. Bench, a load that changes its sign
-  one time a second: after 8 s, -0.6 to 1.0 deg with 1 kN m and -1.5 to 2.2 deg with 3 kN m; with pressure and
-  3 kN m it stays between 0 and 0.7 deg. Flights, pump off and the six valves off below 200 bar, `mpc`: 0.20 g
-  straight; in the turn and in the 1 m sea the yaws hold for about 4 s, then they go loose, up to 35 deg, with 1.4 and 1.5 g
-  while the boat is still above 7.7 m/s. A part of this motion can be the false oscillation of section 10. So the circuit
-  is not sufficient for a loss of the oil pressure.
+- **With no pressure the yaws get a free play (accepted).** The supply pressure keeps the two chambers of a yaw full through
+  the leakage of its valve. With no pressure they empty slowly. Bench, a load that changes its sign one time a second:
+  after 8 s, -0.6 to 1.0 deg with 1 kN m and -1.5 to 2.2 deg with 3 kN m; with pressure and 3 kN m, 0 to 0.7 deg. Denis,
+  2027-01-01: "in case of pressure loss we would land right , does the leak really matter?". The flights agree
+  (`docs/validation/safe_state.md`, section 4): the boat is on its hulls 1 s after the valves are off, the true loads move the
+  yaws by 1.5 deg at most in 15 s, and with the two yaws fixed 3 deg off the largest value is 0.27 g. So there is no
+  accumulator for the yaws.
 - **Cost of the yaw restrictor.** From the end of its travel at 35 deg a yaw is back at 0 deg (0.1 deg) after 1.97 s; the shaped
   reference alone takes 1.70 s. From -35 deg it is 1.71 s. Two cases of
   `tests/vessels/test_poc_actuator_loop.py::test_the_rod_comes_back_from_a_reference_outside_the_travel` (yaw) fail for this
