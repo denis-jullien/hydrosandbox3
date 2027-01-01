@@ -171,4 +171,5 @@ def solve(p: hs.Params) -> hs.Solve:
         # 4 m/s (martinezbarbera2025 Table B2, free_surface.py:446-460).
         reference_speed_ms=4.0,
         speed_range_ms=(3.0, 5.0),     # a round range about the tank speeds (the typed kitefoil)
+        lift="coupled",  # the lift stalls with the section table
         tables="kept")                 # the drag tables of the store

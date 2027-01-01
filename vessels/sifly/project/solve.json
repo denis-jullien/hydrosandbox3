@@ -6,6 +6,7 @@
  "format": 1,
  "free_surface": "wave",
  "free_wake_m": 0.0,
+ "lift": "coupled",
  "parts": null,
  "reference_speed_ms": 6.0,
  "speed_range_ms": [

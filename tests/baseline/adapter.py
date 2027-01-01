@@ -291,8 +291,9 @@ def layout_signals(craft: Craft, lay: Layout) -> dict[str, tuple[str, ...]]:
 class Captive(NamedTuple):
     """The fields of a captive solve that the baseline records (`simulator.CaptiveSolve` of
     before part B of the lift corrections). The fields of part B (`lift_incidence`,
-    `lift_residual`) are not recorded: no craft of the baseline uses `lift="coupled"`, so they
-    are zeros and 0.0, and a new key would change the key list of each craft."""
+    `lift_residual`) are not recorded: the baseline reads the lift tables with the default of
+    `Solve.lift` (`strip_lift_of`), also for a craft file with `lift="coupled"`, so they are
+    zeros and 0.0, and a new key would change the key list of each craft."""
 
     geometry: Geometry
     gamma: NDArray[np.float64]

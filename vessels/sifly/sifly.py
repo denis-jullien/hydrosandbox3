@@ -261,6 +261,7 @@ def solve(p: hs.Params) -> hs.Solve:
             speed_range_ms=(1.0, 11.2),
             step_ratio_limits=(0.15, 2.0),  # at 1 m/s the step is fine for the lattice: 0.150
             straight_wake_below_ms=1.0,     # no source; check T2 of the take-off design
+            lift="coupled",  # the lift stalls with the section table
             tables="kept")
     if band == 1:
         # T2: 20 steps for each controller period of 50 ms.
@@ -268,6 +269,7 @@ def solve(p: hs.Params) -> hs.Solve:
             dt_s=0.0025,                    # no source; step_ratio gate, design section 5.9
             reference_speed_ms=8.0,         # no source; step_ratio gate, design section 5.9
             speed_range_ms=(4.2, 15.0),     # no source; step_ratio gate, design section 5.9
+            lift="coupled",  # the lift stalls with the section table
             tables="kept",                  # the drag tables of the store
         ).with_part("main_foil", chordwise=6)  # the step_ratio gate at 4.2 m/s, design 5.9
     # T1: 10 steps for each controller period of 50 ms. Above 11.2 m/s the step health line
@@ -276,4 +278,5 @@ def solve(p: hs.Params) -> hs.Solve:
         dt_s=0.005,                         # no source; step_ratio gate, design section 5.9
         reference_speed_ms=6.0,             # no source; step_ratio gate, design section 5.9
         speed_range_ms=(4.0, 11.2),         # no source; step_ratio gate, design section 5.9
+        lift="coupled",  # the lift stalls with the section table
         tables="kept")                      # the drag tables of the store

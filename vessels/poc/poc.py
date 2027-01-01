@@ -194,6 +194,7 @@ def solve(p: hs.Params) -> hs.Solve:
             speed_range_ms=(2.0, 35 * KNOT_MS),
             step_ratio_limits=(0.1, 3.5),  # at 2 m/s the step is fine for the lattice; 3.5: below
             straight_wake_below_ms=2.0,    # no source: 1 m/s of the MiniPOC on the scale of the POC
+            lift="coupled",  # the lift stalls with the section table
             tables="kept")
     else:
         settings = hs.Solve(
@@ -204,6 +205,7 @@ def solve(p: hs.Params) -> hs.Solve:
             reference_speed_ms=25 * KNOT_MS,
             speed_range_ms=(15 * KNOT_MS, 35 * KNOT_MS),
             step_ratio_limits=(0.5, 3.5),        # 3.5: below
+            lift="coupled",  # the lift stalls with the section table
             tables="kept")                       # the drag tables of the store
     # The chordwise counts that the rule of `Solve.part` gives at 10 ms. At 12.5 ms the rule gives
     # longer rings, and the step_ratio gate of the elevators fails at 15 kt (0.4986, limit 0.5).

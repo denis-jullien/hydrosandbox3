@@ -1604,8 +1604,8 @@ def _stall_section(record: dict[str, Any]) -> list[str]:
         "## Part B past stall: the limit (design 6.3)",
         "",
         ("No case runs in this part. Part B is shown in attached flow only. Past the attached "
-         "branch of a table the stall line of part B says that part B is not shown past stall "
-         "(no measured march) and that the lift there is not validated. Test of that line: "
+         "branch of a table the stall line of part B says that it is checked on one wing in "
+         "steady flow up to stall and that the lift past it is not validated. Test of that line: "
          f"`{record['stall']['test']}` (`pixi run pytest -q tests/solver/reference/"
          "test_lift_b.py`)."),
         "",

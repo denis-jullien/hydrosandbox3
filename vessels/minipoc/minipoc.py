@@ -159,6 +159,7 @@ def solve(p: hs.Params) -> hs.Solve:
             speed_range_ms=(1.0, 8.0),
             step_ratio_limits=(0.1, 2.0),  # at 1 m/s the step is fine for the lattice
             straight_wake_below_ms=1.0,    # no source; the value of the SiFly
+            lift="coupled",  # the lift stalls with the section table
             tables="kept")
     return hs.Solve(
         # 5 ms as the earlier typed MiniPOC. The step_ratio gate passes at 4.5 and 8 m/s
@@ -168,4 +169,5 @@ def solve(p: hs.Params) -> hs.Solve:
         # The speeds of the side-slope trims of the old plant (SIDE_SLOPE_SPEEDS,
         # surfaces.py:64-67).
         speed_range_ms=(4.5, 8.0),
+        lift="coupled",  # the lift stalls with the section table
         tables="kept")                 # the drag tables of the store

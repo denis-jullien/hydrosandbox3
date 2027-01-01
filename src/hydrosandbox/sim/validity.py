@@ -192,9 +192,9 @@ class DragCheck:
       the strip (`lift_tables.strip_attached_incidence`; the rule of `drag_tables.branch_of`,
       so the incidence range that the drag branch covers). The line says that the strip is past
       the stall incidence or the end of its table (a table that rises to its end has its limit
-      there), that the lift follows the table (lift coupling), that part B is not shown past
-      stall (no march past stall is measured, so the lift there is not validated: design 6.3,
-      B is valid for attached flow only) and that the drag is read on the attached branch. The
+      there), that the lift follows the table (lift coupling), that this is checked on one
+      wing in steady flow up to stall (`docs/validation/dynamic_stall.md`), so the lift past it
+      is not validated and has no stall delay, and that the drag is read on the attached branch. The
       two engines give the same text (this method). No source: no paper of the corpus gives a stall
       test for a time march with part B; the limit is the choice of R16, and the linear read
       of the limit incidences between the Reynolds and flap nodes and their mix with
@@ -362,8 +362,8 @@ class DragCheck:
                 f"{where}: effective incidence {np.rad2deg(event.value):.3g} deg is past the "
                 "stall incidence or the end of the section table, limit "
                 f"{np.rad2deg(event.limit):.3g} deg; the lift follows the table (lift coupling), "
-                "but part B is not shown past stall (no measured march): the lift there is not "
-                "validated; the drag is read on the attached branch"
+                "checked on one wing in steady flow up to stall: the lift past it is not validated "
+                "and has no stall delay; the drag is read on the attached branch"
             )
         if event.kind == "stall":
             no_stall = {

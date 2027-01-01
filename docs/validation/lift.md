@@ -181,7 +181,7 @@ With the `free` setting, C9 shows a difference of A against B in `cl` of +9.7 % 
 
 The run: commit 7181228 with the changes of the commit of this record (docs/validation/lift.json, docs/validation/lift.md, docs/validation/stage2a.md, scripts/validate_lift.py, scripts/validate_stage2a.py, tests/validation/data/grumman1965_64a309_flap.json, tests/validation/data/wadlin1955_ar10.json), 2026-12-08 16:03, GPU NVIDIA GeForce RTX 5060 Ti, 12712 MiB, load average 0.95.
 
-No case runs in this part. Part B is shown in attached flow only. Past the attached branch of a table the stall line of part B says that part B is not shown past stall (no measured march) and that the lift there is not validated. Test of that line: `tests/solver/reference/test_lift_b.py::test_coupled_stall_line_is_on_the_effective_incidence` (`pixi run pytest -q tests/solver/reference/test_lift_b.py`).
+No case runs in this part. Part B is shown in attached flow only. Past the attached branch of a table the stall line of part B says that it is checked on one wing in steady flow up to stall and that the lift past it is not validated. Test of that line: `tests/solver/reference/test_lift_b.py::test_coupled_stall_line_is_on_the_effective_incidence` (`pixi run pytest -q tests/solver/reference/test_lift_b.py`).
 
 With `omega` 1 past stall (a test wing of aspect ratio 8 at 14 deg, a section table with a negative lift slope above its knee, a march on the reference engine): the march residual moves between 0.04 and 0.6 and does not converge. Source: `~/claude-scratch/2026-12-08/lift/sdd/task-6-report.md, concern 7 (scratch run records, not kept for ever; the values are in this record)`; command: none kept: a probe of task 6 of the plan, not a test of the repository.
 

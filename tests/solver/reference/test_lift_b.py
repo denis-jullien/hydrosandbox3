@@ -378,10 +378,10 @@ def test_coupled_stall_line_is_on_the_effective_incidence():
     assert line.startswith("wing, strips ")
     assert ("is past the stall incidence or the end of the section table, limit 6 deg"
             in line)
-    # Spec 6.3: B is valid for attached flow only; the line says so past the branch.
-    assert line.endswith("the lift follows the table (lift coupling), but part B is not shown "
-                         "past stall (no measured march): the lift there is not validated; the "
-                         "drag is read on the attached branch")
+    # Spec 6.3: the line says what is checked (docs/validation/dynamic_stall.md) and what is not.
+    assert line.endswith("the lift follows the table (lift coupling), checked on one "
+                         "wing in steady flow up to stall: the lift past it is not validated and "
+                         "has no stall delay; the drag is read on the attached branch")
     with pytest.raises(ValueError, match="lift_incidence"):
         check.captive_lines(out.drag, np.zeros(0))
     counts = hs.PartMesh(chordwise=4, max_ring_aspect=4.0, tip_inset=0.0, least_strips=4)
