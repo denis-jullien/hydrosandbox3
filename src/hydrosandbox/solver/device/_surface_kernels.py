@@ -589,13 +589,12 @@ def ring_node64(corners: wp.array2d(dtype=wp.vec3d), first: int, n: int, nc: int
 @wp.func
 def snap_term(nodes: wp.array(dtype=wp.vec3d), eta: wp.array(dtype=wp.float64),
               corners64: wp.array2d(dtype=wp.vec3d), new_eta: wp.array(dtype=wp.float64),
-              first: int, base: int, line: int, n: int, nc: int, root: int, i: int, j: int,
-              point: int) -> wp.vec3d:
+              first: int, base: int, line: int, n: int, nc: int, root: int, i: int, j: int
+              ) -> wp.vec3d:
     """The part of the snap offset of station j that the ring node (i, j) of a laid-out strut
-    gets (`point` 0), or the corner (i, j) of the collocation rule (`point` 1)
-    (`reference.cut._snap_weights`, rule 2 of `reference.cut`): the snapped rest root ring node
-    less the quarter-chord shift of the rest root panel node, in fp64, times
-    `w(eta') - s w(eta'_top)` (`w(eta'_top)` on the root line for `point` 1)."""
+    gets (`reference.cut._snap_weights`, rule 2 of `reference.cut`): the snapped rest root ring
+    node less the quarter-chord shift of the rest root panel node, in fp64, times
+    `w(eta') - s w(eta'_top)`."""
     w_ = nc + 1
     here = nodes[base + root * w_ + j]
     shift = wp.vec3d()
@@ -614,13 +613,21 @@ def snap_term(nodes: wp.array(dtype=wp.vec3d), eta: wp.array(dtype=wp.float64),
     zero = wp.float64(0.0)
     w_top = wp.clamp((new_eta[base + top * w_ + j] - eta_after) / (eta_root - eta_after), zero,
                      one)
-    weight = w_top
-    if i != root or point == 0:
-        w_here = wp.clamp((new_eta[base + i * w_ + j] - eta_after) / (eta_root - eta_after),
-                          zero, one)
-        s_here = (eta[line + i] - eta_root) / (eta[line + top] - eta_root)
-        weight = w_here - s_here * w_top
-    return weight * (snapped - shift)  # pyright: ignore[reportOperatorIssue]
+    w_here = wp.clamp((new_eta[base + i * w_ + j] - eta_after) / (eta_root - eta_after), zero, one)
+    s_here = (eta[line + i] - eta_root) / (eta[line + top] - eta_root)
+    return (w_here - s_here * w_top) * (snapped - shift)  # pyright: ignore[reportOperatorIssue]
+
+
+@wp.func
+def wet_ratio(new_eta: wp.array(dtype=wp.float64), eta: wp.array(dtype=wp.float64), base: int,
+              line: int, n: int, nc: int, root: int, j: int) -> wp.float64:
+    """The wet part of the panel column j of a laid-out strut (`reference.cut._wet_ratio`)."""
+    top = n - root
+    eta_root = eta[line + root]
+    first = base + top * (nc + 1) + j
+    size = eta[line + top] - eta_root
+    return wp.float64(0.5) * ((new_eta[first] - eta_root) / size
+                              + (new_eta[first + 1] - eta_root) / size)
 
 
 @wp.func
@@ -645,7 +652,7 @@ def laid_ring_node(new_nodes: wp.array(dtype=wp.vec3d), new_eta: wp.array(dtype=
         else:
             shift = here + quarter * (here - node_of(new_nodes, base, nc, i, j - 1))  # pyright: ignore[reportOperatorIssue]
         value = single(shift + snap_term(nodes, eta, corners64, new_eta, first, base, line, n,  # pyright: ignore[reportOperatorIssue]
-                                         nc, root, i, j, 0))
+                                         nc, root, i, j))
     return value
 
 
@@ -767,25 +774,15 @@ def cut_rows(
                                            j + 1)
             corners[r, 3] = laid_ring_node(new_nodes, new_eta, nodes, eta, corners64,
                                            rest_corners, first, base, line, n, nc, root, i, j + 1)
-            three = wp.float64(0.75)
-            a = node_of(new_nodes, base, nc, i, j)
-            b = node_of(new_nodes, base, nc, i + 1, j)
-            front = a + three * (node_of(new_nodes, base, nc, i, j + 1) - a)  # pyright: ignore[reportOperatorIssue]
-            back = b + three * (node_of(new_nodes, base, nc, i + 1, j + 1) - b)  # pyright: ignore[reportOperatorIssue]
-            # Each collocation point moves by the mean of the snap terms of the four corners
-            # of its ring (rule 2 of `reference.cut`).
-            moved = wp.vec3d()
-            for corner in range(4):
-                c_i = i
-                c_j = j
-                if corner == 1 or corner == 2:
-                    c_i = i + 1
-                if corner == 2 or corner == 3:
-                    c_j = j + 1
-                moved = moved + snap_term(nodes, eta, corners64, new_eta, first, base, line, n,  # pyright: ignore[reportOperatorIssue]
-                                          nc, root, c_i, c_j, 1)
-            middle = wp.float64(0.5) * (front + back)  # pyright: ignore[reportOperatorIssue]
-            collocation[r] = single(middle + wp.float64(0.25) * moved)  # pyright: ignore[reportOperatorIssue]
+            # The collocation point: the middle of the new corners plus the rest offset from
+            # the middle of the rest corners times the wet part (rule 2 of `reference.cut`).
+            middle = wp.vec3(0.0)
+            offset_rest = wp.vec3d(rest_collocation[r])
+            for k in range(4):
+                middle = middle + wp.float32(0.25) * corners[r, k]  # pyright: ignore[reportOperatorIssue]
+                offset_rest = offset_rest - wp.float64(0.25) * corners64[r, k]  # pyright: ignore[reportOperatorIssue]
+            ratio = wet_ratio(new_eta, eta, base, line, n, nc, root, j)
+            collocation[r] = middle + single(ratio * offset_rest)  # pyright: ignore[reportOperatorIssue]
             normals[r] = laid_normal(new_eta, eta, normals64, first, base, line, n, nc, i, j)
             area[r] = wp.float32(panel_area(new_nodes, base, nc, i, j))  # pyright: ignore[reportArgumentType]
             dry[r] = 0

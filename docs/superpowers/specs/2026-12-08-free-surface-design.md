@@ -186,6 +186,11 @@ Inside approach 1, the table form (Denis chose the universal table, 2026-12-08):
   (Newman and Xü): with the negative image the spanwise lift is zero at the surface (its slope is
   not). The present cut-off of `segment_velocity` gives 0 for a point on the line of a segment.
   Check I3 shows the strut loading goes to 0 at the plane as the strip count grows.
+- AMENDED 2027-01-01 (two causes of a false strut force of 1 to 29 MN, `docs/validation/failures.md`
+  section 5): (1) the middle of a chordwise segment of a strut gets no velocity from the image of its own
+  segment, so an end just below the plane has no force of 1 / depth; (2) the collocation point of a laid-out
+  ring keeps its uncut place in its ring (`katz1991` §12.3). Sources, gaps and cost if wrong:
+  `reference.loads` and `reference.cut` rule 2.
 
 ### 5.4 Buoyancy
 

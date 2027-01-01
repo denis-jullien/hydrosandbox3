@@ -43,9 +43,20 @@ loads.
 The negative image about the calm-water plane (free-surface design 5.2, `reference.image`):
 with a `Pose`, the velocity at the segment middles also has the image of the bound rings, the
 wake rings and the patch triangles, `-M v(x~)` at the mirrored middles. A mirrored middle keeps
-the part and the core radius of its real middle. The own-segment rule (the middle on the line
-of its own segment, left out by its index) does not apply to an image; a middle on the plane
-meets its own image, and the cut-off of `kernels.segment_velocity` gives 0 there.
+the part and the core radius of its real middle.
+
+The own image of a strut segment (2027-01-01): the middle of a chordwise bound segment of a strut
+gets no velocity from the image of its own segment (left out by its index, as the segment itself,
+`layout.own_image_segments`). That velocity grows as 1 / depth, with a force along the span
+of the strut. SOURCE for the limit: `hydrofoilhandbook1954vol2` chapter 7 (a strut at the surface
+is one half of an anti-symmetric wing) and `navalhydro1990` (Newman and Xu): the spanwise lift is
+zero at the surface, so an end at the surface has no edge force. The lattice keeps a circulation in
+its last strip at each depth of the end, so it cannot give that limit. To leave the pair out has no
+source. Cost if wrong: the force of the pair, `rho gamma^2 L / (4 pi d)` with `d` the depth of
+the segment: 0.13 kN of 50 kN on the POC rudder (1.8 m2/s, 0.17 m) with its end one strip width
+(0.33 m) deep. Before, an end 1.7e-6 to 9e-6 m deep gave 28.6 MN. The circulation does not change:
+in the flow condition the segment and its image cancel at the plane. The spanwise segments and the
+foils keep the image of each segment.
 
 Moments are about the body origin (the moment of a flap: about its hinge axis). All forces and
 moments are in body axes.
@@ -60,7 +71,13 @@ import numpy as np
 from numpy.typing import ArrayLike, NDArray
 
 from hydrosandbox.errors import InvalidGeometry
-from hydrosandbox.solver.layout import Geometry, Layout, own_segments, read_only
+from hydrosandbox.solver.layout import (
+    Geometry,
+    Layout,
+    own_image_segments,
+    own_segments,
+    read_only,
+)
 from hydrosandbox.solver.reference.image import image_velocity
 from hydrosandbox.solver.reference.junction import JunctionWake
 from hydrosandbox.solver.reference.kernels import bound_core, induced_velocity
@@ -116,15 +133,15 @@ def _induced(
     """The velocity (M, 3) that the bound rings and the wake rings of `wake` induce at the
     segment middles `middle` (`loads`). With a `pose`, also that of their image (module
     docstring)."""
-    ring, side = own_segments(layout)
-    own = np.where(ring >= 0, 4 * ring + side, -1)
+    own, own_image = (np.where(ring >= 0, 4 * ring + side, -1)
+                      for ring, side in (own_segments(layout), own_image_segments(layout)))
     velocity = _bound_and_wake(layout, geometry, middle, strength, wake, wake_gamma,
                                junction_core, own=own)
     if pose is None:
         return velocity
     return velocity + image_velocity(pose, middle, partial(
         _bound_and_wake, layout, geometry, strength=strength, wake=wake, wake_gamma=wake_gamma,
-        junction_core=junction_core))
+        junction_core=junction_core, own=own_image))
 
 
 def _bound_and_wake(
@@ -140,8 +157,9 @@ def _bound_and_wake(
 ) -> NDArray[np.float64]:
     """The velocity (M, 3) of the real bound rings and wake rings at the points `middle` (M, 3),
     with the parts and the core radii of the segment middles of `layout` (`_induced`). `own`
-    (M, 2) or None: the flat indices `4 q + k` of the own segments of each middle in the bound
-    rings (`kernels.induced_velocity`, `skip`): only at the real middles, not at their image."""
+    (M, 2) or None: the flat indices `4 q + k` of the segments of the bound rings that give no
+    velocity at each middle (`kernels.induced_velocity`, `skip`): the own segments at the real
+    middles, those of `layout.own_image_segments` at their image."""
     seg_part = layout.ring_part[layout.seg_plus]
     many = np.unique(layout.ring_part).size > 1
     if junction_core > 0.0 and many:

@@ -628,3 +628,14 @@ def own_segments(layout: Layout) -> tuple[NDArray[np.int64], NDArray[np.int64]]:
     own_ring = np.stack((plus, np.where(shared, minus, -1)), axis=1)
     own_side = np.stack((k, np.where(shared, (k + 2) % 4, -1)), axis=1)
     return own_ring, own_side
+
+
+def own_image_segments(layout: Layout) -> tuple[NDArray[np.int64], NDArray[np.int64]]:
+    """The ring segments whose image gives no velocity at the point of each bound segment:
+    `(ring, side)`, two arrays (M, 2), those of `own_segments` for a chordwise segment of a strut
+    and -1 for each other segment (rule "The own image of a strut segment" of
+    `reference.loads`)."""
+    ring, side = own_segments(layout)
+    strut = np.asarray(layout.strut_parts, dtype=bool)[layout.ring_part[layout.seg_plus]]
+    skip = (strut & np.asarray(layout.seg_chordwise, dtype=bool))[:, None]
+    return np.where(skip, ring, -1), np.where(skip, side, -1)

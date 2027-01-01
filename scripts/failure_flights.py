@@ -309,8 +309,8 @@ def valid_to(rows: Any) -> int:
 
 def one_step(accel: Any) -> Any:
     """Which values stand alone: above `ALONE[0]` g and more than `ALONE[1]` times the step before
-    and the step after. A choice, no source. The part forces of three of them show a false force of
-    a strut near the waterline (`docs/validation/failures.md`), not a load."""
+    and the step after. A choice, no source. The part forces of three of them showed a false force
+    of a strut near the waterline (`docs/validation/failures.md` section 5, repaired 2027-01-01)."""
     import numpy as np
 
     alone = np.zeros(len(accel), bool)

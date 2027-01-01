@@ -335,13 +335,13 @@ def launch_loads(dl: DeviceLayout, form: PatchForm, geometry: StepGeometry, wake
     finite number of 0 or more. 12 launches, and one more for the patch when the form has a
     triangle. With `image` (the arrays of the image, `surface.launch_mirror` done; free-surface
     design 5.2) each of the three sums of step 2 runs again at the mirror middles and adds its
-    image: the middle keeps its part and its core radius, with no own segments
-    (`reference.loads`); 5 launches more, and one more for the patch. With `wave` (the arrays
-    of the wave part and of the cut; only with `image`, free-surface design 5.5) the wave
-    velocity of `gamma` at the wet segment middles is added after the image
-    (`surface.launch_wave_loads`). With `pods` (the arrays of the pods and the inputs of the
-    step) the flow of the pods is added there too. `ValueError` on a shape that does not fit or a
-    `junction_core` that is not a finite number of 0 or more."""
+    image: the middle keeps its part and its core radius, and the image of the own segment gives
+    nothing at a chordwise segment of a strut (`reference.loads`); 5 launches more, and one more
+    for the patch. With `wave` (the arrays of the wave part and of the cut; only with `image`,
+    free-surface design 5.5) the wave velocity of `gamma` at the wet segment middles is added after
+    the image (`surface.launch_wave_loads`). With `pods` (the arrays of the pods and the inputs of
+    the step) the flow of the pods is added there too. `ValueError` on a shape that does not fit or
+    a `junction_core` that is not a finite number of 0 or more."""
     site = "launch_loads"
     factor = float(junction_core)
     if not (math.isfinite(factor) and factor >= 0.0):
@@ -382,7 +382,7 @@ def launch_loads(dl: DeviceLayout, form: PatchForm, geometry: StepGeometry, wake
     if image is not None:
         launch_induced(image.middle, tables.point_part, out.point_core, geometry.corners, gamma,
                        out.ring_core, dl.ring_part, rings, out.bound, out.partial, device,
-                       image=image.pose)
+                       own_ring=dl.seg_image_ring, own_side=dl.seg_image_side, image=image.pose)
         launch_wake_induced(image.middle, tables.point_part, tables.no_point_core, wake,
                             wake.core, segs, out.induced, out.partial, device, image=image.pose)
         launch_patch_velocity(dl, form, patch, image.middle, tables.point_part, gamma,

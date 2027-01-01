@@ -213,6 +213,30 @@ width), so this is a possible cause. **It is not proven.** The first is with a f
 second is below the speed range. **The third is inside the range of the model.** So a landing in a sea can
 have such a step also with no failure. Not repaired here.
 
+**Repaired on 2027-01-01. The cause is proven; there were two.** The three steps were flown again with the
+flow state kept, and each step was made again with one change at a time.
+
+- Sea and yaw flights: the top end line of the strut was 1.6 to 9 micrometres below the plane. A bound
+  segment on that line got the velocity of its own image, which grows as 1 / depth. By hand that pair alone
+  gives 2,044 kN and 28,591 kN along the strut; the solver gave 2,047 and 28,538 kN. At 1 mm the false
+  force was still 0.33 MN on the rudder.
+- Flap flight: with 5 mm of wet strut, the control points of the first chordwise column were out of
+  their rings (a bend of the root line). The circulation was 48 m2/s. A direct fp64 solve gives the same
+  value, so the solver of the equations was correct.
+
+The rules are in `reference.loads` ("The own image of a strut segment") and `reference.cut` (rule 2), with
+the sources and the cost if wrong. The same steps from the same state, and new flights of 40 s:
+
+| Flight | Force in the step, before | after | Largest force of a strut or rudder in the new flight |
+|---|---|---|---|
+| turn, flap_stbd high | 1,144 kN | 22 kN (the state at the start has the error of the steps before) | 55 kN |
+| turn, yaw_stbd low | 28,566 kN | 50 kN | 94 kN |
+| sea, rake_port high | 2,053 kN | 40 kN | 52 kN |
+
+Limits: the table of section 4 is not made again. In the turn with the flap high, 30 s after the failure,
+the port elevator still has forces that change from step to step (up to 168 kN); in the turn with the yaw low
+the rudder force changes between 35 and 90 kN from step to step. Their cause was not examined.
+
 ## 6. Limits
 
 - A propeller that is not driven has no drag in the model (about 1.0 kN if it turns freely, against

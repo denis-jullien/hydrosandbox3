@@ -19,7 +19,7 @@ import numpy as np
 import warp as wp
 from numpy.typing import ArrayLike
 
-from hydrosandbox.solver.layout import Layout, own_segments
+from hydrosandbox.solver.layout import Layout, own_image_segments, own_segments
 
 
 @dataclass(frozen=True, eq=False)
@@ -45,6 +45,8 @@ class DeviceLayout:
       The point of segment m gets no velocity from these two (`velocity.launch_induced`), and
       `seg_own_side[m, 0]` is the k of `kernels.bound_core` (the junction core radius of the
       load point is the radius of ring segment `(seg_own_ring[m, 0], seg_own_side[m, 0])`).
+    - `seg_image_ring`, `seg_image_side` (M, 2) int32: the ring segments whose image gives no
+      velocity at the point of segment m (`own_image_segments`), -1 for none.
     - `rings`, `strips`, `segments`, `groups`, `flaps`, `parts`: the counts.
     """
 
@@ -76,6 +78,8 @@ class DeviceLayout:
     seg_chordwise: wp.array
     seg_own_ring: wp.array
     seg_own_side: wp.array
+    seg_image_ring: wp.array
+    seg_image_side: wp.array
     rings: int
     strips: int
     segments: int
@@ -103,6 +107,7 @@ def device_layout(layout: Layout, device: Any) -> DeviceLayout:
     """The arrays of `layout` on `device` (module docstring)."""
     zero = np.zeros((1, 3))
     own_ring, own_side = own_segments(layout)
+    image_ring, image_side = own_image_segments(layout)
     return DeviceLayout(
         corners=vec3s(layout.corners, device),
         collocation=vec3s(layout.collocation, device),
@@ -132,6 +137,8 @@ def device_layout(layout: Layout, device: Any) -> DeviceLayout:
         seg_chordwise=ints(layout.seg_chordwise, device),
         seg_own_ring=ints(own_ring, device),
         seg_own_side=ints(own_side, device),
+        seg_image_ring=ints(image_ring, device),
+        seg_image_side=ints(image_side, device),
         rings=len(layout.ring_part),
         strips=len(layout.te_ring),
         segments=len(layout.seg_plus),

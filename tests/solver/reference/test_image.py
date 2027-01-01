@@ -16,7 +16,7 @@ from hydrosandbox.project.document import from_document, identity, to_document
 from hydrosandbox.sim.engines import EngineRun, ReferenceEngine
 from hydrosandbox.sim.simulator import captive_solve, default_wake_length_m, largest_span_m
 from hydrosandbox.sim.water import Calm
-from hydrosandbox.solver.layout import layout
+from hydrosandbox.solver.layout import layout, own_image_segments
 from hydrosandbox.solver.reference.free_wake import node_velocity, wake_nodes
 from hydrosandbox.solver.reference.image import image_matrix, imaged
 from hydrosandbox.solver.reference.kernels import (
@@ -227,11 +227,13 @@ def test_each_sum_with_the_image_is_the_sum_of_the_mirrored_sources():
          right_side(geo, onset, wake, wake_gamma, point_part=part),
          right_side(geo, onset, image, wake_gamma, point_part=part))
     middle = segment_middles(geo)
+    ring, side = own_image_segments(lay)
+    own_image = np.where(ring >= 0, 4 * ring + side, -1)
+    assert np.any(own_image >= 0) and np.any(np.all(own_image < 0, axis=1))
     same(_induced(lay, geo, middle, gamma, wake, wake_gamma, 1.0, pose),
          _induced(lay, geo, middle, gamma, wake, wake_gamma, 1.0),
-         # The own segments (ruling P9) are skipped at the real middles only: the explicit
-         # image sources are not the own segments of a middle.
-         _bound_and_wake(lay, sources, middle, gamma, image, wake_gamma, 1.0))
+         # The image skips the own image of the chordwise strut segments only (`own_image`).
+         _bound_and_wake(lay, sources, middle, gamma, image, wake_gamma, 1.0, own=own_image))
     assert wake.junction is not None and image.junction is not None
     same(_from_patch(lay, middle, gamma, wake.junction, wake, pose),
          _from_patch(lay, middle, gamma, wake.junction, wake),

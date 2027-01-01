@@ -1523,3 +1523,15 @@ def test_a_march_step_with_a_block_that_cannot_be_inverted_goes_on(gpu, monkeypa
     fresh = engine.new_state()
     assert not isinstance(engine.step(fresh, _nu(), {}, pose=_ride()), DeviceStepOutput)
     assert fresh.preconditioner is None and fresh.steps_done == 0
+
+
+@pytest.mark.gpu
+@pytest.mark.parametrize("below_m", [3e-6, 1e-4])
+def test_a_strut_end_just_below_the_plane_twin(gpu, below_m):
+    # Level, with a sway: the top end of the front struts `below_m` below the plane. The own image
+    # of a chordwise segment of a strut gives no velocity at its point (`reference.loads`); before,
+    # the strut had 247 N along its span at 3e-6 m on the reference in place of 40 N.
+    lay = _lay()
+    top = float(np.min(np.asarray(lay.lattice_of(lay.part_names.index(STRUT)).nodes)[0, :, 2]))
+    nu = np.array([6.0, 0.3, 0.0, 0.0, 0.0, 0.0])
+    _check_captive(pose_of(top - below_m, 0.0, 0.0), nu, f"strut end {below_m:.0e} m deep")

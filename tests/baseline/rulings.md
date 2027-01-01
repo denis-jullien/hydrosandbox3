@@ -277,3 +277,16 @@ The keys that `--remove` deleted from or `--change` wrote again in `typed_crafts
 - digest saved_minipoc: 803c7d7e5c6840ceab5ec25b17c954804d1b82344f69bc9c69adc5358d295a7e
 - digest user_boat: da304587677549976e597f726fd149cc91a18066f6e0cf467bf2cbfb2cdff67e
 - ruling: the CPU part of the step (Denis 2026-12-31 "yes" to the compiled small calculations): the side load of a pod, the strut section at the water, the wet volume of a loft, the fit of the plane of the sea and the sea at the hull stations are compiled code (numba) with the same equations; the order of the sums changed, so the last bits changed
+
+## 2027-01-01: file_minipoc_gomboc, file_sifly, mass_on_joint, reference_boat, small_reference_boat, user_boat
+
+- kind: change
+- prefixes: `captive`, `sim/result`, `sim/trim`, `sim/advance`, `sim/warp`, `sim/appendage_loads`, `sim/statics`
+- keys changed: 817
+- digest file_minipoc_gomboc: 47d24b3f5897b41b7f4f23682785fab65c866f2013d0834d0e90b0f8ea645f1f
+- digest file_sifly: 8d0085d784fcd4321aaca9f195050db88dc92e4c65315f67bd34a6da65fad9a9
+- digest mass_on_joint: 836e8077edf718e85e10b4e5c8b8cec94c6184606d8eced37ccb7a8a8a2cd2aa
+- digest reference_boat: 2fb83744fa6ebddf991099dd032cc1e775ceb489c628fa527770c0ea09b0ead4
+- digest small_reference_boat: e3d50f4b9cd90cf3fb09b1b5ba87b9b55e286268fe3620046f4cf8043314b2c4
+- digest user_boat: db865e25809f48d52f39d30bc904f51474d76b8919d83a1c944b4d6337695d4e
+- ruling: the false strut force near the surface (Denis 2027-01-01, "yes" to find the cause and repair it on a local branch): the collocation point of a laid-out strut ring keeps its uncut place in its ring (katz1991 12.3; before, a bend of the root line put it out of a thin ring), and the middle of a chordwise strut segment gets no velocity from the image of its own segment (before, a force of 1 / depth); only crafts with a strut that the plane cuts change; the reference captive values change by 9.4e-3 of a part wrench at most (MiniPOC front strut), 1.6e-3 on the other crafts

@@ -58,11 +58,19 @@ its depth is below 0. The cut reads each part on the uncut geometry of the step.
      line); `c = w(eta') - s w(eta'_top)`. With the waterline in the root strip, `c = 1 - s`:
      the ring nodes of each station are on the line from the snapped root corner to the top
      ring node, with the relative spacing of the rest lattice. With `eta' = eta`, `c` is 0 off
-     the root line (the uncut geometry); on the top line `c` is 0 (the plane). Each collocation
-     point moves by the mean of the offsets of the four corners of its ring, with the weight
-     `w(eta'_top)` on the root line in place of 1, so it stays in its ring (it is not snapped
-     in the uncut geometry). The trailing-edge nodes, the strip points and the panel areas do not
-     move. No source for `c` or for the move of the collocation point (geometry). Cost if wrong:
+     the root line (the uncut geometry); on the top line `c` is 0 (the plane). The trailing-edge
+     nodes, the strip points and the panel areas do not move. No source for `c` (geometry).
+   - The collocation point of a ring is the middle of its four new corners plus the offset of
+     the uncut point from the middle of its uncut corners times the wet part of its column (the
+     mean over the two stations of `(eta_w - eta_root) / (eta_top - eta_root)`). So it keeps its
+     place in its ring, and it is the uncut point when the plane does not cut. SOURCE `katz1991`
+     §12.3: the collocation point is at the centre of its panel (the scaling has no source,
+     geometry). Before 2027-01-01 the point was the three-quarter-chord point of the new panel
+     with its part of the snap. With a bend of the root line in the first panel that point moves
+     from the middle of its ring by a length that does not fall with the strip width: on the POC
+     front strut with 5 mm of wet span the points of three strips were out of their rings (place
+     1.08 to 1.27 across the ring, 0.5 is the middle), the circulation was 48 m2/s and the strut
+     force 1.14 MN for one step. The numbers below are of the rule before. Cost if wrong:
      MiniPOC front strut at pitch 2 degrees: the laid geometry moves up to 1.16 mm (corners) and
      1.22 mm (collocation points) against the layout from the lattice grid, and the strut force
      changes (0.104 against 0.104 N at a wet span of about 10 mm, 0.41 against 0.080 N at 3 mm,
@@ -389,22 +397,28 @@ def strut_wet_span(layout: Layout, geometry: Geometry, index: int, pose: Pose) -
 
 def _snap_weights(
     eta: NDArray[np.float64], laid: NDArray[np.float64], root: int
-) -> tuple[NDArray[np.float64], NDArray[np.float64]]:
+) -> NDArray[np.float64]:
     """The weights (n_span + 1, n_chord + 1) of the snap offset of the root ring line on the
-    ring nodes and on the corners of the collocation rule of a laid-out strut (rule 2 of the
-    module docstring), from the node-line parameter `eta` (n_span + 1,) and the parameter `eta'`
-    `laid` of the new panel nodes. `w(eta')` is 1 on the root line, 0 from the next node line
-    on, linear between: the weight of the uncut ring nodes. The ring weight is `w(eta') - s
-    w(eta'_top)`, with `s` the relative spacing of the rest lattice (0 on the root line, 1 on the
-    top line); the point weight is the same with `w(eta'_top)` on the root line."""
+    ring nodes of a laid-out strut (rule 2 of the module docstring), from the node-line parameter
+    `eta` (n_span + 1,) and the parameter `eta'` `laid` of the new panel nodes. `w(eta')` is 1 on
+    the root line, 0 from the next node line on, linear between: the weight of the uncut ring
+    nodes. The weight is `w(eta') - s w(eta'_top)`, with `s` the relative spacing of the rest
+    lattice (0 on the root line, 1 on the top line)."""
     after = root - 1 if root == len(eta) - 1 else root + 1
     top = len(eta) - 1 - root
     w = np.clip((laid - eta[after]) / (eta[root] - eta[after]), 0.0, 1.0)
     s = (eta - eta[root]) / (eta[top] - eta[root])
-    ring = w - s[:, None] * w[top][None, :]
-    point = ring.copy()
-    point[root] = w[top]
-    return ring, point
+    return w - s[:, None] * w[top][None, :]
+
+
+def _wet_ratio(eta: NDArray[np.float64], laid: NDArray[np.float64], root: int
+               ) -> NDArray[np.float64]:
+    """The wet part (n_chord,) of each panel column of a laid-out strut: the mean over its two
+    stations of `(eta'_top - eta_root) / (eta_top - eta_root)` (rule 2 of the module docstring),
+    1 for a column that the plane does not cross."""
+    top = len(eta) - 1 - root
+    ratio = (laid[top] - eta[root]) / (eta[top] - eta[root])
+    return 0.5 * (ratio[:-1] + ratio[1:])
 
 
 class _Relaid(NamedTuple):
@@ -432,16 +446,20 @@ def _relaid(layout: Layout, geometry: Geometry, span: Span) -> _Relaid:
     columns = np.arange(nodes_old.shape[1])[None, :]
     nodes = (1.0 - f) * nodes_old[k, columns] + f * nodes_old[k + 1, columns]
     nodes[span.root] = nodes_old[span.root]
-    ring, collocation = rings_and_collocation(nodes)
+    ring, _ = rings_and_collocation(nodes)
     # The snap of the root ring line (rule 2): the part of the offset of the junction that each
-    # ring node and each collocation point gets.
+    # ring node gets.
     snap = ring_old[span.root] - rings_and_collocation(nodes_old)[0][span.root]
-    ring_weight, point_weight = _snap_weights(eta, span.eta, span.root)
-    ring += ring_weight[..., None] * snap
+    ring += _snap_weights(eta, span.eta, span.root)[..., None] * snap
     ring[span.root] = ring_old[span.root]
-    moved = point_weight[..., None] * snap
-    collocation += 0.25 * (moved[:-1, :-1] + moved[1:, :-1] + moved[1:, 1:] + moved[:-1, 1:])
     corners = np.stack((ring[:-1, :-1], ring[1:, :-1], ring[1:, 1:], ring[:-1, 1:]), axis=2)
+    # The place of each collocation point in its ring (rule 2): the uncut offset from the middle
+    # of the four corners, made smaller with the wet part of the column.
+    uncut_offset = (geometry.collocation[part.rings]
+                    - geometry.corners[part.rings].mean(axis=1)).reshape(
+                        part.n_span, part.n_chord, 3)
+    ratio = _wet_ratio(eta, span.eta, span.root)
+    collocation = corners.mean(axis=2) + ratio[None, :, None] * uncut_offset
 
     # The eta' of each collocation point: the middle of the 3/4-chord line of its panel.
     quarter = 0.25 * span.eta[:, :-1] + 0.75 * span.eta[:, 1:]

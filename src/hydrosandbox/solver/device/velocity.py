@@ -151,7 +151,8 @@ def launch_induced(points: wp.array, point_part: wp.array, point_core: wp.array,
 
     `image` (4,) fp32 or None: with the pose of the step (`StepInputs.surface`), `points` are
     mirror points and the sum is added to `out` as `-M` times the sum (the image, module
-    docstring); give no own segments then (`reference.loads`: a mirror point has none)."""
+    docstring). The segments of `own_ring` are then those whose image gives nothing
+    (`DeviceLayout.seg_image_ring`, rule of `reference.loads`)."""
     size = points.shape[0]
     if not 0 <= count <= corners.shape[0]:
         raise ValueError(f"launch_induced: count {count} is not in 0 to {corners.shape[0]}")
@@ -174,9 +175,6 @@ def launch_induced(points: wp.array, point_part: wp.array, point_core: wp.array,
             raise ValueError(f"launch_induced: {name} has the shape {array.shape}, not "
                              f"{(size, 2)}")
     chunk = max(1, -(-count // CHUNKS))
-    if image is not None and own_ring is not None:
-        raise ValueError("launch_induced: a mirror point has no own segments; give image or "
-                         "own_ring, not both")
     lanes = min(size, POINT_LANES)
     wp.launch(induced_chunks, dim=(lanes, CHUNKS), device=device,
               inputs=[points, point_part, point_core, own_ring, own_side, active_index,
