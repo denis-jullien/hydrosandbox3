@@ -18,7 +18,7 @@ folder of the store with the kept section tables of the POC (the solve of the cr
 `tables="kept"`) and the tables of its hulls (`hs hull vessels/poc/poc.py --kept <folder>`).
 
 `hydraulics` gives a new drive with the Hopsan model `hydraulics/poc_fmu.fmu`, for a run with
-`lagged=False` (POC hydraulics design 5.3).
+`lagged=False` (POC hydraulics design 5.3). `FAILURES`: what can fail in that model.
 
 Each value below has its origin, or the words "no source".
 """
@@ -56,13 +56,29 @@ LINKS = tuple(
 )
 
 
+# The failures of the model (hydraulic safe state design, 2027-01-01). A rod retracts for + flap and
+# extends for + rake, so the port that the servo valve opens to the pressure is not the same one:
+# +1 is P to A (extend), -1 is P to B (retract). The yaws get another safety (not in the model).
+FAILURES = {
+    "safety_valve": {"open": fmu_drive.InputFailure(
+        "safety_open_in", 1.0, "has no power and opens the gallery to the tank")},
+    "pump": {"off": fmu_drive.InputFailure("pump_off_in", 1.0, "gives no flow")},
+    **{f"{kind}_{side}": {
+        mode: fmu_drive.InputFailure(f"{kind}_{letter}_stuck_in", sign * up,
+                                     f"has its servo valve stuck open to its {end} limit")
+        for mode, sign, end in (("valve_low", -1.0, "lower"), ("valve_high", 1.0, "upper"))}
+       for kind, up in (("flap", -1.0), ("rake", 1.0))
+       for side, letter in (("port", "P"), ("stbd", "S"))},
+}
+
+
 def hydraulics() -> fmu_drive.FmuDrive:
     """A new drive. The internal step of 50 us and the settling of 2 s come from the measurement
     of the design, section 4: against 20 us the angles differ by 0.06 deg or less (measured with the
     actuator loop before 2026-12-23). After 2 s at the trim each surface is within 0.005 deg of its
     reference (`docs/validation/poc_actuator_loop.md`, section 3)."""
     return fmu_drive.FmuDrive(HERE / "hydraulics" / "poc_fmu.fmu", LINKS,
-                              internal_step_s=5e-5, settle_s=2.0)
+                              internal_step_s=5e-5, settle_s=2.0, failures=FAILURES)
 
 
 def trimmed(lagged: bool = True, at_rest: bool = False,

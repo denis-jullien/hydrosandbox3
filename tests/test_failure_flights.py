@@ -73,3 +73,17 @@ def test_an_impact_of_some_steps_counts(script: Any, tmp_path: Path, capsys: Any
     rows = flight(script)
     rows[150:154, 6] = 0.2, 0.5, 0.4, 0.3
     assert line(script, rows, tmp_path, capsys)[3:5] == ["0.50, 0.00", "above 2"]
+
+
+def test_the_cases_of_the_safe_state(script):
+    """The engines and the safety valve follow a stuck servo valve after 0.2 s."""
+    case = script.SAFE_CASES["flap_port-valve_high-safe"]
+    assert script.starts(case) == [
+        (10.0, ("flap_port", "valve_high")), (10.2, ("safety_valve", "open")),
+        (10.2, ("prop_port", "off")), (10.2, ("prop_stbd", "off"))]
+    assert script.short(case) == "flap_port-valve_high-safe"
+    assert script.starts("none") == []
+    assert script.starts("imu:silent") == [(10.0, ("imu", "silent"))]
+    names = [script.short(one) for one in script.SAFE["straight"]]
+    assert len(set(names)) == len(names) == 8
+    assert not any("stbd" in name for name in names)

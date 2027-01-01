@@ -67,6 +67,8 @@ nothing of this.
   of the drive and not the command of the controller (ruling P3 of the POC hydraulics).
 - A thing that a failure holds: the reference is the held angle, and `advance` gets the held angle
   and not that of the drive.
+- A failure that the drive has (`Drive.failures`) goes to the drive (`Drive.fail`) before the step.
+  The references stay those of the command.
 - A `DriveFault`, or an angle of the drive that is missing or not finite: a line of
   `DRIVE_FAULT_KIND` and no step; the plant makes no step again until `reset`; the note is
   "faulted".
@@ -241,7 +243,7 @@ class Plant:
         self._events: tuple[str, ...] = ()
         self._signals: Mapping[str, float] = MappingProxyType({})
         self._waiting_air: StartAir | None = None
-        self._failures = Failures(self._sim)
+        self._failures = Failures(self._sim, self._run.drive_failures)
         self._planned = sorted(self._run.failures, key=lambda item: item[0])
         lines = () if self._run.drive is None else self._start_drive(self._run.drive)
         self._record = self._made((), lines, self._base)
@@ -403,8 +405,9 @@ class Plant:
 
     @property
     def failure_modes(self) -> Mapping[str, tuple[str, ...]]:
-        """The modes of each name that `fail` can take (`plant.failures.failure_modes`)."""
-        return failure_modes(self._sim)
+        """The modes of each name that `fail` can take, those of the drive included
+        (`plant.failures.failure_modes`)."""
+        return failure_modes(self._sim, self._run.drive_failures)
 
     @property
     def failures(self) -> tuple[Failure, ...]:
@@ -421,14 +424,21 @@ class Plant:
             return "the plant is faulted: reset it"
         if self._closed():
             return "the drive is closed: reset the plant"
-        return self._failures.start(Failure(name, mode), self._state)
+        return self._start_failure(Failure(name, mode))
+
+    def _start_failure(self, failure: Failure) -> str | None:
+        """Start `failure` in the next step: None, or the reason of the refusal."""
+        reason = self._failures.start(failure, self._state)
+        if reason is None and self._failures.in_drive(failure) and self._drive is not None:
+            self._drive.fail(failure.name, failure.mode)
+        return reason
 
     def _start_planned(self) -> None:
         """Start the failures of the run whose time has come."""
         now_s = self._state.time_s + 1e-6 * self.dt_s  # a time on a step is that step
         while self._planned and self._planned[0][0] <= now_s:
             _, failure = self._planned.pop(0)
-            reason = self._failures.start(failure, self._state)
+            reason = self._start_failure(failure)
             if reason is not None:
                 self._events = (
                     *self._events, f"failure refused: {failure.name} {failure.mode}: {reason}")

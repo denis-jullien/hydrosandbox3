@@ -74,6 +74,14 @@ class Drive(Protocol):
         """The names of the joints and the flaps that the drive moves."""
         ...
 
+    @property
+    def failures(self) -> Mapping[str, Mapping[str, str]]:
+        """The failures that the model of the drive can have: for each name (a part of the drive,
+        or one of its things) its modes, each with the words of its health line, for example
+        `{"pump": {"off": "gives no flow"}}`. Empty for a drive with none. The same for each
+        drive of a run."""
+        ...
+
     def start(self, angles: Mapping[str, float], loads: Mapping[str, float]) -> DriveStep:
         """Start at rest at `angles` with the constant `loads`. Called one time, before the
         first `step`."""
@@ -83,6 +91,11 @@ class Drive(Protocol):
              dt_s: float) -> DriveStep:
         """One step of `dt_s` with the references (the commands, limited to the travel) and the
         loads held."""
+        ...
+
+    def fail(self, name: str, mode: str) -> None:
+        """Start the failure `mode` of `name`, one of `failures`, in the next `step`. It stays
+        until `close`."""
         ...
 
     def close(self) -> None:

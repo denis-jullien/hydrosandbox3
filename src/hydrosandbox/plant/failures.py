@@ -19,6 +19,10 @@ The modes of a sensor: `silent` (its samples do not leave the plant) and `frozen
 the value, the status and the reason of the last one before the failure, and its own times). The
 model of the sensor still runs, so the noise of the other sensors does not change.
 
+The drive of a run can have failures of its own (`Drive.failures`), for example a servo valve that
+stays open or a pump that stops. They act in the model of the drive, and the commands stay as they
+are. The mode of a thing that is a failure of the drive is beside the modes above.
+
 A failure acts on the command of its thing. Things with one command have one actuator, so they
 fail together. `Failure` is the record, `Failures` the failures that act in one epoch of a plant
 (inside the package: `hydrosandbox.plant.core` uses it)."""
@@ -40,7 +44,8 @@ from hydrosandbox.sim.actuators import Command
 from hydrosandbox.sim.advance import State
 from hydrosandbox.sim.simulator import Simulator
 
-__all__ = ["FAILURE_KIND", "Failure", "Failures", "failure_modes", "refusal"]
+__all__ = ["FAILURE_KIND", "DriveFailures", "Failure", "Failures", "clash", "failure_modes",
+           "planned", "refusal"]
 
 FAILURE_KIND: Final = Kind("failure")
 """The kind of the line of a failure that acts in a step: one line for each failure in each step.
@@ -62,24 +67,39 @@ _TEXTS: Final[Mapping[str, str]] = MappingProxyType({
 
 @dataclass(frozen=True)
 class Failure:
-    """One failure: the `name` of a joint, a flap, a moving panel, a propeller or a sensor of the
-    simulator, and its `mode` (module docstring). `Run` and `Plant.fail` check the two."""
+    """One failure: the `name` of a joint, a flap, a moving panel, a propeller, a sensor of the
+    simulator or a part of the drive, and its `mode` (module docstring). `Run` and
+    `Plant.fail` check the two."""
 
     name: str
     mode: str
 
 
-def failure_modes(simulator: Simulator) -> Mapping[str, tuple[str, ...]]:
-    """The modes of each name that can fail: the things of the craft in its order, then the
-    sensors of the suite. A sensor with the name of a thing adds its modes to those of the
-    thing."""
+type DriveFailures = Mapping[str, Mapping[str, str]]
+"""`Drive.failures`: of each name its modes, each with the words of its line."""
+
+
+def failure_modes(simulator: Simulator, drive: DriveFailures) -> Mapping[str, tuple[str, ...]]:
+    """The modes of each name that can fail: the things of the craft in its order, the sensors of
+    the suite, then the parts of the drive. A sensor or a part of the drive with the name of a
+    thing adds its modes to those of the thing."""
     modes: dict[str, tuple[str, ...]] = {
         thing.name: _PROPELLER_MODES if isinstance(thing, Propeller) else _ANGLE_MODES
         for thing in simulator.craft.things()}
     if simulator.sensors is not None:
         for model in simulator.sensors.models:
             modes[model.name] = (*modes.get(model.name, ()), *_SENSOR_MODES)
+    for name, own in drive.items():
+        modes[name] = (*modes.get(name, ()), *own)
     return MappingProxyType(modes)
+
+
+def clash(simulator: Simulator, drive: DriveFailures) -> str | None:
+    """The first failure of `drive` that the plant has too, as "<name> <mode>"; None when there is
+    none."""
+    plant = failure_modes(simulator, {})
+    return next((f"{name} {mode}" for name, modes in drive.items() for mode in modes
+                 if mode in plant.get(name, ())), None)
 
 
 def refusal(failure: Failure, modes: Mapping[str, tuple[str, ...]]) -> str | None:
@@ -90,15 +110,16 @@ def refusal(failure: Failure, modes: Mapping[str, tuple[str, ...]]) -> str | Non
                 f"{', '.join(modes)}")
     if failure.mode not in known:
         return (f"{failure.name} has no mode {failure.mode!r}; give "
-                f"{', '.join(known[:-1])} or {known[-1]}")
+                f"{' or '.join(filter(None, (', '.join(known[:-1]), known[-1])))}")
     return None
 
 
 class Failures:
     """The failures that act in one epoch of a plant. They stay until the epoch ends."""
 
-    def __init__(self, simulator: Simulator) -> None:
-        self._modes = failure_modes(simulator)
+    def __init__(self, simulator: Simulator, drive: DriveFailures) -> None:
+        self._modes = failure_modes(simulator, drive)
+        self._drive = drive
         # of each thing: its handle in the state, its control and its limits
         self._things = {
             thing.name: (thing.speed if isinstance(thing, Propeller) else thing.angle,
@@ -108,6 +129,7 @@ class Failures:
                                   strict=True)
             for thing, travel in zip(entry.things, entry.travels, strict=True)}
         self._values: dict[Control, tuple[Failure, float]] = {}
+        self._in_drive: dict[Control | str, Failure] = {}   # by the control of a thing, or the name
         self._sensors: dict[str, Failure] = {}
         self._last: dict[str, Sample] = {}
         self.active: tuple[Failure, ...] = ()
@@ -126,15 +148,34 @@ class Failures:
             if mode == "frozen" and name not in self._last:
                 return f"{name} has given no sample yet, so there is no value to repeat"
             self._sensors[name] = failure
+        elif self.in_drive(failure):
+            key = self._things[name][1] if name in self._things else name
+            before = self._before(key)
+            if before is not None:
+                return f"{before.name} has a failure already ({before.mode})"
+            self._in_drive[key] = failure
         else:
             handle, control, (low, high) = self._things[name]
-            if control in self._values:
-                before = self._values[control][0]
+            before = self._before(control)
+            if before is not None:
                 return f"{before.name} has a failure already ({before.mode})"
             value = {"low": low, "high": high, "off": 0.0}.get(mode)
             self._values[control] = failure, state[handle] if value is None else value
         self.active = (*self.active, failure)
         return None
+
+    def _before(self, key: Control | str) -> Failure | None:
+        """The failure that the thing of a control, or the part of the drive, has already."""
+        if isinstance(key, Control) and key in self._values:
+            return self._values[key][0]
+        return self._in_drive.get(key)
+
+    def in_drive(self, failure: Failure) -> bool:
+        """True for a failure of the model of the drive."""
+        return failure.mode in self._drive.get(failure.name, {})
+
+    def _words(self, failure: Failure) -> str:
+        return (self._drive[failure.name] if self.in_drive(failure) else _TEXTS)[failure.mode]
 
     def command(self, command: Command) -> Command:
         """`command` with the value of each failed thing; `command` itself with none."""
@@ -165,20 +206,20 @@ class Failures:
 
     def lines(self) -> tuple[HealthLine, ...]:
         """One run line for each failure that acts."""
-        return tuple(FAILURE_KIND.line(f"failure: {failure.name} {_TEXTS[failure.mode]}",
+        return tuple(FAILURE_KIND.line(f"failure: {failure.name} {self._words(failure)}",
                                        subject=(failure.name, failure.mode))
                      for failure in self.active)
 
 
-def planned(failures: object, simulator: Simulator) -> str | None:
+def planned(failures: object, simulator: Simulator, drive: DriveFailures) -> str | None:
     """Why `failures` is not a plan of a run (`Run.failures`): pairs of a time (s, finite, 0 or
-    more) and a `Failure` that the simulator can have, each thing and each sensor one time. None
-    when it is one."""
+    more) and a `Failure` that the simulator or the drive can have, each
+    thing and each sensor one time. None when it is one."""
     if not isinstance(failures, tuple):
         return f"is a {type(failures).__name__}; give a tuple of (time_s, Failure)"
     if not failures:
         return None
-    modes, seen = failure_modes(simulator), set[tuple[str, bool]]()
+    modes, seen = failure_modes(simulator, drive), set[tuple[str, bool]]()
     for item in failures:
         if not (isinstance(item, tuple) and len(item) == 2 and isinstance(item[1], Failure)
                 and isinstance(item[0], int | float) and not isinstance(item[0], bool)

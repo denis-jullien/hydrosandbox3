@@ -30,9 +30,10 @@ from __future__ import annotations
 
 import math
 import os
-from collections.abc import Callable
-from dataclasses import dataclass, replace
+from collections.abc import Callable, Mapping
+from dataclasses import dataclass, field, replace
 from pathlib import Path
+from types import MappingProxyType
 from typing import Final, cast
 
 from hydrosandbox._checks import is_real, refused
@@ -43,7 +44,7 @@ from hydrosandbox.definition.parts import Flap, MovingPanel, Propeller
 from hydrosandbox.errors import InvalidDefinition
 from hydrosandbox.health import HealthLine, Kind
 from hydrosandbox.plant.drive import Drive
-from hydrosandbox.plant.failures import Failure, planned
+from hydrosandbox.plant.failures import DriveFailures, Failure, clash, planned
 from hydrosandbox.sea import Sea
 from hydrosandbox.sim.actuators import Command
 from hydrosandbox.sim.advance import State
@@ -95,7 +96,8 @@ class Run:
     identification record read it; the plant does not use it. The default is the body origin.
     `drive`: a function that makes the drive of the run (`hydrosandbox.plant.drive`; None: the
     actuators of the craft move all things). It is a function because each plant and each reset
-    makes a new drive. `Run` makes one drive, reads its `things` and closes it, so an error of
+    makes a new drive. `Run` makes one drive, reads its `things` and its
+        `failures` and closes it, so an error of
     the constructor comes when the run is made.
     `rest`: the plant starts at rest and not at the trim (None: at the trim). The command of step
     0 is then 0 for each control. The trim stays the flight that the run is for: the gates take
@@ -103,6 +105,7 @@ class Run:
     `failures`: the failures of the flight (`hydrosandbox.plant.failures`), each with its time in
     s. A failure starts at the first step at or after its time and stays until the reset; after a
     reset it starts again at its time.
+    `drive_failures` (not given): the failures that the drive can have (`Drive.failures`).
 
     Refused (`InvalidDefinition`): a trim that is not of the simulator (its `made_by`), a
     `controller_period_s` that is not a whole count (1 or more) of `simulator.solve.dt_s`
@@ -110,7 +113,8 @@ class Run:
     `drive`) a drive that moves a thing that is not in the craft, a propeller, a thing with an
     actuator (`Craft.without_actuators`), or a flap or a moving panel with no hinge load (a flap
     has one with the section tables of the solve, a moving panel has none), a `rest` with a
-    drive (a drive starts at the trim), a `rest` that `Simulator.rest_state` refuses, and `failures`
+    drive (a drive starts at the trim), a drive with a failure that the plant has too (field
+    `drive`), a `rest` that `Simulator.rest_state` refuses, and `failures`
     that are not a plan (`plant.failures.planned`). A craft
     with hulls whose tables are not in the store: `MissingHullTables`."""
 
@@ -122,6 +126,8 @@ class Run:
     drive: Callable[[], Drive] | None = None
     rest: Rest | None = None
     failures: tuple[tuple[float, Failure], ...] = ()
+    drive_failures: DriveFailures = field(
+        default=MappingProxyType({}), init=False, repr=False, compare=False)
 
     def __post_init__(self) -> None:
         site = caller_site()
@@ -133,7 +139,7 @@ class Run:
         self._check_period(site)
         self._check_point(site)
         self._check_drive(site)
-        problem = planned(self.failures, self.simulator)
+        problem = planned(self.failures, self.simulator, self.drive_failures)
         if problem is not None:
             raise refused("run", f"failures {problem}", site, field="failures")
         if self.rest is not None and self.drive is not None:
@@ -159,8 +165,14 @@ class Run:
         drive = self.drive()
         try:
             names = drive.things
+            failures: Mapping[str, Mapping[str, str]] = drive.failures
         finally:
             drive.close()
+        twice = clash(self.simulator, failures)
+        if twice is not None:
+            raise refused("run", f"the drive has the failure {twice}, which the plant has too",
+                          site, field="drive")
+        object.__setattr__(self, "drive_failures", failures)
         craft = self.simulator.craft
         things = {thing.name: thing for thing in craft.things()}
         lagged = {thing.name

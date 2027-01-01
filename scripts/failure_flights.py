@@ -9,11 +9,12 @@
     pixi run python scripts/failure_flights.py report --folder <folder>
 
 `fly` flies each motion (`--motion`, repeatable; the default is straight and turn) with each failure
-(`--failure`, repeatable: `name:mode`, or more than one with `+`; the default is the list of the
-motion, `FAILURES`) and one flight with none, and writes `<strategy>_<motion>_<failure>.json`. A
-file that is there is not flown again. `report` prints the table of all the files. The folder must
-be
-outside the repository. The environment `ros` has the package of the hydraulic model.
+(`--failure`, repeatable: `name:mode`, or more than one with `+`, and `@s` after one that starts `s`
+seconds later; the default is the list of the motion, `FAILURES`, or with `--safe` the cases of the
+hydraulic safe state, `SAFE`) and, with no `--safe`, one flight with none. It writes
+`<strategy>_<motion>_<failure>.json`. A file that is there is not flown again. `report` prints the
+table of all the files. The folder must be outside the repository. The environment `ros` has the
+package of the hydraulic model.
 
 The plant is `vessels/poc/plant_hydraulic.py`, and `plant_sensors.py` for the strategy `mpc_waves`,
 which flies from the sensors. The failure starts at `FAIL_S`. Nobody reacts to it: the setpoints
@@ -65,6 +66,25 @@ FAILURES = {
 }
 SENSOR_FAILURES = ("imu:silent", "imu:frozen", "+".join(f"{name}:silent" for name in RADARS),
                    "+".join(f"{name}:frozen" for name in RADARS), "radar_bow_port:frozen")
+# The safe state (docs/superpowers/specs/2027-01-01-hydraulic-safe-state-design.md): the safety
+# valve has no power and the engines are off, 0.2 s after a servo valve is stuck open (choice), or
+# at once with a loss of the electrical power. The position of a servo valve with no power is not
+# known, so a loss of power is flown with the loops alive and with each servo valve of a flap and a
+# rake at the two stops. A pump that stops opens no safety valve here.
+POWER = "safety_valve:open+" + ENGINES
+VALVES = tuple(f"{thing}_{side}" for thing in ("flap", "rake") for side in ("port", "stbd"))
+STUCK = tuple(f"{thing}_{{}}:valve_{end}+" + "+".join(f"{one}@0.2" for one in POWER.split("+"))
+              for thing in ("flap", "rake") for end in ("low", "high"))
+SAFE_CASES = {
+    "power": POWER,
+    **{f"power-valves-{end}": "+".join((POWER, *(f"{name}:valve_{end}" for name in VALVES)))
+       for end in ("low", "high")},
+    "pump-off": "pump:off",
+    **{f"{case.split(':')[0].format(side)}-{case.split(':')[1].split('+')[0]}-safe":
+       case.format(side) for case in STUCK for side in ("port", "stbd")},
+}
+SAFE = {motion: tuple(case for name, case in SAFE_CASES.items()
+                      if motion == "turn" or "stbd" not in name) for motion in FAILURES}
 FIELDS = ("time_s", "speed_ms", "height_m", "pitch_deg", "roll_deg", "yaw_rate_deg_s", "level_g",
           "deck_g", "hull_depth_m", "foil_out")
 """`height_m`: of the body origin. `level_g`, `deck_g`: the two accelerations of the docstring.
@@ -146,8 +166,7 @@ def fly(strategy: str, motion: str, failure: str, run: Any, folder: Path,
 
     import hydrosandbox as hs
 
-    planned = tuple((FAIL_S, hs.plant.Failure(*one.split(":")))
-                    for one in failure.split("+") if failure != "none")
+    planned = tuple((time_s, hs.plant.Failure(*one)) for time_s, one in starts(failure))
     sea = None if motion != "sea" else hs.Sea.jonswap(
         significant_height_m=SEA[0], peak_period_s=SEA[1], from_deg=0.0, seed=1)
     # The commands come from `answer`, so a stale command cannot be: one instant is one period.
@@ -219,8 +238,23 @@ def fly(strategy: str, motion: str, failure: str, run: Any, folder: Path,
             "ended": ended}
 
 
+def starts(failure: str) -> list[tuple[float, tuple[str, str]]]:
+    """The time and the (name, mode) of each part of a failure of `--failure`."""
+    if failure == "none":
+        return []
+    found = []
+    for part in failure.split("+"):
+        one, _, late = part.partition("@")
+        name, mode = one.split(":")
+        found.append((FAIL_S + float(late or 0.0), (name, mode)))
+    return found
+
+
 def short(failure: str) -> str:
     """The name of a failure for a file and for a row."""
+    for name, case in SAFE_CASES.items():
+        if failure == case:
+            return name
     names = failure.split("+")
     if failure == ENGINES:
         return "engines-off"
@@ -267,7 +301,7 @@ def report(folder: Path) -> None:
           "| Leaves the model, s after | State there, or at the end |")
     print("|" + "---|" * 11)
     order = {name: i for i, name in enumerate(["none", *map(short, FAILURES["turn"]),
-                                               *map(short, SENSOR_FAILURES)])}
+                                               *map(short, SENSOR_FAILURES), *SAFE_CASES])}
     found = [json.loads(path.read_text()) for path in folder.glob("*.json")]
     for made in sorted(found, key=lambda m: (m["strategy"], tuple(FAILURES).index(m["motion"]),
                                              order.get(short(m["failure"]), 99))):
@@ -311,6 +345,8 @@ def main() -> None:
     parser.add_argument("--strategy", choices=("lqi", "mpc", "mpc_waves"), default="lqi")
     parser.add_argument("--motion", action="append", choices=tuple(FAILURES), default=None)
     parser.add_argument("--failure", action="append", default=None, metavar="NAME:MODE[+...]")
+    parser.add_argument("--safe", action="store_true",
+                        help="the default failures are those of the hydraulic safe state")
     parser.add_argument("--pycontrol", type=Path, default=None,
                         help="a pycontrol checkout for the FS2 process")
     a = parser.parse_args()
@@ -329,7 +365,8 @@ def main() -> None:
     run = hs.plant.load_run(ROOT / "vessels/poc" / (
         "plant_sensors.py" if sensed else "plant_hydraulic.py"))
     for motion in a.motion or ("straight", "turn"):
-        for failure in a.failure or ("none", *(SENSOR_FAILURES if sensed else FAILURES[motion])):
+        for failure in a.failure or (SAFE[motion] if a.safe else (
+                "none", *(SENSOR_FAILURES if sensed else FAILURES[motion]))):
             file = folder / f"{a.strategy}_{motion}_{short(failure)}.json"
             if file.exists():
                 continue

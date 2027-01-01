@@ -2,7 +2,7 @@
 rest (`Simulator.rest_state`)."""
 
 import math
-from typing import Any
+from typing import Any, ClassVar
 
 import numpy as np
 import pytest
@@ -135,6 +135,7 @@ def test_a_plant_that_starts_at_rest():
 
 class _NoDrive:
     things = ()
+    failures: ClassVar[dict[str, dict[str, str]]] = {}
 
     def close(self) -> None:
         """Nothing to close."""

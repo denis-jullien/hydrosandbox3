@@ -6,11 +6,12 @@ drive for the six angles (`driven`: `LagDrive`, with the section tables that a d
 
 import dataclasses
 import math
+from types import MappingProxyType
 from typing import Any
 
 import pytest
 from built_crafts import typed_project, typed_tables
-from lag_drive import DriveMaker, LagDrive
+from lag_drive import DriveMaker, FailingDrive, LagDrive
 from trim_craft import TrimSetup, solve
 
 import hydrosandbox as hs
@@ -224,3 +225,41 @@ def test_a_plant_that_makes_no_step_refuses_a_failure(driven):
     plant = Plant(Run(*driven, drive=DriveMaker(lambda: LagDrive(SIX))))
     plant.close()
     assert plant.fail("flap_port", "hold") == "the drive is closed: reset the plant"
+
+
+def test_the_failures_of_a_drive_go_to_the_drive_and_not_to_the_commands(driven):
+    maker = DriveMaker(lambda: FailingDrive(SIX))
+    plant = Plant(Run(*driven, drive=maker, failures=((0.0, Failure("pump", "off")),)))
+    assert plant.failure_modes["pump"] == ("off",)
+    assert plant.failure_modes["flap_port"] == ("hold", "low", "high", "valve_high")
+    drive = maker.made[-1]
+    _offer(plant, driven, flap_port_cmd=0.03)
+    record = plant.step()
+    assert drive.failed == [("pump", "off", 0)]
+    assert _lines(record) == [("pump", "off")]
+    assert plant.fail("flap_port", "valve_high") is None
+    record = plant.step()
+    assert drive.failed[1:] == [("flap_port", "valve_high", 1)]
+    assert drive.steps[-1][0]["flap_port"] == 0.03   # the command is not changed
+    assert _lines(record) == [("pump", "off"), ("flap_port", "valve_high")]
+    assert [line.text for line in record.health_lines if line.kind == FAILURE_KIND] == [
+        "failure: pump gives no flow", "failure: flap_port has its valve open to its upper limit"]
+    # one failure for each thing, in the two orders
+    assert plant.fail("flap_port", "hold") == "flap_port has a failure already (valve_high)"
+    assert plant.fail("flap_stbd", "hold") is None
+    assert plant.fail("pump", "off") == "pump has a failure already (off)"
+    assert plant.fail("pump", "hold") == "pump has no mode 'hold'; give off"
+    assert plant.fail("rake_port", "valve_high") == (
+        "rake_port has no mode 'valve_high'; give hold, low or high")
+    plant.reset()
+    assert plant.failures == ()
+    assert maker.made[-1].failed == []
+
+
+def test_a_run_refuses_a_drive_that_takes_a_mode_of_the_plant(driven):
+    class Clash(LagDrive):
+        failures = MappingProxyType({"flap_port": {"hold": "x"}})
+
+    with pytest.raises(InvalidDefinition, match="flap_port hold") as error:
+        Run(*driven, drive=lambda: Clash(SIX))
+    assert error.value.data["field"] == "drive"

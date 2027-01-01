@@ -28,7 +28,7 @@ import pytest
 
 from hydrosandbox.errors import InvalidDefinition
 from hydrosandbox.plant import DriveFault, DriveStep
-from hydrosandbox.plant.fmu_drive import FmuDrive, RodLink
+from hydrosandbox.plant.fmu_drive import FmuDrive, InputFailure, RodLink
 
 ROOT = Path(__file__).resolve().parents[2]
 FMU = ROOT / "vessels/poc/hydraulics/poc_fmu.fmu"
@@ -487,3 +487,63 @@ def test_a_file_that_is_not_an_fmu_is_a_fault(tmp_path):
     path.write_text("text")
     with pytest.raises(DriveFault, match=r"text\.fmu"):
         FmuDrive(path, SIX, internal_step_s=5e-5, settle_s=2.0)
+
+
+FAILURES = {
+    "safety_valve": {"open": InputFailure("safety_open_in", 1.0, "opens the gallery to the tank")},
+    "pump": {"off": InputFailure("pump_off_in", 1.0, "gives no flow")},
+    "flap_port": {"valve_high": InputFailure("flap_P_stuck_in", -1.0, "x"),
+                  "valve_low": InputFailure("flap_P_stuck_in", 1.0, "x")},
+    "rake_port": {"valve_high": InputFailure("rake_P_stuck_in", 1.0, "x")},
+}
+
+
+def _flown(failed: Mapping[str, str], seconds: float, *, settle_s: float = 2.0) -> DriveStep:
+    """The angles after `seconds` at the trim loads with the failures `failed` from the start."""
+    drive = FmuDrive(FMU, SIX, internal_step_s=5e-5, settle_s=settle_s, failures=FAILURES)
+    try:
+        step = drive.start(TRIM, LOADS)
+        for name, mode in failed.items():
+            drive.fail(name, mode)
+        for _ in range(round(seconds / 0.01)):
+            step = drive.step(TRIM, LOADS, 0.01)
+        return step
+    finally:
+        drive.close()
+
+
+def _deg(step: DriveStep, thing: str) -> float:
+    return math.degrees(step.angles[thing])
+
+
+def test_the_open_safety_valve_lets_the_load_move_the_flaps_and_the_rakes_to_their_low_ends():
+    step = _flown({"safety_valve": "open"}, 1.5)
+    for side in ("port", "stbd"):
+        assert _deg(step, f"flap_{side}") == pytest.approx(-9.0, abs=0.1)
+        assert _deg(step, f"rake_{side}") == pytest.approx(-4.0, abs=0.1)
+        assert _deg(step, f"yaw_{side}") == pytest.approx(0.0, abs=0.5)
+
+
+def test_a_stuck_servo_valve_moves_its_thing_to_the_end_of_the_mode():
+    high = _flown({"flap_port": "valve_high", "rake_port": "valve_high"}, 0.2)
+    assert _deg(high, "flap_port") > TRIM_DEG["flap"] + 4.0
+    assert _deg(high, "rake_port") > TRIM_DEG["rake"] + 0.5
+    assert _deg(high, "flap_stbd") == pytest.approx(TRIM_DEG["flap"], abs=0.3)
+    assert _deg(_flown({"flap_port": "valve_low"}, 0.2), "flap_port") < TRIM_DEG["flap"] - 4.0
+
+
+def test_the_safe_state_takes_back_a_flap_whose_servo_valve_is_stuck_high():
+    step = _flown({"flap_port": "valve_high", "safety_valve": "open"}, 1.5)
+    assert _deg(step, "flap_port") == pytest.approx(-9.0, abs=0.1)
+
+
+def test_a_pump_that_is_off_empties_the_accumulator():
+    signals = [_flown(failed, 1.0).signals for failed in ({}, {"pump": "off"})]
+    assert signals[1]["q_pump"] < 0.01 * signals[0]["q_pump"]
+    assert signals[1]["p_acc"] < signals[0]["p_acc"]
+
+
+def test_a_failure_with_an_input_that_the_fmu_does_not_have_is_refused():
+    with pytest.raises(InvalidDefinition, match="has no variable x_in"):
+        FmuDrive(FMU, SIX, internal_step_s=5e-5, settle_s=2.0,
+                 failures={"pump": {"off": InputFailure("x_in", 1.0, "x")}})

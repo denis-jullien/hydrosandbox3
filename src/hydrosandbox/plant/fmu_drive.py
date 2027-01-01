@@ -3,6 +3,7 @@
 one rod for each thing, for example the Hopsan model `vessels/poc/hydraulics/poc_fmu.fmu`.
 
 - `RodLink`: the map between the angle and the load of a thing and the rod of its actuator.
+- `InputFailure`: a failure of the model, as the value of an input of the FMU.
 - `FmuDrive`: the drive (`hydrosandbox.plant.drive.Drive`).
 
 FMPy drives the FMU. It is imported only when a drive is made.
@@ -33,13 +34,14 @@ from contextlib import contextmanager, suppress
 from dataclasses import dataclass
 from pathlib import Path
 from tempfile import TemporaryDirectory
+from types import MappingProxyType
 from typing import Any, Final
 
 from hydrosandbox._checks import check_positive, check_real, refused
 from hydrosandbox._site import absolute_path, caller_folder, caller_site
 from hydrosandbox.plant.drive import DriveFault, DriveStep
 
-__all__ = ["FmuDrive", "RodLink"]
+__all__ = ["FmuDrive", "InputFailure", "RodLink"]
 
 _SETTLE_STEP_S: Final = 0.01
 """The exchange step of the settling: that of the spike (design 4). An internal step above it is
@@ -100,6 +102,16 @@ class RodLink:
         return -self._extend * load_nm / (self.lever_m * math.cos(angle_rad))
 
 
+@dataclass(frozen=True)
+class InputFailure:
+    """A failure of the model: from its start the input `input` of the FMU has the `value`. `text`:
+    the words of its health line, after the name that fails."""
+
+    input: str
+    value: float
+    text: str
+
+
 class FmuDrive:
     """A drive (`hydrosandbox.plant.drive.Drive`) that moves the things of `links` with one
     instance of the FMU `fmu`. A relative path is from the folder of the calling file.
@@ -108,6 +120,8 @@ class FmuDrive:
     - `settle_s`: the time in s that the FMU runs in `start`, with the start angles as references
       and the start loads, both constant (rounded up to whole steps of 0.01 s). An FMU does not
       start at its reference.
+    - `failures`: the failures that the FMU can have: for each name its modes, each with its
+      input. An input that no failure sets keeps its start value.
 
     The constructor only reads the model description. `start` unpacks the FMU into a temporary
     folder, makes the instance and lets it settle. `close` frees the instance and removes the
@@ -115,8 +129,8 @@ class FmuDrive:
     drive.
 
     The signals of a step are the real outputs of the FMU that are not the rod of a link, by their
-    names without `out_`, in the units of the FMU. An input of the FMU that is in no link keeps its
-    start value.
+    names without `out_`, in the units of the FMU. An input of the FMU that is in no link and in no
+    failure that acts keeps its start value.
 
     Refused (`InvalidDefinition`): a path that is not a file, an FMU that is not FMI 2.0
     co-simulation, a variable that the FMU does not have, two links of one thing or of one prefix,
@@ -143,7 +157,9 @@ class FmuDrive:
       another way can have the leak. One reset of a plant is one start."""
 
     def __init__(self, fmu: str | os.PathLike[str], links: Sequence[RodLink], *,
-                 internal_step_s: float, settle_s: float) -> None:
+                 internal_step_s: float, settle_s: float,
+                 failures: Mapping[str, Mapping[str, InputFailure]] = MappingProxyType({}),
+                 ) -> None:
         site = caller_site()
         path = Path(absolute_path(os.fspath(fmu), caller_folder()))
         self._owner = f"FMU drive {path.name!r}"
@@ -164,6 +180,7 @@ class FmuDrive:
         if not path.is_file():
             raise refused(self._owner, f"the path {str(path)!r} is not a file", site, field="fmu")
         self._path = path
+        self._failures = {name: dict(modes) for name, modes in failures.items()}
         self._read_description(site)
 
         self._messages: list[str] = []
@@ -173,6 +190,7 @@ class FmuDrive:
         self._fault: str | None = None   # the text of the first fault of `step`
         self._time_s = 0.0
         self._angles: dict[str, float] = {}
+        self._failed: dict[int, float] = {}   # the inputs of the failures that act
 
     def _read_description(self, site: str) -> None:
         """Read the model description, and find the value references of the variables."""
@@ -191,20 +209,33 @@ class FmuDrive:
         references = {v.name: v.valueReference for v in description.modelVariables}
         inputs = [f"{link.prefix}_{kind}_in" for link in self._links for kind in ("ref", "force")]
         rods = [f"out_{link.prefix}_x" for link in self._links]
-        missing = [n for n in (_STEP_PARAMETER, *inputs, *rods) if n not in references]
+        failing = [f.input for modes in self._failures.values() for f in modes.values()]
+        missing = [n for n in (_STEP_PARAMETER, *inputs, *rods, *dict.fromkeys(failing))
+                   if n not in references]
         if missing:
             raise refused(self._owner, f"the FMU has no variable {', '.join(missing)}", site,
-                          field="links", missing=missing)
+                          field="failures" if set(missing) <= set(failing) else "links",
+                          missing=missing)
         others = [v.name for v in description.modelVariables
                   if v.causality == "output" and v.type == "Real" and v.name not in rods]
         self._step_reference = [references[_STEP_PARAMETER]]
         self._input_references = [references[n] for n in inputs]
         self._output_references = [references[n] for n in (*rods, *others)]
+        self._failure_references = {name: references[name] for name in failing}
         self._signal_names = tuple(n.removeprefix("out_") for n in others)
 
     @property
     def things(self) -> tuple[str, ...]:
         return tuple(link.thing for link in self._links)
+
+    @property
+    def failures(self) -> Mapping[str, Mapping[str, str]]:
+        return {name: {mode: failure.text for mode, failure in modes.items()}
+                for name, modes in self._failures.items()}
+
+    def fail(self, name: str, mode: str) -> None:
+        failure = self._failures[name][mode]
+        self._failed[self._failure_references[failure.input]] = failure.value
 
     def start(self, angles: Mapping[str, float], loads: Mapping[str, float]) -> DriveStep:
         if self._closed:
@@ -307,6 +338,8 @@ class FmuDrive:
         """One step of `dt_s` with the inputs held."""
         with self._guarded(f"the step at {self._time_s:g} s of its time"):
             self._slave.setReal(self._input_references, inputs)
+            if self._failed:
+                self._slave.setReal(list(self._failed), list(self._failed.values()))
             self._slave.doStep(self._time_s, dt_s)
             values: list[float] = self._slave.getReal(self._output_references)
         self._time_s += dt_s
