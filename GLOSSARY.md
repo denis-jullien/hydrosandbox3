@@ -104,6 +104,11 @@ A model outside the simulator that moves joints and flaps of the craft in a plan
 hydraulics of a boat. The plant gives it the commands and the loads, and it gives the angles.
 _Avoid_: actuator (a law of the craft, inside the simulator), servo
 
+**Load law**:
+How the load of a thing changes with its angle, its rate and its acceleration inside one step of a
+plant. The plant gives it to the drive with the load of the step.
+_Avoid_: load model, feedback
+
 **Controller instant**:
 A plant step that the controller answers with a command: step 0 and each step whose count is a whole
 number of controller periods.

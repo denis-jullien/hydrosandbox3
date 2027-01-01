@@ -60,7 +60,9 @@ nothing of this.
   step 1. The drive does not step while the plant waits, and `warm` does not touch it.
 - A step: the reference of each driven thing is its command, limited to its travel; a limited
   command gives a line of `COMMAND_LIMITED_KIND`, as with an actuator. The drive steps with the
-  references and the loads of the step before. `advance` gets the angles of the drive as the
+  references and the loads of the step before. Inside the step a load follows the motion of its
+  thing (`drive.LoadLaw`, from `Outputs.load_slopes`); the signal `load.<thing>` is the load of the
+  step without that part. `advance` gets the angles of the drive as the
   commands of the driven things. The loads of the step are kept for the next one.
   An angle of the drive can be a little outside the travel, for example at a stop. `advance` then
   limits it, and its line of `COMMAND_LIMITED_KIND` says "the command", but the value is the angle
@@ -91,12 +93,19 @@ from numpy.typing import NDArray
 
 from hydrosandbox._checks import refused
 from hydrosandbox._site import caller_site
-from hydrosandbox.definition.parts import Propeller, travel_of
+from hydrosandbox.definition.parts import Flap, Joint, Propeller, travel_of
 from hydrosandbox.errors import InvalidDefinition
 from hydrosandbox.flight import flight
 from hydrosandbox.handles import Control
 from hydrosandbox.health import HealthLine, at_step
-from hydrosandbox.plant.drive import DRIVE_FAULT_KIND, Drive, DriveFault, DriveStep, loads_of
+from hydrosandbox.plant.drive import (
+    DRIVE_FAULT_KIND,
+    Drive,
+    DriveFault,
+    DriveStep,
+    LoadLaw,
+    loads_of,
+)
 from hydrosandbox.plant.fade import Fade
 from hydrosandbox.plant.failures import Failure, Failures, failure_modes
 from hydrosandbox.plant.gate import CommandMessage, Refusal, checked
@@ -262,6 +271,12 @@ class Plant:
             self._drive = drive = make()
             self._driven = {name: self._sim.craft.thing(name) for name in drive.things}
             self._loads = loads_of(self._sim.craft, tuple(self._driven), out)
+            self._laws: Mapping[str, LoadLaw] = {}
+            # All the driven things: `loads_of` refuses a propeller and a moving panel.
+            self._loaded = {name: thing for name, thing in self._driven.items()
+                            if isinstance(thing, Joint | Flap)}
+            self._motion = {name: (self._state[thing.angle],) * 2
+                            for name, thing in self._loaded.items()}
             references, limited = self._references(self._base)
             _, lines = self._taken(drive.start(references, self._loads))
         except DriveFault as fault:
@@ -478,8 +493,9 @@ class Plant:
         return self._made(self._failures.samples(out.samples), (*lines, *out.health_lines),
                           command, out)
 
-    def _advanced(self, command: Command) -> Outputs:
-        """The step of the state with `command`, the sea of now and the start of air that waits.
+    def _advanced(self, command: Command, slopes: tuple[Joint | Flap, ...] = ()) -> Outputs:
+        """The step of the state with `command`, the sea of now and the start of air that waits;
+        `slopes`: as in `advance`.
 
         The note "start of air refused" is a guard. No real flight reaches it: `air_refusal` reads
         only the state, `start_air` asked it about the same state, and a reset takes the start
@@ -489,7 +505,8 @@ class Plant:
         if reason is not None:
             self._waiting_air = start = None
             self._events = (*self._events, f"start of air refused: {reason}")
-        out = self._sim.advance(self._state, command, sea=self._sea_now(), start_air=start)
+        out = self._sim.advance(self._state, command, sea=self._sea_now(), start_air=start,
+                                slopes=slopes)
         self._faulted = not out.stepped
         if out.stepped:
             self._waiting_air = None
@@ -501,16 +518,32 @@ class Plant:
         references, limited = self._references(flown)
         limited = [*self._failures.lines(), *limited]
         try:
-            angles, lines = self._taken(drive.step(references, self._loads, self.dt_s))
+            angles, lines = self._taken(drive.step(references, self._loads, self.dt_s, self._laws))
         except DriveFault as fault:
             return self._made((), self._drive_fault(fault.message, limited), command)
         lines = at_step((*limited, *lines), self._state.steps)
         out = self._advanced(Command({**flown.values, **angles, **self._failures.held()},
-                                     command.made_by))
+                                     command.made_by), tuple(self._loaded.values()))
         if out.stepped:
             self._loads = loads_of(self._sim.craft, tuple(self._driven), out)
+            self._laws = self._load_laws(out)
         return self._made(self._failures.samples(out.samples), (*lines, *out.health_lines),
                           command, out)
+
+    def _load_laws(self, out: Outputs) -> dict[str, LoadLaw]:
+        """The load law of each driven thing with slopes in the step `out`. The load of a joint
+        has in it the motion that the flow step made from the angles of this step and of the two
+        before it: backward differences."""
+        laws: dict[str, LoadLaw] = {}
+        for name, thing in self._loaded.items():
+            last, before = self._motion[name]
+            now = out[thing.angle]
+            self._motion[name] = (now, last)
+            if name in out.load_slopes:
+                slopes = out.load_slopes[name]
+                laws[name] = (LoadLaw(slopes) if isinstance(thing, Flap) else LoadLaw(
+                    slopes, (now - last) / self.dt_s, (now - 2.0 * last + before) / self.dt_s**2))
+        return laws
 
     def warm(self) -> None:
         """One throwaway step (ruling P19): `advance` of a copy of the state with the last

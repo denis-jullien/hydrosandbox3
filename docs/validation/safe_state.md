@@ -98,6 +98,20 @@ in 1 s), and the hydraulic model still running with the true loads:
 The angles are changes from the angle at the loss of the enable. So 3 deg is at least two times the free play, and the cases
 stay in level 2. These flights were made with a scratch copy of the script.
 
+**Repaired (2027-01-01, later).** The load now follows the motion of each surface inside the step of the plant
+(`docs/superpowers/specs/2027-01-01-hydraulic-linear-load-design.md`). The same flights with the yaws free, 40 s:
+
+| Motion | Case | Largest horizontal accel. (earth), load held | The same, with the load law | Yaw angles with the law |
+|---|---|---|---|---|
+| turn | `pump-off-safe` | 1.43 g (section 3); 7.38 g in a repeat, roll above 60 deg | 0.18 g | -0.2 to 5.0 deg |
+| sea | `pump-off-safe` | 1.52 g (section 3); 5.43 g in a repeat | 0.17 g | -1.1 to 1.4 deg |
+| turn | no failure | 0.19 g | 0.19 g | 0.0 to 4.4 deg |
+| sea | no failure | not flown again | 0.09 g | -2.7 to 2.7 deg |
+
+No surface swings. So the false motion is gone, and the loss of the oil pressure stays in level 1 or 2 in the two motions. In
+the sea the starboard rake goes to its end at 10 deg; the cause was not examined. The table of section 3 is from before
+the repair: its other rows were not flown again.
+
 ## 5. Trial: `mpc` knows the failed surface
 
 From 0.2 s after the failure, the measured angle of the failed surface was given to `mpc` as the fixed value of its command: in

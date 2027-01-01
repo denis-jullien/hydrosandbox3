@@ -147,11 +147,13 @@ from hydrosandbox.definition.craft import frame_tree_of
 from hydrosandbox.definition.parts import (
     BODY_NAME,
     Flap,
+    Foil,
     Joint,
     LiftingPart,
     MovingPanel,
     Pod,
     Propeller,
+    flap_hinge,
     frame_of,
 )
 from hydrosandbox.errors import InvalidDefinition, MissingKeys, TrimFailed, UnknownKeys
@@ -196,6 +198,7 @@ from hydrosandbox.sim.ventilation import (
     wet_fault_line,
 )
 from hydrosandbox.sim.water import Calm
+from hydrosandbox.solver.load_slopes import LoadSlopes, SlopeFlow, flap_slopes, joint_slopes
 from hydrosandbox.solver.sea_step import SeaFit, SeaStep, sea_steps
 from hydrosandbox.solver.surface import Pose, pose_from
 from hydrosandbox.solver.ventilation import AirInput
@@ -303,6 +306,7 @@ class FlapLoad:
 
 
 _NO_HULLS: Mapping[str, HullContact] = MappingProxyType({})
+_NO_SLOPES: Mapping[str, LoadSlopes] = MappingProxyType({})
 _NO_AIR: Mapping[str, UnitAir] = MappingProxyType({})
 
 SPEED_RANGE_TEXT = "outside the speed range of the solve"
@@ -403,6 +407,10 @@ class StepTable:
         by_signal = {t.angle: t for t in craft.things() if isinstance(t, Flap | MovingPanel)}
         self.flap_things: tuple[Flap | MovingPanel, ...] = tuple(
             by_signal[s] for s in lay.flap_signals)
+        # The part of the chord behind the hinge of each flap (`flap_slopes`); 1.0 for a panel.
+        ratios = {flap.angle: 1.0 - flap_hinge(part, flap)
+                  for part in parts if isinstance(part, Foil) for flap in part.flaps}
+        self.flap_ratios = tuple(ratios.get(s, 1.0) for s in lay.flap_signals)
         self.controls: tuple[Control, ...] = tuple(craft.controls())
         rigid = craft.body
         self.rigid = statics.PointLoad(BODY_NAME, rigid.mass_kg, np.array(rigid.cg_m, float))
@@ -918,6 +926,12 @@ class Outputs:
     - `hulls`: the contact of each hull (`sim.hulls.HullContact`), by name: its wrench, the
       immersion of its stations and its clearance. Empty when the flight has no hulls
       (`sim.hulls.flight_hulls`) and for a call that makes no step.
+    - `load_slopes`: the slopes of the load of each joint and each flap that the call asked for
+      (`solver.load_slopes.LoadSlopes`), by name. The load of a joint is its flow and its inertia
+      (`joint_load_of`; not the change of its weight, its buoyancy and its pods). The load of a
+      flap is that of the section tables. A thing with no slopes is not in it: a joint in a step
+      at low speed (the straight wake) and a flap with no section tables. Empty for a call that
+      makes no step.
 
     When `stepped` is False the state is as before (but after a fault of the body update: the
     flow state is one step ahead of the body). Then:
@@ -954,6 +968,7 @@ class Outputs:
     _step: _StepLoads | None = field(repr=False)
     samples: tuple[Sample, ...] = ()
     hulls: Mapping[str, HullContact] = _NO_HULLS
+    load_slopes: Mapping[str, LoadSlopes] = _NO_SLOPES
     _air: tuple[FlightAir, AirState] | None = field(default=None, repr=False)
 
     def __post_init__(self) -> None:
@@ -1568,6 +1583,7 @@ def advance(
     sea: Sea | None = None,
     fit: SeaFit | None = None,
     start_air: StartAir | None = None,
+    slopes: Sequence[Joint | Flap] = (),
 ) -> Outputs:
     """One step of `state` with `command` held and the wrench `outside` (module docstring, "One
     step"). `notes`: the build notes of the simulator that each `Outputs` gets as they are. The
@@ -1575,7 +1591,8 @@ def advance(
     step, or None (calm water); with a sea, `fit` is the fit of the plane of the simulator
     (`Simulator._sea_fit`; module docstring, "A step in a sea"). The caller checked the sea (its
     type and its count of components). `start_air`: the air that the user starts in the step, or
-    None; the caller checked it (`air_refusal`). A call that makes no step starts no air.
+    None; the caller checked it (`air_refusal`). A call that makes no step starts no air. `slopes`:
+    the joints and the flaps of the craft whose load slopes `Outputs.load_slopes` gives.
 
     Errors of the user raise before anything is written: a command with a missing control
     (`MissingKeys`) or a control that is not of the craft, a key of `outside` that is not a row
@@ -1735,6 +1752,10 @@ def advance(
             straight_step(engine, state._context.layout, state._nu, wired, pose))
     if can_ventilate:
         flow = flow._replace(health_lines=surface_lines(flow.health_lines))
+    slope_flow: SlopeFlow | None = None
+    if (flow.part_wrench is not None and pending is not None
+            and any(isinstance(thing, Joint) for thing in slopes)):
+        slope_flow = engine.slope_flow()  # before the wet step, which uses the same arrays
     wet_step: EngineStep | None = None
     if air is None:
         wet_flow = None
@@ -1887,6 +1908,8 @@ def advance(
         sea=sea_out,
         hulls=(_NO_HULLS if state._hulls is None or hull_step is None
                else state._hulls.contacts(hull_step, step.accel)),
+        load_slopes=(_NO_SLOPES if not slopes else MappingProxyType(
+            _slopes_of(slopes, table, state._context, slope_flow, flow, poses, places))),
         _air=(None if air_state is None or state._context.air is None
               else (state._context.air, air_state)),
         _values=MappingProxyType(state._values()),
@@ -1901,6 +1924,33 @@ def advance(
         ),
     )
 
+
+
+def _slopes_of(things: Sequence[Joint | Flap], table: StepTable, context: TrimContext,
+               flow: SlopeFlow | None, step: EngineStep, poses: Mapping[Frame, Any],
+               mass_places: NDArray[np.float64]) -> dict[str, LoadSlopes]:
+    """`Outputs.load_slopes` of `things`. `flow`: that of the engine step `step`, None with the
+    straight wake. `mass_places` (n, 3): the places of the point masses."""
+    made: dict[str, LoadSlopes] = {}
+    for thing in things:
+        if isinstance(thing, Flap):
+            if step.drag is not None:
+                row = table.flap_things.index(thing)
+                made[thing.name] = flap_slopes(
+                    context.layout, row, table.flap_ratios[row],
+                    np.asarray(step.drag.strip_speed_ms, dtype=np.float64), table.density_kgm3,
+                    step.strip_wet)
+        elif flow is not None:
+            (joint,) = table.joints[thing.angle]
+            rotation, position = poses[joint.frame]
+            place, axis = rotation @ joint.place_m + position, rotation @ joint.axis
+            water = joint_slopes(context.layout, flow, place, axis, joint.parts,
+                                 None if step.drag is None else step.drag.strip_drag_n)
+            inertia = sum(table.point_masses[i].value
+                          * float(np.sum(np.cross(axis, mass_places[i] - place) ** 2))
+                          for i in joint.masses)
+            made[thing.name] = water._replace(per_rad_s2=water.per_rad_s2 - inertia)
+    return made
 
 
 def step_end(state: State) -> StepEnd:

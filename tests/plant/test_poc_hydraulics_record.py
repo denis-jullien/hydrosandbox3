@@ -24,6 +24,7 @@ from lag_drive import DriveMaker, LagDrive
 
 import hydrosandbox as hs
 from hydrosandbox.plant import CommandMessage, DriveStep, Plant, Run, StepRecord
+from hydrosandbox.plant.drive import NO_LAWS, LoadLaw
 
 pytestmark = pytest.mark.gpu
 
@@ -45,7 +46,8 @@ class SupplyDrive(LagDrive):
         return DriveStep(super().start(angles, loads).angles, self._signals())
 
     def step(self, references: Mapping[str, float], loads: Mapping[str, float],
-             dt_s: float) -> DriveStep:
+             dt_s: float,
+             laws: Mapping[str, LoadLaw] = NO_LAWS) -> DriveStep:
         super().step(references, loads, dt_s)
         self.angles = {n: a + YIELD * dt_s * loads[n] for n, a in self.angles.items()}
         return DriveStep(self.angles, self._signals())
@@ -380,7 +382,8 @@ class PortDrive(LagDrive):
         return DriveStep(super().start(angles, loads).angles, self._ports())
 
     def step(self, references: Mapping[str, float], loads: Mapping[str, float],
-             dt_s: float) -> DriveStep:
+             dt_s: float,
+             laws: Mapping[str, LoadLaw] = NO_LAWS) -> DriveStep:
         return DriveStep(super().step(references, loads, dt_s).angles, self._ports())
 
     def _ports(self) -> dict[str, float]:

@@ -110,7 +110,7 @@ from hydrosandbox.case.result import (
     element_strips,
 )
 from hydrosandbox.definition.craft import Craft, command_map_of, frame_tree_of
-from hydrosandbox.definition.parts import Pod, Propeller
+from hydrosandbox.definition.parts import Flap, Joint, Pod, Propeller
 from hydrosandbox.errors import (
     InvalidDefinition,
     LooksLikeDegrees,
@@ -1538,6 +1538,7 @@ class Simulator:
     def advance(
         self, state: State, command: Command, *, outside: Mapping[Quantity, float] | None = None,
         sea: Sea | None = None, start_air: StartAir | None = None,
+        slopes: Sequence[Joint | Flap] = (),
     ) -> Outputs:
         """One step of the flight of `state` with `command` held over the step and the wrench
         `outside` (a mapping by the rows of `hs.rows`, N and N m about the body origin in body
@@ -1599,6 +1600,10 @@ class Simulator:
         no step starts no air: after a fault of the flow step the record can have the line of the
         start, although the state has no air.
 
+        With `slopes` (joints and flaps of the craft) `Outputs.load_slopes` gives the slopes of
+        the load of each of them against its angle, its rate and its acceleration. A thing that is
+        not a joint or a flap of the craft: `UnknownKeys`.
+
         Sensors (sensors design 6.8): when `state` holds a sensor state (a state of a simulator
         with a sensor suite), each step runs its sensors on the trajectory of the step (the
         state before and after it) and the sea of the call, and `Outputs.samples` holds the
@@ -1629,12 +1634,17 @@ class Simulator:
             reason = None if state.faulted else air_refusal(state, start_air)
             if reason is not None:
                 raise refused("advance", reason, site, field="start_air", unit=start_air.unit)
+        wrong = [str(getattr(thing, "name", thing)) for thing in slopes
+                 if not isinstance(thing, Joint | Flap) or thing not in self.craft.things()]
+        if wrong:
+            raise UnknownKeys(f"advance: slopes takes joints and flaps of the craft; not "
+                              f"{', '.join(wrong)}", data={"keys": wrong})
         # The build notes that each `Outputs` gets: those of the build, the march note and the
         # fp32 note of the engine (ruling H13), as they are (records, no text).
         notes = (*self._build_notes, *self._march_notes, *self._hull_notes,
                  *self._cavitation_notes, *self._engine.health_lines)
         before = sensor_start(state)
-        out = advance(state, command, outside, notes, sea, self._sea_fit, start_air)
+        out = advance(state, command, outside, notes, sea, self._sea_fit, start_air, slopes)
         return out if before is None else with_samples(state, before, out, sea)
 
     def thrust_of(self, trim: Trim) -> dict[Quantity, float]:

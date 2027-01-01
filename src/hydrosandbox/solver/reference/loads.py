@@ -90,6 +90,8 @@ class Loads:
     """The loads at one time, body axes, N and N m.
 
     - `segment_force_n` (M, 3): the Kutta-Joukowski force of each bound segment.
+    - `segment_velocity_ms` (M, 3): the velocity of the water against the middle of each bound
+      segment, with the induced part.
     - `ring_unsteady_n` (R, 3): the unsteady force of each ring.
     - `strip_force_n` (S, 3): the forces of the segments and rings of each strip.
     - `part_wrench` (parts, 6): force and moment about the body origin of each part, in the
@@ -103,6 +105,7 @@ class Loads:
     """
 
     segment_force_n: NDArray[np.float64]
+    segment_velocity_ms: NDArray[np.float64]
     ring_unsteady_n: NDArray[np.float64]
     strip_force_n: NDArray[np.float64]
     part_wrench: NDArray[np.float64]
@@ -362,6 +365,7 @@ def loads(
     )
     return Loads(
         segment_force_n=read_only(segment_force, np.float64),
+        segment_velocity_ms=read_only(velocity, np.float64),
         ring_unsteady_n=read_only(unsteady, np.float64),
         strip_force_n=read_only(strip_force, np.float64),
         part_wrench=read_only(part_wrench, np.float64),

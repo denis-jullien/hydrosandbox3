@@ -403,6 +403,7 @@ from hydrosandbox.solver.device.wake import (
 from hydrosandbox.solver.drag_tables import StripDrag
 from hydrosandbox.solver.layout import Layout, read_only
 from hydrosandbox.solver.lift_tables import COUPLING_BAND, StripStall, coupling_line
+from hydrosandbox.solver.load_slopes import SlopeFlow
 from hydrosandbox.solver.reference.cut import cut as host_cut
 from hydrosandbox.solver.reference.step import (
     NO_FORWARD_MOTION,
@@ -1003,6 +1004,9 @@ class DeviceEngine:
         # The host copy of the fields (`start_fields`), made at its first use, and its number.
         self._fields_host: tuple[wp.array, ...] | None = None
         self._fields_copy = 0
+        # The host copies of `slope_flow` and the stream that makes them, made at its first use.
+        self._slopes_host: list[wp.array] | None = None
+        self._slopes_stream: wp.Stream | None = None
         # The state whose last step ended with the early finish, until `_settle`.
         self._unsettled: DeviceState | None = None
         # The step that `start` began and `finish` did not end (one at a time).
@@ -1834,6 +1838,45 @@ class DeviceEngine:
                            self._patch_ring)
 
         return read
+
+    def slope_flow(self) -> SlopeFlow:
+        """What the slopes of the loads need of the last step (`solver.load_slopes`), read from the
+        device. Call it after the `finish` of a step with no fault and before the next `start`:
+        the arrays are those of the engine, not of a state. `respond` of the result holds until the
+        next call."""
+        self._no_pending("slope_flow")
+        geometry, lift, cut = self._geometry, self._ring_lift, self._cut
+        rings = self._dl.rings
+        sources = [
+            self._matrix, geometry.collocation, geometry.normals, geometry.onset,
+            geometry.point_velocity, lift.normals_kinematic, lift.scale, geometry.seg_middle,
+            geometry.seg_start, geometry.seg_end, geometry.middle_onset, geometry.middle_velocity,
+            self._loads.velocity, self._solver.x,
+            *([] if cut is None else [cut.area_m2, cut.dry])]
+        if self._slopes_host is None:
+            self._slopes_host = [wp.empty(a.shape, dtype=a.dtype, device="cpu", pinned=True)
+                                 for a in sources]
+            self._slopes_stream = wp.Stream(self._device)
+        # A stream of its own: the copies do not wait for the wake phase, which comes after the
+        # loads and writes none of these arrays.
+        for target, source in zip(self._slopes_host, sources, strict=True):
+            wp.copy(target, source, stream=self._slopes_stream)
+        wp.synchronize_stream(self._slopes_stream)
+        # `astype` and the differences make new arrays: a later step writes the host copies again.
+        matrix = self._slopes_host[0].numpy()
+        (collocation, normals, onset, point_velocity, turned, scale, middle, start, end,
+         middle_onset, middle_velocity, velocity, gamma, *wet) = (
+            a.numpy().astype(np.float64) for a in self._slopes_host[1:])
+        return SlopeFlow(
+            respond=lambda own, right: np.linalg.solve(
+                matrix[np.ix_(own, own)].astype(np.float64), right),
+            collocation=collocation, normals=normals, onset=onset - point_velocity,
+            normals_kinematic=turned, scale=scale,
+            area_m2=wet[0] if wet else self._layout.area_m2,
+            dry=wet[1] != 0.0 if wet else np.zeros(rings, dtype=np.bool_),
+            middle=middle, segment=end - start, velocity=velocity,
+            middle_onset=middle_onset - middle_velocity, gamma=gamma,
+            density_kgm3=self._settings.density_kgm3)
 
     # The captive case.
 

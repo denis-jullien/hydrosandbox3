@@ -37,6 +37,7 @@ from hydrosandbox.plant import (
     load_of,
     loads_of,
 )
+from hydrosandbox.plant.drive import NO_LAWS, LoadLaw
 from hydrosandbox.sim.actuators import COMMAND_LIMITED_KIND
 from hydrosandbox.sim.advance import COMMAND_NOT_FINITE_KIND
 
@@ -262,7 +263,8 @@ class _NotFinite(LagDrive):
     """The second step gives an angle that is not finite."""
 
     def step(self, references: Mapping[str, float], loads: Mapping[str, float],
-             dt_s: float) -> DriveStep:
+             dt_s: float,
+             laws: Mapping[str, LoadLaw] = NO_LAWS) -> DriveStep:
         found = super().step(references, loads, dt_s)
         if len(self.steps) == 2:
             return DriveStep({**found.angles, "rake_stbd": math.nan}, found.signals)
@@ -273,7 +275,8 @@ class _Faulty(LagDrive):
     """The second step raises `DriveFault`."""
 
     def step(self, references: Mapping[str, float], loads: Mapping[str, float],
-             dt_s: float) -> DriveStep:
+             dt_s: float,
+             laws: Mapping[str, LoadLaw] = NO_LAWS) -> DriveStep:
         if len(self.steps) == 1:
             raise DriveFault("the test model stopped")
         return super().step(references, loads, dt_s)
@@ -314,7 +317,8 @@ def test_a_drive_fault_stops_the_plant(driven):
 def test_an_angle_that_is_missing_stops_the_plant(driven):
     class Missing(LagDrive):
         def step(self, references: Mapping[str, float], loads: Mapping[str, float],
-                 dt_s: float) -> DriveStep:
+                 dt_s: float,
+                 laws: Mapping[str, LoadLaw] = NO_LAWS) -> DriveStep:
             found = super().step(references, loads, dt_s)
             if len(self.steps) < 2:
                 return found
@@ -338,7 +342,8 @@ def test_another_error_of_a_step_stops_the_plant_and_comes_out(driven, monkeypat
     # The drive is ahead of the craft after such an error: the plant must not fly on.
     class Broken(LagDrive):
         def step(self, references: Mapping[str, float], loads: Mapping[str, float],
-                 dt_s: float) -> DriveStep:
+                 dt_s: float,
+                 laws: Mapping[str, LoadLaw] = NO_LAWS) -> DriveStep:
             if len(self.steps) == 1:
                 raise RuntimeError("a fault of the code")
             return super().step(references, loads, dt_s)
@@ -453,7 +458,8 @@ def test_the_health_lines_of_the_drive_reach_the_record(driven):
             return DriveStep(found.angles, found.signals, (kind.line("the start"),))
 
         def step(self, references: Mapping[str, float], loads: Mapping[str, float],
-                 dt_s: float) -> DriveStep:
+                 dt_s: float,
+                 laws: Mapping[str, LoadLaw] = NO_LAWS) -> DriveStep:
             found = super().step(references, loads, dt_s)
             return DriveStep(found.angles, found.signals,
                              (kind.line(f"step {len(self.steps)}"),))

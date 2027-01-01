@@ -1,5 +1,7 @@
 {
  "file_sifly": {
+  "captive/plain/loads/segment_velocity_ms": "7f49c9908bd2bd3087248d2936c350ca29774e2f1af1fe29f4313dea0994c47f",
+  "captive/moved/loads/segment_velocity_ms": "74678700283da4cceb43ea42f9206ecc2f0a162a6b8dad4400f43fc8432b4aaf",
   "appendages/pods/0/added": "a2098fdad28d181762bccaebe4da73f630b26326dd404aeb0dcfaca9885ceaba",
   "appendages/pods/0/eta": "0.6328409703504043",
   "layout/strip_ends": "68ceef60f6daf88475652d05a8b5f3f6f421624849b6adef88a3d97b022b362a",
@@ -581,6 +583,8 @@
   "captive/moved/wrench/elevator": "f5aef83c2def2738c6dc2f718ff33015723b5fcfd27ba095bf4d7a111ddf57f7"
  },
  "file_minipoc_gomboc": {
+  "captive/plain/loads/segment_velocity_ms": "450d9b01fb184a254b9250240a376d3fa8d8175538f2f69f8d4009cd1ac5376b",
+  "captive/moved/loads/segment_velocity_ms": "355584fbe852302c2e7cfffcb18bc9a47c0ecdbf9417c794e684a2e5ebe4d67f",
   "appendages/pods/0/added": "d8db90ce59777c65cbc33fa15660b6f1fe65fc39ecee2bf8f667981f5116bda9",
   "appendages/pods/0/eta": "0.6423418181818182",
   "appendages/pods/1/added": "d8db90ce59777c65cbc33fa15660b6f1fe65fc39ecee2bf8f667981f5116bda9",
@@ -1828,6 +1832,8 @@
   "sim/warp/trim/lines": 3
  },
  "file_kitefoil": {
+  "captive/plain/loads/segment_velocity_ms": "30507d17160fedbd862b2bec710be7afbf3433eb097b91e88dd26f1b4b620851",
+  "captive/moved/loads/segment_velocity_ms": "0271a6916660374e443bf74279e9e7643c0ac240a562394a6d85bbc03082b9d7",
   "appendages/pods/0/added": "afb3baa3653641e3de0e3f9517f1bb18d166a660ddfda14c246d614a31c2b6de",
   "appendages/pods/0/eta": "0.7526593539816732",
   "layout/strip_ends": "3c2cf3e5501be88beb6511a80fd0befd967c8ce6f236ea6229330887f7cd339c",
@@ -2312,6 +2318,8 @@
   "captive/moved/wrench/mast": "e1f9a6445a71e4fa62eb61781f7cb1706e31f9d91b4b47c160f2367268a2f230"
  },
  "tilted_propeller": {
+  "captive/plain/loads/segment_velocity_ms": "277a70c9e1c26a4ce526e855c1e02caaacf095b389a804806fe005c8b711309d",
+  "captive/moved/loads/segment_velocity_ms": "277a70c9e1c26a4ce526e855c1e02caaacf095b389a804806fe005c8b711309d",
   "layout/strip_ends": "d25e5f42566a7dd74e202cd06329a5777278eb015888fbffb3f32455bebea46d",
   "layout/ring_arm_sign": "47aee13f6c8b54192bb4508c8a80549067c66eb6a4f3387f67b50433fe2c6fcc",
   "layout/flap_whole": "e90c285d0ae23971f7bb6ae86f812e0fd81798b0ce411378c6ccfacd05db28ed",
@@ -2628,6 +2636,8 @@
   "captive/moved/wrench/mast": "4ddddbc6e97dcd0d19532ca186af446df159fc7a97d0575325079d4c7c80c42d"
  },
  "mass_on_joint": {
+  "captive/plain/loads/segment_velocity_ms": "de80622a75a38c6104e7b29e5128dd1af5bbf5f25a7b19718d967a0c51955600",
+  "captive/moved/loads/segment_velocity_ms": "33c0f985f11c16acbb21ca327ca59444e72d3d4367d2f2392f8643af61a95857",
   "layout/strip_ends": "99135ba46ed16fd1dadf83810844636bce14b187d384796643caccea1afe684c",
   "layout/ring_arm_sign": "ff802ce9519d44c622df8cc4ae0d91b19096ff473d42131a506474c03139ff3d",
   "layout/flap_whole": "0388aecc2ccac50e0cf2af402fd8c819038374d44278dba4fa684a74db125767",
@@ -3757,6 +3767,9 @@
   "captive/plain/wrench/rudder": "8c70d6bb25f1dc2e6ccef564e274ee20f62aa67dbdb55b7ce4b96f8e507faee4"
  },
  "reference_boat": {
+  "captive/plain/loads/segment_velocity_ms": "de80622a75a38c6104e7b29e5128dd1af5bbf5f25a7b19718d967a0c51955600",
+  "captive/tables/loads/segment_velocity_ms": "d98c9e84f84d16d2fea79ec882da09642265b4c62f780cc9766c717734e3b28a",
+  "captive/moved/loads/segment_velocity_ms": "33c0f985f11c16acbb21ca327ca59444e72d3d4367d2f2392f8643af61a95857",
   "sim/appendage_loads/rest/pod_added": "94807518a85628e81a37c5115940fd6d4575311022e39a52761eef2a7d434a9e",
   "sim/appendage_loads/rest/pod_water": "f566ab0b6fa61eef6c4a6a5ed6d676e9d2ddc2625bc92d5fad293ede51303d10",
   "layout/strip_ends": "99135ba46ed16fd1dadf83810844636bce14b187d384796643caccea1afe684c",
@@ -5133,6 +5146,8 @@
   "captive/tables/wrench/rudder": "1e4608dead3b8094785d77c9797b219f02c5aec8edaca8ee74ec180cf1814f47"
  },
  "small_reference_boat": {
+  "captive/plain/loads/segment_velocity_ms": "0ee2c1148beb5a6d58eeadd4d08e69d4c9912823ee265da913a6daaba63c5a12",
+  "captive/moved/loads/segment_velocity_ms": "51d67c99e0e18cdc87e4607ae4722607e311a0dc830a6e8bd0c85d6e5a0e6498",
   "layout/strip_ends": "962a868c65e695cec2b786c4f58094aecc365051a7d581af8a2b034d1971a346",
   "layout/ring_arm_sign": "814134e9bb357139d28df3ed95ebd19955ebf8bd6f150b509d539639ded42382",
   "layout/flap_whole": "0388aecc2ccac50e0cf2af402fd8c819038374d44278dba4fa684a74db125767",
@@ -5844,6 +5859,9 @@
   "captive/plain/wrench/rudder": "401302f261e4defefff7abea2f5a9d60f4b260de9b40decca316e231fe654d6e"
  },
  "user_boat": {
+  "captive/plain/loads/segment_velocity_ms": "0dff607fa1874b87cf07d7891f27a5ddf4e0fd72ed74eba00bee85ad63e29186",
+  "captive/tables/loads/segment_velocity_ms": "45bd17d304b3224ca86d5ebfedfa1cff61865bac955bdb42abfd4920aab1e332",
+  "captive/moved/loads/segment_velocity_ms": "45dc8bf3ce40df8d13ccd654c47d1691aede1b65dbfe11c1f9f8099ff99c2383",
   "appendages/pods/0/added": "a8568809c18594a60a2919ff7cad272c06a0a6ec7f6f403f36d4dce47e3e0250",
   "appendages/pods/0/eta": "0.6368",
   "sim/appendage_loads/rest/pod_added": "bf1c5f7aa7449ea78393b55f7a12610ea694ddc8ac7afcfffca838c13af86910",
@@ -7028,6 +7046,7 @@
   "captive/tables/wrench/rudder": "a49c1d4c4cb31c5a46b835fbc98406c09f77f42ae53023f5e717cf3f024a1039"
  },
  "tee": {
+  "captive/plain/loads/segment_velocity_ms": "d228d72a74053e162a6e59ed388a2f73d427b207e52ee8466cfa021258820d54",
   "layout/strip_ends": "aea53805637fbe92d46280f6f12da46f0554985fed93c0beb07c37bbfe02c110",
   "layout/ring_arm_sign": "17134cb4a240cd52defc8f772c288fd26efdd12b6661e5e0d2649cf675e01dd1",
   "layout/flap_whole": "e90c285d0ae23971f7bb6ae86f812e0fd81798b0ce411378c6ccfacd05db28ed",
@@ -7360,6 +7379,7 @@
   "captive/plain/wrench/strut": "dcdf85d7d85dec0f2c65706d9a449821191179b46e7f3b004a2c3a1ceff31b49"
  },
  "tip_plates": {
+  "captive/plain/loads/segment_velocity_ms": "bd1423f2154941b979e684020c3d9219476275c48cd50c36fdc9a4e83051a18d",
   "layout/strip_ends": "50edaf1891f3ae140a78958fba4626e213ad595667797d878a9d28b0caeeff5a",
   "layout/ring_arm_sign": "7ac8876e67a7b4bb89cf2e0a3e2d8a32cebaeb463b3e46dc466ab2fc9f1ae582",
   "layout/flap_whole": "e90c285d0ae23971f7bb6ae86f812e0fd81798b0ce411378c6ccfacd05db28ed",
@@ -7801,6 +7821,8 @@
   "captive/plain/wrench/plate_stbd": "7da0ec57c7c1ee77610897d9fedb52201ca6a42ede370e0e5bb3c1cffb12a778"
  },
  "two_masses": {
+  "captive/plain/loads/segment_velocity_ms": "2d275502f843e2bffd3cf95d0600be19a25b1977f0abdce823c1325d024c72a2",
+  "captive/moved/loads/segment_velocity_ms": "cfd507ddd3c281f47fccb2296d26b234b9704e23bb407beb943f203c8345ab22",
   "layout/strip_ends": "14370567398bec61ab2d0aba45e1f1beb4b45118161f8c6f6babc14c9a3cd353",
   "layout/ring_arm_sign": "f46ce00427d675a5b15a64bebbdae03e1890cd4f471991b6df433594215b9a2f",
   "layout/flap_whole": "e90c285d0ae23971f7bb6ae86f812e0fd81798b0ce411378c6ccfacd05db28ed",
@@ -8404,6 +8426,8 @@
   "captive/plain/wrench/rudder_port": "f12d0ab8a3456d2a8cc8c16c4c5dacc0b6d104319d1d8f3a143e2569243b3b26"
  },
  "twin_elevators": {
+  "captive/plain/loads/segment_velocity_ms": "aae92000c9b7d5b63024fc60ee941d1dcbfd344c5b533adda4624c668027b0f4",
+  "captive/moved/loads/segment_velocity_ms": "88dff0f71e94e95b372cbe47a73bc7638e54e8cb945ff8e29c70c657c6290057",
   "layout/strip_ends": "7ffceec57c2c71e0296b6dee1da2c70605df7d5d00ad120fa7ed083bf91d7ed1",
   "layout/ring_arm_sign": "bf999616cfbd451999e6c65dc0a4c3b4dcafc2eca76a5ebfa1d02c36571ce3a0",
   "layout/flap_whole": "0388aecc2ccac50e0cf2af402fd8c819038374d44278dba4fa684a74db125767",
@@ -9286,6 +9310,9 @@
   "captive/plain/wrench/elevator_port": "9d5fa2f369728fe23774450082ba03a7cb127acc8c921fbf0f47e18f7bb85a87"
  },
  "saved_minipoc": {
+  "captive/plain/loads/segment_velocity_ms": "8e71453222f857fc321b30dbeaa03331dbb17a9a4511d385f47b27e4ca6b0ea3",
+  "captive/tables/loads/segment_velocity_ms": "98c5546b14b04e09bc322a811c47553b6a38545ad838b78ddc044b5cd500ae2d",
+  "captive/moved/loads/segment_velocity_ms": "84360fb89c78004ea6b0495f91ff749ecbe756a1b75481cb72f699991ebdf156",
   "appendages/pods/0/added": "d8db90ce59777c65cbc33fa15660b6f1fe65fc39ecee2bf8f667981f5116bda9",
   "appendages/pods/0/eta": "0.6423418181818182",
   "appendages/pods/1/added": "d8db90ce59777c65cbc33fa15660b6f1fe65fc39ecee2bf8f667981f5116bda9",
@@ -11812,6 +11839,9 @@
   "captive/tables/wrench/elevator_stbd": "5a9c440a4a871e6cf29ec103dc8ed2492776fc43a1f72bf66f6303123ca9e244"
  },
  "saved_kitefoil": {
+  "captive/plain/loads/segment_velocity_ms": "7dfab9384218d06d875a74f0637be7442672fe6f48e671b34654bc01b60dbe00",
+  "captive/tables/loads/segment_velocity_ms": "36b2c54138a56d1c220d1d3421eb9caf1e318d8d7b3a3c97c2556d1841a0f75c",
+  "captive/moved/loads/segment_velocity_ms": "f385c6b49baa074adbc2a3f179494ee13b77f585df2658db2959424df635b5ca",
   "appendages/pods/0/added": "4540a90cf260173eb66d45c27751c27a6a339e5b498b90a266d80cef29dd0807",
   "appendages/pods/0/eta": "0.7526595964006333",
   "layout/strip_ends": "df24bba9741be2f737fcc87f57442dd03a7146eb7021a06bc4183e75dc1a3c91",
@@ -12758,6 +12788,7 @@
   "captive/tables/wrench/mast": "e44d6b2d5cb8fd16e9595d77718e42f62343059228f048df4d1d6abb8b1eb26f"
  },
  "rectangular": {
+  "captive/plain/loads/segment_velocity_ms": "84509fb12f78856b5b24f9b7bd7370171952e7662fc4ae9c58c50564ac7a4f24",
   "layout/strip_ends": "8703c1d6753887045cd1aef6b8a5bbc21d7c2dfd1ae1bfcd300951795cfeb0e1",
   "layout/ring_arm_sign": "b02cfb891c63687eb73f1ee008bdc26bfeb805231fa50845de3b8e21f1b73e6c",
   "layout/flap_whole": "e90c285d0ae23971f7bb6ae86f812e0fd81798b0ce411378c6ccfacd05db28ed",
@@ -12971,6 +13002,7 @@
   "captive/plain/wrench/wing": "09d4c228fdb6318ad35f1fc36e12eef93e69c5c72a376e1eb70b45409c919867"
  },
  "elliptic": {
+  "captive/plain/loads/segment_velocity_ms": "a0411cce93605206dbf9eab8136ed39f6690f1b8f57ce00df1f1be1541c81d2c",
   "layout/strip_ends": "3904d4e723455644b5481529332a7808fe8abdb703110f9d3999ee912461a7ed",
   "layout/ring_arm_sign": "b02cfb891c63687eb73f1ee008bdc26bfeb805231fa50845de3b8e21f1b73e6c",
   "layout/flap_whole": "e90c285d0ae23971f7bb6ae86f812e0fd81798b0ce411378c6ccfacd05db28ed",
@@ -13184,6 +13216,8 @@
   "captive/plain/wrench/wing": "9ad04f1ab400b1c516ef2d36ee66a9fd8573e5ecec04e189485d09bc4dcf45db"
  },
  "hard_part": {
+  "captive/plain/loads/segment_velocity_ms": "4c562707ab6c931df3933a1ab49fabd3cfcd7d00dd959fdaacc767f6bfc13eb4",
+  "captive/tables/loads/segment_velocity_ms": "b6f0a0b99902491ba66e5f5995ca3f0d0b9c33294467ffe737abebaf1229702b",
   "layout/strip_ends": "ce32c6d678965f7b9476a8068a6b19048d309affdf785b34089b932553b06da4",
   "layout/ring_arm_sign": "17134cb4a240cd52defc8f772c288fd26efdd12b6661e5e0d2649cf675e01dd1",
   "layout/flap_whole": "e90c285d0ae23971f7bb6ae86f812e0fd81798b0ce411378c6ccfacd05db28ed",

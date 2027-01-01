@@ -12,6 +12,7 @@ from collections.abc import Callable, Mapping
 from types import MappingProxyType
 
 from hydrosandbox.plant import DriveStep
+from hydrosandbox.plant.drive import NO_LAWS, LoadLaw
 
 
 class LagDrive:
@@ -38,7 +39,8 @@ class LagDrive:
         return DriveStep(self.angles, {"p": 1.0})
 
     def step(self, references: Mapping[str, float], loads: Mapping[str, float],
-             dt_s: float) -> DriveStep:
+             dt_s: float,
+             laws: Mapping[str, LoadLaw] = NO_LAWS) -> DriveStep:
         self.steps.append((dict(references), dict(loads), dt_s))
         self.angles = {
             name: held + (self.angles[name] - held) * math.exp(-dt_s / self.time_constant_s)

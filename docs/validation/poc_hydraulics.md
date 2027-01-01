@@ -335,6 +335,10 @@ marine-alexandria server (202 MiB).
 
 ## 8. The limits
 
+Since 2027-01-01 two rows of this table are no longer true: the load of a thing follows its motion inside the step, and a flap
+has a damping and a water inertia (`docs/superpowers/specs/2027-01-01-hydraulic-linear-load-design.md`). The flights of this
+record are from before that change.
+
 | Limit (design section 7) | Beside the results |
 |---|---|
 | Placeholders in the sheets: line lengths, accumulator, pump regulator, moving masses, tank; provisional loop gains | The pressures, the flows, the rates and the times of section 1 are those of this model. They are not properties of the boat. So the oscillation is not shown for the boat itself |

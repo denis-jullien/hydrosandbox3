@@ -11,6 +11,7 @@ from hydrosandbox.plant.drive import (
     Drive,
     DriveFault,
     DriveStep,
+    LoadLaw,
     load_of,
     loads_of,
 )
@@ -37,6 +38,7 @@ __all__ = [
     "Fade",
     "Failure",
     "Findings",
+    "LoadLaw",
     "Plant",
     "Refusal",
     "Rest",

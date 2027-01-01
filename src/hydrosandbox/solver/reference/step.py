@@ -193,6 +193,7 @@ from hydrosandbox.solver.lift_tables import (
     lattice_cl,
     read_factors,
 )
+from hydrosandbox.solver.load_slopes import SlopeFlow
 from hydrosandbox.solver.reference.cut import cut, cut_lines, dry_rows, wet_geometry
 from hydrosandbox.solver.reference.drag import section_drag
 from hydrosandbox.solver.reference.far_wake import merged_wake
@@ -642,6 +643,7 @@ class StepOutput:
       plane (`cut.Cut.strip_wet`, 0 for a dry strip); None with no cut (`free_surface` "none").
     - `air_margin` (S,): with `StepInput.air` only, the margin of `ventilation.ventilated_cl`
       (above 0: the strip is in the cavity); else None.
+    - `slope_flow`: what the slopes of the loads need of the step (`solver.load_slopes`).
 
     The arrays are read-only. `gamma` and `wake_gamma` can be arrays of the state;
     `patch_gamma` is a copy.
@@ -656,6 +658,7 @@ class StepOutput:
     patch_gamma: NDArray[np.float64]
     health_lines: tuple[HealthLine, ...]
     drag: StripDrag | None
+    slope_flow: SlopeFlow
     lift_residual: float = 0.0
     lift_incidence: NDArray[np.float64] | None = None
     strip_wet: NDArray[np.float64] | None = None
@@ -1344,6 +1347,21 @@ def step(
             health.append(WAKE_ON_PLANE_KIND.line(WAKE_ON_PLANE.format(count=on_plane),
                                                   number=on_plane))
 
+    used, rings = inverse, len(gamma)
+    middle = segment_middles(step_geometry)
+    slope_flow = SlopeFlow(
+        respond=lambda own, right: used[np.ix_(own, own)] @ right,
+        collocation=step_geometry.collocation, normals=step_geometry.normals,
+        onset=onset_at(step_geometry.collocation) - point_velocity,
+        normals_kinematic=(step_geometry.normals_kinematic if lift is None
+                           else lift.normals_kinematic),
+        scale=np.ones(rings) if lift is None else lift.scale,
+        area_m2=layout.area_m2 if made is None else layout.area_m2 * made.ring_wet,
+        dry=np.zeros(rings, dtype=bool) if dry is None else dry,
+        middle=middle, segment=step_geometry.seg_end - step_geometry.seg_start,
+        velocity=out.segment_velocity_ms, middle_onset=onset_at(middle) - middle_velocity,
+        gamma=gamma, density_kgm3=settings.density_kgm3)
+
     # The step is done: write the state.
     state.steps_done += 1
     state.wake_rows = _frozen(rows)
@@ -1366,6 +1384,7 @@ def step(
         patch_gamma=_frozen(gamma[te_ring[phase.junction.patch_strip]]),
         health_lines=tuple(health),
         drag=drag,
+        slope_flow=slope_flow,
         lift_residual=residual,
         lift_incidence=state.lift_incidence,
         strip_wet=None if made is None else made.strip_wet,

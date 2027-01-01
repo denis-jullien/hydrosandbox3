@@ -49,6 +49,12 @@ exports them. It does not own the model.
   - `pump_off_in` 1: the pump stops at once. The accumulator stays. The shaft power and torque follow the flow.
   - `<flap_P, flap_S, rake_P, rake_S, yaw_P, yaw_S>_stuck_in`: the servo valve is driven open, +1 from P to A (the rod
     extends: - flap, + rake, + yaw), -1 from P to B (the rod retracts).
+- **Inputs of the load** (`poc_fmu.hmf` only; 0 is a load that is held):
+  - `<prefix>_mass_in` (kg), `<prefix>_damp_in` (N s/m), `<prefix>_stiff_in` (N/m): the load then is `force + mass x'' + damp x' +
+    stiff x` at the rod, inside the 50 us steps of the model. `force` is then the force at the position 0, at rest. The plant
+    gives them at each step (`RodLink.law`; design `docs/superpowers/specs/2027-01-01-hydraulic-linear-load-design.md`).
+  - In each actuator sheet the mass block `inertia` is `MechanicMultiPortTranslationalMass`: its mass is `m_eq` + `mass`
+    (`mass_sum`) and its damping is `damp`. `stiff_force` and `load_sum` add the stiffness to the force.
 - **M7 loop** (in each actuator sheet). It uses the reference, the rod position and the pressures pA and pB only.
   - `ref_travel` is `ref` clipped to the travel of the rod, 0 to `stroke`. Without the clip, `ref_shaped` goes on past an end stop, and the rod waits before it comes back (bench record, section 6).
   - `ref_shaped` follows `ref_travel` as a first-order lag with the time `t_ref` and the speed limit `v_max`. It starts at `e0`.

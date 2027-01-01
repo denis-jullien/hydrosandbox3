@@ -28,7 +28,9 @@ import pytest
 
 from hydrosandbox.errors import InvalidDefinition
 from hydrosandbox.plant import DriveFault, DriveStep
+from hydrosandbox.plant.drive import LoadLaw
 from hydrosandbox.plant.fmu_drive import FmuDrive, InputFailure, RodLink
+from hydrosandbox.solver.load_slopes import LoadSlopes
 
 ROOT = Path(__file__).resolve().parents[2]
 FMU = ROOT / "vessels/poc/hydraulics/poc_fmu.fmu"
@@ -118,7 +120,7 @@ def _break_the_input(monkeypatch) -> None:
     real = FMU2Slave.setReal
 
     def set_real(self, references, values):
-        inputs = len(values) == 2 * len(SIX)   # not the call for the one parameter
+        inputs = len(values) == 5 * len(SIX)   # not the call for the one parameter
         real(self, references, [values[0], math.nan, *values[2:]] if inputs else values)
 
     monkeypatch.setattr(FMU2Slave, "setReal", set_real)
@@ -615,3 +617,53 @@ def test_a_failure_with_an_input_that_the_fmu_does_not_have_is_refused():
     with pytest.raises(InvalidDefinition, match="has no variable x_in"):
         FmuDrive(FMU, SIX, internal_step_s=5e-5, settle_s=2.0,
                  failures={"pump": {"off": InputFailure("x_in", 1.0, "x")}})
+
+
+def test_the_load_law_at_the_rod_is_the_load_of_the_motion() -> None:
+    """The force that the mass block of the FMU makes from the four inputs, at a position, a speed
+    and an acceleration of the rod, is the load law at the angle: by virtual work, as
+    `RodLink.force_n`. The lever arm is held at the angle of the start of the step."""
+    law = LoadLaw(LoadSlopes(-9e3, -2e3, -30.0), rate_rad_s=0.2, accel_rad_s2=-3.0)
+    for link, angle in ((FLAP, 0.05), (RAKE, -0.02), (YAW, 0.3)):
+        force, mass, damp, stiff = link.law(angle, 700.0, law)
+        assert min(mass, damp, stiff) > 0.0
+        arm = link.lever_m * math.cos(angle) * (-1.0 if link.retract_is_plus else 1.0)
+        x, v, a = link.rod_m(angle) + 1e-4, 0.03, 2.0
+        load = 700.0 - 9e3 * 1e-4 / arm - 2e3 * (v / arm - 0.2) - 30.0 * (a / arm + 3.0)
+        assert force + stiff * x + damp * v + mass * a == pytest.approx(-load / arm)
+        assert link.law(angle, 700.0, None) == (link.force_n(angle, 700.0), 0.0, 0.0, 0.0)
+
+
+def _loose_yaw(inside: bool) -> float:
+    """The largest angle in deg of a yaw with no oil pressure, pushed by 3 kN m, in water with the
+    slopes of the POC but 8 times its inertia; the load goes in with or without its law."""
+    off = {"pump": "pump_off_in", **{link.thing: f"{link.prefix}_off_in" for link in SIX}}
+    drive = FmuDrive(FMU, SIX, internal_step_s=5e-5, settle_s=1.0, failures={
+        name: {"off": InputFailure(value, 1.0, "is off")} for name, value in off.items()})
+    dt, slopes = 0.0125, LoadSlopes(10.8e3, -304.0, -27.0)
+    try:
+        start = drive.start(TRIM, LOADS).angles["yaw_port"]
+        for name in off:
+            drive.fail(name, "off")
+        for _ in range(320):   # 4 s: the chambers lose their oil
+            start = drive.step(TRIM, LOADS, dt).angles["yaw_port"]
+        before = last = now = start
+        size = 0.0
+        for step in range(80):
+            rate, accel = (now - last) / dt, (now - 2.0 * last + before) / dt**2
+            load = (3000.0 * min(step * dt / 0.1, 1.0) + slopes.per_rad * (now - start)
+                    + slopes.per_rad_s * rate + slopes.per_rad_s2 * accel)
+            laws = {"yaw_port": LoadLaw(slopes, rate, accel)} if inside else {}
+            out = drive.step(TRIM, {**LOADS, "yaw_port": load}, dt, laws)
+            before, last, now = last, now, out.angles["yaw_port"]
+            size = max(size, abs(now - start))
+        return math.degrees(size)
+    finally:
+        drive.close()
+
+
+def test_the_load_law_keeps_a_loose_yaw_calm() -> None:
+    """Held over the step, the load of a water inertia above that of the rod makes the yaw swing
+    from end to end; with its law in the model it does not (measured 2027-01-01: 15.7 and 1.3 deg)."""
+    assert _loose_yaw(inside=False) > 10.0
+    assert _loose_yaw(inside=True) < 4.0

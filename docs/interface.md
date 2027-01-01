@@ -192,7 +192,7 @@ and `hs.write_params`).
 - `class OpenWater(kt: tuple[float, float, float, float], kq: tuple[float, float, float, float], j_range: tuple[float, float], wake_fraction: float = 0.0, declared_at: str = <factory>)`
   - `classmethod fit(j: ArrayLike, kt: ArrayLike, kq: ArrayLike, *, wake_fraction: float = 0.0) -> tuple[OpenWater, tuple[float, float]]`
   - `classmethod read(path: str | os.PathLike[str], *, wake_fraction: float = 0.0) -> OpenWater`
-- `class Outputs(time_s: float, step: int, held_wrench: Mapping[Quantity, float], mass_rigid: WrenchMatrix, mass_added: WrenchMatrix, health_lines: tuple[HealthLine, ...], flow_step_s: float, stepped: bool, made_by: Mapping[str, str], sea: SeaStepRecord | None, _values: Mapping[Handle, float], _accel: NDArray[np.float64], _step: _StepLoads | None, samples: tuple[Sample, ...] = (), hulls: Mapping[str, HullContact] = mappingproxy({}))`
+- `class Outputs(time_s: float, step: int, held_wrench: Mapping[Quantity, float], mass_rigid: WrenchMatrix, mass_added: WrenchMatrix, health_lines: tuple[HealthLine, ...], flow_step_s: float, stepped: bool, made_by: Mapping[str, str], sea: SeaStepRecord | None, _values: Mapping[Handle, float], _accel: NDArray[np.float64], _step: _StepLoads | None, samples: tuple[Sample, ...] = (), hulls: Mapping[str, HullContact] = mappingproxy({}), load_slopes: Mapping[str, LoadSlopes] = mappingproxy({}))`
   - `property ventilation: Mapping[str, UnitAir]`
   - `property health: tuple[str, ...]`
   - `def acceleration_of(self, quantity: Quantity) -> float`
@@ -335,7 +335,7 @@ and `hs.write_params`).
   - `def warm_hulls(self, sea: Sea) -> None`
   - `def measure_inertia(self, state: State) -> None`
   - `def air_refusal(self, state: State, start: StartAir) -> str | None`
-  - `def advance(self, state: State, command: Command, *, outside: Mapping[Quantity, float] | None = None, sea: Sea | None = None, start_air: StartAir | None = None) -> Outputs`
+  - `def advance(self, state: State, command: Command, *, outside: Mapping[Quantity, float] | None = None, sea: Sea | None = None, start_air: StartAir | None = None, slopes: Sequence[Joint | Flap] = ()) -> Outputs`
   - `def thrust_of(self, trim: Trim) -> dict[Quantity, float]`
   - `def prescribed(self, case: Prescribed) -> Result`
 - `class Sine(mean: float, amplitude: float, frequency_hz: float, phase_rad: float = 0.0, declared_at: str = <factory>)`
@@ -595,7 +595,7 @@ and `hs.write_params`).
   - `property things: tuple[str, ...]`
   - `property failures: Mapping[str, Mapping[str, str]]`
   - `def start(self, angles: Mapping[str, float], loads: Mapping[str, float]) -> DriveStep`
-  - `def step(self, references: Mapping[str, float], loads: Mapping[str, float], dt_s: float) -> DriveStep`
+  - `def step(self, references: Mapping[str, float], loads: Mapping[str, float], dt_s: float, laws: Mapping[str, LoadLaw] = mappingproxy({})) -> DriveStep`
   - `def fail(self, name: str, mode: str) -> None`
   - `def close(self) -> None`
 - `class DriveFault(message: str, *, data: dict[str, object] | None = None)`
@@ -608,6 +608,7 @@ and `hs.write_params`).
   - `def changed(self, new: Sea | None, time_s: float) -> Fade`
 - `class Failure(name: str, mode: str)`
 - `class Findings(notes: tuple[HealthLine, ...], stops: tuple[str, ...])`
+- `class LoadLaw(slopes: LoadSlopes, rate_rad_s: float = 0.0, accel_rad_s2: float = 0.0)`
 - `class Plant(run: Run, *, command_timeout_s: float = 0.2, sea_fade_s: float = 5.0, lockstep: bool = False)`
   - `property record: StepRecord`
   - `property control_names: tuple[str, ...]`

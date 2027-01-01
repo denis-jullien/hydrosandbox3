@@ -10,6 +10,7 @@ with no actuator (`Craft.without_actuators`), which takes its command at once.
 - `DriveStep`: what a drive gives at its start and at each step.
 - `DriveFault`: the error that a drive raises when it cannot give its angles. The plant makes a
   health line of `DRIVE_FAULT_KIND` from it and stops until a reset.
+- `LoadLaw`: how the load of a thing changes with its motion inside a step.
 - `loads_of`: the loads that the plant gives to a drive; `load_of`: the load of one thing.
 """
 
@@ -24,11 +25,12 @@ from hydrosandbox.definition.craft import Craft
 from hydrosandbox.definition.parts import Flap, Joint, MovingPanel, Propeller
 from hydrosandbox.errors import HsError, InvalidDefinition
 from hydrosandbox.health import HealthLine, Kind
+from hydrosandbox.solver.load_slopes import LoadSlopes
 
 if TYPE_CHECKING:
     from hydrosandbox.sim.advance import Outputs
 
-__all__ = ["DRIVE_FAULT_KIND", "Drive", "DriveFault", "DriveStep", "load_of",
+__all__ = ["DRIVE_FAULT_KIND", "Drive", "DriveFault", "DriveStep", "LoadLaw", "load_of",
            "loads_of"]
 
 DRIVE_FAULT_KIND = Kind("drive_fault", fault=True)
@@ -62,6 +64,26 @@ class DriveStep:
             object.__setattr__(self, name, MappingProxyType(dict(getattr(self, name))))
 
 
+@dataclass(frozen=True)
+class LoadLaw:
+    """How the load of a thing changes with its motion inside a step (design
+    `2027-01-01-hydraulic-linear-load-design.md`, section 2): at the angle `a` the load is
+
+        load + slopes.per_rad (a - angle) + slopes.per_rad_s (a' - rate)
+             + slopes.per_rad_s2 (a'' - accel)
+
+    with `load` the load of the step and `angle` the angle of the drive at the start of the step.
+    `rate_rad_s`, `accel_rad_s2`: the motion that `load` has in it (0 for a flap: its section
+    tables know no motion)."""
+
+    slopes: LoadSlopes
+    rate_rad_s: float = 0.0
+    accel_rad_s2: float = 0.0
+
+
+NO_LAWS: Mapping[str, LoadLaw] = MappingProxyType({})
+
+
 class Drive(Protocol):
     """A model that moves things of a craft. The names of the mappings are the names of the
     things. Angles are in rad and loads in N m; a load is positive toward a positive angle.
@@ -88,9 +110,10 @@ class Drive(Protocol):
         ...
 
     def step(self, references: Mapping[str, float], loads: Mapping[str, float],
-             dt_s: float) -> DriveStep:
-        """One step of `dt_s` with the references (the commands, limited to the travel) and the
-        loads held."""
+             dt_s: float, laws: Mapping[str, LoadLaw] = NO_LAWS) -> DriveStep:
+        """One step of `dt_s` with the references (the commands, limited to the travel) held. The
+        load of a thing in `laws` follows the motion of the thing in the step (`LoadLaw`); that of
+        another thing is held. A drive that has no use for the laws can leave them."""
         ...
 
     def fail(self, name: str, mode: str) -> None:

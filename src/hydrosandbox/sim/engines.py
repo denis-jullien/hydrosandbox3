@@ -10,7 +10,7 @@ an object of the engine (a `FlowState` or a `DeviceState`); the caller does not 
 `water` is the water of the step (`sim.water.Water`, design 19.45): `Calm(plane)`, a
 `GustStep` (a gust and the body origin in the water axes at the step) or a `SeaStep`. It has no
 default: "no plane" is `Calm(None)`. A value of another type gives `TypeError` before the engine
-writes or launches. The protocol `Engine` is the type of the seam: the nine methods that `sim`
+writes or launches. The protocol `Engine` is the type of the seam: the ten methods that `sim`
 needs of an engine. A step can also be made in two halves (lever H1 of design
 2026-12-07-step-time): `start(state, nu, angles, water)` gives a `PendingStep`, and
 `finish(pending)` gives its `EngineStep`.
@@ -76,6 +76,7 @@ from hydrosandbox.sim.water import Water, solver_arguments
 from hydrosandbox.solver.drag_tables import StripDrag, StripTables
 from hydrosandbox.solver.layout import Layout, read_only
 from hydrosandbox.solver.lift_tables import COUPLING_BAND, StripLift, StripStall, coupling_line
+from hydrosandbox.solver.load_slopes import SlopeFlow
 from hydrosandbox.solver.pod_flow import PodFlow
 from hydrosandbox.solver.reference.cut import cut_lines
 from hydrosandbox.solver.reference.drag import strip_drag_moments
@@ -318,6 +319,8 @@ class Engine(Protocol):
     def step(self, state: Any, nu: NDArray[np.float64], angles: Mapping[Signal, float],
              water: Water) -> EngineStep: ...
 
+    def slope_flow(self) -> SlopeFlow: ...
+
     def copy_state(self, state: Any) -> Any: ...
 
     def start_fields(self, state: Any) -> Callable[[], FlowFields]: ...
@@ -349,6 +352,7 @@ class ReferenceEngine:
         self.platform: str = platform_of("reference")
         """The platform (`platform_of`): the numpy version."""
         self._pending: PendingStep | None = None
+        self._slope_flow: SlopeFlow | None = None
 
     def capture_air(self) -> None:
         """Nothing to make: this engine has no graph (`WarpEngine.capture_air`)."""
@@ -518,6 +522,7 @@ class ReferenceEngine:
                 strip_wet=out.strip_wet,
                 air_margin=out.air_margin,
             )
+            self._slope_flow = out.slope_flow
         self._pending = PendingStep(made)
         return self._pending
 
@@ -536,6 +541,13 @@ class ReferenceEngine:
         `start`): `finish(start(...))`. A step that is done writes `state`. A step with a fault
         leaves it as it was and gives no wrench."""
         return self.finish(self.start(state, nu, angles, water))
+
+    def slope_flow(self) -> SlopeFlow:
+        """What the slopes of the loads need of the last step with no fault
+        (`solver.load_slopes`)."""
+        if self._slope_flow is None:
+            raise RuntimeError("ReferenceEngine.slope_flow: the engine has made no step")
+        return self._slope_flow
 
     def copy_state(self, state: FlowState) -> FlowState:
         """A copy of `state`. A later step of one state does not change the other
@@ -756,6 +768,11 @@ class WarpEngine:
         `start`), with the wait for the free wake. A step that is done writes `state`. A step with a
         fault leaves it as it was and gives no wrench."""
         return self._finish(self.start(state, nu, angles, water), wake=True)
+
+    def slope_flow(self) -> SlopeFlow:
+        """What the slopes of the loads need of the last step (`DeviceEngine.slope_flow`): call it
+        after its `finish` and before the next `start`."""
+        return self._engine.slope_flow()
 
     def copy_state(self, state: Any) -> Any:
         """A copy of `state`. A later step of one state does not change the other

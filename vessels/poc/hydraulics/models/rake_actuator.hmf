@@ -187,11 +187,9 @@
         </parameters>
         <hopsangui><pose x="3020.00" y="1780.00" flipped="false" a="0"/><nametext position="0" visible="1"/></hopsangui>
       </component>
-      <component typename="MechanicTranslationalMass" name="inertia">
+      <component typename="MechanicMultiPortTranslationalMass" name="inertia">
         <parameters>
-          <parameter value="m_eq" type="double" name="m"/>
           <parameter value="0.0" type="double" name="B#Value"/>
-          <parameter value="0.0" type="double" name="k#Value"/>
           <parameter value="-1.0" type="double" name="x_min#Value"/>
           <parameter value="1.0" type="double" name="x_max#Value"/>
         </parameters>
@@ -443,6 +441,26 @@
       <systemport typename="HopsanGUIContainerPort" name="q"><hopsangui><pose x="1900.00" y="2025.00" flipped="false" a="0"/><nametext position="0" visible="1"/></hopsangui></systemport>
       <textboxwidget><hopsangui><pose x="1545.0" y="1600.0"/><textobject reflow="0" fontcolor="#1f3a68" text="RAKE ACTUATOR: valve on the rake cylinder, short tube. Inputs: ref = rod position reference (m), force = rod force (N, + retracts). M7 loop: first-order shaped reference, speed feedforward, valve gain for each direction&#10;(load from pA and pB), pressure damping; 1 kHz sample and hold, latency t_delay. Valve: D636 fit (dead time, slew, 2nd order, null leakage)." font="Calibri,10,-1,5,50,0,0,0,0,0"/><size width="1845.0" height="1050.0"/><line width="2" visible="1" style="dashline" color="#1f3a68"/></hopsangui></textboxwidget>
       <textboxwidget><hopsangui><pose x="2405.0" y="2027.0"/><textobject reflow="0" fontcolor="#000000" text="valve" font="Calibri,9,-1,5,50,0,0,0,0,0"/><size width="38.0" height="18.0"/><line width="2" visible="0" style="solidline" color="#000000"/></hopsangui></textboxwidget>
+      <component typename="SignalAdd" name="mass_sum">
+        <parameters>
+          <parameter value="m_eq" type="double" name="in2#Value"/>
+        </parameters>
+        <hopsangui><pose x="3205.00" y="1890.00" flipped="true" a="0"/><nametext position="0" visible="1"/></hopsangui>
+      </component>
+      <component typename="SignalMultiply" name="stiff_force">
+        <parameters>
+          <parameter value="0.0" type="double" name="in1#Value"/>
+        </parameters>
+        <hopsangui><pose x="3280.00" y="1840.00" flipped="true" a="0"/><nametext position="0" visible="1"/></hopsangui>
+      </component>
+      <component typename="SignalAdd" name="load_sum">
+        <parameters>
+        </parameters>
+        <hopsangui><pose x="3300.00" y="1780.00" flipped="true" a="0"/><nametext position="0" visible="1"/></hopsangui>
+      </component>
+      <systemport typename="HopsanGUIContainerPort" name="mass"><hopsangui><pose x="3350.00" y="1890.00" flipped="false" a="0"/><nametext position="0" visible="1"/></hopsangui></systemport>
+      <systemport typename="HopsanGUIContainerPort" name="damp"><hopsangui><pose x="3350.00" y="1930.00" flipped="false" a="0"/><nametext position="0" visible="1"/></hopsangui></systemport>
+      <systemport typename="HopsanGUIContainerPort" name="stiff"><hopsangui><pose x="3350.00" y="1840.00" flipped="false" a="0"/><nametext position="0" visible="1"/></hopsangui></systemport>
     </objects>
     <connections>
       <connect startcomponent="check" startport="P2" endcomponent="P_line" endport="P1"><hopsangui><coordinates><coordinate x="2006.0156" y="2070.0000"/><coordinate x="2020.0156" y="2070.0000"/><coordinate x="2020.0156" y="2070.0800"/><coordinate x="2060.0000" y="2070.0800"/></coordinates><geometries><geometry>vertical</geometry><geometry>horizontal</geometry><geometry>vertical</geometry></geometries><style>solid</style></hopsangui></connect>
@@ -461,7 +479,7 @@
       <connect startcomponent="fit_tube_B" startport="P1" endcomponent="cylinder" endport="P2"><hopsangui><coordinates><coordinate x="2945.0000" y="1920.0000"/><coordinate x="3045.1899" y="1920.0000"/><coordinate x="3045.1899" y="1800.0000"/></coordinates><geometries><geometry>vertical</geometry><geometry>horizontal</geometry></geometries><style>solid</style></hopsangui></connect>
       <connect startcomponent="cylinder" startport="P3" endcomponent="inertia" endport="P1"><hopsangui><coordinates><coordinate x="3079.8050" y="1780.0000"/><coordinate x="3112.6400" y="1780.0000"/></coordinates><geometries><geometry>vertical</geometry></geometries><style>solid</style></hopsangui></connect>
       <connect startcomponent="load" startport="P1" endcomponent="inertia" endport="P2"><hopsangui><coordinates><coordinate x="3230.2168" y="1780.0000"/><coordinate x="3177.3600" y="1780.0000"/></coordinates><geometries><geometry>vertical</geometry></geometries><style>solid</style></hopsangui></connect>
-      <connect startcomponent="rod_position" startport="P1" endcomponent="inertia" endport="P2"><hopsangui><coordinates><coordinate x="3179.9976" y="1690.0000"/><coordinate x="3178.6788" y="1690.0000"/><coordinate x="3178.6788" y="1780.0000"/><coordinate x="3177.3600" y="1780.0000"/></coordinates><geometries><geometry>vertical</geometry><geometry>horizontal</geometry><geometry>vertical</geometry></geometries><style>solid</style></hopsangui></connect>
+      <connect startcomponent="rod_position" startport="P1" endcomponent="load" endport="P1"><hopsangui><coordinates><coordinate x="3179.9976" y="1690.0000"/><coordinate x="3178.6788" y="1690.0000"/><coordinate x="3178.6788" y="1780.0000"/><coordinate x="3177.3600" y="1780.0000"/></coordinates><geometries><geometry>vertical</geometry><geometry>horizontal</geometry><geometry>vertical</geometry></geometries><style>solid</style></hopsangui></connect>
       <connect startcomponent="ref_travel" startport="out" endcomponent="ref_err" endport="in1"><hopsangui><coordinates><coordinate x="1695.0000" y="2570.0000"/><coordinate x="1737.5000" y="2570.0000"/></coordinates><geometries><geometry>vertical</geometry></geometries><style>dashed</style></hopsangui></connect>
       <connect startcomponent="ref_err" startport="out" endcomponent="t_ref_gain" endport="in"><hopsangui><coordinates><coordinate x="1762.5000" y="2570.0000"/><coordinate x="1807.5000" y="2570.0000"/></coordinates><geometries><geometry>vertical</geometry></geometries><style>dashed</style></hopsangui></connect>
       <connect startcomponent="t_ref_gain" startport="out" endcomponent="ref_speed" endport="in"><hopsangui><coordinates><coordinate x="1832.5000" y="2570.0000"/><coordinate x="1875.0000" y="2570.0000"/></coordinates><geometries><geometry>vertical</geometry></geometries><style>dashed</style></hopsangui></connect>
@@ -513,13 +531,20 @@
       <connect startcomponent="P" startport="P" endcomponent="check" endport="P1"><hopsangui><coordinates><coordinate x="1900.0000" y="2070.0000"/><coordinate x="1953.9844" y="2070.0000"/></coordinates><geometries><geometry>vertical</geometry></geometries><style>solid</style></hopsangui></connect>
       <connect startcomponent="return_fit" startport="P2" endcomponent="T" endport="T"><hopsangui><coordinates><coordinate x="1995.0000" y="2180.0000"/><coordinate x="1900.0000" y="2180.0000"/></coordinates><geometries><geometry>vertical</geometry></geometries><style>solid</style></hopsangui></connect>
       <connect startcomponent="ref" startport="ref" endcomponent="ref_travel" endport="in"><hopsangui><coordinates><coordinate x="1600.0000" y="2570.0000"/><coordinate x="1655.0000" y="2570.0000"/></coordinates><geometries><geometry>vertical</geometry></geometries><style>dashed</style></hopsangui></connect>
-      <connect startcomponent="force" startport="force" endcomponent="load" endport="F"><hopsangui><coordinates><coordinate x="3350.0000" y="1780.0000"/><coordinate x="3269.7832" y="1780.0000"/></coordinates><geometries><geometry>vertical</geometry></geometries><style>dashed</style></hopsangui></connect>
       <connect startcomponent="rod_position" startport="out" endcomponent="err" endport="in2"><hopsangui><coordinates><coordinate x="3220.0024" y="1690.0000"/><coordinate x="3245.0000" y="1690.0000"/><coordinate x="3245.0000" y="1650.0000"/><coordinate x="1570.0000" y="1650.0000"/><coordinate x="1570.0000" y="2615.0000"/><coordinate x="2050.0000" y="2615.0000"/><coordinate x="2050.0000" y="2582.5000"/></coordinates><geometries><geometry>vertical</geometry><geometry>horizontal</geometry><geometry>vertical</geometry><geometry>horizontal</geometry><geometry>vertical</geometry><geometry>horizontal</geometry></geometries><style>dashed</style></hopsangui></connect>
       <connect startcomponent="rod_position" startport="out" endcomponent="x" endport="x"><hopsangui><coordinates><coordinate x="3220.0024" y="1690.0000"/><coordinate x="3350.0000" y="1690.0000"/></coordinates><geometries><geometry>vertical</geometry></geometries><style>dashed</style></hopsangui></connect>
       <connect startcomponent="sens_p_in" startport="out" endcomponent="p_in" endport="p_in"><hopsangui><coordinates><coordinate x="2229.9995" y="1965.0000"/><coordinate x="1900.0000" y="1965.0000"/></coordinates><geometries><geometry>vertical</geometry></geometries><style>dashed</style></hopsangui></connect>
       <connect startcomponent="p_VA" startport="out" endcomponent="pA" endport="pA"><hopsangui><coordinates><coordinate x="2399.9995" y="1905.0000"/><coordinate x="1900.0000" y="1905.0000"/></coordinates><geometries><geometry>vertical</geometry></geometries><style>dashed</style></hopsangui></connect>
       <connect startcomponent="p_VB" startport="out" endcomponent="pB" endport="pB"><hopsangui><coordinates><coordinate x="2620.0005" y="1970.0000"/><coordinate x="3350.0000" y="1970.0000"/></coordinates><geometries><geometry>vertical</geometry></geometries><style>dashed</style></hopsangui></connect>
       <connect startcomponent="sens_q_in" startport="out" endcomponent="q" endport="q"><hopsangui><coordinates><coordinate x="2229.9995" y="2025.0000"/><coordinate x="1900.0000" y="2025.0000"/></coordinates><geometries><geometry>vertical</geometry></geometries><style>dashed</style></hopsangui></connect>
+      <connect startcomponent="force" startport="force" endcomponent="load_sum" endport="in1"><hopsangui><coordinates><coordinate x="3350.0000" y="1780.0000"/><coordinate x="3310.0000" y="1780.0000"/></coordinates><geometries><geometry>vertical</geometry></geometries><style>dashed</style></hopsangui></connect>
+      <connect startcomponent="load_sum" startport="out" endcomponent="load" endport="F"><hopsangui><coordinates><coordinate x="3290.0000" y="1780.0000"/><coordinate x="3270.0000" y="1780.0000"/></coordinates><geometries><geometry>vertical</geometry></geometries><style>dashed</style></hopsangui></connect>
+      <connect startcomponent="stiff" startport="stiff" endcomponent="stiff_force" endport="in1"><hopsangui><coordinates><coordinate x="3350.0000" y="1840.0000"/><coordinate x="3290.0000" y="1840.0000"/></coordinates><geometries><geometry>vertical</geometry></geometries><style>dashed</style></hopsangui></connect>
+      <connect startcomponent="rod_position" startport="out" endcomponent="stiff_force" endport="in2"><hopsangui><coordinates><coordinate x="3200.0000" y="1700.0000"/><coordinate x="3290.0000" y="1835.0000"/></coordinates><geometries><geometry>vertical</geometry></geometries><style>dashed</style></hopsangui></connect>
+      <connect startcomponent="stiff_force" startport="out" endcomponent="load_sum" endport="in2"><hopsangui><coordinates><coordinate x="3270.0000" y="1840.0000"/><coordinate x="3310.0000" y="1785.0000"/></coordinates><geometries><geometry>vertical</geometry></geometries><style>dashed</style></hopsangui></connect>
+      <connect startcomponent="mass" startport="mass" endcomponent="mass_sum" endport="in1"><hopsangui><coordinates><coordinate x="3350.0000" y="1890.0000"/><coordinate x="3215.0000" y="1890.0000"/></coordinates><geometries><geometry>vertical</geometry></geometries><style>dashed</style></hopsangui></connect>
+      <connect startcomponent="mass_sum" startport="out" endcomponent="inertia" endport="m"><hopsangui><coordinates><coordinate x="3195.0000" y="1890.0000"/><coordinate x="3145.0000" y="1800.0000"/></coordinates><geometries><geometry>vertical</geometry></geometries><style>dashed</style></hopsangui></connect>
+      <connect startcomponent="damp" startport="damp" endcomponent="inertia" endport="B"><hopsangui><coordinates><coordinate x="3350.0000" y="1930.0000"/><coordinate x="3155.0000" y="1800.0000"/></coordinates><geometries><geometry>vertical</geometry></geometries><style>dashed</style></hopsangui></connect>
     </connections>
   </system>
 </hopsanmodelfile>

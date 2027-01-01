@@ -149,6 +149,16 @@ def craft(name: str) -> tuple[hs.Craft, Mesh, Layout, FlowSettings]:
     return made, mesh, lay, settings
 
 
+def carried(made: hs.Craft, lay: Layout, joint: hs.Joint
+            ) -> tuple[NDArray[np.float64], NDArray[np.float64], NDArray[np.int64]]:
+    """The place and the axis of `joint` at zero angles in body axes, and the lifting parts (an
+    index in `Layout.part_names`) that it carries."""
+    moved = lay.geometry({joint.angle: 1e-3}).collocation - lay.geometry({}).collocation
+    parts = np.unique(lay.ring_part[np.linalg.norm(moved, axis=1) > 0.0])
+    axis = np.asarray(joint.axis, dtype=np.float64)
+    return np.asarray(joint.at_m, dtype=np.float64), axis / np.linalg.norm(axis), parts
+
+
 def motion(lay: Layout, time_s: float, stop: bool) -> tuple[NDArray[np.float64],
                                                                dict[Signal, float]]:
     """`(nu, angles)` of the motion law at `time_s`: surge 6 m/s x (1 + 0.3 sin(2 pi 0.7 t)),

@@ -12,6 +12,9 @@ The variables of the FMU, for the prefix of a link:
 
 - `<prefix>_ref_in`: the reference of the rod in m;
 - `<prefix>_force_in`: the force on the rod in N, positive when it retracts the rod;
+- `<prefix>_mass_in`, `<prefix>_damp_in`, `<prefix>_stiff_in`: the mass in kg, the damping in
+  N s/m and the stiffness in N/m that the load adds at the rod (`RodLink.law`). With them the
+  force input is the force at the position 0, at rest;
 - `out_<prefix>_x`: the position of the rod in m, positive when it extends;
 - the parameter `timestep`: the internal step in s.
 
@@ -39,7 +42,7 @@ from typing import Any, Final
 
 from hydrosandbox._checks import check_positive, check_real, refused
 from hydrosandbox._site import absolute_path, caller_folder, caller_site
-from hydrosandbox.plant.drive import DriveFault, DriveStep
+from hydrosandbox.plant.drive import NO_LAWS, DriveFault, DriveStep, LoadLaw
 
 __all__ = ["FmuDrive", "InputFailure", "RodLink"]
 
@@ -100,6 +103,24 @@ class RodLink:
         at the angle. It is positive when it retracts the rod. It is that of virtual work:
         `force dx = -load da`, with `dx` the extension of the rod."""
         return -self._extend * load_nm / (self.lever_m * math.cos(angle_rad))
+
+
+    def law(self, angle_rad: float, load_nm: float, law: LoadLaw | None
+            ) -> tuple[float, float, float, float]:
+        """The inputs force, mass, damping and stiffness of the FMU for the load `load_nm` at the
+        angle, with the load law `law` (None: the load is held, and the last three are 0).
+
+        With `q = lever cos(angle)` held over the step, a change `dx` of the rod is a change
+        `+-dx / q` of the angle, and the force on the rod is `-+load / q`. So the force of the
+        law is `force + mass x'' + damping x' + stiffness x`, with each slope times `-1 / q^2`."""
+        force = self.force_n(angle_rad, load_nm)
+        if law is None:
+            return force, 0.0, 0.0, 0.0
+        arm = self._extend * self.lever_m * math.cos(angle_rad)
+        stiff, damp, mass = (-slope / arm**2 for slope in law.slopes)
+        force -= (stiff * self.rod_m(angle_rad) + damp * arm * law.rate_rad_s
+                  + mass * arm * law.accel_rad_s2)
+        return force, mass, damp, stiff
 
 
 @dataclass(frozen=True)
@@ -207,7 +228,8 @@ class FmuDrive:
         self._guid = description.guid
         self._model = description.coSimulation.modelIdentifier
         references = {v.name: v.valueReference for v in description.modelVariables}
-        inputs = [f"{link.prefix}_{kind}_in" for link in self._links for kind in ("ref", "force")]
+        inputs = [f"{link.prefix}_{kind}_in" for link in self._links 
+                  for kind in ("ref", "force", "mass", "damp", "stiff")]
         rods = [f"out_{link.prefix}_x" for link in self._links]
         failing = [f.input for modes in self._failures.values() for f in modes.values()]
         missing = [n for n in (_STEP_PARAMETER, *inputs, *rods, *dict.fromkeys(failing))
@@ -262,7 +284,7 @@ class FmuDrive:
             raise
 
     def step(self, references: Mapping[str, float], loads: Mapping[str, float],
-             dt_s: float) -> DriveStep:
+             dt_s: float, laws: Mapping[str, LoadLaw] = NO_LAWS) -> DriveStep:
         if self._closed:
             raise DriveFault(f"{self._owner}: the drive is closed")
         if self._slave is None:
@@ -272,7 +294,7 @@ class FmuDrive:
         try:
             if not (math.isfinite(dt_s) and dt_s > 0.0):
                 raise DriveFault(f"{self._owner}: dt_s={dt_s!r}; give a finite value above 0")
-            return self._stepped(self._inputs(references, self._angles, loads), dt_s)
+            return self._stepped(self._inputs(references, self._angles, loads, laws), dt_s)
         except DriveFault as fault:
             # An FMU that stopped gives no message at its next step, only frozen values.
             self._fault = fault.message
@@ -293,10 +315,11 @@ class FmuDrive:
             folder.cleanup()
 
     def _inputs(self, references: Mapping[str, float], angles: Mapping[str, float],
-                loads: Mapping[str, float]) -> list[float]:
+                loads: Mapping[str, float], laws: Mapping[str, LoadLaw] = NO_LAWS
+                ) -> list[float]:
         """The inputs of the FMU, in the order of `_input_references`: the rod of each reference,
-        and the force of each load at the angle in `angles`. A value that is not finite is a
-        `DriveFault`."""
+        and the load law of each thing at the angle in `angles` (`RodLink.law`).
+        A value that is not finite is a `DriveFault`."""
         values: list[float] = []
         for link in self._links:
             name = link.thing
@@ -305,7 +328,10 @@ class FmuDrive:
                 if not math.isfinite(value):
                     raise DriveFault(f"{self._owner}: the {label} of {name} is {value!r}; it must "
                                      "be finite")
-            values += (link.rod_m(reference), link.force_n(angle, load))
+            inputs = link.law(angle, load, laws.get(name))
+            if not all(map(math.isfinite, inputs)):
+                raise DriveFault(f"{self._owner}: the load law of {name} is not finite")
+            values += (link.rod_m(reference), *inputs)
         return values
 
     def _make_instance(self) -> Any:
