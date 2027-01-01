@@ -290,3 +290,27 @@ The keys that `--remove` deleted from or `--change` wrote again in `typed_crafts
 - digest small_reference_boat: e3d50f4b9cd90cf3fb09b1b5ba87b9b55e286268fe3620046f4cf8043314b2c4
 - digest user_boat: db865e25809f48d52f39d30bc904f51474d76b8919d83a1c944b4d6337695d4e
 - ruling: the false strut force near the surface (Denis 2027-01-01, "yes" to find the cause and repair it on a local branch): the collocation point of a laid-out strut ring keeps its uncut place in its ring (katz1991 12.3; before, a bend of the root line put it out of a thin ring), and the middle of a chordwise strut segment gets no velocity from the image of its own segment (before, a force of 1 / depth); only crafts with a strut that the plane cuts change; the reference captive values change by 9.4e-3 of a part wrench at most (MiniPOC front strut), 1.6e-3 on the other crafts
+
+## 2027-01-01: elliptic, file_kitefoil, file_minipoc_gomboc, file_sifly, hard_part, mass_on_joint, rectangular, reference_boat, saved_kitefoil, saved_minipoc, small_reference_boat, tee, tilted_propeller, tip_plates, twin_elevators, two_masses, user_boat
+
+- kind: add
+- prefixes: `captive/*/loads/segment_velocity_ms`
+- keys added: 34
+- ruling: the water load inside the hydraulic step (Denis 2027-01-01, design 2027-01-01-hydraulic-linear-load-design.md): the new field `Loads.segment_velocity_ms` adds one key to each captive case of each craft; one run of `python -m tests.baseline.record --add`: changed 0, new 34, gone 0
+
+## 2027-01-01: file_kitefoil, file_minipoc_gomboc, file_sifly, hard_part, mass_on_joint, reference_boat, saved_kitefoil, saved_minipoc, small_reference_boat, user_boat
+
+- kind: change
+- prefixes: `captive`, `sim/result`, `sim/trim`, `sim/advance`, `sim/warp`, `sim/appendage_loads`, `sim/statics`
+- keys changed: 0
+- digest file_kitefoil: 48b75402231548f10f74871604d4971e4385873d3eabade9e166c604909237f7
+- digest file_minipoc_gomboc: 2bc4f35e4355adbb77dfaa374f1506626eba16a5eaa96b20ef379661f23cd78d
+- digest file_sifly: 323e44e9442761be96e56a8b27c4cd0dfe1e80eecc30542c140a546e6fb94dcc
+- digest hard_part: f58d2b927cc88c2cbf672a77533a9bbd4606b02eff8a4d9d7479bc80f02a8bde
+- digest mass_on_joint: 565f2cd895609c4f06b51f02a9ffc5455cdb9cfbc0202f3fc65ff3140d5eaa48
+- digest reference_boat: f1fef95497b4407664f045220ad49e78580f4bc9bf6006b70021cb9906bcc9e9
+- digest saved_kitefoil: 06439798f3e03bdfe2b38b47e92ce6c5be135f93e5d3afa23d25d676aa054549
+- digest saved_minipoc: e92b144746a54450eb20a0db806503f2a0f2cefd8886d50ca84e736fa88d77d0
+- digest small_reference_boat: 1d4f315d14cc9e84671c8bda5a2cfbf258716ec8d879794c66eac70d6dbc1822
+- digest user_boat: 9eac503e5c8ec92d95094726111132d772d269ccb9dce590fbb250dc19fdb4ec
+- ruling: new digests only, written by hand after the 34 added keys of the section above (`update.py`: an `--add` below the prefixes of a change makes its digest fail); each old value is equal to that of cae593dc, whose digests held
