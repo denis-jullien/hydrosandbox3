@@ -192,7 +192,7 @@ def solve(p: hs.Params) -> hs.Solve:
             dt_s=0.0125,
             reference_speed_ms=25 * KNOT_MS,
             speed_range_ms=(2.0, 35 * KNOT_MS),
-            step_ratio_limits=(0.1, 2.0),  # at 2 m/s the step is fine for the lattice
+            step_ratio_limits=(0.1, 3.5),  # at 2 m/s the step is fine for the lattice; 3.5: below
             straight_wake_below_ms=2.0,    # no source: 1 m/s of the MiniPOC on the scale of the POC
             tables="kept")
     else:
@@ -203,12 +203,22 @@ def solve(p: hs.Params) -> hs.Solve:
             # The first flight of the POC is at 25 kt and 1.0 m (decision 5 of Denis, 2026-12-20).
             reference_speed_ms=25 * KNOT_MS,
             speed_range_ms=(15 * KNOT_MS, 35 * KNOT_MS),
+            step_ratio_limits=(0.5, 3.5),        # 3.5: below
             tables="kept")                       # the drag tables of the store
     # The chordwise counts that the rule of `Solve.part` gives at 10 ms. At 12.5 ms the rule gives
     # longer rings, and the step_ratio gate of the elevators fails at 15 kt (0.4986, limit 0.5).
     # With these counts each gate passes from 15 to 35 kt.
+    # Rudders: 8, two times the count of the rule. With 4 the yaw damping is 30 to 32 % too high at
+    # 35 kt, with 8 it is 11 to 12 % too high (1 and 3 Hz, against 16 rings at 3.1 ms). The
+    # trailing rings are short: U dt / ring chord is 3.41 at 35 kt, above the default limit of 2.
+    # The limit 3.5 has no source. It is a measured one: at 35 kt a step 4 times shorter changes
+    # the yaw damping by 2 % and the load by 7 % at most (docs/validation/poc_loop.md, section 12).
     for name, count in (("front_foil", 6), ("front_strut_port", 6), ("front_strut_stbd", 6),
                         ("elevator_port", 3), ("elevator_stbd", 3),
-                        ("rudder_port", 4), ("rudder_stbd", 4)):
+                        ("rudder_port", 8), ("rudder_stbd", 8)):
         settings = settings.with_part(name, chordwise=count)
+    # 11 strips: with 8 rings on the chord and the 10 strips of the rule, ring_aspect is 4.07 (limit
+    # 4.04).
+    for name in ("rudder_port", "rudder_stbd"):
+        settings = settings.with_part(name, least_strips=11)
     return settings

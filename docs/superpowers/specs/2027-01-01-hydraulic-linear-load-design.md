@@ -89,6 +89,7 @@ the flap, where the water has 7 to 10 times the inertia of the rod).
 - No slopes at low speed (straight wake) and for a moving panel: the load is held there, as now.
 - `m_eq` of the sheets stays a placeholder (50, 100, 100 kg). The masses of the rudder and elevator units are not
   in the craft file (Denis).
+  (Note, 2027-01-01: the craft file now has 8 rings on each rudder; `docs/validation/poc_loop.md`, section 12.)
 
 ## 6. Checks
 

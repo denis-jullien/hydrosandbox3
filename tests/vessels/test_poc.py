@@ -258,8 +258,8 @@ def test_the_craft_meshes_with_four_junction_records_and_no_note(tmp_path):
         ("front_strut_port", "front_foil"), ("front_strut_stbd", "front_foil"),
         ("rudder_port", "elevator_port"), ("rudder_stbd", "elevator_stbd")]
     counts = {name: lattice.collocation.shape[:2] for name, lattice in made.lattices.items()}
-    assert sum(a * b for a, b in counts.values()) == 364      # bound rings
-    assert sum(a for a, _ in counts.values()) == 82           # strips
+    assert sum(a * b for a, b in counts.values()) == 476      # bound rings
+    assert sum(a for a, _ in counts.values()) == 88           # strips
 
 
 def test_the_wing_and_the_elevators_have_their_build_notes(tmp_path):

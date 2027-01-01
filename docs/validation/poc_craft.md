@@ -12,7 +12,9 @@ commit `4be11b2`, beam C, date 2026-12-21.
 
 The time step: the numbers of this document are at 10 ms, the step of the craft file until
 2026-12-22. The step is now 12.5 ms with the same mesh (364 rings, 82 strips). `poc_loop.md`,
-section 10, compares the two steps.
+section 10, compares the two steps. Since 2027-01-01 each rudder has 8 rings on the chord and 11 strips
+(476 rings, 88 strips in all; `poc_loop.md`, section 12). The numbers of this document are with the
+mesh before.
 
 ## 1. The section tables
 

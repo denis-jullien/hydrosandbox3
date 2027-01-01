@@ -65,9 +65,9 @@
   [
    "rudder_port",
    {
-    "chordwise": 4,
+    "chordwise": 8,
     "declared_at": "vessels/poc/poc.py",
-    "least_strips": null,
+    "least_strips": 11,
     "max_ring_aspect": null,
     "tip_inset": null,
     "type": "PartChange"
@@ -76,9 +76,9 @@
   [
    "rudder_stbd",
    {
-    "chordwise": 4,
+    "chordwise": 8,
     "declared_at": "vessels/poc/poc.py",
-    "least_strips": null,
+    "least_strips": 11,
     "max_ring_aspect": null,
     "tip_inset": null,
     "type": "PartChange"
@@ -92,7 +92,7 @@
  ],
  "step_ratio_limits": [
   0.5,
-  2.0
+  3.5
  ],
  "tables": "kept",
  "te_fraction": 0.2,

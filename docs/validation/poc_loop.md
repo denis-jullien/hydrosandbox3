@@ -608,6 +608,8 @@ and the records that the FS2 model is fitted on (section 6; they are at 10 ms).
 
 ## 11. Two times the rings on the rudders and elevators (2027-01-01): not kept
 
+(Section 12 keeps 8 rings on the rudders only. "The craft file" in this section is the file before that change.)
+
 The mesh of the craft file makes the yaw damping about 30 % too high
 (`docs/superpowers/specs/2027-01-01-hydraulic-linear-load-design.md`, section 5). This section tries 6 rings along the
 chord of each elevator and 8 of each rudder (3 and 4 in the craft file), at the same step of 12.5 ms.
@@ -655,3 +657,39 @@ not show what a stalled foil does.
 
 Scripts and the patch of the craft file: `~/claude-scratch/2027-01-01/aft-rings/` (`ratio.py`, `time.py`, `fly.py`,
 `aft_rings.patch`).
+
+## 12. Eight rings on the rudders only (2027-01-01): in the craft file
+
+Section 11 changed the rudders and the elevators together. This section changes them one at a time. The port yaw turned by
+1 deg at 1 and 3 Hz, step 12.5 ms, against 12 rings (elevator) and 16 rings (rudder) at 3.1 ms:
+
+| Rings, elevator and rudder | Total | Speed, kt | Yaw damping | Yaw load | Mean lift |
+| --- | --- | --- | --- | --- | --- |
+| 3 and 4 (before) | 364 | 35 | 1.30 to 1.32 | 1.01 to 1.09 | 0.96 |
+| 3 and 5 | 380 | 35 | 1.23 to 1.25 | 1.01 to 1.06 | 0.96 |
+| 3 and 6 | 396 | 35 | 1.18 to 1.20 | 1.01 to 1.04 | 0.96 |
+| 3 and 7 | 426 | 35 | 1.14 to 1.16 | 1.01 to 1.02 | 0.96 |
+| **3 and 8 (the craft file)** | 476 | 35 | 1.11 to 1.12 | 1.00 | 0.96 |
+| 3 and 8, step 3.1 ms | 476 | 35 | 1.13 to 1.14 | 1.02 to 1.07 | 1.02 |
+| 6 and 4 | 460 | 35 | 1.30 to 1.33 | 1.01 to 1.09 | 1.01 |
+| 6 and 8 | 572 | 35 | 1.11 to 1.12 | 1.00 | 1.01 |
+| 3 and 8 (the craft file) | 476 | 25 | 1.08 to 1.09 | 1.00 | 0.99 to 1.00 |
+
+The rudder rings set the yaw damping and the elevator rings do not. The elevator rings set the mean lift, which stays 4 %
+low at 35 kt. The rake damping (1.03) and the rake load (0.98 to 0.99) do not change with the rudder rings.
+
+**Gates.** With 5 rings or more, `step_ratio` of the rudders is above its default limit of 2 (8 rings: 3.41 at 35 kt). The
+craft file has the limit 3.5. It has no source: a step 4 times shorter moves the yaw damping by 2 % and the load by
+7 % at most. The limit is for all the parts of the POC. Each rudder has 11 strips (10 before): with 10 strips, `ring_aspect`
+is 4.07 (limit 4.04). The mesh has 476 rings and 88 strips (364 and 82 before).
+
+| Usual step, ms (RTX 5060 Ti) | 4 rudder rings | 8 rudder rings |
+| --- | --- | --- |
+| Calm, 25 kt | 1.82 | 2.17 |
+| Waves of 1 m | 2.54 | 2.89 |
+| Crash | 1.92 | 2.23 |
+
+The laptop is not measured. The four flights of section 11 (turn and sea, with the pump on and off) are the same as with 4
+rudder rings to 3 mm, 0.03 deg and 0.001 g over the 40 s.
+
+Scripts: `~/claude-scratch/2027-01-01/aft-rings/` (`rud.py`, `rud25.py`, `rgates.py`, `rtime.py`, `flyr.py`).
