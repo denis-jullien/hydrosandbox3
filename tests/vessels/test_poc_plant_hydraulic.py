@@ -148,10 +148,9 @@ def test_the_six_links(run: Run, monkeypatch: pytest.MonkeyPatch):
     # sense or a small error of a lever, each angle still follows its reference.
     asked: list[tuple[Any, tuple[RodLink, ...], dict[str, float]]] = []
 
-    def recorder(fmu: Any, links: Sequence[RodLink], **settings: float) -> FmuDrive:
+    def recorder(fmu: Any, links: Sequence[RodLink], **settings: Any) -> FmuDrive:
         asked.append((fmu, tuple(links), settings))
-        return FmuDrive(fmu, links, internal_step_s=settings["internal_step_s"],
-                        settle_s=settings["settle_s"])
+        return FmuDrive(fmu, links, **settings)
 
     monkeypatch.setattr("hydrosandbox.plant.fmu_drive.FmuDrive", recorder)
     assert run.drive is not None
@@ -161,7 +160,24 @@ def test_the_six_links(run: Run, monkeypatch: pytest.MonkeyPatch):
 
     [(fmu, links, settings)] = asked
     assert Path(fmu) == FOLDER / "hydraulics" / "poc_fmu.fmu"
+    failures = settings.pop("failures")
     assert settings == {"internal_step_s": 5e-5, "settle_s": 2.0}
+    # +1 is P to A: the rod extends, which is - flap and + rake.
+    assert {(name, mode): (one.input, one.value)
+            for name, modes in failures.items() for mode, one in modes.items()} == {
+        ("safety_valve", "open"): ("safety_open_in", 1.0), ("pump", "off"): ("pump_off_in", 1.0),
+        ("flap_port", "valve_low"): ("flap_P_stuck_in", 1.0),
+        ("flap_port", "valve_high"): ("flap_P_stuck_in", -1.0),
+        ("flap_stbd", "valve_low"): ("flap_S_stuck_in", 1.0),
+        ("flap_stbd", "valve_high"): ("flap_S_stuck_in", -1.0),
+        ("rake_port", "valve_low"): ("rake_P_stuck_in", -1.0),
+        ("rake_port", "valve_high"): ("rake_P_stuck_in", 1.0),
+        ("rake_stbd", "valve_low"): ("rake_S_stuck_in", -1.0),
+        ("rake_stbd", "valve_high"): ("rake_S_stuck_in", 1.0),
+        ("yaw_port", "valve_low"): ("yaw_P_stuck_in", -1.0),
+        ("yaw_port", "valve_high"): ("yaw_P_stuck_in", 1.0),
+        ("yaw_stbd", "valve_low"): ("yaw_S_stuck_in", -1.0),
+        ("yaw_stbd", "valve_high"): ("yaw_S_stuck_in", 1.0)}
     found = {link.thing: (link.prefix, link.lever_m, round(math.degrees(link.end_rad), 9),
                           link.retract_is_plus) for link in links}
     assert found == {
@@ -228,3 +244,38 @@ def test_the_run_with_sensors_reads_the_water_below_its_six_radars_and_the_attit
         assert np.mean([v.range_m for v in found]) == pytest.approx(1.10, abs=0.005), name
         assert np.mean([v.closing_ms for v in found]) == pytest.approx(0.0, abs=0.05), name
     assert last["imu"].value.vel_body_ms[0] == pytest.approx(12.86, abs=0.2)
+
+
+def test_with_no_power_the_water_moves_the_two_flaps_to_their_low_ends(
+        plant: Plant, run: Run) -> None:
+    """The safety valve opens in flight (hydraulic safe state design, 2027-01-01): the loads of the
+    craft, and not the commands, move the surfaces. The end: -9 deg, the low limit of the craft
+    file. The flaps go together, so the boat does not roll. The rakes start toward their low end;
+    their load can change its sign later (`docs/validation/safe_state.md`), so their end is not
+    judged."""
+    _fly(plant, run, 4)
+    before = plant.record
+    assert plant.fail("safety_valve", "open") is None
+    records = _fly_on(plant, run, 120)   # 1.5 s
+    for side in ("port", "stbd"):
+        assert all(_degrees(r, f"flap_{side}") == pytest.approx(-9.0, abs=0.1)
+                   for r in records[80:])
+        assert _degrees(records[24], f"rake_{side}") < _degrees(before, f"rake_{side}") - 0.5
+    apart = [abs(_degrees(r, "flap_port") - _degrees(r, "flap_stbd")) for r in records]
+    assert max(apart) < 0.5
+    w, x, y, z = records[-1].truth.quaternion_wxyz
+    assert abs(math.degrees(math.atan2(2 * (w * x + y * z), 1 - 2 * (x * x + y * y)))) < 1.0
+
+
+def _fly_on(plant: Plant, run: Run, steps: int) -> list[StepRecord]:
+    """`steps` more steps with the trim command."""
+    values = _trim_values(run)
+    records = []
+    for _ in range(steps):
+        record = plant.record
+        if plant.dt_s * record.step % run.controller_period_s < 0.5 * plant.dt_s:
+            assert plant.offer(CommandMessage(record.time_s, record.epoch, -1, tuple(values),
+                                              tuple(values.values()))) is None
+        records.append(plant.step())
+        assert "faulted" not in records[-1].notes
+    return records

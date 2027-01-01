@@ -84,6 +84,8 @@ def test_the_cases_of_the_safe_state(script):
     assert script.short(case) == "flap_port-valve_high-safe"
     assert script.starts("none") == []
     assert script.starts("imu:silent") == [(10.0, ("imu", "silent"))]
+    assert script.starts(script.SAFE_CASES["yaw_port-valve_low-safe"])[0] == (
+        10.0, ("yaw_port", "valve_low"))
     names = [script.short(one) for one in script.SAFE["straight"]]
-    assert len(set(names)) == len(names) == 8
+    assert len(set(names)) == len(names) == 10
     assert not any("stbd" in name for name in names)

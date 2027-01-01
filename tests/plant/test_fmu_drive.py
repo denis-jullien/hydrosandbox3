@@ -495,6 +495,8 @@ FAILURES = {
     "flap_port": {"valve_high": InputFailure("flap_P_stuck_in", -1.0, "x"),
                   "valve_low": InputFailure("flap_P_stuck_in", 1.0, "x")},
     "rake_port": {"valve_high": InputFailure("rake_P_stuck_in", 1.0, "x")},
+    "yaw_port": {"valve_high": InputFailure("yaw_P_stuck_in", 1.0, "x"),
+                 "valve_low": InputFailure("yaw_P_stuck_in", -1.0, "x")},
 }
 
 
@@ -535,6 +537,32 @@ def test_a_stuck_servo_valve_moves_its_thing_to_the_end_of_the_mode():
 def test_the_safe_state_takes_back_a_flap_whose_servo_valve_is_stuck_high():
     step = _flown({"flap_port": "valve_high", "safety_valve": "open"}, 1.5)
     assert _deg(step, "flap_port") == pytest.approx(-9.0, abs=0.1)
+
+
+@pytest.mark.parametrize(("mode", "load_nm"), [("valve_high", 3000.0), ("valve_high", -3000.0),
+                                               ("valve_low", 3000.0), ("valve_low", -3000.0)])
+def test_the_open_safety_valve_locks_a_yaw_whose_servo_valve_is_stuck(mode: str, load_nm: float):
+    """3 kN m is about the largest yaw load of the flights. The yaw must stop where it is, with the
+    load in the two directions, and the other yaw must not move."""
+    loads = {**LOADS, "yaw_port": load_nm, "yaw_stbd": load_nm}
+    drive = FmuDrive(FMU, SIX, internal_step_s=5e-5, settle_s=2.0, failures=FAILURES)
+    try:
+        drive.start(TRIM, loads)
+        drive.fail("yaw_port", mode)
+        for _ in range(20):
+            step = drive.step(TRIM, loads, 0.01)
+        sign = 1.0 if mode == "valve_high" else -1.0
+        assert 2.0 < sign * _deg(step, "yaw_port") < 10.0
+        drive.fail("safety_valve", "open")
+        for _ in range(10):
+            stopped = drive.step(TRIM, loads, 0.01)
+        assert sign * (_deg(stopped, "yaw_port") - _deg(step, "yaw_port")) < 1.5
+        for _ in range(150):
+            last = drive.step(TRIM, loads, 0.01)
+    finally:
+        drive.close()
+    assert _deg(last, "yaw_port") == pytest.approx(_deg(stopped, "yaw_port"), abs=0.3)
+    assert _deg(last, "yaw_stbd") == pytest.approx(0.0, abs=0.3)
 
 
 def test_a_pump_that_is_off_empties_the_accumulator():

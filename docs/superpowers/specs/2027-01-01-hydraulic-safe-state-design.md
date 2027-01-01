@@ -141,3 +141,43 @@ in level 2, and one that goes to 20 deg is not. In the flights with V2 the yaw s
 
 Files of this trial: `~/claude-scratch/2027-01-01/safe-state/bench/` (`bench.py`, `cases.py`, `yaw5.py`,
 `fly2.py`, `runs/`, `fl/`) and `~/claude-scratch/2027-01-01/flaps-low/`.
+
+## 10. Addition, 2027-01-01: the yaws lock
+
+Denis, after the first flights of the build: "the target is mpc, don't care about lqi results for this, lock yaw only for
+now". And a way to steer by hand after the lock: the hand pump, for when the boat is slow on its hulls.
+
+**Why.** With the two models together, the yaws became loose when the gallery had no pressure. A loose yaw has no end
+position, and the plant gives it a false oscillation: the load changes one time in a step of 12.5 ms and the free rod
+moves in it. At 6.25 ms it was not smaller.
+
+```
+yaw servo valve A, B --[ lock valve ]-- cylinder (each port)     pilot of the two locks: the gallery
+                 T --[ restrictor 1.1 mm ]--> tank
+hand pump --[ lever valve, leak-tight, closed ]-- between the lock valves and the cylinder   (not in the model)
+```
+
+V1 stays the only solenoid valve. This replaces V2 and R3 of section 3.
+
+**The lock must be of the not vented type.** It opens when `phi (pX - pA) > pB - pA + pf` (X pilot, A the side of the
+servo valve, B the cylinder). With a vented one, the 100 bar that the flowing oil makes on the side A keeps it open.
+The balance of the vented type is in the Simscape reference of a pilot-operated check valve (`pA + phi pX - pB`).
+That back pressure adds to the pilot pressure of a not vented one is in the Danfoss catalog of these valves. The
+corpus (Watton 2009, 1.5) has the function and no equation.
+
+**Bench** (stuck for 0.2 s, then V1; loads of calm water, of the sea, and 3 kN m outward):
+
+| | Yaw when it stops | Return port |
+|---|---|---|
+| Lock only | 8 to 13 deg | 48 bar |
+| Lock and restrictor | 4 to 7 deg | 233 bar |
+| Lock and a restrictor in the inlet | 4 to 13 deg | 48 bar |
+
+The yaw stops in 0.05 s and moves by about 0.1 deg in the next 2.7 s. A 5 deg step is up to 0.3 deg late with the
+return restrictor; with the lock only it does not change.
+
+**Flights with the motions of the bench, `mpc`**, one yaw stuck for 0.2 s, 8 flights each: 0.41 g at most with the lock only
+(the inner yaw in the turn), 0.28 g with the restrictor. So the restrictor is necessary for level 2.
+
+**The hand pump.** 55 to 65 cm3 for 10 deg of one yaw, about 100 bar at 3 kN m (the cylinder 44/19, lever 0.25 m). It
+works with no electrical power, no pressure and a stuck servo valve. It is not for flight. It was not modelled.

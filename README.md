@@ -3225,9 +3225,12 @@ run = dataclasses.replace(run, failures=(
 - An angle can stay (`hold`) or go to an end of its travel (`low`, `high`).
 - A propeller can keep its speed (`hold`), stop (`off`) or go to its largest speed (`high`).
 - A sensor can give no samples (`silent`) or repeat its last value (`frozen`).
+- The model of the actuators can have its own failures (`Drive.failures`). The hydraulics of the POC have:
+  `safety_valve` `open` (no power: the flaps and the rakes go to their less-lift ends), `pump` `off`, and
+  `valve_low` or `valve_high` of a flap, a rake or a yaw (its servo valve is stuck open).
 
 `Plant.failure_modes` gives the names and the modes of a run. In these texts a thing is a joint, a flap,
-a moving panel, a propeller or a sensor.
+a moving panel, a propeller, a sensor or a part of the hydraulics.
 Things with one command have one actuator and fail together. The list is that of the HSC Code of the
 IMO; the modes of a sensor are a choice. The ROS plant has the service `/fcs/plant/fail`
 (`ros/README.md`) and the desk has a button (`desk/web/README.md`). The flights of the POC with each

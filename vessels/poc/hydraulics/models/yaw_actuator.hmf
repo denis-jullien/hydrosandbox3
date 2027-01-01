@@ -27,6 +27,12 @@
       <parameter name="l_ret" value="5.0" type="double" unit="m" description="return line length (placeholder)"/>
       <parameter name="ks_check" value="1.05e-06" type="double" unit="-" description="inlet check valve coefficient (~1 bar at 20 l/min)"/>
       <parameter name="kc_fit" value="1e-08" type="double" unit="m^3/(s Pa)" description="line fitting, laminar"/>
+      <parameter name="d_return" value="0.0011" type="double" unit="m" description="restrictor in the return line: it limits the speed of a yaw whose servo valve is stuck open (choice, bench 2027-01-01)"/>
+      <parameter name="phi_lock" value="3.5" type="double" unit="-" description="pilot ratio of the lock valves (choice: default of the Hopsan library)"/>
+      <parameter name="pf_lock" value="100000.0" type="double" unit="Pa" description="spring of the lock valves, as a pressure (default of the Hopsan library)"/>
+      <parameter name="w_lock" value="300.0" type="double" unit="rad/s" description="2nd-order frequency of the lock valves (choice)"/>
+      <parameter name="d_lock" value="0.01" type="double" unit="m" description="lock valve: diameter (model)"/>
+      <parameter name="x_lock" value="0.0012" type="double" unit="m" description="lock valve: stroke (model, size of the safety valve)"/>
       <parameter name="d_spool" value="0.01" type="double" unit="m" description="valve spool diameter (model)"/>
       <parameter name="xv_max" value="0.0005" type="double" unit="m" description="valve max spool stroke (model)"/>
       <parameter name="dp_land" value="3500000.0" type="double" unit="Pa" description="valve rating pressure drop per land"/>
@@ -52,7 +58,7 @@
     </parameters>
     <aliases/>
     <hopsangui><pose x="0" y="0" flipped="false" a="0"/><viewport x="2600" y="2300" zoom="0.8"/><graphics type="iso"/>
-      <hopsanobjectappearance version="0.3"><modelobject displayname="yaw_actuator" typename="Subsystem"><icons><icon type="user" path="icons/yaw_actuator.svg" scale="1" iconrotation="ON"/><icon type="iso" path="icons/yaw_actuator.svg" scale="1" iconrotation="ON"/><icon type="defaultmissing" path="subsystemDefault.svg"/></icons><ports><port name="P" x="0.0" y="0.12" a="180.0" autoplaced="false" enabled="true"/><port name="T" x="0.0" y="0.3" a="180.0" autoplaced="false" enabled="true"/><port name="ref" x="0.0" y="0.62" a="180.0" autoplaced="false" enabled="true"/><port name="force" x="0.0" y="0.85" a="180.0" autoplaced="false" enabled="true"/><port name="x" x="1.0" y="0.16666666666666666" a="0.0" autoplaced="false" enabled="true"/><port name="p_in" x="1.0" y="0.3333333333333333" a="0.0" autoplaced="false" enabled="true"/><port name="pA" x="1.0" y="0.5" a="0.0" autoplaced="false" enabled="true"/><port name="pB" x="1.0" y="0.6666666666666666" a="0.0" autoplaced="false" enabled="true"/><port name="q" x="1.0" y="0.8333333333333334" a="0.0" autoplaced="false" enabled="true"/></ports></modelobject></hopsanobjectappearance>
+      <hopsanobjectappearance version="0.3"><modelobject displayname="yaw_actuator" typename="Subsystem"><icons><icon type="user" path="icons/yaw_actuator.svg" scale="1" iconrotation="ON"/><icon type="iso" path="icons/yaw_actuator.svg" scale="1" iconrotation="ON"/><icon type="defaultmissing" path="subsystemDefault.svg"/></icons><ports><port name="D" x="0.0" y="0.41" a="180.0" autoplaced="false" enabled="true"/><port name="stuck" x="0.0" y="0.97" a="180.0" autoplaced="false" enabled="true"/><port name="P" x="0.0" y="0.12" a="180.0" autoplaced="false" enabled="true"/><port name="T" x="0.0" y="0.3" a="180.0" autoplaced="false" enabled="true"/><port name="ref" x="0.0" y="0.62" a="180.0" autoplaced="false" enabled="true"/><port name="force" x="0.0" y="0.85" a="180.0" autoplaced="false" enabled="true"/><port name="x" x="1.0" y="0.16666666666666666" a="0.0" autoplaced="false" enabled="true"/><port name="p_in" x="1.0" y="0.3333333333333333" a="0.0" autoplaced="false" enabled="true"/><port name="pA" x="1.0" y="0.5" a="0.0" autoplaced="false" enabled="true"/><port name="pB" x="1.0" y="0.6666666666666666" a="0.0" autoplaced="false" enabled="true"/><port name="q" x="1.0" y="0.8333333333333334" a="0.0" autoplaced="false" enabled="true"/></ports></modelobject></hopsanobjectappearance>
     </hopsangui>
     <objects>
       <component typename="HydraulicCheckValve" name="check">
@@ -106,9 +112,11 @@
         </parameters>
         <hopsangui><pose x="2160.00" y="2184.80" flipped="true" a="0"/><nametext position="0" visible="1"/></hopsangui>
       </component>
-      <component typename="HydraulicLaminarOrifice" name="return_fit">
+      <component typename="HydraulicTurbulentOrifice" name="return_fit">
         <parameters>
-          <parameter value="1e-07" type="double" name="Kc#Value"/>
+          <parameter value="pi/4*d_return^2" type="double" name="A#Value"/>
+          <parameter value="0.67" type="double" name="C_q#Value"/>
+          <parameter value="rho" type="double" name="rho#Value"/>
         </parameters>
         <hopsangui><pose x="2030.00" y="2180.00" flipped="false" a="0"/><nametext position="0" visible="1"/></hopsangui>
       </component>
@@ -133,13 +141,13 @@
           <parameter value="ps_design/2" type="double" name="P1#Pressure"/>
           <parameter value="ps_design/2" type="double" name="P2#Pressure"/>
         </parameters>
-        <hopsangui><pose x="2620.00" y="1854.80" flipped="false" a="0"/><nametext position="0" visible="1"/></hopsangui>
+        <hopsangui><pose x="2820.00" y="1854.80" flipped="false" a="0"/><nametext position="0" visible="1"/></hopsangui>
       </component>
       <component typename="HydraulicLaminarOrifice" name="fit_tube_A">
         <parameters>
           <parameter value="kc_fit" type="double" name="Kc#Value"/>
         </parameters>
-        <hopsangui><pose x="2710.00" y="1850.00" flipped="false" a="0"/><nametext position="0" visible="1"/></hopsangui>
+        <hopsangui><pose x="2910.00" y="1850.00" flipped="false" a="0"/><nametext position="0" visible="1"/></hopsangui>
       </component>
       <component typename="HydraulicHose" name="tube_B">
         <parameters>
@@ -152,13 +160,13 @@
           <parameter value="ps_design/2" type="double" name="P1#Pressure"/>
           <parameter value="ps_design/2" type="double" name="P2#Pressure"/>
         </parameters>
-        <hopsangui><pose x="2620.00" y="1924.80" flipped="false" a="0"/><nametext position="0" visible="1"/></hopsangui>
+        <hopsangui><pose x="2820.00" y="1924.80" flipped="false" a="0"/><nametext position="0" visible="1"/></hopsangui>
       </component>
       <component typename="HydraulicLaminarOrifice" name="fit_tube_B">
         <parameters>
           <parameter value="kc_fit" type="double" name="Kc#Value"/>
         </parameters>
-        <hopsangui><pose x="2710.00" y="1920.00" flipped="false" a="0"/><nametext position="0" visible="1"/></hopsangui>
+        <hopsangui><pose x="2910.00" y="1920.00" flipped="false" a="0"/><nametext position="0" visible="1"/></hopsangui>
       </component>
       <component typename="HydraulicPressureSensor" name="p_VA">
         <parameters>
@@ -184,7 +192,178 @@
           <parameter value="ps_design/2" type="double" name="P1#Pressure"/>
           <parameter value="ps_design/2" type="double" name="P2#Pressure"/>
         </parameters>
-        <hopsangui><pose x="2820.00" y="1780.00" flipped="false" a="0"/><nametext position="0" visible="1"/></hopsangui>
+        <hopsangui><pose x="3340.00" y="1780.00" flipped="false" a="0"/><nametext position="0" visible="1"/></hopsangui>
+      </component>
+      <component typename="HydraulicLaminarOrifice" name="fit_pilot">
+        <parameters>
+          <parameter value="kc_fit" type="double" name="Kc#Value"/>
+        </parameters>
+        <hopsangui><pose x="2750.00" y="2130.00" flipped="false" a="0"/><nametext position="0" visible="1"/></hopsangui>
+      </component>
+      <component typename="HydraulicVolumeMultiPort" name="v_pilot">
+        <parameters>
+          <parameter value="5e-06" type="double" name="V#Value"/>
+          <parameter value="1000000000.0" type="double" name="Beta_e#Value"/>
+          <parameter value="ps_design" type="double" name="P1#Pressure"/>
+        </parameters>
+        <hopsangui><pose x="2850.00" y="2130.00" flipped="false" a="0"/><nametext position="0" visible="1"/></hopsangui>
+      </component>
+      <component typename="HydraulicPressureSensor" name="p_pilot">
+        <parameters>
+        </parameters>
+        <hopsangui><pose x="2800.00" y="2200.00" flipped="false" a="90"/><nametext position="0" visible="1"/></hopsangui>
+      </component>
+      <component typename="HydraulicVolumeMultiPort" name="v_lock_A">
+        <parameters>
+          <parameter value="5e-06" type="double" name="V#Value"/>
+          <parameter value="1000000000.0" type="double" name="Beta_e#Value"/>
+          <parameter value="ps_design/2" type="double" name="P1#Pressure"/>
+        </parameters>
+        <hopsangui><pose x="3000.00" y="1850.00" flipped="false" a="0"/><nametext position="0" visible="1"/></hopsangui>
+      </component>
+      <component typename="Hydraulic22Valve" name="lock_A">
+        <parameters>
+          <parameter value="0.67" type="double" name="C_q#Value"/>
+          <parameter value="rho" type="double" name="rho#Value"/>
+          <parameter value="d_lock" type="double" name="d#Value"/>
+          <parameter value="1.0" type="double" name="f#Value"/>
+          <parameter value="x_lock" type="double" name="x_vmax#Value"/>
+          <parameter value="w_lock" type="double" name="omega_h"/>
+          <parameter value="1.0" type="double" name="delta_h"/>
+        </parameters>
+        <hopsangui><pose x="3100.00" y="1850.00" flipped="false" a="0"/><nametext position="1" visible="1"/></hopsangui>
+      </component>
+      <component typename="HydraulicCheckValve" name="free_A">
+        <parameters>
+          <parameter value="ks_check" type="double" name="K_s#Value"/>
+        </parameters>
+        <hopsangui><pose x="3100.00" y="1775.00" flipped="true" a="0"/><nametext position="0" visible="1"/></hopsangui>
+      </component>
+      <component typename="HydraulicPressureSensor" name="p_valve_A">
+        <parameters>
+        </parameters>
+        <hopsangui><pose x="3030.00" y="1720.00" flipped="false" a="270"/><nametext position="0" visible="1"/></hopsangui>
+      </component>
+      <component typename="HydraulicPressureSensor" name="p_cyl_A">
+        <parameters>
+        </parameters>
+        <hopsangui><pose x="3180.00" y="1720.00" flipped="false" a="90"/><nametext position="0" visible="1"/></hopsangui>
+      </component>
+      <component typename="SignalSubtract" name="pilot_net_A">
+        <parameters>
+        </parameters>
+        <hopsangui><pose x="2980.00" y="2200.00" flipped="false" a="0"/><nametext position="1" visible="1"/></hopsangui>
+      </component>
+      <component typename="SignalSaturation" name="pilot_push_A">
+        <parameters>
+          <parameter value="1000000000000.0" type="double" name="y_upper#Value"/>
+          <parameter value="0.0" type="double" name="y_lower#Value"/>
+        </parameters>
+        <hopsangui><pose x="3060.00" y="2200.00" flipped="false" a="0"/><nametext position="0" visible="1"/></hopsangui>
+      </component>
+      <component typename="SignalGain" name="pilot_ratio_A">
+        <parameters>
+          <parameter value="phi_lock" type="double" name="k#Value"/>
+        </parameters>
+        <hopsangui><pose x="3140.00" y="2200.00" flipped="false" a="0"/><nametext position="0" visible="1"/></hopsangui>
+      </component>
+      <component typename="SignalSubtract" name="holds_A">
+        <parameters>
+        </parameters>
+        <hopsangui><pose x="2980.00" y="2270.00" flipped="false" a="0"/><nametext position="1" visible="1"/></hopsangui>
+      </component>
+      <component typename="SignalSubtract" name="balance_A">
+        <parameters>
+        </parameters>
+        <hopsangui><pose x="3060.00" y="2270.00" flipped="false" a="0"/><nametext position="1" visible="1"/></hopsangui>
+      </component>
+      <component typename="SignalSmallerThan" name="opens_A">
+        <parameters>
+          <parameter value="-pf_lock" type="double" name="x_limit#Value"/>
+        </parameters>
+        <hopsangui><pose x="3140.00" y="2270.00" flipped="false" a="0"/><nametext position="0" visible="1"/></hopsangui>
+      </component>
+      <component typename="SignalGain" name="stroke_A">
+        <parameters>
+          <parameter value="x_lock" type="double" name="k#Value"/>
+        </parameters>
+        <hopsangui><pose x="3220.00" y="2270.00" flipped="false" a="0"/><nametext position="0" visible="1"/></hopsangui>
+      </component>
+      <component typename="HydraulicVolumeMultiPort" name="v_lock_B">
+        <parameters>
+          <parameter value="5e-06" type="double" name="V#Value"/>
+          <parameter value="1000000000.0" type="double" name="Beta_e#Value"/>
+          <parameter value="ps_design/2" type="double" name="P1#Pressure"/>
+        </parameters>
+        <hopsangui><pose x="3000.00" y="1960.00" flipped="false" a="0"/><nametext position="0" visible="1"/></hopsangui>
+      </component>
+      <component typename="Hydraulic22Valve" name="lock_B">
+        <parameters>
+          <parameter value="0.67" type="double" name="C_q#Value"/>
+          <parameter value="rho" type="double" name="rho#Value"/>
+          <parameter value="d_lock" type="double" name="d#Value"/>
+          <parameter value="1.0" type="double" name="f#Value"/>
+          <parameter value="x_lock" type="double" name="x_vmax#Value"/>
+          <parameter value="w_lock" type="double" name="omega_h"/>
+          <parameter value="1.0" type="double" name="delta_h"/>
+        </parameters>
+        <hopsangui><pose x="3100.00" y="1960.00" flipped="false" a="0"/><nametext position="0" visible="1"/></hopsangui>
+      </component>
+      <component typename="HydraulicCheckValve" name="free_B">
+        <parameters>
+          <parameter value="ks_check" type="double" name="K_s#Value"/>
+        </parameters>
+        <hopsangui><pose x="3100.00" y="2035.00" flipped="true" a="0"/><nametext position="0" visible="1"/></hopsangui>
+      </component>
+      <component typename="HydraulicPressureSensor" name="p_valve_B">
+        <parameters>
+        </parameters>
+        <hopsangui><pose x="3030.00" y="2090.00" flipped="false" a="270"/><nametext position="0" visible="1"/></hopsangui>
+      </component>
+      <component typename="HydraulicPressureSensor" name="p_cyl_B">
+        <parameters>
+        </parameters>
+        <hopsangui><pose x="3260.00" y="2090.00" flipped="false" a="90"/><nametext position="0" visible="1"/></hopsangui>
+      </component>
+      <component typename="SignalSubtract" name="pilot_net_B">
+        <parameters>
+        </parameters>
+        <hopsangui><pose x="2980.00" y="2380.00" flipped="false" a="0"/><nametext position="1" visible="1"/></hopsangui>
+      </component>
+      <component typename="SignalSaturation" name="pilot_push_B">
+        <parameters>
+          <parameter value="1000000000000.0" type="double" name="y_upper#Value"/>
+          <parameter value="0.0" type="double" name="y_lower#Value"/>
+        </parameters>
+        <hopsangui><pose x="3060.00" y="2380.00" flipped="false" a="0"/><nametext position="0" visible="1"/></hopsangui>
+      </component>
+      <component typename="SignalGain" name="pilot_ratio_B">
+        <parameters>
+          <parameter value="phi_lock" type="double" name="k#Value"/>
+        </parameters>
+        <hopsangui><pose x="3140.00" y="2380.00" flipped="false" a="0"/><nametext position="0" visible="1"/></hopsangui>
+      </component>
+      <component typename="SignalSubtract" name="holds_B">
+        <parameters>
+        </parameters>
+        <hopsangui><pose x="2980.00" y="2450.00" flipped="false" a="0"/><nametext position="1" visible="1"/></hopsangui>
+      </component>
+      <component typename="SignalSubtract" name="balance_B">
+        <parameters>
+        </parameters>
+        <hopsangui><pose x="3060.00" y="2450.00" flipped="false" a="0"/><nametext position="1" visible="1"/></hopsangui>
+      </component>
+      <component typename="SignalSmallerThan" name="opens_B">
+        <parameters>
+          <parameter value="-pf_lock" type="double" name="x_limit#Value"/>
+        </parameters>
+        <hopsangui><pose x="3140.00" y="2450.00" flipped="false" a="0"/><nametext position="0" visible="1"/></hopsangui>
+      </component>
+      <component typename="SignalGain" name="stroke_B">
+        <parameters>
+          <parameter value="x_lock" type="double" name="k#Value"/>
+        </parameters>
+        <hopsangui><pose x="3220.00" y="2450.00" flipped="false" a="0"/><nametext position="0" visible="1"/></hopsangui>
       </component>
       <component typename="MechanicTranslationalMass" name="inertia">
         <parameters>
@@ -194,18 +373,18 @@
           <parameter value="-1.0" type="double" name="x_min#Value"/>
           <parameter value="1.0" type="double" name="x_max#Value"/>
         </parameters>
-        <hopsangui><pose x="2945.00" y="1780.00" flipped="false" a="0"/><nametext position="0" visible="1"/></hopsangui>
+        <hopsangui><pose x="3465.00" y="1780.00" flipped="false" a="0"/><nametext position="0" visible="1"/></hopsangui>
       </component>
       <component typename="MechanicForceTransformer" name="load">
         <parameters>
           <parameter value="e0" type="double" name="P1#Position"/>
         </parameters>
-        <hopsangui><pose x="3050.00" y="1780.00" flipped="true" a="0"/><nametext position="0" visible="1"/></hopsangui>
+        <hopsangui><pose x="3570.00" y="1780.00" flipped="true" a="0"/><nametext position="0" visible="1"/></hopsangui>
       </component>
       <component typename="MechanicPositionSensor" name="rod_position">
         <parameters>
         </parameters>
-        <hopsangui><pose x="3000.00" y="1690.00" flipped="false" a="90"/><nametext position="0" visible="1"/></hopsangui>
+        <hopsangui><pose x="3520.00" y="1690.00" flipped="false" a="90"/><nametext position="0" visible="1"/></hopsangui>
       </component>
       <component typename="SignalSaturation" name="ref_travel">
         <parameters>
@@ -403,38 +582,88 @@
           <parameter value="r_slew*xv_max" type="double" name="c_up#Value"/>
           <parameter value="-r_slew*xv_max" type="double" name="c_down#Value"/>
         </parameters>
-        <hopsangui><pose x="2775.00" y="2570.00" flipped="false" a="0"/><nametext position="0" visible="1"/></hopsangui>
+        <hopsangui><pose x="2835.00" y="2570.00" flipped="false" a="0"/><nametext position="0" visible="1"/></hopsangui>
       </component>
+      <component typename="SignalGain" name="stuck_gain">
+        <parameters>
+          <parameter value="1.0" type="double" name="k#Value"/>
+        </parameters>
+        <hopsangui><pose x="2695.00" y="2480.00" flipped="false" a="0"/><nametext position="0" visible="1"/></hopsangui>
+      </component>
+      <component typename="SignalAdd" name="stuck_add">
+        <parameters>
+        </parameters>
+        <hopsangui><pose x="2760.00" y="2570.00" flipped="false" a="0"/><nametext position="1" visible="1"/></hopsangui>
+      </component>
+      <systemport typename="HopsanGUIContainerPort" name="D"><hopsangui><pose x="2660.00" y="2130.00" flipped="false" a="0"/><nametext position="0" visible="1"/></hopsangui></systemport>
+      <systemport typename="HopsanGUIContainerPort" name="stuck"><hopsangui><pose x="2620.00" y="2480.00" flipped="false" a="0"/><nametext position="0" visible="1"/></hopsangui></systemport>
       <systemport typename="HopsanGUIContainerPort" name="P"><hopsangui><pose x="1900.00" y="2070.00" flipped="false" a="0"/><nametext position="0" visible="1"/></hopsangui></systemport>
       <systemport typename="HopsanGUIContainerPort" name="T"><hopsangui><pose x="1900.00" y="2180.00" flipped="false" a="0"/><nametext position="0" visible="1"/></hopsangui></systemport>
       <systemport typename="HopsanGUIContainerPort" name="ref"><hopsangui><pose x="1600.00" y="2570.00" flipped="false" a="0"/><nametext position="0" visible="1"/></hopsangui></systemport>
-      <systemport typename="HopsanGUIContainerPort" name="force"><hopsangui><pose x="3150.00" y="1780.00" flipped="false" a="0"/><nametext position="0" visible="1"/></hopsangui></systemport>
-      <systemport typename="HopsanGUIContainerPort" name="x"><hopsangui><pose x="3150.00" y="1690.00" flipped="false" a="0"/><nametext position="0" visible="1"/></hopsangui></systemport>
+      <systemport typename="HopsanGUIContainerPort" name="force"><hopsangui><pose x="3670.00" y="1780.00" flipped="false" a="0"/><nametext position="0" visible="1"/></hopsangui></systemport>
+      <systemport typename="HopsanGUIContainerPort" name="x"><hopsangui><pose x="3670.00" y="1690.00" flipped="false" a="0"/><nametext position="0" visible="1"/></hopsangui></systemport>
       <systemport typename="HopsanGUIContainerPort" name="p_in"><hopsangui><pose x="1900.00" y="1965.00" flipped="false" a="0"/><nametext position="0" visible="1"/></hopsangui></systemport>
       <systemport typename="HopsanGUIContainerPort" name="pA"><hopsangui><pose x="1900.00" y="1905.00" flipped="false" a="0"/><nametext position="0" visible="1"/></hopsangui></systemport>
-      <systemport typename="HopsanGUIContainerPort" name="pB"><hopsangui><pose x="3150.00" y="1970.00" flipped="false" a="0"/><nametext position="0" visible="1"/></hopsangui></systemport>
+      <systemport typename="HopsanGUIContainerPort" name="pB"><hopsangui><pose x="3670.00" y="1970.00" flipped="false" a="0"/><nametext position="0" visible="1"/></hopsangui></systemport>
       <systemport typename="HopsanGUIContainerPort" name="q"><hopsangui><pose x="1900.00" y="2025.00" flipped="false" a="0"/><nametext position="0" visible="1"/></hopsangui></systemport>
-      <textboxwidget><hopsangui><pose x="1545.0" y="1600.0"/><textobject reflow="0" fontcolor="#1f3a68" text="YAW ACTUATOR: valve on the yaw cylinder, short tube (location not known yet). Inputs: ref = rod position reference (m), force = rod force (N, + retracts). M7 loop: first-order shaped reference, speed feedforward, valve gain for each direction&#10;(load from pA and pB), pressure damping; 1 kHz sample and hold, latency t_delay. Valve: D636 fit (dead time, slew, 2nd order, null leakage)." font="Calibri,10,-1,5,50,0,0,0,0,0"/><size width="1645.0" height="1050.0"/><line width="2" visible="1" style="dashline" color="#1f3a68"/></hopsangui></textboxwidget>
+      <textboxwidget><hopsangui><pose x="1545.0" y="1600.0"/><textobject reflow="0" fontcolor="#1f3a68" text="YAW ACTUATOR: valve on the yaw cylinder, short tube (location not known yet). Inputs: ref = rod position reference (m), force = rod force (N, + retracts). M7 loop: first-order shaped reference, speed feedforward, valve gain for each direction&#10;(load from pA and pB), pressure damping; 1 kHz sample and hold, latency t_delay. Valve: D636 fit (dead time, slew, 2nd order, null leakage)." font="Calibri,10,-1,5,50,0,0,0,0,0"/><size width="2165.0" height="1050.0"/><line width="2" visible="1" style="dashline" color="#1f3a68"/></hopsangui></textboxwidget>
       <textboxwidget><hopsangui><pose x="2405.0" y="2027.0"/><textobject reflow="0" fontcolor="#000000" text="valve" font="Calibri,9,-1,5,50,0,0,0,0,0"/><size width="38.0" height="18.0"/><line width="2" visible="0" style="solidline" color="#000000"/></hopsangui></textboxwidget>
     </objects>
     <connections>
       <connect startcomponent="check" startport="P2" endcomponent="P_line" endport="P1"><hopsangui><coordinates><coordinate x="2006.0156" y="2070.0000"/><coordinate x="2020.0156" y="2070.0000"/><coordinate x="2020.0156" y="2070.0800"/><coordinate x="2060.0000" y="2070.0800"/></coordinates><geometries><geometry>vertical</geometry><geometry>horizontal</geometry><geometry>vertical</geometry></geometries><style>solid</style></hopsangui></connect>
       <connect startcomponent="P_line" startport="P2" endcomponent="valve" endport="PP"><hopsangui><coordinates><coordinate x="2100.0000" y="2070.0800"/><coordinate x="2490.0806" y="2070.0800"/><coordinate x="2490.0806" y="2025.0000"/></coordinates><geometries><geometry>vertical</geometry><geometry>horizontal</geometry></geometries><style>solid</style></hopsangui></connect>
       <connect startcomponent="valve" startport="PT" endcomponent="return_line" endport="P1"><hopsangui><coordinates><coordinate x="2509.9715" y="2025.0000"/><coordinate x="2509.9715" y="2180.0800"/><coordinate x="2180.0000" y="2180.0800"/></coordinates><geometries><geometry>horizontal</geometry><geometry>vertical</geometry></geometries><style>solid</style></hopsangui></connect>
-      <connect startcomponent="return_line" startport="P2" endcomponent="return_fit" endport="P1"><hopsangui><coordinates><coordinate x="2140.0000" y="2180.0800"/><coordinate x="2140.0000" y="2180.0000"/><coordinate x="2065.0000" y="2180.0000"/></coordinates><geometries><geometry>horizontal</geometry><geometry>vertical</geometry></geometries><style>solid</style></hopsangui></connect>
+      <connect startcomponent="return_line" startport="P2" endcomponent="return_fit" endport="P1"><hopsangui><coordinates><coordinate x="2140.0000" y="2180.0800"/><coordinate x="2140.0000" y="2180.0000"/><coordinate x="2060.0000" y="2180.0000"/></coordinates><geometries><geometry>horizontal</geometry><geometry>vertical</geometry></geometries><style>solid</style></hopsangui></connect>
       <connect startcomponent="sens_q_in" startport="P1" endcomponent="valve" endport="PP"><hopsangui><coordinates><coordinate x="2270.0005" y="2025.0000"/><coordinate x="2284.0000" y="2025.0000"/><coordinate x="2284.0000" y="2070.0000"/><coordinate x="2490.0806" y="2070.0000"/><coordinate x="2490.0806" y="2025.0000"/></coordinates><geometries><geometry>vertical</geometry><geometry>horizontal</geometry><geometry>vertical</geometry><geometry>horizontal</geometry></geometries><style>solid</style></hopsangui></connect>
       <connect startcomponent="sens_p_in" startport="P1" endcomponent="valve" endport="PP"><hopsangui><coordinates><coordinate x="2270.0005" y="1965.0000"/><coordinate x="2284.0000" y="1965.0000"/><coordinate x="2284.0000" y="2070.0000"/><coordinate x="2490.0806" y="2070.0000"/><coordinate x="2490.0806" y="2025.0000"/></coordinates><geometries><geometry>vertical</geometry><geometry>horizontal</geometry><geometry>vertical</geometry><geometry>horizontal</geometry></geometries><style>solid</style></hopsangui></connect>
-      <connect startcomponent="valve" startport="PA" endcomponent="tube_A" endport="P1"><hopsangui><coordinates><coordinate x="2490.0806" y="1975.0000"/><coordinate x="2490.0806" y="1850.0800"/><coordinate x="2600.0000" y="1850.0800"/></coordinates><geometries><geometry>horizontal</geometry><geometry>vertical</geometry></geometries><style>solid</style></hopsangui></connect>
-      <connect startcomponent="tube_A" startport="P2" endcomponent="fit_tube_A" endport="P2"><hopsangui><coordinates><coordinate x="2640.0000" y="1850.0800"/><coordinate x="2640.0000" y="1850.0000"/><coordinate x="2675.0000" y="1850.0000"/></coordinates><geometries><geometry>horizontal</geometry><geometry>vertical</geometry></geometries><style>solid</style></hopsangui></connect>
-      <connect startcomponent="valve" startport="PB" endcomponent="tube_B" endport="P1"><hopsangui><coordinates><coordinate x="2509.9715" y="1975.0000"/><coordinate x="2509.9715" y="1920.0800"/><coordinate x="2600.0000" y="1920.0800"/></coordinates><geometries><geometry>horizontal</geometry><geometry>vertical</geometry></geometries><style>solid</style></hopsangui></connect>
-      <connect startcomponent="tube_B" startport="P2" endcomponent="fit_tube_B" endport="P2"><hopsangui><coordinates><coordinate x="2640.0000" y="1920.0800"/><coordinate x="2640.0000" y="1920.0000"/><coordinate x="2675.0000" y="1920.0000"/></coordinates><geometries><geometry>horizontal</geometry><geometry>vertical</geometry></geometries><style>solid</style></hopsangui></connect>
+      <connect startcomponent="valve" startport="PA" endcomponent="tube_A" endport="P1"><hopsangui><coordinates><coordinate x="2490.0806" y="1975.0000"/><coordinate x="2490.0806" y="1850.0800"/><coordinate x="2800.0000" y="1850.0800"/></coordinates><geometries><geometry>horizontal</geometry><geometry>vertical</geometry></geometries><style>solid</style></hopsangui></connect>
+      <connect startcomponent="tube_A" startport="P2" endcomponent="fit_tube_A" endport="P2"><hopsangui><coordinates><coordinate x="2840.0000" y="1850.0800"/><coordinate x="2840.0000" y="1850.0000"/><coordinate x="2875.0000" y="1850.0000"/></coordinates><geometries><geometry>horizontal</geometry><geometry>vertical</geometry></geometries><style>solid</style></hopsangui></connect>
+      <connect startcomponent="valve" startport="PB" endcomponent="tube_B" endport="P1"><hopsangui><coordinates><coordinate x="2509.9715" y="1975.0000"/><coordinate x="2509.9715" y="1920.0800"/><coordinate x="2800.0000" y="1920.0800"/></coordinates><geometries><geometry>horizontal</geometry><geometry>vertical</geometry></geometries><style>solid</style></hopsangui></connect>
+      <connect startcomponent="tube_B" startport="P2" endcomponent="fit_tube_B" endport="P2"><hopsangui><coordinates><coordinate x="2840.0000" y="1920.0800"/><coordinate x="2840.0000" y="1920.0000"/><coordinate x="2875.0000" y="1920.0000"/></coordinates><geometries><geometry>horizontal</geometry><geometry>vertical</geometry></geometries><style>solid</style></hopsangui></connect>
       <connect startcomponent="p_VA" startport="P1" endcomponent="valve" endport="PA"><hopsangui><coordinates><coordinate x="2440.0005" y="1905.0000"/><coordinate x="2490.0806" y="1905.0000"/><coordinate x="2490.0806" y="1975.0000"/></coordinates><geometries><geometry>vertical</geometry><geometry>horizontal</geometry></geometries><style>solid</style></hopsangui></connect>
       <connect startcomponent="p_VB" startport="P1" endcomponent="valve" endport="PB"><hopsangui><coordinates><coordinate x="2579.9995" y="1970.0000"/><coordinate x="2509.9715" y="1970.0000"/><coordinate x="2509.9715" y="1975.0000"/></coordinates><geometries><geometry>vertical</geometry><geometry>horizontal</geometry></geometries><style>solid</style></hopsangui></connect>
-      <connect startcomponent="fit_tube_A" startport="P1" endcomponent="cylinder" endport="P1"><hopsangui><coordinates><coordinate x="2745.0000" y="1850.0000"/><coordinate x="2765.1947" y="1850.0000"/><coordinate x="2765.1947" y="1800.0000"/></coordinates><geometries><geometry>vertical</geometry><geometry>horizontal</geometry></geometries><style>solid</style></hopsangui></connect>
-      <connect startcomponent="fit_tube_B" startport="P1" endcomponent="cylinder" endport="P2"><hopsangui><coordinates><coordinate x="2745.0000" y="1920.0000"/><coordinate x="2845.1899" y="1920.0000"/><coordinate x="2845.1899" y="1800.0000"/></coordinates><geometries><geometry>vertical</geometry><geometry>horizontal</geometry></geometries><style>solid</style></hopsangui></connect>
-      <connect startcomponent="cylinder" startport="P3" endcomponent="inertia" endport="P1"><hopsangui><coordinates><coordinate x="2879.8050" y="1780.0000"/><coordinate x="2912.6400" y="1780.0000"/></coordinates><geometries><geometry>vertical</geometry></geometries><style>solid</style></hopsangui></connect>
-      <connect startcomponent="load" startport="P1" endcomponent="inertia" endport="P2"><hopsangui><coordinates><coordinate x="3030.2168" y="1780.0000"/><coordinate x="2977.3600" y="1780.0000"/></coordinates><geometries><geometry>vertical</geometry></geometries><style>solid</style></hopsangui></connect>
-      <connect startcomponent="rod_position" startport="P1" endcomponent="inertia" endport="P2"><hopsangui><coordinates><coordinate x="2979.9976" y="1690.0000"/><coordinate x="2978.6788" y="1690.0000"/><coordinate x="2978.6788" y="1780.0000"/><coordinate x="2977.3600" y="1780.0000"/></coordinates><geometries><geometry>vertical</geometry><geometry>horizontal</geometry><geometry>vertical</geometry></geometries><style>solid</style></hopsangui></connect>
+      <connect startcomponent="fit_pilot" startport="P2" endcomponent="D" endport="D"><hopsangui><coordinates><coordinate x="2715.0000" y="2130.0000"/><coordinate x="2660.0000" y="2130.0000"/></coordinates><geometries><geometry>vertical</geometry></geometries><style>solid</style></hopsangui></connect>
+      <connect startcomponent="fit_pilot" startport="P1" endcomponent="v_pilot" endport="P1"><hopsangui><coordinates><coordinate x="2785.0000" y="2130.0000"/><coordinate x="2850.0000" y="2130.0000"/></coordinates><geometries><geometry>vertical</geometry></geometries><style>solid</style></hopsangui></connect>
+      <connect startcomponent="p_pilot" startport="P1" endcomponent="fit_pilot" endport="P1"><hopsangui><coordinates><coordinate x="2779.9995" y="2200.0000"/><coordinate x="2820.0000" y="2200.0000"/><coordinate x="2820.0000" y="2130.0000"/><coordinate x="2785.0000" y="2130.0000"/></coordinates><geometries><geometry>vertical</geometry><geometry>horizontal</geometry><geometry>vertical</geometry></geometries><style>solid</style></hopsangui></connect>
+      <connect startcomponent="fit_tube_A" startport="P1" endcomponent="v_lock_A" endport="P1"><hopsangui><coordinates><coordinate x="2945.0000" y="1850.0000"/><coordinate x="3000.0000" y="1850.0000"/></coordinates><geometries><geometry>vertical</geometry></geometries><style>solid</style></hopsangui></connect>
+      <connect startcomponent="v_lock_A" startport="P1" endcomponent="lock_A" endport="PP"><hopsangui><coordinates><coordinate x="3000.0000" y="1850.0000"/><coordinate x="3139.0082" y="1850.0000"/><coordinate x="3139.0082" y="1875.0000"/></coordinates><geometries><geometry>vertical</geometry><geometry>horizontal</geometry></geometries><style>solid</style></hopsangui></connect>
+      <connect startcomponent="v_lock_A" startport="P1" endcomponent="free_A" endport="P1"><hopsangui><coordinates><coordinate x="3000.0000" y="1850.0000"/><coordinate x="3030.0000" y="1850.0000"/><coordinate x="3030.0000" y="1775.0000"/><coordinate x="3073.9844" y="1775.0000"/></coordinates><geometries><geometry>vertical</geometry><geometry>horizontal</geometry><geometry>vertical</geometry></geometries><style>solid</style></hopsangui></connect>
+      <connect startcomponent="lock_A" startport="PA" endcomponent="cylinder" endport="P1"><hopsangui><coordinates><coordinate x="3139.0082" y="1825.0000"/><coordinate x="3139.0082" y="1811.0000"/><coordinate x="3285.1947" y="1811.0000"/><coordinate x="3285.1947" y="1800.0000"/></coordinates><geometries><geometry>horizontal</geometry><geometry>vertical</geometry><geometry>horizontal</geometry></geometries><style>solid</style></hopsangui></connect>
+      <connect startcomponent="free_A" startport="P2" endcomponent="cylinder" endport="P1"><hopsangui><coordinates><coordinate x="3126.0156" y="1775.0000"/><coordinate x="3285.1947" y="1775.0000"/><coordinate x="3285.1947" y="1800.0000"/></coordinates><geometries><geometry>vertical</geometry><geometry>horizontal</geometry></geometries><style>solid</style></hopsangui></connect>
+      <connect startcomponent="p_valve_A" startport="P1" endcomponent="lock_A" endport="PP"><hopsangui><coordinates><coordinate x="3050.0005" y="1720.0000"/><coordinate x="3160.0000" y="1720.0000"/><coordinate x="3160.0000" y="1889.0000"/><coordinate x="3139.0082" y="1889.0000"/><coordinate x="3139.0082" y="1875.0000"/></coordinates><geometries><geometry>vertical</geometry><geometry>horizontal</geometry><geometry>vertical</geometry><geometry>horizontal</geometry></geometries><style>solid</style></hopsangui></connect>
+      <connect startcomponent="p_cyl_A" startport="P1" endcomponent="lock_A" endport="PA"><hopsangui><coordinates><coordinate x="3159.9995" y="1720.0000"/><coordinate x="3200.0000" y="1720.0000"/><coordinate x="3200.0000" y="1811.0000"/><coordinate x="3139.0082" y="1811.0000"/><coordinate x="3139.0082" y="1825.0000"/></coordinates><geometries><geometry>vertical</geometry><geometry>horizontal</geometry><geometry>vertical</geometry><geometry>horizontal</geometry></geometries><style>solid</style></hopsangui></connect>
+      <connect startcomponent="p_pilot" startport="out" endcomponent="pilot_net_A" endport="in1"><hopsangui><coordinates><coordinate x="2820.0005" y="2200.0000"/><coordinate x="2967.5000" y="2200.0000"/></coordinates><geometries><geometry>vertical</geometry></geometries><style>dashed</style></hopsangui></connect>
+      <connect startcomponent="p_valve_A" startport="out" endcomponent="pilot_net_A" endport="in2"><hopsangui><coordinates><coordinate x="3009.9995" y="1720.0000"/><coordinate x="2970.0000" y="1720.0000"/><coordinate x="2970.0000" y="2173.5000"/><coordinate x="2980.0000" y="2173.5000"/><coordinate x="2980.0000" y="2187.5000"/></coordinates><geometries><geometry>vertical</geometry><geometry>horizontal</geometry><geometry>vertical</geometry><geometry>horizontal</geometry></geometries><style>dashed</style></hopsangui></connect>
+      <connect startcomponent="pilot_net_A" startport="out" endcomponent="pilot_push_A" endport="in"><hopsangui><coordinates><coordinate x="2992.5000" y="2200.0000"/><coordinate x="3040.0000" y="2200.0000"/></coordinates><geometries><geometry>vertical</geometry></geometries><style>dashed</style></hopsangui></connect>
+      <connect startcomponent="pilot_push_A" startport="out" endcomponent="pilot_ratio_A" endport="in"><hopsangui><coordinates><coordinate x="3080.0000" y="2200.0000"/><coordinate x="3127.5000" y="2200.0000"/></coordinates><geometries><geometry>vertical</geometry></geometries><style>dashed</style></hopsangui></connect>
+      <connect startcomponent="p_cyl_A" startport="out" endcomponent="holds_A" endport="in1"><hopsangui><coordinates><coordinate x="3200.0005" y="1720.0000"/><coordinate x="3214.0005" y="1720.0000"/><coordinate x="3214.0005" y="2230.0000"/><coordinate x="2953.5000" y="2230.0000"/><coordinate x="2953.5000" y="2270.0000"/><coordinate x="2967.5000" y="2270.0000"/></coordinates><geometries><geometry>vertical</geometry><geometry>horizontal</geometry><geometry>vertical</geometry><geometry>horizontal</geometry><geometry>vertical</geometry></geometries><style>dashed</style></hopsangui></connect>
+      <connect startcomponent="p_valve_A" startport="out" endcomponent="holds_A" endport="in2"><hopsangui><coordinates><coordinate x="3009.9995" y="1720.0000"/><coordinate x="2950.0000" y="1720.0000"/><coordinate x="2950.0000" y="2243.5000"/><coordinate x="2980.0000" y="2243.5000"/><coordinate x="2980.0000" y="2257.5000"/></coordinates><geometries><geometry>vertical</geometry><geometry>horizontal</geometry><geometry>vertical</geometry><geometry>horizontal</geometry></geometries><style>dashed</style></hopsangui></connect>
+      <connect startcomponent="holds_A" startport="out" endcomponent="balance_A" endport="in1"><hopsangui><coordinates><coordinate x="2992.5000" y="2270.0000"/><coordinate x="3047.5000" y="2270.0000"/></coordinates><geometries><geometry>vertical</geometry></geometries><style>dashed</style></hopsangui></connect>
+      <connect startcomponent="pilot_ratio_A" startport="out" endcomponent="balance_A" endport="in2"><hopsangui><coordinates><coordinate x="3152.5000" y="2200.0000"/><coordinate x="3166.5000" y="2200.0000"/><coordinate x="3166.5000" y="2220.0000"/><coordinate x="3060.0000" y="2220.0000"/><coordinate x="3060.0000" y="2257.5000"/></coordinates><geometries><geometry>vertical</geometry><geometry>horizontal</geometry><geometry>vertical</geometry><geometry>horizontal</geometry></geometries><style>dashed</style></hopsangui></connect>
+      <connect startcomponent="balance_A" startport="out" endcomponent="opens_A" endport="in"><hopsangui><coordinates><coordinate x="3072.5000" y="2270.0000"/><coordinate x="3127.5000" y="2270.0000"/></coordinates><geometries><geometry>vertical</geometry></geometries><style>dashed</style></hopsangui></connect>
+      <connect startcomponent="opens_A" startport="out" endcomponent="stroke_A" endport="in"><hopsangui><coordinates><coordinate x="3152.5000" y="2270.0000"/><coordinate x="3207.5000" y="2270.0000"/></coordinates><geometries><geometry>vertical</geometry></geometries><style>dashed</style></hopsangui></connect>
+      <connect startcomponent="stroke_A" startport="out" endcomponent="lock_A" endport="in"><hopsangui><coordinates><coordinate x="3232.5000" y="2270.0000"/><coordinate x="3280.0000" y="2270.0000"/><coordinate x="3280.0000" y="1860.0000"/><coordinate x="3040.5000" y="1860.0000"/></coordinates><geometries><geometry>vertical</geometry><geometry>horizontal</geometry><geometry>vertical</geometry></geometries><style>dashed</style></hopsangui></connect>
+      <connect startcomponent="fit_tube_B" startport="P1" endcomponent="v_lock_B" endport="P1"><hopsangui><coordinates><coordinate x="2945.0000" y="1920.0000"/><coordinate x="2959.0000" y="1920.0000"/><coordinate x="2959.0000" y="1960.0000"/><coordinate x="3000.0000" y="1960.0000"/></coordinates><geometries><geometry>vertical</geometry><geometry>horizontal</geometry><geometry>vertical</geometry></geometries><style>solid</style></hopsangui></connect>
+      <connect startcomponent="v_lock_B" startport="P1" endcomponent="lock_B" endport="PP"><hopsangui><coordinates><coordinate x="3000.0000" y="1960.0000"/><coordinate x="3139.0082" y="1960.0000"/><coordinate x="3139.0082" y="1985.0000"/></coordinates><geometries><geometry>vertical</geometry><geometry>horizontal</geometry></geometries><style>solid</style></hopsangui></connect>
+      <connect startcomponent="v_lock_B" startport="P1" endcomponent="free_B" endport="P1"><hopsangui><coordinates><coordinate x="3000.0000" y="1960.0000"/><coordinate x="3000.0000" y="2035.0000"/><coordinate x="3073.9844" y="2035.0000"/></coordinates><geometries><geometry>horizontal</geometry><geometry>vertical</geometry></geometries><style>solid</style></hopsangui></connect>
+      <connect startcomponent="lock_B" startport="PA" endcomponent="cylinder" endport="P2"><hopsangui><coordinates><coordinate x="3139.0082" y="1935.0000"/><coordinate x="3139.0082" y="1921.0000"/><coordinate x="3365.1899" y="1921.0000"/><coordinate x="3365.1899" y="1800.0000"/></coordinates><geometries><geometry>horizontal</geometry><geometry>vertical</geometry><geometry>horizontal</geometry></geometries><style>solid</style></hopsangui></connect>
+      <connect startcomponent="free_B" startport="P2" endcomponent="cylinder" endport="P2"><hopsangui><coordinates><coordinate x="3126.0156" y="2035.0000"/><coordinate x="3365.1899" y="2035.0000"/><coordinate x="3365.1899" y="1800.0000"/></coordinates><geometries><geometry>vertical</geometry><geometry>horizontal</geometry></geometries><style>solid</style></hopsangui></connect>
+      <connect startcomponent="p_valve_B" startport="P1" endcomponent="lock_B" endport="PP"><hopsangui><coordinates><coordinate x="3050.0005" y="2090.0000"/><coordinate x="3064.0005" y="2090.0000"/><coordinate x="3064.0005" y="1990.0000"/><coordinate x="3139.0082" y="1990.0000"/><coordinate x="3139.0082" y="1985.0000"/></coordinates><geometries><geometry>vertical</geometry><geometry>horizontal</geometry><geometry>vertical</geometry><geometry>horizontal</geometry></geometries><style>solid</style></hopsangui></connect>
+      <connect startcomponent="p_cyl_B" startport="P1" endcomponent="lock_B" endport="PA"><hopsangui><coordinates><coordinate x="3239.9995" y="2090.0000"/><coordinate x="3225.9995" y="2090.0000"/><coordinate x="3225.9995" y="1930.0000"/><coordinate x="3139.0082" y="1930.0000"/><coordinate x="3139.0082" y="1935.0000"/></coordinates><geometries><geometry>vertical</geometry><geometry>horizontal</geometry><geometry>vertical</geometry><geometry>horizontal</geometry></geometries><style>solid</style></hopsangui></connect>
+      <connect startcomponent="p_pilot" startport="out" endcomponent="pilot_net_B" endport="in1"><hopsangui><coordinates><coordinate x="2820.0005" y="2200.0000"/><coordinate x="2834.0005" y="2200.0000"/><coordinate x="2834.0005" y="2380.0000"/><coordinate x="2967.5000" y="2380.0000"/></coordinates><geometries><geometry>vertical</geometry><geometry>horizontal</geometry><geometry>vertical</geometry></geometries><style>dashed</style></hopsangui></connect>
+      <connect startcomponent="p_valve_B" startport="out" endcomponent="pilot_net_B" endport="in2"><hopsangui><coordinates><coordinate x="3009.9995" y="2090.0000"/><coordinate x="3010.0000" y="2090.0000"/><coordinate x="3010.0000" y="2353.5000"/><coordinate x="2980.0000" y="2353.5000"/><coordinate x="2980.0000" y="2367.5000"/></coordinates><geometries><geometry>vertical</geometry><geometry>horizontal</geometry><geometry>vertical</geometry><geometry>horizontal</geometry></geometries><style>dashed</style></hopsangui></connect>
+      <connect startcomponent="pilot_net_B" startport="out" endcomponent="pilot_push_B" endport="in"><hopsangui><coordinates><coordinate x="2992.5000" y="2380.0000"/><coordinate x="3040.0000" y="2380.0000"/></coordinates><geometries><geometry>vertical</geometry></geometries><style>dashed</style></hopsangui></connect>
+      <connect startcomponent="pilot_push_B" startport="out" endcomponent="pilot_ratio_B" endport="in"><hopsangui><coordinates><coordinate x="3080.0000" y="2380.0000"/><coordinate x="3127.5000" y="2380.0000"/></coordinates><geometries><geometry>vertical</geometry></geometries><style>dashed</style></hopsangui></connect>
+      <connect startcomponent="p_cyl_B" startport="out" endcomponent="holds_B" endport="in1"><hopsangui><coordinates><coordinate x="3280.0005" y="2090.0000"/><coordinate x="3294.0005" y="2090.0000"/><coordinate x="3294.0005" y="2410.0000"/><coordinate x="2953.5000" y="2410.0000"/><coordinate x="2953.5000" y="2450.0000"/><coordinate x="2967.5000" y="2450.0000"/></coordinates><geometries><geometry>vertical</geometry><geometry>horizontal</geometry><geometry>vertical</geometry><geometry>horizontal</geometry><geometry>vertical</geometry></geometries><style>dashed</style></hopsangui></connect>
+      <connect startcomponent="p_valve_B" startport="out" endcomponent="holds_B" endport="in2"><hopsangui><coordinates><coordinate x="3009.9995" y="2090.0000"/><coordinate x="3010.0000" y="2090.0000"/><coordinate x="3010.0000" y="2423.5000"/><coordinate x="2980.0000" y="2423.5000"/><coordinate x="2980.0000" y="2437.5000"/></coordinates><geometries><geometry>vertical</geometry><geometry>horizontal</geometry><geometry>vertical</geometry><geometry>horizontal</geometry></geometries><style>dashed</style></hopsangui></connect>
+      <connect startcomponent="holds_B" startport="out" endcomponent="balance_B" endport="in1"><hopsangui><coordinates><coordinate x="2992.5000" y="2450.0000"/><coordinate x="3047.5000" y="2450.0000"/></coordinates><geometries><geometry>vertical</geometry></geometries><style>dashed</style></hopsangui></connect>
+      <connect startcomponent="pilot_ratio_B" startport="out" endcomponent="balance_B" endport="in2"><hopsangui><coordinates><coordinate x="3152.5000" y="2380.0000"/><coordinate x="3166.5000" y="2380.0000"/><coordinate x="3166.5000" y="2400.0000"/><coordinate x="3060.0000" y="2400.0000"/><coordinate x="3060.0000" y="2437.5000"/></coordinates><geometries><geometry>vertical</geometry><geometry>horizontal</geometry><geometry>vertical</geometry><geometry>horizontal</geometry></geometries><style>dashed</style></hopsangui></connect>
+      <connect startcomponent="balance_B" startport="out" endcomponent="opens_B" endport="in"><hopsangui><coordinates><coordinate x="3072.5000" y="2450.0000"/><coordinate x="3127.5000" y="2450.0000"/></coordinates><geometries><geometry>vertical</geometry></geometries><style>dashed</style></hopsangui></connect>
+      <connect startcomponent="opens_B" startport="out" endcomponent="stroke_B" endport="in"><hopsangui><coordinates><coordinate x="3152.5000" y="2450.0000"/><coordinate x="3207.5000" y="2450.0000"/></coordinates><geometries><geometry>vertical</geometry></geometries><style>dashed</style></hopsangui></connect>
+      <connect startcomponent="stroke_B" startport="out" endcomponent="lock_B" endport="in"><hopsangui><coordinates><coordinate x="3232.5000" y="2450.0000"/><coordinate x="3300.0000" y="2450.0000"/><coordinate x="3300.0000" y="1970.0000"/><coordinate x="3040.5000" y="1970.0000"/></coordinates><geometries><geometry>vertical</geometry><geometry>horizontal</geometry><geometry>vertical</geometry></geometries><style>dashed</style></hopsangui></connect>
+      <connect startcomponent="cylinder" startport="P3" endcomponent="inertia" endport="P1"><hopsangui><coordinates><coordinate x="3399.8050" y="1780.0000"/><coordinate x="3432.6400" y="1780.0000"/></coordinates><geometries><geometry>vertical</geometry></geometries><style>solid</style></hopsangui></connect>
+      <connect startcomponent="load" startport="P1" endcomponent="inertia" endport="P2"><hopsangui><coordinates><coordinate x="3550.2168" y="1780.0000"/><coordinate x="3497.3600" y="1780.0000"/></coordinates><geometries><geometry>vertical</geometry></geometries><style>solid</style></hopsangui></connect>
+      <connect startcomponent="rod_position" startport="P1" endcomponent="inertia" endport="P2"><hopsangui><coordinates><coordinate x="3499.9976" y="1690.0000"/><coordinate x="3498.6788" y="1690.0000"/><coordinate x="3498.6788" y="1780.0000"/><coordinate x="3497.3600" y="1780.0000"/></coordinates><geometries><geometry>vertical</geometry><geometry>horizontal</geometry><geometry>vertical</geometry></geometries><style>solid</style></hopsangui></connect>
       <connect startcomponent="ref_travel" startport="out" endcomponent="ref_err" endport="in1"><hopsangui><coordinates><coordinate x="1695.0000" y="2570.0000"/><coordinate x="1737.5000" y="2570.0000"/></coordinates><geometries><geometry>vertical</geometry></geometries><style>dashed</style></hopsangui></connect>
       <connect startcomponent="ref_err" startport="out" endcomponent="t_ref_gain" endport="in"><hopsangui><coordinates><coordinate x="1762.5000" y="2570.0000"/><coordinate x="1807.5000" y="2570.0000"/></coordinates><geometries><geometry>vertical</geometry></geometries><style>dashed</style></hopsangui></connect>
       <connect startcomponent="t_ref_gain" startport="out" endcomponent="ref_speed" endport="in"><hopsangui><coordinates><coordinate x="1832.5000" y="2570.0000"/><coordinate x="1875.0000" y="2570.0000"/></coordinates><geometries><geometry>vertical</geometry></geometries><style>dashed</style></hopsangui></connect>
@@ -473,19 +702,22 @@
       <connect startcomponent="cmd" startport="out" endcomponent="M7_hold" endport="in"><hopsangui><coordinates><coordinate x="2482.5000" y="2570.0000"/><coordinate x="2527.5000" y="2570.0000"/></coordinates><geometries><geometry>vertical</geometry></geometries><style>dashed</style></hopsangui></connect>
       <connect startcomponent="M7_hold" startport="out" endcomponent="M7_delay" endport="in"><hopsangui><coordinates><coordinate x="2552.5000" y="2570.0000"/><coordinate x="2595.0000" y="2570.0000"/></coordinates><geometries><geometry>vertical</geometry></geometries><style>dashed</style></hopsangui></connect>
       <connect startcomponent="M7_delay" startport="out" endcomponent="valve_dead_time" endport="in"><hopsangui><coordinates><coordinate x="2635.0000" y="2570.0000"/><coordinate x="2675.0000" y="2570.0000"/></coordinates><geometries><geometry>vertical</geometry></geometries><style>dashed</style></hopsangui></connect>
-      <connect startcomponent="valve_dead_time" startport="out" endcomponent="valve_slew" endport="in"><hopsangui><coordinates><coordinate x="2715.0000" y="2570.0000"/><coordinate x="2762.5000" y="2570.0000"/></coordinates><geometries><geometry>vertical</geometry></geometries><style>dashed</style></hopsangui></connect>
-      <connect startcomponent="valve_slew" startport="out" endcomponent="valve" endport="in"><hopsangui><coordinates><coordinate x="2787.5000" y="2570.0000"/><coordinate x="2820.0000" y="2570.0000"/><coordinate x="2820.0000" y="2220.0000"/><coordinate x="2385.0000" y="2220.0000"/><coordinate x="2385.0000" y="2010.0000"/><coordinate x="2400.5000" y="2010.0000"/></coordinates><geometries><geometry>vertical</geometry><geometry>horizontal</geometry><geometry>vertical</geometry><geometry>horizontal</geometry><geometry>vertical</geometry></geometries><style>dashed</style></hopsangui></connect>
+      <connect startcomponent="valve_dead_time" startport="out" endcomponent="stuck_add" endport="in1"><hopsangui><coordinates><coordinate x="2715.0000" y="2570.0000"/><coordinate x="2747.5000" y="2570.0000"/></coordinates><geometries><geometry>vertical</geometry></geometries><style>dashed</style></hopsangui></connect>
+      <connect startcomponent="stuck_gain" startport="out" endcomponent="stuck_add" endport="in2"><hopsangui><coordinates><coordinate x="2707.5000" y="2480.0000"/><coordinate x="2760.0000" y="2480.0000"/><coordinate x="2760.0000" y="2557.5000"/></coordinates><geometries><geometry>vertical</geometry><geometry>horizontal</geometry></geometries><style>dashed</style></hopsangui></connect>
+      <connect startcomponent="stuck_add" startport="out" endcomponent="valve_slew" endport="in"><hopsangui><coordinates><coordinate x="2772.5000" y="2570.0000"/><coordinate x="2822.5000" y="2570.0000"/></coordinates><geometries><geometry>vertical</geometry></geometries><style>dashed</style></hopsangui></connect>
+      <connect startcomponent="stuck" startport="stuck" endcomponent="stuck_gain" endport="in"><hopsangui><coordinates><coordinate x="2620.0000" y="2480.0000"/><coordinate x="2682.5000" y="2480.0000"/></coordinates><geometries><geometry>vertical</geometry></geometries><style>dashed</style></hopsangui></connect>
+      <connect startcomponent="valve_slew" startport="out" endcomponent="valve" endport="in"><hopsangui><coordinates><coordinate x="2847.5000" y="2570.0000"/><coordinate x="2880.0000" y="2570.0000"/><coordinate x="2880.0000" y="2220.0000"/><coordinate x="2385.0000" y="2220.0000"/><coordinate x="2385.0000" y="2010.0000"/><coordinate x="2400.5000" y="2010.0000"/></coordinates><geometries><geometry>vertical</geometry><geometry>horizontal</geometry><geometry>vertical</geometry><geometry>horizontal</geometry><geometry>vertical</geometry></geometries><style>dashed</style></hopsangui></connect>
       <connect startcomponent="p_VA" startport="out" endcomponent="dp" endport="in1"><hopsangui><coordinates><coordinate x="2399.9995" y="1905.0000"/><coordinate x="2100.0000" y="1905.0000"/><coordinate x="2100.0000" y="2260.0000"/><coordinate x="2242.5000" y="2260.0000"/></coordinates><geometries><geometry>vertical</geometry><geometry>horizontal</geometry><geometry>vertical</geometry></geometries><style>dashed</style></hopsangui></connect>
       <connect startcomponent="p_VB" startport="out" endcomponent="dp" endport="in2"><hopsangui><coordinates><coordinate x="2620.0005" y="1970.0000"/><coordinate x="2634.0005" y="1970.0000"/><coordinate x="2634.0005" y="2190.0000"/><coordinate x="2255.0000" y="2190.0000"/><coordinate x="2255.0000" y="2247.5000"/></coordinates><geometries><geometry>vertical</geometry><geometry>horizontal</geometry><geometry>vertical</geometry><geometry>horizontal</geometry></geometries><style>dashed</style></hopsangui></connect>
       <connect startcomponent="P" startport="P" endcomponent="check" endport="P1"><hopsangui><coordinates><coordinate x="1900.0000" y="2070.0000"/><coordinate x="1953.9844" y="2070.0000"/></coordinates><geometries><geometry>vertical</geometry></geometries><style>solid</style></hopsangui></connect>
-      <connect startcomponent="return_fit" startport="P2" endcomponent="T" endport="T"><hopsangui><coordinates><coordinate x="1995.0000" y="2180.0000"/><coordinate x="1900.0000" y="2180.0000"/></coordinates><geometries><geometry>vertical</geometry></geometries><style>solid</style></hopsangui></connect>
+      <connect startcomponent="return_fit" startport="P2" endcomponent="T" endport="T"><hopsangui><coordinates><coordinate x="2000.0000" y="2180.0000"/><coordinate x="1900.0000" y="2180.0000"/></coordinates><geometries><geometry>vertical</geometry></geometries><style>solid</style></hopsangui></connect>
       <connect startcomponent="ref" startport="ref" endcomponent="ref_travel" endport="in"><hopsangui><coordinates><coordinate x="1600.0000" y="2570.0000"/><coordinate x="1655.0000" y="2570.0000"/></coordinates><geometries><geometry>vertical</geometry></geometries><style>dashed</style></hopsangui></connect>
-      <connect startcomponent="force" startport="force" endcomponent="load" endport="F"><hopsangui><coordinates><coordinate x="3150.0000" y="1780.0000"/><coordinate x="3069.7832" y="1780.0000"/></coordinates><geometries><geometry>vertical</geometry></geometries><style>dashed</style></hopsangui></connect>
-      <connect startcomponent="rod_position" startport="out" endcomponent="err" endport="in2"><hopsangui><coordinates><coordinate x="3020.0024" y="1690.0000"/><coordinate x="3045.0000" y="1690.0000"/><coordinate x="3045.0000" y="1650.0000"/><coordinate x="1570.0000" y="1650.0000"/><coordinate x="1570.0000" y="2615.0000"/><coordinate x="2050.0000" y="2615.0000"/><coordinate x="2050.0000" y="2582.5000"/></coordinates><geometries><geometry>vertical</geometry><geometry>horizontal</geometry><geometry>vertical</geometry><geometry>horizontal</geometry><geometry>vertical</geometry><geometry>horizontal</geometry></geometries><style>dashed</style></hopsangui></connect>
-      <connect startcomponent="rod_position" startport="out" endcomponent="x" endport="x"><hopsangui><coordinates><coordinate x="3020.0024" y="1690.0000"/><coordinate x="3150.0000" y="1690.0000"/></coordinates><geometries><geometry>vertical</geometry></geometries><style>dashed</style></hopsangui></connect>
+      <connect startcomponent="force" startport="force" endcomponent="load" endport="F"><hopsangui><coordinates><coordinate x="3670.0000" y="1780.0000"/><coordinate x="3589.7832" y="1780.0000"/></coordinates><geometries><geometry>vertical</geometry></geometries><style>dashed</style></hopsangui></connect>
+      <connect startcomponent="rod_position" startport="out" endcomponent="err" endport="in2"><hopsangui><coordinates><coordinate x="3540.0024" y="1690.0000"/><coordinate x="3565.0000" y="1690.0000"/><coordinate x="3565.0000" y="1650.0000"/><coordinate x="1570.0000" y="1650.0000"/><coordinate x="1570.0000" y="2615.0000"/><coordinate x="2050.0000" y="2615.0000"/><coordinate x="2050.0000" y="2582.5000"/></coordinates><geometries><geometry>vertical</geometry><geometry>horizontal</geometry><geometry>vertical</geometry><geometry>horizontal</geometry><geometry>vertical</geometry><geometry>horizontal</geometry></geometries><style>dashed</style></hopsangui></connect>
+      <connect startcomponent="rod_position" startport="out" endcomponent="x" endport="x"><hopsangui><coordinates><coordinate x="3540.0024" y="1690.0000"/><coordinate x="3670.0000" y="1690.0000"/></coordinates><geometries><geometry>vertical</geometry></geometries><style>dashed</style></hopsangui></connect>
       <connect startcomponent="sens_p_in" startport="out" endcomponent="p_in" endport="p_in"><hopsangui><coordinates><coordinate x="2229.9995" y="1965.0000"/><coordinate x="1900.0000" y="1965.0000"/></coordinates><geometries><geometry>vertical</geometry></geometries><style>dashed</style></hopsangui></connect>
       <connect startcomponent="p_VA" startport="out" endcomponent="pA" endport="pA"><hopsangui><coordinates><coordinate x="2399.9995" y="1905.0000"/><coordinate x="1900.0000" y="1905.0000"/></coordinates><geometries><geometry>vertical</geometry></geometries><style>dashed</style></hopsangui></connect>
-      <connect startcomponent="p_VB" startport="out" endcomponent="pB" endport="pB"><hopsangui><coordinates><coordinate x="2620.0005" y="1970.0000"/><coordinate x="3150.0000" y="1970.0000"/></coordinates><geometries><geometry>vertical</geometry></geometries><style>dashed</style></hopsangui></connect>
+      <connect startcomponent="p_VB" startport="out" endcomponent="pB" endport="pB"><hopsangui><coordinates><coordinate x="2620.0005" y="1970.0000"/><coordinate x="2634.0005" y="1970.0000"/><coordinate x="2634.0005" y="2050.0000"/><coordinate x="3656.0000" y="2050.0000"/><coordinate x="3656.0000" y="1970.0000"/><coordinate x="3670.0000" y="1970.0000"/></coordinates><geometries><geometry>vertical</geometry><geometry>horizontal</geometry><geometry>vertical</geometry><geometry>horizontal</geometry><geometry>vertical</geometry></geometries><style>dashed</style></hopsangui></connect>
       <connect startcomponent="sens_q_in" startport="out" endcomponent="q" endport="q"><hopsangui><coordinates><coordinate x="2229.9995" y="2025.0000"/><coordinate x="1900.0000" y="2025.0000"/></coordinates><geometries><geometry>vertical</geometry></geometries><style>dashed</style></hopsangui></connect>
     </connections>
   </system>

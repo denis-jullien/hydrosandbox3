@@ -6,7 +6,7 @@ Sheets (models/):
   supply.hmf          powerpack: motor + AP1V pump, relief, HP filter, accumulator, trunk, piston tank, return filter, cooler
   flap_actuator.hmf   one flap: check valve, branch P line, D636 valve + M7 loop, 1/4in hose + strut tube, cylinder, load
   rake_actuator.hmf   one rake: valve on the cylinder (short tube)
-  yaw_actuator.hmf    one yaw actuator: same circuit as the rake
+  yaw_actuator.hmf    one yaw actuator: as the rake, with a lock valve at each port of the cylinder and a return restrictor
   poc_replay.hmf      top: supply + 6 actuator instances + P/T junctions, inputs from inputs/replay/<act>.csv
   poc_fmu.hmf         top: same, inputs/outputs as FMU interface blocks (export with tools/export_fmu.py)
 The actuator sheets are external subsystems; an instance can override any sheet parameter. Top-sheet parameters
@@ -292,7 +292,7 @@ def supply_sheet():
 
 # ------------------------------------------------------------------------------------------------ actuator sheet
 def actuator_sheet(kind):
-    flap, safe = kind == "flap", kind != "yaw"      # the yaws get another safety (Denis 2027-01-01)
+    flap, yaw = kind == "flap", kind == "yaw"
     m = Sheet(f"{kind}_actuator", f"POC {kind} actuator (design review 2026-12-15 sizing, schematic P1 circuit). One sheet for both "
               "sides. Values without a source are placeholders. CONFIDENTIAL.")
     m.icon = (160.0, 200.0)
@@ -321,7 +321,6 @@ def actuator_sheet(kind):
         P("beta_tube", 1.4e9, "Pa", "tube effective bulk modulus")
         segs = [("hose", "l_hose", "d_hose", "beta_hose"), ("tube", "l_tube", "d_tube", "beta_tube")]
     else:
-        yaw = kind == "yaw"
         lev, amin, amax, stroke = (0.25, -35, 35, 287e-3) if yaw else (0.98, -4, 10, 240e-3)
         P("bore", 44e-3, "m", f"cylinder bore ({DECK})"); P("rod", 19e-3, "m", f"rod diameter ({DECK})")
         P("stroke", stroke, "m", f"cylinder stroke ({DECK}: lever (sin {amax} + sin {-amin}))")
@@ -343,7 +342,13 @@ def actuator_sheet(kind):
     P("d_ret", 9.5e-3, "m", "return line inner diameter"); P("l_ret", 2.0 if flap else 5.0, "m", "return line length (placeholder)")
     P("ks_check", 1.05e-6, "-", "inlet check valve coefficient (~1 bar at 20 l/min)")
     P("kc_fit", 1e-8, "m^3/(s Pa)", "line fitting, laminar")
-    if safe:
+    if yaw:
+        P("d_return", 1.1e-3, "m", "restrictor in the return line: it limits the speed of a yaw whose servo valve is stuck open (choice, bench 2027-01-01)")
+        P("phi_lock", 3.5, "-", "pilot ratio of the lock valves (choice: default of the Hopsan library)")
+        P("pf_lock", 1e5, "Pa", "spring of the lock valves, as a pressure (default of the Hopsan library)")
+        P("w_lock", 300.0, "rad/s", "2nd-order frequency of the lock valves (choice)")
+        P("d_lock", 0.01, "m", "lock valve: diameter (model)"); P("x_lock", 1.2e-3, "m", "lock valve: stroke (model, size of the safety valve)")
+    else:
         P("d_dump", 1.5e-3 if flap else 1.8e-3, "m", "restrictor of the safe state, from the loaded chamber to the gallery (choice, bench 2027-01-01: "
           + ("flap 0.55 s to -9 deg at the flight load)" if flap else "rake 0.98 s to -4 deg at 4.3 kN m)"))
     P("d_spool", 0.01, "m", "valve spool diameter (model)"); P("xv_max", 0.5e-3, "m", "valve max spool stroke (model)")
@@ -390,7 +395,11 @@ def actuator_sheet(kind):
     m.pos["return_line"] = ("HydraulicHose", X + 160, yT + 4.8, True, 0)
     m.comps[-1] = m.comps[-1][:4] + (True,) + m.comps[-1][5:]
     m.con(valve, "PT", "return_line", "P1")
-    m.add("HydraulicLaminarOrifice", "return_fit", X + 30, yT, **{"Kc#Value": 1e-7})
+    if yaw:
+        m.add("HydraulicTurbulentOrifice", "return_fit", X + 30, yT, **{
+            "A#Value": Expr("pi/4*d_return^2"), "C_q#Value": 0.67, "rho#Value": Expr("rho")})
+    else:
+        m.add("HydraulicLaminarOrifice", "return_fit", X + 30, yT, **{"Kc#Value": 1e-7})
     m.con("return_line", "P2", "return_fit", "P1")
     m.add("HydraulicFlowSensor", "sens_q_in", X + 250, Y + 25, rot=270)
     m.con("sens_q_in", "P1", valve, "PP", via=[("x", X + 284), ("y", yP)])
@@ -398,14 +407,12 @@ def actuator_sheet(kind):
     m.con("sens_p_in", "P1", valve, "PP", via=[("x", X + 284), ("y", yP)])
     fits = {}
     for side, port, yl in (("A", "PA", yA), ("B", "PB", yB)):
-        prev, pport, x = valve, port, X + 620
-        if safe:
-            x += 200
-            if side == ("B" if flap else "A"):      # the chamber that the water loads
-                m.add("HydraulicVolumeMultiPort", "v_tap", X + 665, yl, **{"V#Value": 1e-5, "Beta_e#Value": 1.0e9, "P1#Pressure": Expr("ps_design/2")})
-                m.add("HydraulicLaminarOrifice", "fit_tap", X + 740, yl, **{"Kc#Value": Expr("kc_fit")})
-                m.con(valve, port, "v_tap", "P1"); m.con("v_tap", "P1", "fit_tap", "P2")
-                prev, pport = "fit_tap", "P1"
+        prev, pport, x = valve, port, X + 820
+        if not yaw and side == ("B" if flap else "A"):      # the chamber that the water loads
+            m.add("HydraulicVolumeMultiPort", "v_tap", X + 665, yl, **{"V#Value": 1e-5, "Beta_e#Value": 1.0e9, "P1#Pressure": Expr("ps_design/2")})
+            m.add("HydraulicLaminarOrifice", "fit_tap", X + 740, yl, **{"Kc#Value": Expr("kc_fit")})
+            m.con(valve, port, "v_tap", "P1"); m.con("v_tap", "P1", "fit_tap", "P2")
+            prev, pport = "fit_tap", "P1"
         for seg, l, d, beta in segs:
             h = f"{seg}_{side}"
             hose(m, h, x, yl + 4.8, l, d, beta, "ps_design/2")
@@ -417,7 +424,7 @@ def actuator_sheet(kind):
         fits[side] = prev
     m.add("HydraulicPressureSensor", "p_VA", X + 420, Y - 95, rot=270); m.con("p_VA", "P1", valve, "PA")
     m.add("HydraulicPressureSensor", "p_VB", X + 600, Y - 30, rot=90); m.con("p_VB", "P1", valve, "PB")
-    if safe:
+    if not yaw:
         # Safe state: the chamber that the water loads empties into the gallery when the gallery has no pressure. In normal
         # flight the gallery has more pressure than the chamber, and the check valve is closed.
         m.add("HydraulicCheckValve", "dump_check", X + 700, Y + 40, flipped=True, **{"K_s#Value": Expr("ks_check")})
@@ -426,13 +433,45 @@ def actuator_sheet(kind):
             "A#Value": Expr("pi/4*d_dump^2"), "C_q#Value": 0.67, "rho#Value": Expr("rho")})
         m.con("v_tap", "P1", "dump_check", "P1"); m.con("dump_check", "P2", "v_dump", "P1"); m.con("v_dump", "P1", "dump_orifice", "P2")
         m.sysport("D", X + 960, Y + 40, (0.0, 0.41, 180.0), face=(-1, 0)); m.con("dump_orifice", "P1", "D", "D")
-    xc = X + 820 + 180 * (len(segs) - 1) + (200 if safe else 0)
+    xc = X + (1340 if yaw else 1020 + 180 * (len(segs) - 1))
     m.add("HydraulicCylinderC", "cylinder", xc, Y - 220, **{
         "A_1#Value": Expr("pi/4*bore^2"), "A_2#Value": Expr("pi/4*(bore^2-rod^2)"), "s_l#Value": Expr("stroke"),
         "V_1#Value": Expr("v_dead"), "V_2#Value": Expr("v_dead"), "B_p#Value": Expr("bp"), "Beta_e#Value": Expr("beta_oil"),
         "c_leak#Value": Expr("c_leak"), "P3#Position": Expr("-e0"),
         "P1#Pressure": Expr("ps_design/2"), "P2#Pressure": Expr("ps_design/2")})
-    m.con(fits["A"], "P1", "cylinder", "P1"); m.con(fits["B"], "P1", "cylinder", "P2")
+    if yaw:
+        # Safe state: a lock valve (pilot-operated check valve) at each port of the cylinder. It is open while the gallery has pressure.
+        # It is not vented: the pressure on the side of the servo valve pushes the pilot piston back. So it opens when
+        # phi_lock (p_gallery - p_valve) > p_cylinder - p_valve + pf_lock, and a flow to the cylinder is always free (check valve).
+        m.add("HydraulicLaminarOrifice", "fit_pilot", X + 750, Y + 130, **{"Kc#Value": Expr("kc_fit")})
+        m.add("HydraulicVolumeMultiPort", "v_pilot", X + 850, Y + 130, **{"V#Value": 5e-6, "Beta_e#Value": 1.0e9, "P1#Pressure": Expr("ps_design")})
+        m.sysport("D", X + 660, Y + 130, (0.0, 0.41, 180.0), face=(1, 0)); m.con("fit_pilot", "P2", "D", "D"); m.con("fit_pilot", "P1", "v_pilot", "P1")
+        m.add("HydraulicPressureSensor", "p_pilot", X + 800, Y + 200, rot=90); m.con("p_pilot", "P1", "fit_pilot", "P1")
+        for side, n, yl, out, ys in (("A", "P1", yA, -1, Y + 200), ("B", "P2", Y - 40, 1, Y + 380)):
+            # out: the check valve and the sensors are above the lock of A and below the lock of B
+            m.add("HydraulicVolumeMultiPort", f"v_lock_{side}", X + 1000, yl, **{"V#Value": 5e-6, "Beta_e#Value": 1.0e9, "P1#Pressure": Expr("ps_design/2")})
+            m.add("Hydraulic22Valve", f"lock_{side}", X + 1100, yl, **{
+                "C_q#Value": 0.67, "rho#Value": Expr("rho"), "d#Value": Expr("d_lock"), "f#Value": 1.0, "x_vmax#Value": Expr("x_lock"),
+                "omega_h": Expr("w_lock"), "delta_h": 1.0})
+            m.add("HydraulicCheckValve", f"free_{side}", X + 1100, yl + 75 * out, flipped=True, **{"K_s#Value": Expr("ks_check")})
+            m.con(fits[side], "P1", f"v_lock_{side}", "P1"); m.con(f"v_lock_{side}", "P1", f"lock_{side}", "PP"); m.con(f"v_lock_{side}", "P1", f"free_{side}", "P1")
+            m.con(f"lock_{side}", "PA", "cylinder", n); m.con(f"free_{side}", "P2", "cylinder", n)
+            m.add("HydraulicPressureSensor", f"p_valve_{side}", X + 1030, yl + 130 * out, rot=270); m.con(f"p_valve_{side}", "P1", f"lock_{side}", "PP")
+            m.add("HydraulicPressureSensor", f"p_cyl_{side}", X + (1180 if side == "A" else 1260), yl + 130 * out, rot=90); m.con(f"p_cyl_{side}", "P1", f"lock_{side}", "PA")
+            m.add("SignalSubtract", f"pilot_net_{side}", X + 980, ys); m.add("SignalSaturation", f"pilot_push_{side}", X + 1060, ys, **{"y_upper#Value": 1e12, "y_lower#Value": 0.0})
+            m.add("SignalGain", f"pilot_ratio_{side}", X + 1140, ys, **{"k#Value": Expr("phi_lock")})
+            m.add("SignalSubtract", f"holds_{side}", X + 980, ys + 70); m.add("SignalSubtract", f"balance_{side}", X + 1060, ys + 70)
+            m.add("SignalSmallerThan", f"opens_{side}", X + 1140, ys + 70, **{"x_limit#Value": Expr("-pf_lock")})
+            m.add("SignalGain", f"stroke_{side}", X + 1220, ys + 70, **{"k#Value": Expr("x_lock")})
+            for a, b, port in ((f"p_pilot", "pilot_net", "in1"), (f"p_valve_{side}", "pilot_net", "in2"), (f"pilot_net_{side}", "pilot_push", "in"),
+                               (f"pilot_push_{side}", "pilot_ratio", "in"), (f"p_cyl_{side}", "holds", "in1"), (f"p_valve_{side}", "holds", "in2"),
+                               (f"holds_{side}", "balance", "in1"), (f"pilot_ratio_{side}", "balance", "in2"), (f"balance_{side}", "opens", "in"),
+                               (f"opens_{side}", "stroke", "in")):
+                m.con(a, "out", f"{b}_{side}", port, signal=True)
+            m.con(f"stroke_{side}", "out", f"lock_{side}", "in", signal=True)
+            m.label_below.update({f"pilot_net_{side}", f"holds_{side}", f"balance_{side}", "lock_A"})
+    else:
+        m.con(fits["A"], "P1", "cylinder", "P1"); m.con(fits["B"], "P1", "cylinder", "P2")
     m.add("MechanicTranslationalMass", "inertia", xc + 125, Y - 220, **{
         "m": Expr("m_eq"), "B#Value": 0.0, "k#Value": 0.0, "x_min#Value": -1.0, "x_max#Value": 1.0})
     m.con("cylinder", "P3", "inertia", "P1")
@@ -494,19 +533,16 @@ def actuator_sheet(kind):
     m.add("SignalTimeDelay", "M7_delay", X + 615, yC, deltat=Expr("t_delay"))
     sig("cmd", "M7_hold"); sig("M7_hold", "M7_delay")
     m.add("SignalTimeDelay", "valve_dead_time", X + 695, yC, deltat=Expr("t_valve"))
-    m.add("SignalRateLimiter", "valve_slew", X + (835 if safe else 775), yC, **{"c_up#Value": Expr("r_slew*xv_max"), "c_down#Value": Expr("-r_slew*xv_max")})
+    m.add("SignalRateLimiter", "valve_slew", X + 835, yC, **{"c_up#Value": Expr("r_slew*xv_max"), "c_down#Value": Expr("-r_slew*xv_max")})
     sig("M7_delay", "valve_dead_time")
-    if safe:
-        # Failure "servo valve stuck open" (input +1: P to A, -1: P to B; 0 is normal). The 1 m is far above each command,
-        # so the spool goes to its stop at the slew rate and stays there.
-        m.add("SignalGain", "stuck_gain", X + 695, yC - 90, **{"k#Value": 1.0})
-        m.add("SignalAdd", "stuck_add", X + 760, yC)
-        sig("valve_dead_time", "stuck_add", "in1"); sig("stuck_gain", "stuck_add", "in2"); sig("stuck_add", "valve_slew")
-        m.label_below.add("stuck_add")
-        m.sysport("stuck", X + 620, yC - 90, (0.0, 0.97, 180.0), face=(1, 0)); m.con("stuck", "stuck", "stuck_gain", "in", signal=True)
-    else:
-        sig("valve_dead_time", "valve_slew")
-    sig("valve_slew", valve, via=[("x", X + (880 if safe else 820)), ("y", yT + 40), ("x", X + 385), ("y", Y + 10)])
+    # Failure "servo valve stuck open" (input +1: P to A, -1: P to B; 0 is normal). The 1 m is far above each command,
+    # so the spool goes to its stop at the slew rate and stays there.
+    m.add("SignalGain", "stuck_gain", X + 695, yC - 90, **{"k#Value": 1.0})
+    m.add("SignalAdd", "stuck_add", X + 760, yC)
+    sig("valve_dead_time", "stuck_add", "in1"); sig("stuck_gain", "stuck_add", "in2"); sig("stuck_add", "valve_slew")
+    m.label_below.add("stuck_add")
+    m.sysport("stuck", X + 620, yC - 90, (0.0, 0.97, 180.0), face=(1, 0)); m.con("stuck", "stuck", "stuck_gain", "in", signal=True)
+    sig("valve_slew", valve, via=[("x", X + 880), ("y", yT + 40), ("x", X + 385), ("y", Y + 10)])
     m.con("p_VA", "out", "dp", "in1", signal=True); m.con("p_VB", "out", "dp", "in2", signal=True)
     # container ports
     xo = xc + 330
@@ -586,15 +622,14 @@ def top_sheet(variant, sup, sheets):
         else:
             m.con("P_junction", "P1", an, "P", via=[("x", X + 620), ("y", y - H / 2 - PBUS), ("x", x - W / 2 - 40), ("y", pp)])
             m.con("T_junction", "P1", an, "T", via=[("x", X + 660), ("y", y - H / 2 - TBUS), ("x", x - W / 2 - 60), ("y", tp)])
-        if kind != "yaw":
-            dx, dy_ = m.port_xy(an, "D")
-            if col == 0:
-                m.con("P_junction", "P1", an, "D", via=[("x", X + 640), ("y", dy_)])
-            else:
-                m.con("P_junction", "P1", an, "D", via=[("x", X + 640), ("y", y - H / 2 - PBUS - 25), ("x", x - W / 2 - 20), ("y", dy_)])
-            if fmu:
-                m.add("SignalInputInterface", f"{an}_stuck_in", x - W / 2 - 110, m.port_xy(an, "stuck")[1])
-                m.con(f"{an}_stuck_in", "out", an, "stuck", signal=True)
+        dx, dy_ = m.port_xy(an, "D")
+        if col == 0:
+            m.con("P_junction", "P1", an, "D", via=[("x", X + 640), ("y", dy_)])
+        else:
+            m.con("P_junction", "P1", an, "D", via=[("x", X + 640), ("y", y - H / 2 - PBUS - 25), ("x", x - W / 2 - 20), ("y", dy_)])
+        if fmu:
+            m.add("SignalInputInterface", f"{an}_stuck_in", x - W / 2 - 110, m.port_xy(an, "stuck")[1])
+            m.con(f"{an}_stuck_in", "out", an, "stuck", signal=True)
         for nm, dy in (("ref", 40), ("force", 80)):
             src = f"{an}_{nm}_in"
             px, py = m.port_xy(an, nm)

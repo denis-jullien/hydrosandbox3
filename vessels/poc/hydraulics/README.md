@@ -11,7 +11,7 @@ exports them. It does not own the model.
 | file | content |
 |---|---|
 | `poc_replay.hmf` | top sheet: Supply + flap_P/S, rake_P/S, yaw_P/S (port column, starboard column) + P/T junctions. Inputs from `inputs/replay/<actuator>.csv` |
-| `poc_fmu.hmf` | same top sheet, with FMU interface blocks for the inputs and outputs |
+| `poc_fmu.hmf` | same top sheet (with the inputs of the failures), with FMU interface blocks for the inputs and outputs |
 | `supply.hmf` | motor + AP1V pump (pressure compensated), relief, HP filter, accumulator, trunk, piston tank, return filter, cooler; shaft power and torque outputs |
 | `flap_actuator.hmf` | one flap: check valve, branch P line, valve + M7 loop, 1/4in hose + strut tube, cylinder, load |
 | `rake_actuator.hmf` | one rake: valve on the cylinder, short tube |
@@ -23,6 +23,35 @@ exports them. It does not own the model.
 - **Parameters.** Design values are named sheet parameters, with units and a description: bore, rod, kv, q_nom, l_tube, acc_v0…
   - Derived values are expressions on those parameters. Examples: `A_1 = pi/4*bore^2`, and the full speed of the rod in each direction from the areas and `q_nom`.
   - The top sheet holds `p_set`. The instances pass it down (`p_set` to the supply, `ps_design` to the actuators).
+- **Safe state** (design `docs/superpowers/specs/2027-01-01-hydraulic-safe-state-design.md`, 2027-01-01). One
+  safety valve (`safety_valve` in the top sheets, 3/2 with a spring) is between the supply and the gallery
+  (`P_junction`). With power it connects them. With no power it connects the gallery to the tank and closes the
+  supply. On each flap and rake a check valve (`dump_check`) and a restrictor (`dump_orifice`, `d_dump`) go from
+  the chamber that the water loads to the gallery (port `D`): the rod side of a flap (port B), the full bore of a
+  rake (port A). They are closed while the gallery has more pressure than the chamber. With the gallery at the tank
+  the water moves the flaps to -9 deg and the rakes to -4 deg, for each position of the servo valves.
+  - **The yaws lock.** A lock valve (`lock_A`, `lock_B`: pilot-operated check valve) is at each port of the yaw
+    cylinder. The gallery pressure (port `D`) keeps it open. With the gallery at the tank the yaw stays where it is.
+    The lock is not vented: the pressure on the side of the servo valve pushes the pilot piston back. This is
+    necessary. The pilot-operated check valve of the Hopsan library does not have this term; with it, a yaw whose
+    servo valve is stuck open went to its end stop, because the oil that flows out keeps about 100 bar behind the lock.
+    So the sheet makes the lock from a 2/2 valve, a check valve and the force balance.
+  - **Place of the lock.** With the lock at the servo valve, the tube to the cylinder rang and the lock of the Hopsan
+    library opened again and again (the yaw crept by 1.7 deg in 2.7 s).
+  - A restrictor in the return line of each yaw (`d_return`, 1.1 mm) limits how far a stuck yaw goes before the lock
+    closes. The return port of the servo valve then sees up to 233 bar (bench). The D636 catalog permits 350 bar there
+    with the leakage port Y to the tank, and 50 bar without it.
+  - `phi_lock` 3.5, `pf_lock` 1 bar (values of the Hopsan library), `w_lock` and `d_return` are choices.
+  - Not in the model: the hand pump and its lever valve, between the lock valves and the yaw cylinder (Denis,
+    2027-01-01: to steer by hand when the boat is slow on its hulls). The lever valve is closed in all the cases here.
+  - `d_dump` 1.5 mm (flap) and 1.8 mm (rake), and the size and the speed of the safety valve, are choices.
+  - A load on the rod side of a flap above the supply pressure opens the check valve in normal flight, for example
+    16 kN m (about 300 bar). The inlet check valve does not see it.
+- **Inputs of the failures** (`poc_fmu.hmf` only; 0 is normal flight):
+  - `safety_open_in` 1: the safety valve has no power.
+  - `pump_off_in` 1: the pump stops at once. The accumulator stays. The shaft power and torque follow the flow.
+  - `<flap_P, flap_S, rake_P, rake_S, yaw_P, yaw_S>_stuck_in`: the servo valve is stuck open, +1 from P to A (the rod
+    extends: - flap, + rake, + yaw), -1 from P to B (the rod retracts).
 - **M7 loop** (in each actuator sheet). It uses the reference, the rod position and the pressures pA and pB only.
   - `ref_travel` is `ref` clipped to the travel of the rod, 0 to `stroke`. Without the clip, `ref_shaped` goes on past an end stop, and the rod waits before it comes back (bench record, section 6).
   - `ref_shaped` follows `ref_travel` as a first-order lag with the time `t_ref` and the speed limit `v_max`. It starts at `e0`.
@@ -239,3 +268,10 @@ Deck target: 10 deg/s at 6 kN.m.
 
 Motor GVM142-075 (48 V, winding Z): 19 N.m continuous liquid-cooled (14 air-cooled), 50 N.m peak.
 
+
+## The safe state in the sheets (2027-01-01)
+- `check.py` against the sheets before it: the rods are within 0.003 mm, the peak pressures within 1.5 bar (the safety
+  valve is a resistance in the supply). The reference has the new values.
+- `tools/fmu/validate_fmu.py` and `tools/check_loop.py`: no limit exceeded.
+- The sections "Margin cases" and "Cycles near the ends", and the bench of the loop
+  (`docs/validation/poc_actuator_loop.md`), are from the sheets before the safe state.

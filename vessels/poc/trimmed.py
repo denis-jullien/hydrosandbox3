@@ -67,7 +67,7 @@ FAILURES = {
         mode: fmu_drive.InputFailure(f"{kind}_{letter}_stuck_in", sign * up,
                                      f"has its servo valve stuck open to its {end} limit")
         for mode, sign, end in (("valve_low", -1.0, "lower"), ("valve_high", 1.0, "upper"))}
-       for kind, up in (("flap", -1.0), ("rake", 1.0))
+       for kind, up in (("flap", -1.0), ("rake", 1.0), ("yaw", 1.0))
        for side, letter in (("port", "P"), ("stbd", "S"))},
 }
 

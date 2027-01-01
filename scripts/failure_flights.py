@@ -69,12 +69,13 @@ SENSOR_FAILURES = ("imu:silent", "imu:frozen", "+".join(f"{name}:silent" for nam
 # The safe state (docs/superpowers/specs/2027-01-01-hydraulic-safe-state-design.md): the safety
 # valve has no power and the engines are off, 0.2 s after a servo valve is stuck open (choice), or
 # at once with a loss of the electrical power. The position of a servo valve with no power is not
-# known, so a loss of power is flown with the loops alive and with each servo valve of a flap and a
-# rake at the two stops. A pump that stops opens no safety valve here.
+# known, so a loss of power is flown with the loops alive and with each servo valve at the two
+# stops. A pump that stops opens no safety valve here; the accumulator keeps the
+# pressure for some seconds. The yaws lock where they are when the common pressure is gone.
 POWER = "safety_valve:open+" + ENGINES
-VALVES = tuple(f"{thing}_{side}" for thing in ("flap", "rake") for side in ("port", "stbd"))
+VALVES = tuple(f"{thing}_{side}" for thing in ("flap", "rake", "yaw") for side in ("port", "stbd"))
 STUCK = tuple(f"{thing}_{{}}:valve_{end}+" + "+".join(f"{one}@0.2" for one in POWER.split("+"))
-              for thing in ("flap", "rake") for end in ("low", "high"))
+              for thing in ("flap", "rake", "yaw") for end in ("low", "high"))
 SAFE_CASES = {
     "power": POWER,
     **{f"power-valves-{end}": "+".join((POWER, *(f"{name}:valve_{end}" for name in VALVES)))
