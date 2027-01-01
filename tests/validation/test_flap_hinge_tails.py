@@ -4,7 +4,7 @@
 
 The test pins the computed slopes within 2 %, so that a later change of the code shows here.
 The pins of 2026-12-06 had the lift of the lattice. Since 2026-12-08 the solve has the lift
-factors of the default `lift="factors"` (the simulator path; ruling R11 of the lift
+factors of `lift="factors"` (ruling R11 of the lift
 corrections), and the pins of tails 11, 13 and 14 are those of that solve. Old to new: tail 11
 section -0.00454 to -0.004727 (+4.1 %) and -0.00352 to -0.003572 (+1.5 %), lattice -0.012361 to
 -0.0103786 (-16.0 %) and -0.012398 to -0.0103789 (-16.3 %), marked at incidence 10 1 to 0;

@@ -214,7 +214,8 @@ _FLOW_FIELDS = (
 )
 LIFT_FIELDS = ("lift", "lift_passes")
 """The lift settings of a `Solve` (lift-corrections design 6.5). The document leaves out each one
-at its default (`hydrosandbox.project.document`), so a saved solve of before stays byte-equal. The
+at the value that a document with no field means (`"factors"` and 2,
+`hydrosandbox.project.document`), so a saved solve of before stays byte-equal. The
 viscous id holds them only with tables (`Solve._layer_id`)."""
 
 LIFT_MODES = ("lattice", "factors", "coupled")
@@ -485,10 +486,11 @@ class Solve:
     - `viscosity_m2s`: the kinematic viscosity of the water, 1.189e-6 m2/s (design 19.36). The
       Reynolds number of a strip is `U c / viscosity_m2s`.
     - `lift`: the lift of the strips when `tables` is given (lift-corrections design 6.5).
-      `"lattice"`: the lift of the vortex lattice, no correction. `"factors"` (the default):
-      part A, one pass, the slope, the flap efficiency and the zero-lift angle of each strip
-      from its section table. `"coupled"`: part A, then part B, the lift of the table read at
-      the induced incidence. The lift tables use `transition`. With `tables=None` the field has
+      `"lattice"`: the lift of the vortex lattice, no correction. `"factors"`: part A, one
+      pass, the slope, the flap efficiency and the zero-lift angle of each strip from its
+      section table, with no stall. `"coupled"` (the default): part A, then part B, the lift of
+      the table read at the induced incidence, so the lift stalls with the table. The lift
+      tables use `transition`. With `tables=None` the field has
       no effect and is not in the viscous id.
     - `lift_passes`: the `K` of part B, an int of 1 or more (the default is 2). Read for
       `lift="coupled"` only.
@@ -585,7 +587,7 @@ class Solve:
     tables: tuple[SectionTable, ...] | Literal["kept"] | None = None
     transition: Literal["tripped", "free"] = "tripped"
     viscosity_m2s: float = 1.189e-6
-    lift: Literal["lattice", "factors", "coupled"] = "factors"
+    lift: Literal["lattice", "factors", "coupled"] = "coupled"
     lift_passes: int = 2
     engine: Literal["warp", "reference"] = "warp"
     loft_tolerance: float = LOFT_TOLERANCE
@@ -857,10 +859,10 @@ class Solve:
         # A sampling setting at its default is not in the document (and so not in the id). Each
         # other field must be in the document: a missing one is a fault of the code (KeyError).
         # The lift fields are in the viscous id only with tables (nothing reads them without).
-        # `identity` leaves a field at its default out of a record, so the lift fields would not
-        # move the id at their defaults, and a result of the lattice lift (`lift="lattice"`
-        # before this setting) would have the id of the default `"factors"`. So the id holds the
-        # pair under the key `lift_setting`, which is not a field.
+        # `identity` leaves a field out of a record at the value of a document with no field, so
+        # the lift fields would not move the id there, and a result of the lattice lift
+        # (`lift="lattice"` before this setting) would have the id of `"factors"`. So the id
+        # holds the pair under the key `lift_setting`, which is not a field.
         wanted = [n for n in names if n not in LIFT_FIELDS]
         optional = (*SAMPLING_FIELDS, *SURFACE_FIELDS, *SEA_FIELDS, *LOW_SPEED_FIELDS,
                     *VENTILATION_FIELDS, *FAR_WAKE_FIELDS)

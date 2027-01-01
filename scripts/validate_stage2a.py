@@ -5064,7 +5064,7 @@ def _force_balance_trim_section(record: dict[str, Any]) -> list[str]:
          "same values."),
         "",
         ("Conditions. The craft of `tests/trim_craft.py` on the GPU engine (fp32), the defaults "
-         "of `hs.Solve` (the free wake is on; with the tables, the lift factors of the default "
+         "of `hs.Solve` (the free wake is on; with the tables, the lift factors of "
          "`lift=\"factors\"`), density 1025 kg/m^3, viscosity 1.189e-6 m^2/s. "
          "The propelled boat is the reference boat with the cubics of "
          "`tests/sim/test_propulsion.py` on its propeller and the tables of "
@@ -5229,7 +5229,7 @@ def _kitefoil_drag_section(record: dict[str, Any]) -> list[str]:
         "",
         "Limits of the comparison:",
         "",
-        ("- The lift has the lift factors (part A of the lift corrections design, the default "
+        ("- The lift has the lift factors (part A of the lift corrections design, "
          "`lift=\"factors\"`), from the tables of each setting: the lift of the two settings "
          "differs. There is no stall in the lift."),
         (f"- The mast is wet over its full span here ({item['free']['mast_span_m']:.3f} m in "

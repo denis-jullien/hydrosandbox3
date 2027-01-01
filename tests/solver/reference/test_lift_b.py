@@ -322,7 +322,7 @@ def test_residual_line_above_band():
 def test_factors_setting_gives_no_residual_and_keeps_the_state():
     """`lift="factors"`: no pass of part B, residual 0.0, `lift_incidence` stays 0."""
     craft, lay = _wing(0.8)
-    _, tables, lift = _records(craft, lay, _knee_table(TWO_PI, 0.0, 0.0))
+    _, tables, lift = _records(craft, lay, _knee_table(TWO_PI, 0.0, 0.0), lift="factors")
     state = FlowState.start(lay)
     out = step(lay, _settings(tables, lift), state, StepInput(_nu(math.radians(12.0)), {}))
     assert isinstance(out, StepOutput)

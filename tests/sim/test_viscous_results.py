@@ -42,7 +42,9 @@ def _boat_parts(transition: Literal["tripped", "free"] = "tripped",
                 engine: Literal["warp", "reference"] = "reference", viscous=True):
     vessel = hs.reference_boat()
     # "none": a check of stages 2 and 3 in unbounded water (free-surface design D1).
-    plan = hs.Solve(dt_s=0.005, reference_speed_ms=6.0, speed_range_ms=(4.0, 10.0), free_surface="none")
+    # "factors": the pins of this file are of part A; `test_lift_b.py` has the checks of part B.
+    plan = hs.Solve(dt_s=0.005, reference_speed_ms=6.0, speed_range_ms=(4.0, 10.0),
+                    free_surface="none", lift="factors")
     mesh = hs.mesh(vessel, plan)
     fields = _viscous("boat", transition) if viscous else {}
     config = dataclasses.replace(plan, engine=engine, **fields)
@@ -111,7 +113,7 @@ def test_the_strips_add_to_the_part():
 # are those that the build gives: the x force of the section drag of the strips alone, and the
 # x force of the viscous wrench (section drag and junction drag, no pod on this craft). The probe
 # of 19.36 gave -49.4 N tripped and -25.6 N free with a short cut; it is a comparison, not a band.
-# Since 2026-12-08 the lift has the lift factors (the default `lift="factors"`, decision D1 of
+# Since 2026-12-08 the lift has the lift factors (`lift="factors"`, decision D1 of
 # the lift corrections), so the drag is read at the corrected lift coefficient. With the lift of
 # the lattice the values were -49.50 and -50.35 N tripped, -25.97 and -26.82 N free.
 TRIM_SECTION_N = {"tripped": -49.32, "free": -25.92}
@@ -184,15 +186,15 @@ def test_the_tripped_tables_against_the_formula_at_zero_lift(name):
 
 
 STALL_DEG = 16.0
-"""The incidence of the stall-line case. With the lift factors (the default) the largest strip
+"""The incidence of the stall-line case. With `lift="factors"` the largest strip
 lift coefficient of the front foil is 1.60 at 16 deg (table limit 1.5), and the elevator stays
 inside its range up to 18 deg. The line first fires at 15 deg (1.52). With the lift of the lattice
 the case was 14 deg (1.55); the factors lower the lift there to 1.45 (no line)."""
 
 
 def test_the_stall_line():
-    """The health line of the drag read past the lift range of the table, on the product path
-    (the lift factors). One line, on the front foil only."""
+    """The health line of the drag read past the lift range of the table, with the
+    lift factors. One line, on the front foil only."""
     vessel, _, _, sim = boat()
     angle = np.deg2rad(STALL_DEG)
     result = sim.captive(hs.Captive({hs.flight.surge: 6.0 * np.cos(angle),

@@ -44,7 +44,7 @@ pytestmark = pytest.mark.gpu
 ANGLE_BAND_DEG = 0.01
 SHAFT_BAND_REVPS = 0.02
 # Measured on the GPU engine: pitch (deg), rake command (deg), shaft speed (rev/s). Since
-# 2026-12-08 with the lift factors (the default `lift="factors"`, decision D1 of the lift
+# 2026-12-08 with the lift factors (`lift="factors"`, decision D1 of the lift
 # corrections; the record `docs/validation/stage2a.json`, item 17). With the lift of the lattice
 # (2026-11-28; the report of Task 8 of the plan `2026-11-27-force-balance`) they were
 # (1.2285, -1.2191, 60.73) tripped and (1.1587, -0.9599, 54.10) free.

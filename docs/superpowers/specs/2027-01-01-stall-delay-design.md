@@ -1,6 +1,9 @@
 # Stall in the lift of our boats: steady first, delay later (design, 2027-01-01)
 
-Status: waits for the approval of Denis. No solver code is changed.
+Status: approved by Denis on 2027-01-01 with one change: all craft, not the POC only ("so we don't miss
+cases"). On 2027-01-02 Denis also let the default change: `Solve.lift` is now `"coupled"`. His rule: the
+default physics is the most general case that works, so that nobody has to choose the physics. Stage 1 is
+built; section 7 has the results. Stage 2 (the delay) is not built.
 
 ## 1. Intent
 
@@ -74,15 +77,17 @@ few steps. A delay acts on the time to enter and to leave stall, so it can chang
    solves. But the lattice and the wake do not see the stall, so the downwash stays that of the
    unstalled foil, and steady stall would have a second, different model beside part B.
 
-## 4. Stage 1: the coupled mode for the POC
+## 4. Stage 1: the coupled mode for all craft
 
-- `vessels/poc/poc.py`: `lift="coupled"`, `lift_passes=2` in its solves. MiniPOC and SiFly stay
-  on `"factors"` (choice: the POC is the boat with the failure flights; the MiniPOC stays 1.9 deg
-  below stall in the hardest landing).
+- `hs.Solve`: the default of `lift` is `"coupled"`, with `lift_passes=2`. The craft files of the POC, the
+  MiniPOC, the SiFly and the kitefoil name no lift mode and get it.
+- A saved solve with no lift field still reads as `"factors"` (`_ABSENT` of `project/document.py`). The
+  format stays 1. A solve with `"coupled"` writes the field.
+- The frozen baseline and the older records name `lift="factors"`: their values are of that mode.
 - The stall message keeps its warning. Its text names the steady check: one wing, good up to stall.
 - Limits that stay: past stall the steady answer depends on the path (two solutions on the test
   wing); past the end of a section table the lift keeps its end value.
-- Trims and the start commands of the POC move a little. The controllers are not changed.
+- Trims and the start commands move a little. The controllers are not changed.
 
 Checks, each with its result in the record, a miss stays a miss:
 1. Step time on this computer and, by Denis, on the laptop: POC in 1 m waves below 12.5 ms at 99 %.
@@ -110,8 +115,66 @@ water and near our rudders in shape. The plots must be read first.
 
 - Recommend stage 1 alone. Cost if wrong: a fast pitch past stall has up to 0.26 too little highest
   lift coefficient (wing test), for a moment.
-- The POC only. Cost if wrong: a MiniPOC elevator can give 1.57 where its section gives 1.36, for some
-  steps of a hard landing.
+- All craft and the default (Denis). Cost if wrong: 7 to 20 % more step time (section 7).
+- The baseline stays on `"factors"`. Cost if wrong: the frozen values do not guard the mode that flies.
+  `tests/solver/reference/test_lift_b.py` and `tests/solver/device/test_lift_b.py` guard it.
 
 Records: `~/claude-scratch/2027-01-01/stall-design/` (`s.py`, `s2.py`, `fly.py`, `fl_*.txt`, `m_*.txt`,
 `sv_*.txt`, `flights/`), scratch, not kept for ever.
+
+## 7. Results of stage 1 (2027-01-02)
+
+Each case was flown in `"factors"` and in `"coupled"` with the same code, tables and controller.
+
+**Step time** (median, ms, factors / coupled). POC and MiniPOC: section 2. SiFly: calm 1.05 / 1.13, waves
+1.39 / 1.64, crash landing 1.15 / 1.24. Not measured: the kitefoil, and each boat on the laptop.
+
+**Trims.** POC at 25 and 35 kt: the flap moves 0.01 to 0.03 deg. At 15 kt: 20.8 to 23.5 deg, in both modes past
+the 15 deg limit of the flap, so this is not a real flight. MiniPOC 4.5 to 8 m/s: at most 0.08 deg. SiFly 4 to
+8 m/s: at most 0.17 deg.
+
+**Kitefoil**, 4 m/s, fixed pitch, body Z force in N (factors / coupled): 8 deg -450.6 / -447.6; 12 deg
+-628.7 / -596.2; 16 deg -811.1 / -615.6. The front wing is past stall at 14 and 16 deg.
+
+**Landing surveys**, 8 hard landings in calm water and in two waves, coupled: POC and MiniPOC 0 steps past
+stall. SiFly 2 steps (main foil, 2 strips, pitch +5 deg, sink 2.5 m/s).
+
+**45 failure flights of the POC with `mpc`** (`safe_state.md`: straight, turn and sea):
+- Largest acceleration: the same to 0.01 g in each case. Two cases change level, both from 2 to 1 (at the edge).
+- One case changes its touch: sea, `yaw_port-valve_high-safe`. Hull touch at 23.3 s / no touch.
+- After the power loss in the sea, `"factors"` gives an elevator a lift coefficient of up to 3.5 (size),
+  where its table ends at 1.23. `"coupled"` keeps the end value of the table.
+
+**Port rake driven to its high end, five seas**, largest acceleration to the earth, g:
+
+| Seed | factors | coupled |
+|---|---|---|
+| 1 | 0.18 | 0.11 |
+| 2 | 0.17 | 0.17 (ends on the hulls, 10.9 m/s; factors flies) |
+| 3 | 0.08 | 0.07 |
+| 4 | 0.11 | 0.13 |
+| 5 | 0.08 | 0.10 |
+
+No foil is past stall. So the 0.18 against 0.11 g of section 2 is no steady effect of the mode: two are
+lower, two are higher, one is equal.
+
+**Take-off and landing** (factors / coupled):
+
+| Value | factors | coupled |
+|---|---|---|
+| POC, calm: last wet step, s | 16.25 | 16.26 |
+| POC, landing: speed at the first touch, m/s | 6.75 | 7.56 |
+| POC, loss of thrust: speed at the first touch, m/s | 6.77 | 7.59 |
+| POC, crash landing: largest upward acceleration, g | 0.60 | 0.61 |
+| MiniPOC, calm: last wet step, s | 5.79 | 5.51 |
+| MiniPOC, sea: last wet step, s | 7.67 | 16.91 |
+| MiniPOC, landing: largest upward acceleration, g | 0.01 | 0.16 |
+| MiniPOC, crash landing: the same, g | 0.64 | 0.69 |
+| SiFly, calm: handover, s | 2.46 | 2.46 |
+| SiFly, loss of thrust in a sea: largest lift of the board, N | 436 | 454 |
+
+Each boat takes off and lands in both modes. The POC touches 0.8 m/s faster in the coupled mode. The
+likely reason is the stall at low speed; it is not measured. All three boats have foils past stall at the
+start from rest or in the landing: there the lift is not validated and has no delay (stage 2).
+
+Not checked: the laptop, and the controllers with a new tuning (no control work).

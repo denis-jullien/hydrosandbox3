@@ -301,7 +301,7 @@ def test_the_text_of_a_solve_gives_the_step_the_speeds_the_changed_settings_and_
         "  free_wake_m: inf",
         "  transition: free",
         f"  tables: 1 ({make_table().name})",
-        "  lift: factors",
+        "  lift: coupled, 2 passes",
         "  part elevator: chordwise 5, max_ring_aspect 4, tip_inset 0.25, least_strips 16",
         "  part rudder: tip_inset 0 (the others from the rule)"]
 
@@ -487,7 +487,7 @@ def test_lift_fields_change_the_id_with_tables():
 
 
 def test_the_lift_defaults_and_the_flow_and_mesh_ids_do_not_move():
-    assert (SOLVE.lift, SOLVE.lift_passes) == ("factors", 2)
+    assert (SOLVE.lift, SOLVE.lift_passes) == ("coupled", 2)
     assert _solve(lift="coupled", lift_passes=4).flow_id == SOLVE.flow_id
     assert _solve(lift="coupled", lift_passes=4).mesh_id == SOLVE.mesh_id
 
@@ -504,18 +504,24 @@ def test_lift_passes_of_zero_is_refused():
 
 def test_the_text_of_a_solve_gives_the_lift_only_with_tables():
     assert "  lift:" not in str(_solve(lift="coupled"))
-    assert "  lift: factors" in str(_solve(tables=(make_table(),))).splitlines()
-    assert "  lift: coupled, 2 passes" in str(
-        _solve(tables=(make_table(),), lift="coupled")).splitlines()
+    assert "  lift: coupled, 2 passes" in str(_solve(tables=(make_table(),))).splitlines()
+    assert "  lift: factors" in str(
+        _solve(tables=(make_table(),), lift="factors")).splitlines()
     assert "  lift: coupled, 1 pass" in str(
         _solve(tables=(make_table(),), lift="coupled", lift_passes=1)).splitlines()
     assert "  lift: lattice" in str(_solve(tables=(make_table(),), lift="lattice")).splitlines()
 
 
-def test_the_document_of_a_solve_leaves_out_the_default_lift():
-    for solve in (SOLVE, _solve(tables=(make_table(),))):
-        doc = hs.to_document(solve)
-        assert "lift" not in doc and "lift_passes" not in doc
+def test_a_document_with_no_lift_field_keeps_the_lift_of_before():
+    """A saved solve of before the default `"coupled"` has no lift field: it reads as
+    `"factors"`, and a solve with `"factors"` writes no field."""
+    old = _solve(lift="factors")
+    doc = hs.to_document(old)
+    assert "lift" not in doc and "lift_passes" not in doc
+    assert hs.from_document(doc) == old
+    doc = hs.to_document(SOLVE)
+    assert doc["lift"] == "coupled" and "lift_passes" not in doc
+    assert hs.from_document(doc) == SOLVE
     doc = hs.to_document(_solve(lift="coupled", lift_passes=3))
     assert (doc["lift"], doc["lift_passes"]) == ("coupled", 3)
 

@@ -75,9 +75,10 @@ the rings. In a march step and in the first captive launch only."""
 @functools.cache
 def boat_settings() -> tuple[FlowSettings, FlowSettings]:
     """The settings of the boat of `cases.craft` with no tables, and with the tables of
-    `tests/data/tables/boat` and their lift tables (`Solve.lift` "factors", the default)."""
+    `tests/data/tables/boat` and their lift tables (`Solve.lift` "factors")."""
     vessel, mesh, lay, settings = craft("boat")
-    viscous = dataclasses.replace(mesh.solve, tables=hs.read_section_tables(TABLES / "boat"))
+    viscous = dataclasses.replace(mesh.solve, tables=hs.read_section_tables(TABLES / "boat"),
+                                  lift="factors")
     tables, _ = strip_tables(vessel, lay, viscous)
     lift, _ = strip_lift(vessel, lay, viscous, tables)
     assert lift is not None

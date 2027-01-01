@@ -11,7 +11,7 @@ setting, read with the lift coefficient of the lattice). `lattice_nm` is the mom
 lattice ring forces behind the hinge (a check value, inviscid).
 
 *Since 2026-12-08* the lift of a craft with tables has the lift factors (the lift corrections
-design, part A, the default `lift="factors"`). The solve of check 3 now has them too, as the
+design, part A, `lift="factors"`, the default until 2027-01-02). The solve of check 3 now has them too, as the
 simulator. The two values are then read with the corrected lift, and `lattice_nm` is the moment
 of the corrected ring forces. The section "Check 3 since the lift factors (2026-12-08)" gives the
 new values. The other values of check 3 in this record are those of 2026-12-06, with the lift of
@@ -229,7 +229,7 @@ tail out.
 
 ### Check 3 since the lift factors (2026-12-08)
 
-The solve has the lift factors of the default `lift="factors"` (ruling R11 of the lift
+The solve has the lift factors of `lift="factors"`, the default until 2027-01-02 (ruling R11 of the lift
 corrections). Commit of the run: the branch `lift-corrections` after 838fac9. The ratios to the
 measured slope, as in "The results in short":
 

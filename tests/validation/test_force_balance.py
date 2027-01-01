@@ -168,7 +168,7 @@ def test_the_kitefoil_record_is_finite_and_has_the_two_settings():
             assert case["cd"] == pytest.approx(terms, rel=1e-9)
             assert 0.0 < case["cd_mast_wet"] < case["cd_section"]["mast"]
     for tripped, free in zip(item["tripped"]["tank"], item["free"]["tank"], strict=True):
-        # The lift factors (the default `lift="factors"`) come from the tables of the setting
+        # The lift factors (`lift="factors"`) come from the tables of the setting
         # (decision D2 of the lift corrections): the lift of the two settings differs. With the
         # lift of the lattice it was the same.
         assert tripped["cl"] != pytest.approx(free["cl"], rel=1e-6)

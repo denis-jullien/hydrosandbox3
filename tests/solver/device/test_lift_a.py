@@ -65,7 +65,8 @@ def lift_settings(name: str) -> tuple[FlowSettings, hs.Solve]:
     tables), and the solve of the reference captive solve with the same tables."""
     vessel, mesh, lay, settings = craft(name)
     found = hs.read_section_tables(TABLES / "boat") if name == "boat" else typed_tables(name)
-    solve = dataclasses.replace(mesh.solve, tables=found, density_kgm3=settings.density_kgm3,
+    solve = dataclasses.replace(mesh.solve, tables=found, lift="factors",
+                                density_kgm3=settings.density_kgm3,
                                 wake_core=settings.wake_core)
     tables, _ = strip_tables(vessel, lay, solve)
     lift, _ = strip_lift(vessel, lay, solve, tables)

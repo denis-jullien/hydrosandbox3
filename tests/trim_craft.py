@@ -38,12 +38,13 @@ def boat_solve(transition: Literal["tripped", "free"] | None = None, **fields: A
     """The solve of the boat: dt 5 ms, `SPEED_MS`, range 4 to 10 m/s, the counts of the rule,
     `free_surface` "none" unless `fields` gives it, the other `fields` of `hs.Solve`; with
     `transition`, the tables of the boat
-    (`tests/data/tables/boat`) in that setting, else no tables."""
+    (`tests/data/tables/boat`) in that setting, else no tables. `lift` is "factors" (part A)
+    unless `fields` gives it: the pins of the tests and the records have that lift."""
     if transition is not None:
         fields = {**fields, "tables": hs.read_section_tables(TABLES / "boat"),
                   "transition": transition}
     # "none": a check of stages 2 and 3 in unbounded water (free-surface design D1).
-    fields = {"free_surface": "none", **fields}
+    fields = {"free_surface": "none", "lift": "factors", **fields}
     return hs.Solve(dt_s=0.005, reference_speed_ms=SPEED_MS, speed_range_ms=(4.0, 10.0), **fields)
 
 

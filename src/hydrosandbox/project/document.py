@@ -155,12 +155,14 @@ when a document with no field means the behaviour of before the field (`_ABSENT`
 `Solve.wake_core` (it came in as `Lattice.wake_core`, commit 8b47c13) has a default that is not
 the behaviour of before it: a solve document with no field reads as 1.0 (the core), in format
 1. This stays as it is. Its question is open and waits for Denis (design 19.31, amendment 1).
-`Solve.lift` and `Solve.lift_passes` are a second exception. Their default `"factors"` is not the
-behaviour of before them (the lift of the lattice). A saved solve document with tables from
-before them now reads as `lift="factors"`, in format 1. This is decision D1 of
+`Solve.lift` and `Solve.lift_passes` are a second exception. Their value with no field,
+`"factors"`, is not the behaviour of before them (the lift of the lattice). A saved solve
+document with tables from before them now reads as `lift="factors"`, in format 1. This is
+decision D1 of
 `docs/superpowers/specs/2026-12-08-lift-corrections-design.md`: every result of a craft with
 tables changes, by one ruled change. A kept result stays safe, because `Solve.viscous_id` holds
-`lift_setting`.
+`lift_setting`. The default of `Solve.lift` is `"coupled"` since 2027-01-02 (the lift stalls with
+the section table); by `_ABSENT` a document with no field still reads as `"factors"`.
 `Solve.free_surface` keeps the format by `_ABSENT`: its default `"wave"` (decision D1 of
 `docs/superpowers/specs/2026-12-08-free-surface-design.md`) is not the behaviour of before it, so
 a solve document with no field reads as `"none"` (unbounded water), `to_document` leaves the
@@ -169,13 +171,15 @@ field out at `"none"` and writes `"wave"` and `"image"`, and `identity` leaves i
 
 _ABSENT: Mapping[tuple[str, str], object] = MappingProxyType({
     ("Solve", "free_surface"): "none",
+    ("Solve", "lift"): "factors",
     ("Solve", "wake_merge"): 0.0,
 })
 """The value that a document with no such field means: the behaviour of before the field. The
 key is the record type and the field. `from_document` gives this value to a missing field, and
 `to_document` (for a field of `_LEFT_OUT`), `identity` and `compare` leave a field out when it
 has this value (in place of the dataclass default). `Solve.free_surface`: `"none"`, the
-unbounded water of before stage 5 (the default is `"wave"`). `Solve.wake_merge`: 0, the sums over
+unbounded water of before stage 5 (the default is `"wave"`). `Solve.lift`: `"factors"`, the lift
+with no stall (the default is `"coupled"`). `Solve.wake_merge`: 0, the sums over
 each wake row (the default is 0.2)."""
 
 _FIRST_ORDER_DEFAULTS: Mapping[str, str] = MappingProxyType({"rate_limit": "null"})

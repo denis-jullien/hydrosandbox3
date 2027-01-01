@@ -130,7 +130,8 @@ def plan_for(craft: Craft, *, dt_s: float, reference_speed_ms: float,
     """The solve of `craft` with the counts of the rule (`hs.Solve.part`; the rule of the mesh
     plan before Task 3) and the defaults of the flow and of the viscous drag."""
     del craft  # the rule acts when the mesh asks for the counts of a part
-    return hs.Solve(dt_s=dt_s, reference_speed_ms=reference_speed_ms, speed_range_ms=speed_range_ms)
+    return hs.Solve(dt_s=dt_s, reference_speed_ms=reference_speed_ms,
+                    speed_range_ms=speed_range_ms, lift="factors")  # the frozen values are of part A
 
 
 def plan_with(solve: Plan, craft: Craft, part: str, **fields: Any) -> Plan:
@@ -154,10 +155,11 @@ def settings(solve: Plan, tables: Tables | None = None) -> hs.Solve:
 
 
 def viscous(tables: Tables) -> hs.Solve:
-    """A solve with the section tables `tables` and the defaults of today: the transition and
-    the viscosity that the strip tables and the appendage loads read (they read no other
-    field)."""
-    return hs.Solve(dt_s=DT_S, reference_speed_ms=6.0, speed_range_ms=(4.0, 10.0), tables=tables)
+    """A solve with the section tables `tables`, `lift="factors"` and the other defaults: the
+    transition and the viscosity that the strip tables and the appendage loads read (they read
+    no other field)."""
+    return hs.Solve(dt_s=DT_S, reference_speed_ms=6.0, speed_range_ms=(4.0, 10.0), tables=tables,
+                    lift="factors")  # the frozen values are of part A
 
 
 # The saved project.
@@ -291,8 +293,8 @@ def layout_signals(craft: Craft, lay: Layout) -> dict[str, tuple[str, ...]]:
 class Captive(NamedTuple):
     """The fields of a captive solve that the baseline records (`simulator.CaptiveSolve` of
     before part B of the lift corrections). The fields of part B (`lift_incidence`,
-    `lift_residual`) are not recorded: the baseline reads the lift tables with the default of
-    `Solve.lift` (`strip_lift_of`), also for a craft file with `lift="coupled"`, so they are
+    `lift_residual`) are not recorded: the baseline reads the lift tables with
+    `lift="factors"` (`viscous`), also for a craft file with the default `"coupled"`, so they are
     zeros and 0.0, and a new key would change the key list of each craft."""
 
     geometry: Geometry
@@ -362,7 +364,7 @@ def strip_tables_of(craft: Craft, lay: Layout, tables: Tables
 def strip_lift_of(craft: Craft, lay: Layout, tables: Tables, strips: StripTables
                   ) -> StripLift | None:
     """The lift tables of `craft` from the section tables `tables` and their strip tables
-    `strips`, with the lift setting of today (`Solve.lift` default, `"factors"`), as the
+    `strips`, with `lift="factors"` (`viscous`), as the
     simulator makes them. The notes of the fit are not kept."""
     return strip_lift(craft, lay, viscous(tables), strips)[0]
 

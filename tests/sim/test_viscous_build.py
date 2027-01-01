@@ -269,16 +269,17 @@ def test_a_flap_axis_without_0_gives_the_flap_line_to_a_strip_with_no_flap():
 
 def test_the_lift_fit_refuses_a_flap_axis_without_0():
     """The lift of part A fits the flap line of a section: with fewer than two flap nodes inside
-    +-5 deg it refuses the build (spec 6.1). This is the default `lift="factors"`."""
+    +-5 deg it refuses the build (spec 6.1). Part B has part A in it, so the default `"coupled"`
+    refuses too."""
     vessel, mesh = _elevator_on_4412()
     tables = tuple(
         dataclasses.replace(t, flap_rad=t.flap_rad + 0.5) if t.hinge_x_over_c else t
         for t in hs.read_section_tables(TABLES / "boat")
     )
-    plan = dataclasses.replace(mesh.solve, tables=tables, engine="reference")
-    assert plan.lift == "factors"
-    with pytest.raises(hs.InvalidDefinition, match="fewer than two flap nodes inside"):
-        hs.build(vessel, mesh, plan)
+    for lift in ("factors", "coupled"):
+        plan = dataclasses.replace(mesh.solve, tables=tables, engine="reference", lift=lift)
+        with pytest.raises(hs.InvalidDefinition, match="fewer than two flap nodes inside"):
+            hs.build(vessel, mesh, plan)
 
 
 def test_two_hinge_places_of_one_section_are_refused(boat):
@@ -389,7 +390,8 @@ def test_two_parts_with_one_section_give_two_notes(boat):
     assert "front_strut" in parts and "elevator" in parts
 
 
-def test_a_lift_coefficient_that_is_not_a_number_gives_the_fault_line(boat, monkeypatch):
+@pytest.mark.parametrize("lift", ["factors", "coupled"])
+def test_a_lift_coefficient_that_is_not_a_number_gives_the_fault_line(boat, monkeypatch, lift):
     """M3 of the final review: on the reference path a lift coefficient that is not a number
     gives a drag that is not a number and the fault line of the step, not an `IndexError`."""
     vessel, mesh = boat
@@ -400,14 +402,15 @@ def test_a_lift_coefficient_that_is_not_a_number_gives_the_fault_line(boat, monk
     cd, _, _, _ = read_strip_drag(tables, cl, np.full(count, 6.0), np.full(count, 0.1),
                                   np.zeros(count))
     assert np.isnan(cd[[0, 5]]).all() and np.isfinite(np.delete(cd, [0, 5])).all()
-    sim = _build(boat, _viscous())
+    sim = _build(boat, dataclasses.replace(_viscous(), lift=lift))
     from hydrosandbox.sim import simulator
 
-    solve = simulator.solve_steady
+    # Part A solves with `solve_steady`; part B solves in `captive_solve` with the right side of
+    # `kinematic_normal`.
+    name = "solve_steady" if lift == "factors" else "kinematic_normal"
+    made = getattr(simulator, name)
     monkeypatch.setattr(
-        simulator, "solve_steady", lambda *args, **kwargs: np.full_like(solve(*args, **kwargs),
-                                                                         np.nan)
-    )
+        simulator, name, lambda *args, **kwargs: np.full_like(made(*args, **kwargs), np.nan))
     result = sim.captive({hs.flight.surge: 6.0})
     print("\n" + "\n".join(result.health))
     from hydrosandbox.solver.reference.step import NOT_A_NUMBER_KIND

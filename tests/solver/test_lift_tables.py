@@ -335,7 +335,7 @@ def test_factors_of_a_table_equal_to_the_lattice_are_one():
     alpha_0p, tau_p = strip_potential(lay)
     table = _table_for_airfoil(airfoil, TWO_PI, float(alpha_0p[0]), float(tau_p[0]), 0.75)
     lift, notes = _lift_record(craft, lay, (table,))
-    assert lift.mode == "factors" and lift.passes == 2 and notes == ()
+    assert lift.mode == "coupled" and lift.passes == 2 and notes == ()  # the default
     count = alpha_0p.size
     f = read_factors(lift, np.full(count, 1.189), np.full(count, 0.2))
     assert np.allclose(f.f_s, 1, rtol=1e-12) and np.allclose(f.f_d, 1, rtol=1e-12)

@@ -149,7 +149,7 @@ Why the rows move: the tank lift of this kitefoil is above the potential code an
 
 Rows against the expectation: `factors` is above the lattice in 0 of 15 rows and nearer to the tank than the lattice in 1 of 15; `coupled` is above the lattice in 0 of 15 rows and nearer to the tank than the lattice in 1 of 15. The cause is not measured.
 
-The `factors` rows against item 18 of `docs/validation/stage2a.json` (made with the default lift): largest difference 4.8e-13 in `cl`, 3.6e-13 in `cd`.
+The `factors` rows against item 18 of `docs/validation/stage2a.json` (made with `lift="factors"`): largest difference 4.8e-13 in `cl`, 3.6e-13 in `cd`.
 
 **free**
 
@@ -173,7 +173,7 @@ The `factors` rows against item 18 of `docs/validation/stage2a.json` (made with 
 
 Rows against the expectation: `factors` is above the lattice in 11 of 15 rows and nearer to the tank than the lattice in 10 of 15; `coupled` is above the lattice in 6 of 15 rows and nearer to the tank than the lattice in 7 of 15. The cause is not measured.
 
-The `factors` rows against item 18 of `docs/validation/stage2a.json` (made with the default lift): largest difference 2.6e-12 in `cl`, 2.7e-13 in `cd`.
+The `factors` rows against item 18 of `docs/validation/stage2a.json` (made with `lift="factors"`): largest difference 2.6e-12 in `cl`, 2.7e-13 in `cd`.
 
 With the `free` setting, C9 shows a difference of A against B in `cl` of +9.7 % at incidence -1.25 deg, 3.5 m/s (the largest in percent, rows with `|cl|` of B at or above 0.05), and of +0.0986 at 10 deg, 3.5 m/s (the largest in `cl`); the coupled `free` rows have 0 health line(s) of B. C4 does not cover this case (`tripped` tables only).
 

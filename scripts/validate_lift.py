@@ -602,7 +602,7 @@ def c9_kitefoil(coarse: bool) -> dict[str, Any]:
     `martinezbarbera2025` with each lift mode and each transition setting, on the reference
     engine (`validate_stage2a._kitefoil_case`; `--coarse`: two rows, `tripped` only). The
     residual of part B of each row; the largest difference of `cl` and `cd` of the `"factors"`
-    rows against item 18 of `docs/validation/stage2a.json` (made with the default lift)."""
+    rows against item 18 of `docs/validation/stage2a.json` (made with `lift="factors"`)."""
     import hydrosandbox as hs
 
     stage2a = _module("scripts.validate_stage2a")
@@ -1574,8 +1574,8 @@ def _c9_section(record: dict[str, Any]) -> list[str]:
             "",
             _c9_against(found, tank),
             "",
-            (f"The `factors` rows against item 18 of `docs/validation/stage2a.json` (made with the "
-            f"default lift): largest difference {_g(check['cl'], 2)} in `cl`, "
+            (f"The `factors` rows against item 18 of `docs/validation/stage2a.json` (made with "
+            f"`lift=\"factors\"`): largest difference {_g(check['cl'], 2)} in `cl`, "
             f"{_g(check['cd'], 2)} in `cd`."),
             "",
         ]

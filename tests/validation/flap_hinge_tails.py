@@ -27,7 +27,7 @@ Table I on the chord of the craft, and the density 1.225 kg/m3 (the report does 
 
 The solve: the steady captive solve of the reference engine (`simulator.captive_solve`) with the
 section tables of `data/flap_hinge/tail<N>` (tripped setting) and their lift tables (the lift
-factors of the default `lift="factors"`, as in the simulator; since 2026-12-08), at the
+factors of `lift="factors"`; since 2026-12-08), at the
 incidence and the flap angle of each point. The tunnel holds the tail at a fixed incidence; a
 flight step cannot. The two values are `flap_section_moments` (the section value of
 `FlapLoad.section_nm`) and `Loads.flap_moment_nm` (the lattice value of `FlapLoad.lattice_nm`).
@@ -275,7 +275,7 @@ def craft(tail: Tail, tables: tuple[hs.SectionTable, ...] | Literal["kept"] | No
     part = hs.PartMesh(chordwise=CHORDWISE, max_ring_aspect=aspect, least_strips=1)
     speed = tail.speed_ms
     # "none": a check of stages 2 and 3 in unbounded water (free-surface design D1).
-    solve = hs.Solve(dt_s=chord / (CHORDWISE * speed), reference_speed_ms=speed,
+    solve = hs.Solve(dt_s=chord / (CHORDWISE * speed), reference_speed_ms=speed, lift="factors",
                      speed_range_ms=(speed * (1.0 - 1e-6), speed * (1.0 + 1e-6)),
                      parts={"tail": part}, density_kgm3=DENSITY_KGM3,
                      viscosity_m2s=tail.viscosity_m2s, transition="tripped", tables=tables,
@@ -328,7 +328,7 @@ class _Setup:
 @functools.cache
 def _setup(number: int) -> _Setup:
     """The setup of tail `number` (one time for each tail). The lift tables are those that the
-    simulator makes (`strip_lift`, the lift of `solve.lift`, default `"factors"`): the check is
+    simulator makes (`strip_lift`, the lift of `solve.lift`, here `"factors"`): the check is
     of the hinge load that the simulator gives (ruling R11 of the lift corrections)."""
     tail = TAILS[number]
     tables = tables_of(tail)
