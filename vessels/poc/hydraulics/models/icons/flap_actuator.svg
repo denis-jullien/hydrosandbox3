@@ -2,6 +2,8 @@
 <rect x="1" y="1" width="158.0" height="198.0" rx="6" fill="#eef3fb" stroke="#1f3a68" stroke-width="2"/>
 <text x="80.0" y="96.0" font-size="15" font-weight="bold" text-anchor="middle" font-family="sans-serif">FLAP</text>
 <text x="80.0" y="112.0" font-size="9" text-anchor="middle" font-family="sans-serif" fill="#555">hull valve / foil cylinder</text>
+<text x="5.0" y="85.0" font-size="8" text-anchor="start" font-family="sans-serif">D</text>
+<text x="5.0" y="197.0" font-size="8" text-anchor="start" font-family="sans-serif">stuck</text>
 <text x="5.0" y="27.0" font-size="8" text-anchor="start" font-family="sans-serif">P</text>
 <text x="5.0" y="63.0" font-size="8" text-anchor="start" font-family="sans-serif">T</text>
 <text x="5.0" y="127.0" font-size="8" text-anchor="start" font-family="sans-serif">ref</text>

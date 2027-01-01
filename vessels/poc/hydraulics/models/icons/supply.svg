@@ -2,6 +2,7 @@
 <rect x="1" y="1" width="818.0" height="138.0" rx="6" fill="#eef3fb" stroke="#1f3a68" stroke-width="2"/>
 <text x="410.0" y="66.0" font-size="15" font-weight="bold" text-anchor="middle" font-family="sans-serif">SUPPLY</text>
 <text x="410.0" y="82.0" font-size="9" text-anchor="middle" font-family="sans-serif" fill="#555">pump, relief, filters, accumulator, piston tank</text>
+<text x="5.0" y="73.0" font-size="8" text-anchor="start" font-family="sans-serif">pump_off</text>
 <text x="815.0" y="45.0" font-size="8" text-anchor="end" font-family="sans-serif">P</text>
 <text x="815.0" y="101.0" font-size="8" text-anchor="end" font-family="sans-serif">T</text>
 <text x="68.33333333333333" y="135.0" font-size="8" text-anchor="middle" font-family="sans-serif">p_pump</text>
