@@ -1,0 +1,138 @@
+# A hydraulic safe state for the POC
+
+Date: 2027-01-01. State: proposal. The circuit is tested in a scratch copy of the Hopsan model. The model of
+the POC (`vessels/poc/hydraulics/`) and the plant do not change before an approval.
+
+## 1. Purpose
+
+Denis, 2027-01-01: "find an hydrolics solution that ends up in known reasonable scenario for all hsc cases,
+with the simplest schematic possible". The cases are those of the HSC Code (MSC.97(73)), annex 9, 4.3. The
+measure is annex 3, table 1: 0.20 g for level 1, 0.35 g for level 2, measured horizontally.
+
+**The safe state:** the two flaps go together to -9 deg (trailing edge up, less lift), the two rakes go to
+-4 deg, the yaws stop where they are, and the engines stop. The boat lands on its hulls.
+
+## 2. Why this state
+
+- **The water holds it.** The torque of each flap was toward less lift in each flight, from -9 kN m at a
+  hard-over to more lift to -0.1 kN m when the boat is slow on its hulls. So no stored energy is necessary.
+- The rake torque is mostly toward -4 deg, with short changes of sign. The check valve lets the rake move
+  to -4 deg only, so it goes there in steps.
+- **The yaw has no end position of its own.** Its torque pushes it outward up to 15 to 20 deg, and mostly back
+  beyond that. So it must be locked.
+- One flap alone at -9 deg rolls the boat by up to 27 deg (`docs/validation/failures.md`). Two together
+  change the roll by about 4 deg.
+
+## 3. The circuit
+
+```
+pump, accumulator --[ V1 ]-- gallery --+--> inlet check (today) --> servo valve --> cylinder
+                     |                 |                                              |
+                     +-> tank          +<-- R1 <-- check C1 <-- flap: rod side -------+
+                     (V1 off)          +<-- R2 <-- check C2 <-- rake: full-bore side -+
+
+yaw servo valve, return port --> R3 --[ V2 ]--> tank      (V2 off: closed)
+```
+
+| Part | Number | Function |
+|---|---|---|
+| V1, 3/2 valve with a spring | 1 | On: pump to the gallery. Off: gallery to the tank, pump and accumulator closed |
+| V2, 2/2 valve with a spring | 1, for the two yaws | Off: closes their return. With the inlet check of today, the yaw cannot move |
+| C1 + R1, C2 + R2: check valve and restrictor | 2 + 2 | Closed in normal flight. They open when the gallery has no pressure |
+| R3, fixed orifice | 2 | Limits the speed of a yaw hard-over |
+
+V1 and V2 are on one electrical safety circuit. Off is the safe state. Values of the bench: R1 1.5 mm,
+R2 1.8 mm, R3 1.1 mm, V1 and V2 about 3 bar at 40 l/min and 100 rad/s. All are choices, no source.
+
+**Why the servo valve does not matter.** With the valve closed or connected P to B, the oil of the flap leaves
+through C1. With P to A it leaves through the servo valve. So its position with no power is not
+necessary data. It was not found for the D636.
+
+**The model of today does not do this.** When V1 alone is there, or the pressure is lost, the inlet
+check valves keep the oil in: with the servo valves closed the flaps are at -1.9 deg after 2.8 s, and with the
+loop alive they do not move.
+
+## 4. Alternatives
+
+| | Circuit | For | Against |
+|---|---|---|---|
+| **A (proposed)** | Section 3 | 2 solenoid valves for the boat, works with a stuck servo valve | The yaw return sees a high pressure |
+| B | A bypass valve on each cylinder | Known from aircraft | 6 solenoid valves that must open together; a flap that opens alone rolls the boat |
+| C | All rods locked | Nothing moves | A hard-over stays; a hold with no control is not a landing: a foil came out of the water after 4 s in the sea with the last commands held |
+| D | Springs or an accumulator for each flap | Independent of the water | More parts, and the water already does it |
+
+## 5. Bench (Hopsan, scratch copy)
+
+Load against angle from the flights. Time from V1 off to 0.3 deg before the end.
+
+| Case | Flap | Rake |
+|---|---|---|
+| Servo valves closed, flight load | 0.55 s | 0.98 s |
+| All P to A | 0.17 s | 1.02 s |
+| All P to B | 0.58 s | 0.52 s |
+| Closed, smallest load of the first 4 s (1.4 and 1.7 kN m) | 1.12 s | 1.92 s |
+| Flap hard over to more lift for 0.2 s (it gets to +8.2 deg) | 0.87 s, the other 0.57 s | 1.02 s |
+| Yaw stuck open, either way, load to 3 kN m | the yaw stops in 0.1 s and holds to 0.1 deg for 2.6 s | |
+| Load of a rake the wrong way, 2.8 kN m | | stays where it is |
+
+- **Normal control:** a 4 deg step of a flap and a 2 deg step of a rake change by 0.01 deg at most. A yaw step of
+  5 deg is up to 0.33 deg late because of R3; a 20 deg step takes about 0.1 s more.
+- A make-up check valve from the tank to the other chamber changes the times by 0.06 s at most. It is left out.
+- An opened servo valve moves a yaw by 10 deg in 0.2 s without R3, and by 5 to 6.5 deg with it.
+
+## 6. Flights
+
+HS, 25 kt, 30 t, straight, in the 8 deg/s turn, and in the 1 m sea. The rods follow the motions of the bench.
+V1 goes off 0.2 s after a hard-over (choice), and at once for a loss of power. Engines off with V1.
+
+| Failure | Largest horizontal acceleration | Hull touch after |
+|---|---|---|
+| Loss of power | 0.20 g | 0.7 to 1.0 s |
+| One flap hard over to more lift | 0.23 g | 0.8 to 1.5 s |
+| One flap hard over to less lift | 0.19 g | 0.6 to 0.9 s |
+| One rake hard over high | 0.21 g | 0.7 to 0.9 s |
+| One yaw hard over, R3 and V2 | **0.32 g** | 0.8 to 1.2 s |
+| the same, V2 and no R3 | 0.43 g | |
+| the same, R3 and no V2 | 0.47 g | |
+| the same, none of the two | 0.53 g | |
+
+One flight (turn, yaw hard over, R3 and no V2) has 0.62 g in one step: the error of the solver of
+`docs/validation/failures.md`, section 5. It is not counted.
+
+So both yaw parts are necessary for level 2. In the flights with V2 the yaw stopped after 0.05 s.
+
+## 7. The cases of annex 9, 4.3
+
+| Case | End |
+|---|---|
+| .1 total loss of propulsion | the controller flies until the boat is slow, then the hulls touch. No safe state necessary |
+| .3, .4 one engine held or full | the boat flies on; the pilot decides |
+| .5, .7 one control does not move | the boat flies on with the others. **Do not use the safe state with a jammed flap**: the other flap would go alone. The landing with a jam was not flown |
+| .6, .8 full deflection of one control | safe state by the monitor |
+| .9 total loss of electrical power | safe state with no monitor. The engines must stop or idle by their own circuit |
+| loss of hydraulic pressure | the flaps and rakes go to their ends when the gallery is below the pressure of the load (about 117 bar at the trim). Not on the bench. A pressure switch opens the safety circuit |
+| no or frozen INS | the hydraulics do not see it: the monitor must |
+
+## 8. Limits and questions
+
+- **The monitor is not designed.** It must find a hard-over in 0.2 s and not confuse it with a jam. Later is worse.
+- **Return port.** With R3 and V2 the return port of a yaw servo valve sees about 100 bar in a 5 deg step and up
+  to 270 bar when it is stuck. The limit of the D636 for that port must be checked. If it is too low, R3 goes to
+  another place.
+- **Hidden failure.** V1 or V2 that does not close is not seen in flight: a test before each departure.
+- A burst line, two failures, a jam and a failure together, and the slam load on the structure were not
+  studied. The hull meets the water at about 13 m/s and sinks at 1 to 1.8 m/s.
+- One speed, one sea, one seed, `lqi`. Line lengths, masses and the accumulator are placeholders. The flap
+  tables have a stated uncertainty of 15 %. The gap of the flap is not known.
+- The flights use the motions of the bench and not the two models together. The yaw load depends on the
+  motion; the bench has one curve for calm water and one for the sea.
+
+## 9. The build, after an approval
+
+1. The sheets get V1, V2, C1, C2, R1 to R3 and one input `safe`; new export of the FMU, and its checks.
+2. The plant gets the failure `hydraulics:safe`, a servo valve stuck open, and a loss of pressure.
+3. The flights of section 6 again with the two models together, for `lqi` and `mpc`; record in
+   `docs/validation/`.
+
+Files of this trial: `~/claude-scratch/2027-01-01/safe-state/bench/` (`bench.py`, `cases.py`, `yaw5.py`,
+`fly2.py`, `runs/`, `fl/`) and `~/claude-scratch/2027-01-01/flaps-low/`.
