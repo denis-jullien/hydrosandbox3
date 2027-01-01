@@ -9,6 +9,11 @@ again in a march. It amends design 19.27 decision 5 and the stage 5 decision "re
 missed band" (`2026-11-19-simulator-design.md`, block "Decision D-a"). It closes point 1 of
 "Open, for Denis" in section 14 of the sea design (`2026-12-11-sea-design.md`).
 
+
+> **Changed 2027-01-01 (Denis):** one block for each part in place of one for each rigid group; each block is
+> made again when one ring of the craft goes dry or wet; at most 8 iterations of a march step in place of 5.
+> Measurements: `docs/validation/step_time.md`, "One block of the preconditioner for each part".
+
 ## 1. Why
 
 Denis, 2026-12-12: "the goal is real-time, with wave". Today a march in a sea does not hold real

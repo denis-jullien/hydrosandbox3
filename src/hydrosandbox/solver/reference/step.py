@@ -266,8 +266,8 @@ def not_a_number_line(what: str) -> HealthLine:
     return NOT_A_NUMBER_KIND.line(FAULT_LINE.format(what=what), subject=(what,))
 
 CAPTIVE_SOLVES = 4
-"""The largest count of runs of the solve (`solve.ITERATIONS` iterations each) in a captive case
-(ruling P19). A numerical choice with no source: two times the measured need. When the flow is
+"""The largest count of runs of the solve (`solve.CAPTIVE_ITERATIONS` iterations each) in a captive
+case (ruling P19). A numerical choice with no source: two times the measured need. When the flow is
 less than about 90 degrees from the straight run of each part (the joint angle of the part
 counted with its sign), 2 runs are enough on the boat and the MiniPOC up to a beam flow of the
 craft with no joint angle and for a pure heave (on the host in fp32:

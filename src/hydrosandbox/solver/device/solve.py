@@ -2,7 +2,7 @@
 decision 5): Bi-CGSTAB (`kelley1995` §3.6, Algorithm 3.6.3) with at most `ITERATIONS`
 iterations, to the relative residual `TOLERANCE`, from the circulation of the last step, with a
 right preconditioner `M`
-(`group_inverse`, made at build; with the image of the calm-water plane, made again at the
+(`part_inverse`, made at build; with the image of the calm-water plane, made again at the
 first step of a state at its pose, plan ruling P8 of stage 5; in a march the device makes the
 blocks again on a dry-set change and on a missed band, `precond` and the `step` module
 docstring). The kernels are in `_solve_kernels`.
@@ -74,8 +74,15 @@ from hydrosandbox.solver.reference.step import (
 )
 from hydrosandbox.solver.surface import Pose
 
-ITERATIONS = 5
-"""The largest count of Bi-CGSTAB iterations of a step (design 19.27, decision 5)."""
+ITERATIONS = 8
+"""The largest count of Bi-CGSTAB iterations of a march step. 5 before (design 19.27, decision 5):
+with one block for each part, a step of the POC in waves of 1 m then left the band (2.5e-5 against
+1e-5); with 8 the largest residual is 1.0e-6 (2027-01-01). The iterations stop before, at
+`TOLERANCE`."""
+
+CAPTIVE_ITERATIONS = 5
+"""The largest count of iterations of one run of the solve of a captive case (design 19.27,
+decision 5). Its preconditioner is the inverse of the whole steady matrix."""
 
 TOLERANCE = 2.0**-23
 """The iterations stop when `|r| <= TOLERANCE |b|`, the stop test of `kelley1995` Algorithm 3.6.3.
@@ -87,21 +94,21 @@ SCALARS = 5
 `DONE`)."""
 
 
-def group_inverse(layout: Layout, settings: FlowSettings, speed_ms: float, *,
+def part_inverse(layout: Layout, settings: FlowSettings, speed_ms: float, *,
                   angles: Mapping[Signal, float] | None = None, pose: Pose | None = None
                   ) -> NDArray[np.float64]:
     """The preconditioner of the solve (design 19.27, decision 5), on the host in fp64: (R, R),
-    zero outside the own block of each rigid group (`layout.ring_group`); each block is the
+    zero outside the own block of each part (`layout.ring_part`); each block is the
     inverse of that block of the matrix with the patch (`assemble`, `add_patch`) of the first
     step at zero joint angles for `nu = (speed_ms, 0, 0, 0, 0, 0)` (the aft corners and the
-    patch of `march_wake`). Give the reference speed of the solve. The own block of a group
-    does not change when the group moves as a whole.
+    patch of `march_wake`). Give the reference speed of the solve. The own block of a part
+    does not change when the part moves as a whole.
 
     With `pose` (the image of the calm-water plane, plan ruling P8 of stage 5): the matrix of
     the first step at the joint and flap angles `angles` (None: zero) and at `pose`, as
     `reference.step.step` makes it: the cut at the plane (`reference.cut`: the wet geometry and
     the dry rows) and the image of the bound rings and of the patch. With the image the own block
-    of a group changes when the group moves against the plane, so the engine makes it at the
+    of a part changes when the part moves against the plane, so the engine makes it at the
     pose of the first step of a state and keeps it (the S2 check measures the miss: 7.0e-7 with
     it, 1.25e-5 with the inverse of unbounded water). In a march the device makes the blocks
     again from the matrix of the step on a dry-set change and on a missed band (`precond`,
@@ -113,7 +120,7 @@ def group_inverse(layout: Layout, settings: FlowSettings, speed_ms: float, *,
     and the residual line of the step says how far the solve is (final fix wave of stage 5,
     item 5; the fall-back of `step._case_inverse`, no source)."""
     if pose is None and angles is not None:
-        raise ValueError("group_inverse: angles are read only with a pose")
+        raise ValueError("part_inverse: angles are read only with a pose")
     nu = np.array([speed_ms, 0.0, 0.0, 0.0, 0.0, 0.0])
     moved = layout.geometry({} if angles is None else angles)
     made = None if pose is None else cut(layout, moved, pose)
@@ -133,8 +140,8 @@ def group_inverse(layout: Layout, settings: FlowSettings, speed_ms: float, *,
                   point_part=layout.ring_part)
         dry_rows(matrix, made.dry)
     inverse = np.zeros_like(matrix)
-    for group in range(len(layout.group_frames)):
-        own = np.flatnonzero(layout.ring_group == group)
+    for part in range(len(layout.part_names)):
+        own = np.flatnonzero(layout.ring_part == part)
         block = finite_inverse(matrix[np.ix_(own, own)])
         inverse[np.ix_(own, own)] = np.eye(len(own)) if block is None else block
     return inverse
@@ -144,7 +151,7 @@ def group_inverse(layout: Layout, settings: FlowSettings, speed_ms: float, *,
 def finite_inverse(matrix: NDArray[np.float64]) -> NDArray[np.float64] | None:
     """The fp64 inverse of `matrix` (`numpy.linalg.inv`), or None when the matrix is not finite,
     when `numpy.linalg.inv` refuses it, or when the inverse is not finite after a cast to fp32.
-    The fall-back of the caller is the identity (`group_inverse` for a block,
+    The fall-back of the caller is the identity (`part_inverse` for a block,
     `step._case_inverse` for a captive case). No source: with the identity the solve of that
     block is not preconditioned, and the residual line (`step.RESIDUAL_LINE`) says how far the
     solve is. Cost if wrong: the loads of a step with such a block are those of a solve that did
@@ -242,9 +249,9 @@ def make_solver(preconditioner: NDArray[np.float64], device: Any) -> Solver:
 
 
 def launch_solve(solver: Solver, matrix: wp.array, right: wp.array, start: wp.array,
-                 device: Any) -> None:
+                 device: Any, iterations: int = ITERATIONS) -> None:
     """Bi-CGSTAB (`kelley1995` §3.6), right preconditioner `solver.preconditioner`,
-    at most `ITERATIONS` iterations from `start` (R,) fp32 to `TOLERANCE`,
+    at most `iterations` iterations from `start` (R,) fp32 to `TOLERANCE`,
     on `matrix` (R, R) fp32 (with the patch
     columns) and the right side `right` (R,) fp32. Writes `solver.x` and `solver.residual`
     (the iteration is in the module docstring). `start` can be `solver.x` (the circulation of
@@ -262,6 +269,6 @@ def launch_solve(solver: Solver, matrix: wp.array, right: wp.array, start: wp.ar
             raise ValueError(f"launch_solve: {name} has the shape {array.shape}, not "
                              f"{(rings,)}")
     wp.launch(solve_block, dim=BLOCK, block_dim=BLOCK, device=device,
-              inputs=[matrix, solver.preconditioner, right, start, ITERATIONS, TOLERANCE],
+              inputs=[matrix, solver.preconditioner, right, start, iterations, TOLERANCE],
               outputs=[solver.x, solver.r, solver.shadow, solver.p, solver.v, solver.y,
                        solver.s, solver.z, solver.t, solver.scalars, solver.residual])

@@ -77,6 +77,7 @@ from hydrosandbox.solver.device.compare import RESIDUAL_BAND, RUN_BAND
 from hydrosandbox.solver.device.geometry import _poses as geometry_poses  # pyright: ignore[reportPrivateUsage]
 from hydrosandbox.solver.device.solve import ITERATIONS
 from hydrosandbox.solver.device.step import (
+    EARLY_BAND,
     RESIDUAL_LINE,
     SOLVE_RESIDUAL_KIND,
     DeviceEngine,
@@ -650,45 +651,52 @@ def _made_steps(outs: list[DeviceStepOutput | DeviceStepFault]) -> list[int]:
 
 
 @pytest.mark.gpu
-def test_blocks_made_early_leave_no_step_that_runs_again(gpu, monkeypatch):
-    # The same march as `test_a_crossing_march_up_and_down_stays_in_the_band` (there steps 10 and
-    # 32 run again): the residual of the step before is above EARLY_BAND, so these steps make each
-    # block before their solve. A state read back after the step before has the same bits.
+def test_a_residual_above_the_early_band_makes_the_blocks_in_the_next_step(gpu, monkeypatch):
+    # The same march as `test_a_crossing_march_up_and_down_stays_in_the_band`: on the way down the
+    # residual of step 35 is above EARLY_BAND, so step 36 makes each block before its solve. A
+    # state read back after step 35 has the same bits. Step 11 runs again: the residual of step 10
+    # is 4e-7, so nothing tells that the blocks are old.
+    at = EARLY_STEP
     poses, nus = _crossing_back()
     outs = _recorded(monkeypatch)
     engine = _engine()
     device = engine.march(nus, [{}] * len(poses), poses=poses)
-    assert _rebuilt_steps(device.health_lines) == []
+    assert _rebuilt_steps(device.health_lines) == CROSS_BACK_REBUILDS
     assert np.all(device.residual <= RESIDUAL_BAND), device.residual
-    assert outs[10].blocks_made == len(_lay().group_frames)
+    assert device.residual[at - 1] > EARLY_BAND
+    assert outs[at].blocks_made == len(_lay().part_names)
     state = engine.new_state()
-    engine.march(nus[:10], [{}] * 10, state=state, poses=poses[:10])
+    engine.march(nus[:at], [{}] * at, state=state, poses=poses[:at])
     other = _engine()
     back = other.state_from_host(*engine.host_state(state))
-    a = engine.step(state, nus[10], {}, pose=poses[10])
-    b = other.step(back, nus[10], {}, pose=poses[10])
+    a = engine.step(state, nus[at], {}, pose=poses[at])
+    b = other.step(back, nus[at], {}, pose=poses[at])
     assert isinstance(a, DeviceStepOutput) and isinstance(b, DeviceStepOutput)
-    assert a.blocks_made == b.blocks_made == len(_lay().group_frames)
+    assert a.blocks_made == b.blocks_made == len(_lay().part_names)
     assert a.part_wrench.tobytes() == b.part_wrench.tobytes()
 
 
-CROSS_REBUILDS = [10]
+EARLY_STEP = 36
+"""The step of `_crossing_back` that makes each block because the residual of step 35 is above
+`EARLY_BAND` (measured 2027-01-01)."""
+CROSS_REBUILDS = [11]
 """The steps of the crossing march that run again (the solve missed the band; the second run
-makes each block of the preconditioner from the device matrix of the step). Measured with the
-prototype of the device preconditioner (2026-12-12). Before (the host `group_inverse` at the
+makes each block of the preconditioner from the device matrix of the step). Measured with one block
+for each part and at most 8 iterations (2027-01-01). Before, one block for each rigid group and 5
+iterations: [10]. Before that (the host `part_inverse` at the
 pose of the step, 2026-12-09): [10, 12, 13]. With the preconditioner of step 0 only, the residual
 was 4.9e-5, 1.7e-3, 1.3e-2 and 1.0e-1 at steps 10 to 13."""
 CROSS_MADE = [12, 13, 14]
-"""The steps of the crossing march that made a block again in the step (the dry set of a group
+"""The steps of the crossing march that made a block again in the step (the dry set
 changed) and did not run again: the steps where the dry set of the host cut changes (0, 120, 176
 and 216 dry rings at steps 11 to 14). Measured in task 2 of the plan of the device
-preconditioner (2026-12-13): 1, 2 and 2 blocks; step 10 made the 3 blocks in its second run."""
+preconditioner (2026-12-13), the same steps with one block for each part (each block made)."""
 
 
 @pytest.mark.gpu
 def test_a_crossing_march_makes_the_preconditioner_again(gpu, monkeypatch, no_early_blocks):
     # Design of the device preconditioner, section 3: a step whose dry set changed makes the
-    # blocks of the changed groups again before its solve (no second run); a step whose solve
+    # blocks again before its solve (no second run); a step whose solve
     # misses RESIDUAL_BAND runs again and makes each block from the device matrix of the step.
     # Before the rule: residual up to 1.0e-1 (steps 10 to 13), the first two before the dry set
     # changes. The first step makes the preconditioner on the host with the dry set of the host
@@ -713,16 +721,16 @@ def test_a_crossing_march_makes_the_preconditioner_again(gpu, monkeypatch, no_ea
     assert made == CROSS_MADE
     # One line for each condition (`hydrosandbox.health.texts`).
     assert [line for line in texts(device.health_lines) if PRECONDITIONER_LINE in line] == [
-        f"step 10: {PRECONDITIONER_LINE}"]
+        f"step {CROSS_REBUILDS[0]}: {PRECONDITIONER_LINE}"]
     state = device.state
     assert state.preconditioned_at is not None
     assert state.preconditioned_at[0] == poses[max(CROSS_REBUILDS + CROSS_MADE)].z0_m
 
 
-CROSS_BACK_REBUILDS = [10, 32]
+CROSS_BACK_REBUILDS = [11]
 """The steps of the crossing march up and down again (`_crossing_back`) that run again: one on
-the way up (as `CROSS_REBUILDS`) and one on the way down. Measured with the prototype of the
-device preconditioner (2026-12-12). Before (the host `group_inverse`, reviewer probe of the
+the way up (as `CROSS_REBUILDS`) and none on the way down (largest residual 7e-6). Before, one
+block for each rigid group and 5 iterations: [10, 32]. Before that (the host `part_inverse`, reviewer probe of the
 final review of stage 5 decisions, 2026-12-10): [10, 12, 13, 27, 28, 32]."""
 CROSS_BACK_MADE = [12, 13, 14, 26, 27, 28]
 """The steps of the crossing march up and down again that made a block again in the step and did
@@ -743,8 +751,7 @@ def _crossing_back() -> tuple[list[Pose], np.ndarray]:
 def test_a_crossing_march_up_and_down_stays_in_the_band(gpu, monkeypatch, no_early_blocks):
     # Final review of stage 5 decisions, item 2: the crossing march of
     # `test_a_crossing_march_makes_the_preconditioner_again` only rises. Here it goes down again
-    # through the plane: each step is in RESIDUAL_BAND with no residual line, and steps run again
-    # on both legs.
+    # through the plane: each step is in RESIDUAL_BAND with no residual line.
     lay = _lay()
     poses, nus = _crossing_back()
     steps = len(poses)
@@ -761,7 +768,6 @@ def test_a_crossing_march_up_and_down_stays_in_the_band(gpu, monkeypatch, no_ear
     assert np.all(np.isfinite(device.part_wrench))
     assert np.all(device.residual <= RESIDUAL_BAND), device.residual
     assert SOLVE_RESIDUAL_KIND not in _kinds(device), device.health_lines
-    assert any(s < CROSS_STEPS for s in rebuilt) and any(s >= CROSS_STEPS for s in rebuilt)
     assert rebuilt == CROSS_BACK_REBUILDS
     assert made == CROSS_BACK_MADE
 
@@ -847,7 +853,7 @@ def test_a_step_that_ran_again_gives_the_bits_of_one_run_with_its_preconditioner
     assert PRECONDITIONER_MADE_AGAIN_KIND not in _kinds(once)
     assert tuple(line for line in again.health_lines
                  if line.kind != PRECONDITIONER_MADE_AGAIN_KIND) == once.health_lines
-    assert again.blocks_made >= len(_lay().group_frames) and once.blocks_made == 0
+    assert again.blocks_made >= len(_lay().part_names) and once.blocks_made == 0
     for name in ("part_wrench", "strip_force_n", "strip_moment_nm", "flap_moment_nm"):
         assert getattr(again, name).tobytes() == getattr(once, name).tobytes(), name
     assert again.residual == once.residual
@@ -866,8 +872,8 @@ def test_a_state_read_back_keeps_the_place_of_its_preconditioner(gpu, monkeypatc
     from hydrosandbox.solver.device import solve, step
 
     engine = _engine()  # built before the patch
-    own = np.flatnonzero(_lay().ring_group == 1)
-    real_assemble, real_inverse = solve.assemble, step.group_inverse
+    own = np.flatnonzero(_lay().ring_part == 1)
+    real_assemble, real_inverse = solve.assemble, step.part_inverse
     calls: list[Pose] = []
 
     def broken(*args, **kwargs):
@@ -880,7 +886,7 @@ def test_a_state_read_back_keeps_the_place_of_its_preconditioner(gpu, monkeypatc
         return real_inverse(*args, **kwargs)
 
     monkeypatch.setattr(solve, "assemble", broken)
-    monkeypatch.setattr(step, "group_inverse", counted)
+    monkeypatch.setattr(step, "part_inverse", counted)
     state = engine.new_state()
     engine.march(np.tile(_nu(), (3, 1)), [{}] * 3, state=state, poses=[_ride()] * 3)
     assert len(calls) == 1
@@ -934,10 +940,10 @@ def test_a_state_read_back_after_a_rebuild_steps_to_the_same_bits(gpu, no_early_
     # steps to the same bits, also at a step that runs again.
     engine = _engine()
     poses, nus = _crossing_back()
-    first = CROSS_BACK_REBUILDS[1]
+    first = CROSS_BACK_REBUILDS[0]
     state = engine.new_state()
     before = engine.march(nus[:first], [{}] * first, state=state, poses=poses[:first])
-    assert _rebuilt_steps(before.health_lines) == CROSS_BACK_REBUILDS[:1]
+    assert _rebuilt_steps(before.health_lines) == []
     arrays, record = engine.host_state(state)
     back = engine.state_from_host(arrays, record)
     assert back.preconditioner is not None and state.preconditioner is not None
@@ -953,6 +959,12 @@ def test_a_state_read_back_after_a_rebuild_steps_to_the_same_bits(gpu, no_early_
     assert one.strip_force_n.tobytes() == two.strip_force_n.tobytes()
     assert state.preconditioner is not None and back.preconditioner is not None
     assert state.preconditioner.tobytes() == back.preconditioner.tobytes()
+    # The host form after the step that ran again, then the next step.
+    again = engine.state_from_host(*engine.host_state(state))
+    three = engine.step(state, nus[first + 1], {}, pose=poses[first + 1])
+    four = engine.step(again, nus[first + 1], {}, pose=poses[first + 1])
+    assert isinstance(three, DeviceStepOutput) and isinstance(four, DeviceStepOutput)
+    assert three.part_wrench.tobytes() == four.part_wrench.tobytes()
 
     # A step of CROSS_MADE (a block made in the step, no second run), then the host form.
     made = CROSS_MADE[0]
@@ -1480,8 +1492,8 @@ def test_the_captive_inverse_is_the_identity_when_it_cannot_be_made():
 
 @pytest.mark.gpu
 def test_a_march_step_with_a_block_that_cannot_be_inverted_goes_on(gpu, monkeypatch):
-    # Final fix wave, item 5: the march preconditioner of a state (plan ruling P8) with one group
-    # block that cannot be inverted (a value that is not a number in the host matrix of group
+    # Final fix wave, item 5: the march preconditioner of a state (plan ruling P8) with one part
+    # block that cannot be inverted (a value that is not a number in the host matrix of part
     # 1) gets the identity on that block: the step does not raise, gives finite loads and the
     # residual line. A step with a fault keeps no new preconditioner in the state.
     from hydrosandbox.solver.device import solve, step
@@ -1489,7 +1501,7 @@ def test_a_march_step_with_a_block_that_cannot_be_inverted_goes_on(gpu, monkeypa
 
     engine = _engine()  # built before the patch: the inverse of its build stays whole
     lay = _lay()
-    own = np.flatnonzero(lay.ring_group == 1)
+    own = np.flatnonzero(lay.ring_part == 1)
     real = solve.assemble
 
     def broken(*args, **kwargs):

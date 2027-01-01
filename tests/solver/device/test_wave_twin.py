@@ -243,19 +243,24 @@ def test_the_march_reads_the_circulation_of_the_step_before(gpu):
 
 @pytest.mark.gpu
 def test_a_crossing_march_with_the_wave_part_and_coupled_lift_runs_again_with_no_trace(
-        gpu, no_early_blocks):
+        gpu, monkeypatch, no_early_blocks):
     # Final review of stage 5 decisions, item 3: the tests of the rebuild on a missed band
     # (decision D-a) in `test_cut_twin` use "image" only. The crossing march of
     # `test_cut_twin` with "wave" and lift "coupled" (part B): each step ends in RESIDUAL_BAND,
     # with no residual line, and some steps run again. The first step that runs again gives the
     # bits of one run of a copy of the state taken before that step, with the preconditioner,
     # the dry set and the place that the repair left in the state: the same loads, device
-    # arrays and `lift_incidence`. Measured 2026-12-10 (host `group_inverse` for a repair):
+    # arrays and `lift_incidence`. Measured 2026-12-10 (host `part_inverse` for a repair):
     # rebuilds at steps 11 and 13, worst residual 2.3e-6. With the device repair (2026-12-13):
-    # rebuilds at step 11, worst residual 2.2e-6.
+    # rebuilds at step 11, worst residual 2.2e-6. With one
+    # block for each part and 8 iterations (2027-01-01) no step misses the band of 1e-5, so the
+    # band of the hold is 1e-6 here, patched before the build (the graph keeps it).
+    from hydrosandbox.solver.device import step
+
     from .test_cut_twin import CROSS_STEPS, _crossing, _rebuilt_steps
 
-    engine, lay = _engine(lift="coupled"), craft("minipoc")[2]
+    monkeypatch.setattr(step, "RESIDUAL_BAND", 1e-6)
+    engine, lay = _engine.__wrapped__(lift="coupled"), craft("minipoc")[2]
     poses, nus = _crossing()
     device = engine.march(nus, [{}] * CROSS_STEPS, poses=poses)
     rebuilt = _rebuilt_steps(device.health_lines)
@@ -284,7 +289,7 @@ def test_a_crossing_march_with_the_wave_part_and_coupled_lift_runs_again_with_no
     assert PRECONDITIONER_MADE_AGAIN_KIND not in [line.kind for line in once.health_lines]
     assert tuple(line for line in again.health_lines
                  if line.kind != PRECONDITIONER_MADE_AGAIN_KIND) == once.health_lines
-    assert again.blocks_made >= len(lay.group_frames) and once.blocks_made == 0
+    assert again.blocks_made >= len(lay.part_names) and once.blocks_made == 0
     assert again.lift_incidence is not None and once.lift_incidence is not None
     for name in ("part_wrench", "strip_force_n", "strip_moment_nm", "flap_moment_nm",
                  "lift_incidence"):

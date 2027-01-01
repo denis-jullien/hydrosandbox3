@@ -123,7 +123,13 @@ from hydrosandbox.solver.device.pods import (
     launch_pod_straight,
 )
 from hydrosandbox.solver.device.segments import WakeSegments, wake_segments
-from hydrosandbox.solver.device.solve import Solver, launch_solve, make_solver, steady_inverse
+from hydrosandbox.solver.device.solve import (
+    CAPTIVE_ITERATIONS,
+    Solver,
+    launch_solve,
+    make_solver,
+    steady_inverse,
+)
 from hydrosandbox.solver.device.surface import (
     WAVE_VALUES,
     CutArrays,
@@ -356,7 +362,7 @@ def launch_captive_solve(dl: DeviceLayout, form: PatchForm, settings: FlowSettin
         launch_pod_right(pods, inputs, geometry, right, device, still=True)
     if cut is not None:
         launch_dry(cut, right, device)
-    launch_solve(arrays.solver, matrix, right, arrays.zeros, device)
+    launch_solve(arrays.solver, matrix, right, arrays.zeros, device, CAPTIVE_ITERATIONS)
     if cut is not None:
         launch_dry(cut, arrays.solver.x, device)
     launch_captive_loads(dl, form, settings, inputs, geometry, patch, loads, arrays, drag, fault,
@@ -372,7 +378,7 @@ def launch_captive_again(matrix: wp.array, right: wp.array, arrays: CaptiveArray
     solver = arrays.solver
     if cut is not None:
         launch_dry(cut, right, device)
-    launch_solve(solver, matrix, right, solver.x, device)
+    launch_solve(solver, matrix, right, solver.x, device, CAPTIVE_ITERATIONS)
     if cut is not None:
         launch_dry(cut, solver.x, device)
 

@@ -5,9 +5,9 @@
 """The Warp kernel that makes the own blocks of the solve preconditioner again from the device
 matrix of the step (see the `precond` module docstring). fp32.
 
-`invert_blocks`: one thread block of `PRECOND_BLOCK` threads for each rigid group g. The block
-makes its group again when `force[0] != 0`, or when `dry[r] != made_dry[r]` for a ring r of g.
-Else it writes only `out[slot + g] = 0.0` and returns.
+`any_dry_change`: sets `every[0]` to 1 when `dry[r] != made_dry[r]` for a ring r of the craft.
+`invert_blocks`: one thread block of `PRECOND_BLOCK` threads for each part g. Each block makes its
+part again when `every[0] != 0`. Else it writes only `out[slot + g] = 0.0` and returns.
 
 The inverse of the block `matrix[rings of g, rings of g]` is made by Gauss-Jordan elimination
 with a row pivot, in place in a scratch in global memory (n x n: column c of the inverse goes
@@ -16,15 +16,15 @@ where column c of the block becomes a unit column), with a block barrier between
 column: the largest absolute value, and of equal values the first row. The columns go back in
 the reverse order of the row swaps. The operations are those of the elimination on `[A | I]`
 less the products with 0 and 1, so the result has the same bits (measured 2026-12-30 on blocks
-of 48, 80, 128 and 204 rings); the time of the POC blocks (204, 80 and 80 rings) is 2.7 ms in
-place of 5.1 ms.
+of 48, 80, 128 and 204 rings). The seven blocks of the POC (32 to 108 rings) take 0.46 ms. With 4,
+8 or 16 loads of a thread in flight in the elimination: 0.52 to 0.83 ms, not kept (2027-01-01).
 Sources: `norton1999` section 5.5 names the Gauss-Jordan method and gives no steps. `ascher1998`
 section 3.4 gives the row pivot for the LU decomposition. The steps of this kernel are a designer
 choice, checked against `numpy.linalg.inv` in the tests.
 
 A pivot that is 0 or not finite, or an inverse value that is not finite, gives the identity
 block (the rule of `solve.finite_inverse`; no source). A block made again copies the dry flags
-of its group to `made_dry` and writes `out[slot + g]`: 1.0 (made), 2.0 (made as the identity).
+of its part to `made_dry` and writes `out[slot + g]`: 1.0 (made), 2.0 (made as the identity).
 No entry outside the own blocks of `preconditioner` is written.
 """
 
@@ -33,8 +33,20 @@ import warp as wp
 from hydrosandbox.solver.device._solve_kernels import block_sync, block_thread
 
 PRECOND_BLOCK = wp.constant(1024)
-"""The threads of the block of each group (the CUDA limit). Measured in the study: 512 threads
+"""The threads of the block of each part (the CUDA limit). Measured in the study: 512 threads
 take 1.6 times the time of 1024 threads, 256 threads take 2.9 times."""
+
+
+@wp.kernel
+def any_dry_change(
+    dry: wp.array(dtype=wp.int32),
+    made_dry: wp.array(dtype=wp.int32),
+    every: wp.array(dtype=wp.int32),
+):
+    """Set `every[0]` when the dry flag of a ring is not that of the blocks (module docstring)."""
+    r = wp.tid()
+    if dry[r] != made_dry[r]:
+        every[0] = 1
 
 
 @wp.kernel(launch_bounds=1024)
@@ -44,13 +56,12 @@ def invert_blocks(
     index: wp.array(dtype=wp.int32),
     offsets: wp.array(dtype=wp.int32),
     sizes: wp.array(dtype=wp.int32),
-    force: wp.array(dtype=wp.int32),
+    every: wp.array(dtype=wp.int32),
     slot: int,
     work: wp.array3d(dtype=wp.float32),
     column: wp.array2d(dtype=wp.float32),
     pivot: wp.array2d(dtype=wp.int32),
     peak: wp.array2d(dtype=wp.float32),
-    want: wp.array(dtype=wp.int32),
     bad: wp.array(dtype=wp.int32),
     made_dry: wp.array(dtype=wp.int32),
     preconditioner: wp.array2d(dtype=wp.float32),
@@ -60,22 +71,16 @@ def invert_blocks(
     t = block_thread()
     n = sizes[g]
     o = offsets[g]
-    # The rule of the group: one value for all threads of the block after the barrier.
-    if t == 0:
-        want[g] = force[0]
-        bad[g] = 0
-    block_sync()
-    for i in range(t, n, PRECOND_BLOCK):
-        r = index[o + i]
-        if dry[r] != made_dry[r]:
-            want[g] = 1
-        peak[g, i] = wp.float32(-1.0)
-        pivot[g, i] = n
-    block_sync()
-    if want[g] == 0:
+    # One value for all threads: this launch does not write `every`.
+    if every[0] == 0:
         if t == 0:
             out[slot + g] = 0.0
         return
+    if t == 0:
+        bad[g] = 0
+    for i in range(t, n, PRECOND_BLOCK):
+        peak[g, i] = wp.float32(-1.0)
+        pivot[g, i] = n
     for e in range(t, n * n, PRECOND_BLOCK):
         i = e // n
         j = e - i * n

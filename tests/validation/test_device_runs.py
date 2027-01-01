@@ -35,7 +35,7 @@ from solver.device.runs import (
 )
 
 from hydrosandbox.solver.device.compare import KERNEL_BAND, RESIDUAL_BAND, band_error
-from hydrosandbox.solver.device.solve import group_inverse, launch_solve, make_solver
+from hydrosandbox.solver.device.solve import launch_solve, make_solver, part_inverse
 
 pytestmark = [pytest.mark.validation_slow, pytest.mark.gpu]
 
@@ -88,7 +88,7 @@ def test_the_solve_holds_the_band_over_the_harsh_run(gpu, name):
     # warm start of a march).
     _, mesh, lay, settings = craft(name)
     systems = harsh_run(name)
-    solver = make_solver(group_inverse(lay, settings, mesh.solve.reference_speed_ms), gpu)
+    solver = make_solver(part_inverse(lay, settings, mesh.solve.reference_speed_ms), gpu)
     rings = solver.rings
     matrix = wp.zeros((rings, rings), dtype=wp.float32, device=gpu)
     right = wp.zeros(rings, dtype=wp.float32, device=gpu)

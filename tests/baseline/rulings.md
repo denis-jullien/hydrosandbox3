@@ -314,3 +314,16 @@ The keys that `--remove` deleted from or `--change` wrote again in `typed_crafts
 - digest small_reference_boat: 1d4f315d14cc9e84671c8bda5a2cfbf258716ec8d879794c66eac70d6dbc1822
 - digest user_boat: 9eac503e5c8ec92d95094726111132d772d269ccb9dce590fbb250dc19fdb4ec
 - ruling: new digests only, written by hand after the 34 added keys of the section above (`update.py`: an `--add` below the prefixes of a change makes its digest fail); each old value is equal to that of cae593dc, whose digests held
+
+## 2027-01-01: file_minipoc_gomboc, mass_on_joint, reference_boat, saved_kitefoil, saved_minipoc, user_boat
+
+- kind: change
+- prefixes: `captive`, `sim/result`, `sim/trim`, `sim/advance`, `sim/warp`, `sim/appendage_loads`, `sim/statics`
+- keys changed: 1130
+- digest file_minipoc_gomboc: 0f4bb567fe8eed2ec63e3f094c5602822dda1bed60b1d540637ed33d184daf4c
+- digest mass_on_joint: 8f3127d65078e975b1a517b894c16e38ab72abd9052039959448fd18ba275095
+- digest reference_boat: 7af81966fc3bab1b601a04e96779fd7474a97cc4fd39d12d13986d4282230e2f
+- digest saved_kitefoil: d60a1949dd8a3b8221df44c505eacd5e8e901698dae72e1d53cf86f3be09289d
+- digest saved_minipoc: 0a1ab27b40bc3146acfd6ad218a724f589d73a9a64f3e602b260a441c5062d11
+- digest user_boat: 27a71029280018524b69bf0b30210489a03716b54965c9a5987b7cd831307d29
+- ruling: Denis 2027-01-01 ("yes" to one block for each part with at most 8 iterations): the preconditioner of the GPU solve has one block for each part in place of one for each rigid group, each block is made again on a dry change, and a march step has at most 8 iterations (5 before); only keys below `sim/warp` changed (other rounding of the solve); `record --change sim/warp` wrote the values, this section has the digests below all prefixes of the section before

@@ -22,9 +22,9 @@ from hydrosandbox.solver.device.solve import (
     ITERATIONS,
     TOLERANCE,
     Solver,
-    group_inverse,
     launch_solve,
     make_solver,
+    part_inverse,
     steady_inverse,
 )
 
@@ -244,9 +244,9 @@ def old_launch_solve(solver: Solver, matrix: wp.array, right: wp.array, start: w
 
 @functools.cache
 def preconditioner(name: str) -> np.ndarray:
-    """`group_inverse` of the craft `name` at the reference speed of its solve."""
+    """`part_inverse` of the craft `name` at the reference speed of its solve."""
     _, mesh, lay, settings = craft(name)
-    return group_inverse(lay, settings, mesh.solve.reference_speed_ms)
+    return part_inverse(lay, settings, mesh.solve.reference_speed_ms)
 
 
 def solver_of(gpu, name: str) -> Solver:
@@ -346,39 +346,39 @@ def test_a_preconditioner_of_zero_keeps_the_start_and_gives_its_residual(gpu):
     assert abs(residual_of(solver) - expected) <= 1e-5 * expected
 
 
-def test_the_group_inverse_is_block_diagonal_and_inverts_each_block():
+def test_the_part_inverse_is_block_diagonal_and_inverts_each_block():
     lay, settings = layout_and_settings("minipoc")
-    m = group_inverse(lay, settings, 6.0)
+    m = part_inverse(lay, settings, 6.0)
     reference_matrix = rest_matrix(lay, settings, 6.0)
-    assert len(lay.group_frames) == 3
-    for g in range(len(lay.group_frames)):
-        own = lay.ring_group == g
+    assert len(lay.part_names) > len(lay.group_frames) == 3
+    for g in range(len(lay.part_names)):
+        own = lay.ring_part == g
         assert np.all(m[np.ix_(own, ~own)] == 0.0)
         assert np.allclose(m[np.ix_(own, own)] @ reference_matrix[np.ix_(own, own)],
                            np.eye(own.sum()), atol=1e-10)
 
 
-def test_a_group_block_that_cannot_be_inverted_is_the_identity(monkeypatch):
-    # Final fix wave, item 5: a block of the group inverse that `numpy.linalg.inv` refuses, or
+def test_a_part_block_that_cannot_be_inverted_is_the_identity(monkeypatch):
+    # Final fix wave, item 5: a block of the part inverse that `numpy.linalg.inv` refuses, or
     # whose inverse is not finite in fp32, is the identity (as the captive inverse); the other
-    # blocks keep their bits. Group 1 of the MiniPOC gets a value that is not a number.
+    # blocks keep their bits. Part 1 of the MiniPOC gets a value that is not a number.
     from hydrosandbox.solver.device import solve
 
     lay, settings = layout_and_settings("minipoc")
-    want = group_inverse(lay, settings, 6.0)
+    want = part_inverse(lay, settings, 6.0)
     real = solve.assemble
-    groups = [np.flatnonzero(lay.ring_group == g) for g in range(len(lay.group_frames))]
+    blocks = [np.flatnonzero(lay.ring_part == g) for g in range(len(lay.part_names))]
 
     def broken(*args, **kwargs):
         matrix = real(*args, **kwargs)
-        matrix[groups[1][0], groups[1][0]] = np.nan
+        matrix[blocks[1][0], blocks[1][0]] = np.nan
         return matrix
 
     monkeypatch.setattr(solve, "assemble", broken)
-    found = group_inverse(lay, settings, 6.0)
-    assert np.array_equal(found[np.ix_(groups[1], groups[1])], np.eye(len(groups[1])))
-    for g in (0, 2):
-        own = groups[g]
+    found = part_inverse(lay, settings, 6.0)
+    assert np.array_equal(found[np.ix_(blocks[1], blocks[1])], np.eye(len(blocks[1])))
+    for g in {*range(len(blocks))} - {1}:
+        own = blocks[g]
         assert np.array_equal(found[np.ix_(own, own)], want[np.ix_(own, own)])
     assert solve.finite_inverse(np.zeros((2, 2))) is None
     assert solve.finite_inverse(np.diag([1e-300, 1.0])) is None     # 1e300 is not an fp32
@@ -386,16 +386,8 @@ def test_a_group_block_that_cannot_be_inverted_is_the_identity(monkeypatch):
     assert made is not None and np.array_equal(made, np.diag([0.5, 0.25]))
 
 
-def test_the_group_inverse_of_one_group_is_the_inverse_of_the_matrix():
-    lay, settings = layout_and_settings("t_ahead_4412")
-    assert len(lay.group_frames) == 1
-    m = group_inverse(lay, settings, 6.0)
-    assert np.allclose(m @ rest_matrix(lay, settings, 6.0), np.eye(len(lay.ring_part)),
-                       atol=1e-10)
-
-
 def test_the_iteration_count_is_that_of_the_design():
-    assert ITERATIONS == 5
+    assert ITERATIONS == 8
 
 
 def both_solves(gpu, preconditioner: np.ndarray, matrix: np.ndarray, right: np.ndarray,

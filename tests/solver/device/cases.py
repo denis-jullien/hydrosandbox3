@@ -707,7 +707,7 @@ def step_matrix(lay: Layout, settings: FlowSettings, state: FlowState,
 
 def rest_matrix(lay: Layout, settings: FlowSettings, speed_ms: float) -> NDArray[np.float64]:
     """The reference matrix of the first step at zero joint angles for `nu = (speed_ms, 0, 0,
-    0, 0, 0)`: the matrix of `solve.group_inverse`."""
+    0, 0, 0)`: the matrix of `solve.part_inverse`."""
     return step_matrix(lay, settings, FlowState.start(lay), {},
                        np.array([speed_ms, 0.0, 0.0, 0.0, 0.0, 0.0]))
 

@@ -616,7 +616,7 @@ def test_a_march_in_a_sea_with_the_wave_part_is_in_the_run_band(gpu):
 # 6. A step with a sea that the graph held runs the sea graph again (the model: `test_cut_twin`,
 # `test_a_step_that_ran_again_gives_the_bits_of_one_run_with_its_preconditioner`).
 
-CROSS_RISE_MS, HELD_STEP = 3.0, 10
+CROSS_RISE_MS, HELD_STEP = 3.0, 11
 """The rise of the crossing march of `test_cut_twin` (`_crossing`) and its first step whose
 solve misses the band with the preconditioner of step 0 (`CROSS_REBUILDS[0]`)."""
 
@@ -667,7 +667,7 @@ def test_a_step_with_a_sea_that_ran_again_ran_the_sea_graph(gpu, no_early_blocks
             ] == [PRECONDITIONER_LINE]
     assert tuple(line for line in again.health_lines
                  if line.kind != PRECONDITIONER_MADE_AGAIN_KIND) == once.health_lines
-    assert again.blocks_made >= len(_lay().group_frames) and once.blocks_made == 0
+    assert again.blocks_made >= len(_lay().part_names) and once.blocks_made == 0
     for name in ("part_wrench", "strip_force_n", "strip_moment_nm", "flap_moment_nm"):
         assert getattr(again, name).tobytes() == getattr(once, name).tobytes(), name
     assert again.residual == once.residual

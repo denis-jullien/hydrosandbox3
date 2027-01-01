@@ -84,11 +84,11 @@ gives the lines `FOIL_CUTS_SURFACE`, `STRUT_CUTS_SURFACE` and `SHALLOW_PART` of
 The preconditioner of the solve with the image (plan ruling P8 of stage 5): the first `start`
 of a state with no preconditioner (a new state, or a state made from a host form that has
 none; a host form keeps the preconditioner of its state) makes
-`solve.group_inverse` at the angles and the pose of that step (with the image and the cut), on
+`solve.part_inverse` at the angles and the pose of that step (with the image and the cut), on
 the host in fp64, and the dry set of the host cut there (`reference.cut.cut`); the state keeps
 them after that step when the step has no fault (`DeviceState.preconditioner` and
 `preconditioner_dry`, a copy keeps the same ones), and the engine puts them on the device when
-the step of another state ran last. A group block that cannot be inverted (singular, not
+the step of another state ran last. A block that cannot be inverted (singular, not
 finite, or not finite in fp32: `solve.finite_inverse`) is the identity, as in the inverse of a
 captive case: a march step never raises for it, and `RESIDUAL_LINE` says how far the solve is
 (final fix wave of stage 5, item 5; no source). A captive case gets the fp64 inverse of its own
@@ -96,19 +96,20 @@ steady matrix (`captive`).
 
 The preconditioner made again on the device (design
 `2026-12-12-preconditioner-on-device-design.md`, section 3; it replaces the host
-`group_inverse` of a repair of stage 5 decisions, item 4). Only with the cut. The own block of
-a group changes as the group moves against the plane, most of all when a ring of the group goes
+`part_inverse` of a repair of stage 5 decisions, item 4). Only with the cut. The own block of
+a part changes as the part moves against the plane, most of all when a ring of the craft goes
 dry or wet: in a march where a foil comes near the plane and crosses it, the solve with the
 preconditioner of step 0 left `RESIDUAL_BAND` (1e-5) up to 1.0e-1 (measured 2026-12-09). The
 graph has one launch `precond.launch_block_inverse` after `surface.launch_dry_matrix` (the
 matrix of the step is complete) and before part A, the right side and the solve. It makes the
-own block of a group again from the device matrix of the step (fp32, Gauss-Jordan with a row
+own block of each part again from the device matrix of the step (fp32, Gauss-Jordan with a row
 pivot; a block that it cannot invert is the identity) on one of three triggers:
 
 - trigger 1, in each step: the device keeps, with the preconditioner, the dry set at which it
-  was made (`BlockInverse.made_dry`). A group whose dry flags differ from those of the step
-  gets its block again. A group with no difference is not touched, so a march with no dry-set
-  change keeps its bits. This gives no health line;
+  was made (`BlockInverse.made_dry`). When the dry flag of a ring differs from that of the step,
+  each part gets its block again (a ring that goes dry or wet also changes the parts beside it).
+  With no difference nothing is made, so a march with no dry-set change keeps its bits. This
+  gives no health line;
 - trigger 3, before the band is missed: when the residual of a step is above `EARLY_BAND` (0.2 of
   the band) and the step made no block, the dry set of the state becomes -1 for each ring, so the
   next step makes each block again (the state keeps the mark in its host form). The residual goes
@@ -128,7 +129,7 @@ pivot; a block that it cannot invert is the identity) on one of three triggers:
   step runs one time and keeps `RESIDUAL_LINE` ("nan"). The graph does not hold a step whose
   preconditioner was made at the same pose and the same angles (`DeviceState.preconditioned_at`).
 
-The packed output has one value for each group (made or not, `DeviceStepOutput.blocks_made`
+The packed output has one value for each block (made or not, `DeviceStepOutput.blocks_made`
 counts them over the runs of the step). When the device made a block and the step has no fault,
 `finish` reads the preconditioner and the dry set back to the host, and the state keeps them
 with the pose and the angles of the step as `preconditioned_at`. With a fault the state does not
@@ -355,9 +356,9 @@ from hydrosandbox.solver.device.sea import launch_sea_step, sea_arrays, write_ro
 from hydrosandbox.solver.device.segments import wake_segments
 from hydrosandbox.solver.device.solve import (
     finite_inverse,
-    group_inverse,
     launch_solve,
     make_solver,
+    part_inverse,
 )
 from hydrosandbox.solver.device.surface import (
     WAVE_VALUES,
@@ -620,7 +621,7 @@ class DeviceStepOutput:
     part B); `lift_stall`: with part B the stall test of the graph (`StripStall`, (S,) each),
     else None. `strip_wet` (S,): with the image the wet fraction of each strip of the cut at the
     plane (`reference.cut.Cut.strip_wet`, fp32 values), else None. `blocks_made`: the count of
-    group blocks of the preconditioner that the device made again in the step, in all its runs
+    blocks of the preconditioner that the device made again in the step, in all its runs
     (module docstring; 0 with no cut). `air_margin` (S,): of a ventilated step
     (`reference.step.StepOutput`), else None; such a step gives `lift_incidence` in each lift
     mode."""
@@ -831,7 +832,7 @@ class DeviceEngine:
     docstring).
 
     Build: the device layout, the patch form, the solver with the group inverse of the reference
-    speed `reference_speed_ms` (`solve.group_inverse`), the wake buffers of `wake_capacity` with
+    speed `reference_speed_ms` (`solve.part_inverse`), the wake buffers of `wake_capacity` with
     the low speed `speed_low_ms` of the solve and their segment table
     (`segments.wake_segments`, in `_segments`; the state buffers have no table of their own),
     every work array (with `settings.free_wake_m` not None, the arrays of `free.free_wake` in
@@ -872,7 +873,7 @@ class DeviceEngine:
         form = patch_form(layout, device)
         self._dl, self._form = dl, form
         self.capacity = wake_capacity(settings, speed_low_ms)
-        self._solver = make_solver(group_inverse(layout, settings, reference_speed_ms), device)
+        self._solver = make_solver(part_inverse(layout, settings, reference_speed_ms), device)
         # The tables of the flow of the pods (pods design): None with no pod.
         self._pods: PodArrays | None = (None if settings.pods is None
                                         else pod_arrays(settings.pods, dl, device))
@@ -966,14 +967,14 @@ class DeviceEngine:
         # The dry set of a state whose next step makes each block (module docstring, trigger 3).
         self._make_all = read_only(np.full(layout.ring_part.shape[0], -1), np.int32)
         # The blocks of the preconditioner made again on the device (module docstring): only
-        # with the cut; one value for each rigid group in the packed output, after those of the
+        # with the cut; one value for each part in the packed output, after those of the
         # cut.
         self._blocks: BlockInverse | None = None
         self._blocks_offset = -1
         if self._cut is not None:
-            self._blocks = make_block_inverse(layout.ring_group, len(layout.group_frames), device)
+            self._blocks = make_block_inverse(layout.ring_part, len(layout.part_names), device)
             self._blocks_offset = self._flags
-            self._flags += self._blocks.groups
+            self._flags += self._blocks.count
         # The counts of the wave part (design 5.5): two values, only with "wave".
         self._wave_offset = -1
         if self._wave is not None:
@@ -1640,24 +1641,24 @@ class DeviceEngine:
         )
 
     def _blocks_made(self, out: NDArray[np.float64]) -> int:
-        """The count of the group blocks that the device made again in the run of the packed
+        """The count of the blocks that the device made again in the run of the packed
         output `out` (1.0 made, 2.0 made as the identity; `precond.launch_block_inverse`), or 0
         with no cut."""
         if self._blocks is None:
             return 0
-        values = out[self._blocks_offset: self._blocks_offset + self._blocks.groups]
+        values = out[self._blocks_offset: self._blocks_offset + self._blocks.count]
         return int(np.count_nonzero(values > 0.5))
 
     def _host_dry(self, angles: Mapping[Signal, float], pose: Pose) -> NDArray[np.int32]:
         """The dry set (R,) int32 of the host cut (`reference.cut.cut`) at `angles` and `pose`:
-        the cut of `solve.group_inverse` there."""
+        the cut of `solve.part_inverse` there."""
         made = host_cut(self._layout, self._layout.geometry(angles), pose)
         return read_only(np.asarray(made.dry, dtype=np.int32), np.int32)
 
     def _precondition(self, state: DeviceState, angles: Mapping[Signal, float], pose: Pose
                       ) -> tuple[NDArray[np.float32] | None, NDArray[np.int32] | None]:
         """Plan ruling P8 (module docstring): for a state with no preconditioner, make
-        `solve.group_inverse` at `angles` and `pose` (on the host, fp64, cast to fp32; a block
+        `solve.part_inverse` at `angles` and `pose` (on the host, fp64, cast to fp32; a block
         that cannot be inverted is the identity) and the dry set of the host cut there
         (`_host_dry`), and give them: `finish` keeps them in the state only after a step with
         no fault (a step with a fault changes nothing of the state; the next step makes them
@@ -1669,7 +1670,7 @@ class DeviceEngine:
         made, made_dry = None, None
         wanted, wanted_dry = state.preconditioner, state.preconditioner_dry
         if wanted is None:
-            inverse = group_inverse(self._layout, self._settings, self._reference_speed,
+            inverse = part_inverse(self._layout, self._settings, self._reference_speed,
                                     angles=angles, pose=pose)
             made = wanted = read_only(inverse.astype(np.float32), np.float32)
             made_dry = wanted_dry = self._host_dry(angles, pose)

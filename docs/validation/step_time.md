@@ -1148,3 +1148,54 @@ The values change by the rounding: 183 values of the baseline by at most 1.3e-12
 eight flights with the controller by at most 0.0002 mm of height.
 
 Script: `~/claude-scratch/2026-12-31/cpu/bench.sh`.
+
+## One block of the preconditioner for each part (2027-01-01)
+
+When a ring goes dry or wet, the device makes the blocks of the preconditioner again. Before, a block was
+a rigid group: the front foil and its two struts are one block of 204 rings in the POC. Now each part has
+its own block, and the device makes all of them side by side. Each block is made again when one ring of
+the craft goes dry or wet, because such a ring also changes the matrix of the parts beside it. A march
+step has at most 8 iterations of the solve (5 before). A captive case keeps its 5.
+
+| | One block for each rigid group | One block for each part |
+|---|---|---|
+| POC, blocks (rings) | 204, 80, 80 | 108, 48, 48, 48, 48, 32, 32 |
+| All blocks made, kernel, ms | 2.77 | 0.46 |
+| All blocks made, 2 times the rings along the chord of the aft units, ms | 2.75 | 0.46 |
+| All blocks made, 4 times these rings (1308 rings), ms | 44.9 | 10.8 |
+
+The time of one step, ms (RTX 5060 Ti, two runs each, the command of the trim held; before / now):
+
+| Flight | Usual step | Step with the blocks made | Longest step | Steps that ran again |
+|---|---|---|---|---|
+| POC, calm, 5 s | 1.79 / 1.80 | no such step | 1.82 / 1.84 | 0 / 0 |
+| POC, waves of 1.0 m, 5 s | 2.19 / 2.32 | 5.61 / 3.44 | (the first hull touch: 17) | 0 / 1 |
+| POC, crash, 4 s | 1.87 / 1.81 | 4.96 / 3.02 | 5.49 / 5.12 | 0 / 1 |
+| MiniPOC, calm, 5 s | 1.31 / 1.34 | no such step | 1.36 / 1.41 | 0 / 0 |
+| MiniPOC, waves of 0.3 m, 5 s | 1.70 / 1.80 | 3.00 / 2.51 | 4.99 / 2.82 | 1 / 0 |
+| MiniPOC, landing, 5 s | 1.55 / 1.60 | 2.64 / 2.14 | 4.13 / 2.39 | 2 / 0 |
+
+The height at the end is the same to 0.01 mm; in the landing of the MiniPOC it differs by 0.3 mm.
+
+**The cost.** The smaller blocks need about one iteration more, and in waves the solve goes on at the level
+of the fp32 rounding: 0.1 ms for a usual step. A stop at 2 or 4 times the tolerance gives back 0.05 ms at
+most: not kept.
+
+**The early band (trigger 3) helps less.** With more iterations the residual stays at the rounding level until
+the blocks are too old. In the test march that crosses the surface at 3 m/s, step 11 runs again, and the residual
+of step 10 is 4e-7.
+
+**Not kept** (on 200 recorded steps of the POC crash, or in flight):
+
+- at most 5 iterations with a block for each part: one step of the POC in waves ends outside the band (2.5e-5
+  against 1e-5);
+- only the block of the part with the changed ring: 5 steps of the POC crash and 11 of the MiniPOC in waves
+  run again;
+- the old blocks with 5 or 15 iterations: 41 and 15 misses in 199 steps;
+- a change of the inverse for the changed rows and columns only: 1 miss, and the same count of iterations;
+- one Newton-Schulz step of the old inverse in each step: 39 misses;
+- 4, 8 or 16 loads in flight for each thread in the elimination: 2.56, 4.60 and 5.28 ms against 2.75 ms for
+  the blocks of the rigid groups.
+
+Not measured: the laptop. Scripts: `~/claude-scratch/2027-01-01/precond/` (`record.py`, `study.py`, `bench.py`,
+`fly.py`, `fine.py`).
