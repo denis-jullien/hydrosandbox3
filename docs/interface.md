@@ -593,8 +593,10 @@ and `hs.write_params`).
 - `class CommandMessage(stamp_s: float, epoch: int, answers_step: int, names: tuple[str, ...], values: tuple[float, ...])`
 - `class Drive(*args, **kwargs)`
   - `property things: tuple[str, ...]`
+  - `property failures: Mapping[str, Mapping[str, str]]`
   - `def start(self, angles: Mapping[str, float], loads: Mapping[str, float]) -> DriveStep`
   - `def step(self, references: Mapping[str, float], loads: Mapping[str, float], dt_s: float) -> DriveStep`
+  - `def fail(self, name: str, mode: str) -> None`
   - `def close(self) -> None`
 - `class DriveFault(message: str, *, data: dict[str, object] | None = None)`
   - `property kind: str`
