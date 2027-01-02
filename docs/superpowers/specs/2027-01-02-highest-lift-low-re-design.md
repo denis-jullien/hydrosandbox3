@@ -1,6 +1,7 @@
 # Highest lift of the section tables below 9 million (design, 2027-01-02)
 
-Status: approved by Denis and built on 2027-01-02 (section 9). It changes ruling 3 of
+Status: approved by Denis and built on 2027-01-02 (section 9). **Section 10 changes the form of the
+correction** (approved by Denis on 2027-01-02). It changes ruling 3 of
 `2027-01-02-section-stall-correction-design.md` (below: "the first design").
 
 ## 1. Intent
@@ -162,3 +163,39 @@ tool. So it needs a value that the kept tables do not hold.
   MiniPOC loses control in a turn from 18 deg/s. With the first rule it does not below 22 deg/s.
 - Check 5: the POC step time was not measured. The change is in the build only.
 - Check 6: done. Each store needs one run of the table maker for the new record.
+
+## 10. The form of the correction: half in the angle, half in a bend (2027-01-02)
+
+**Why.** Sections 1 to 9 put all of the factor `m` in the angle. With the larger `m` at low Reynolds
+number, the stall then came 2.4 deg too early on the tests of other laboratories, and the MiniPOC lost
+control in a turn from 18 deg/s.
+
+**The rule.** `m` of section 3 does not change. It has two equal parts, `t = b = sqrt(m)`:
+
+    shifted(a0 + x) = cl(a0 + t x) / t
+    cl_new(a0 + x)  = shifted * (1 - (1 - 1/b) * shifted / top of shifted)
+
+- The highest lift is the same as in section 3.
+- The stall angle from zero lift is `t` times smaller, not `m` times.
+- The lift before the stall is smaller. The slope at zero lift stays.
+- The drag gets the shift `t`.
+
+**Measured lift curves** (19 curves, NACA 0012, 4412, 4415 and S809; error of the lift up to the stall,
+rms): all in the angle 0.080, now 0.060. At Re 0.5 to 1 million: 0.099 and 0.070. The page
+`docs/validation/highest_lift.md` has each group.
+
+**Stall angle, other laboratories:** mean error -2.4 deg before, -1.0 deg now.
+
+**Rulings, with the cost if wrong**
+
+1. **One half, and a bend that is linear in the lift.** No paper has them. They were selected with the same
+   curves that check them. Cost: the stall angle and the lift before the stall are not known better than
+   about 2 to 3 deg and 0.06.
+2. **The form holds at each Reynolds number, also at 9 million or more.** One rule, no step at 9 million. This
+   drops the goal "no change at 9 million or more": there the highest lift stays, and the curve changes.
+   At 6 and 9 million the error is 0.040, before 0.044. Cost: small changes of the POC.
+3. **The stall of symmetric sections gets later.** On the NACA 0012 and 0015 of `sheldahl1981` and
+   `piziali1994` the mean error of the stall angle goes up by about 1.3 deg. Cost: a strut stalls too late.
+
+**Gap.** At Re 0.5 to 1 million the measured slope at zero lift is 10 to 20 % below that of the tool. No
+rule here corrects the slope.

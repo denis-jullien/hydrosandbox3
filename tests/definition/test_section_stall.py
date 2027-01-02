@@ -78,9 +78,26 @@ def test_the_correction_gives_the_highest_lift_of_the_rule_and_keeps_the_slope()
     assert goal < 1.8
     assert new.max() == pytest.approx(goal, rel=2e-3)   # the grid of the incidence
     assert new.min() == pytest.approx(-goal, rel=2e-3)  # a section with no camber: two equal sides
-    small = np.abs(ALPHA) <= np.radians(2.0)
-    assert np.allclose(new[0, 0, small], raw[0, 0, small], atol=2e-3)
-    assert ALPHA[new[0, 0].argmax()] < ALPHA[raw[0, 0].argmax()]
+    small = np.abs(ALPHA) <= np.radians(0.5)
+    assert np.allclose(new[0, 0, small], raw[0, 0, small], atol=1e-3)
+
+
+def test_half_of_the_correction_is_in_the_angle_and_half_bends_the_curve():
+    """`m = t b` with `t = sqrt(m)`: the stall comes at `1 / t` of its angle from zero lift, and the
+    lift loses a part that grows with the lift, to `1 - 1 / b` at the top."""
+    shape = stall_shape(hs.Airfoil.naca4("0012", n=201))
+    raw = _curve()[None, None]
+    half = np.sqrt(raw.max() / highest_lift(shape, 9e6))
+    new = corrected_sweeps(raw, DRAG, ALPHA, RE, np.zeros(1), shape, _ends(raw))[0][0, 0]
+    assert half > 1.05
+    assert ALPHA[new.argmax()] == pytest.approx(ALPHA[raw.argmax()] / half, abs=ALPHA[1] - ALPHA[0])
+    x = np.radians(np.array([-8.0, -4.0, 3.0, 6.0, 9.0]))
+    shifted = np.interp(half * x, ALPHA, raw[0, 0]) / half
+    part = np.abs(shifted) / (raw.max() / half)
+    assert np.interp(x, ALPHA, new) == pytest.approx(
+        shifted * (1.0 - (1.0 - 1.0 / half) * part), abs=3e-3)
+    rising = new[(ALPHA >= 0.0) & (ALPHA <= ALPHA[new.argmax()])]
+    assert (np.diff(rising) > 0.0).all()
 
 
 def test_the_correction_never_raises_the_lift():
@@ -118,7 +135,7 @@ def test_past_the_end_of_the_table_the_lift_is_held():
     new = corrected_sweeps(raw, DRAG, ALPHA, RE, np.zeros(1), shape, _ends(raw))[0][0, 0]
     top = new.max()
     assert top == pytest.approx(highest_lift(shape, 9e6), rel=1e-9)
-    assert np.allclose(new[ALPHA > np.radians(17.0)], top)
+    assert np.allclose(new[ALPHA > np.radians(18.5)], top)
 
 
 def test_each_flap_angle_has_the_scale_of_flap_0():
@@ -141,14 +158,15 @@ def test_the_table_given_is_not_changed():
 
 
 def test_the_drag_gets_the_shift_of_the_lift():
-    """`cd_new(a0 + x) = cd(a0 + m x)` with the `m` of the lift: the same state of the flow."""
+    """`cd_new(a0 + x) = cd(a0 + t x)` with the angle part `t` of the lift: the same state of the
+    flow."""
     shape = stall_shape(hs.Airfoil.naca4("0012", n=201))
     raw = _curve()[None, None]
-    m = raw.max() / highest_lift(shape, 9e6)
+    t = np.sqrt(raw.max() / highest_lift(shape, 9e6))
     _, drag = corrected_sweeps(raw, DRAG, ALPHA, RE, np.zeros(1), shape, _ends(raw))
     x = np.radians(np.array([-9.0, -4.0, 0.0, 4.0, 9.0]))
-    assert m > 1.0
-    assert np.interp(x, ALPHA, drag[0, 0]) == pytest.approx(0.01 + (m * x) ** 2, rel=2e-3)
+    assert t > 1.0
+    assert np.interp(x, ALPHA, drag[0, 0]) == pytest.approx(0.01 + (t * x) ** 2, rel=2e-3)
 
 
 def _past(cl, cd, alpha=ALPHA, flap=0.0, chord=0.0):

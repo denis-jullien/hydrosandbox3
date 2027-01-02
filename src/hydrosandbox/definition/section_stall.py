@@ -16,19 +16,27 @@ the section is smooth and the flow is slow. Each chart is held at its ends:
 - a Reynolds number below 3 million or above 25 million. The correction does not read it below 9
   million (next paragraph).
 
-**Correction** (`corrected_sweeps`): the curve of the table is made smaller about its zero-lift
-angle `a0`: `cl_new(a0 + x) = cl(a0 + m x) / m`, with `m = cl_max of the table / cl_max of eq. 8.3`
-and `m >= 1`. **Below a Reynolds number of 9 million `m` is that of 9 million** (`HOLD_RE`, design
-`docs/superpowers/specs/2027-01-02-highest-lift-low-re-design.md`): the tool is too high by nearly
-the same factor at each Reynolds number from 0.7 to 9 million (`loftin1949`, 11 sections). This is
-our own rule, no paper has it.
+**Correction** (`corrected_sweeps`): the curve of the table is brought down about its zero-lift
+angle `a0` by the factor `m = cl_max of the table / cl_max of eq. 8.3`, `m >= 1`, in two equal parts
+`t = m^TURN_SHARE` and `b = m / t`:
 
-So the slope at zero lift stays, the highest lift at 9 million or more is that of eq. 8.3, and the
-stall comes at an angle from zero lift that is `m` times smaller. This is the same as to scale the
-angle of the separation curve `f(x)` of `cl = a x ((1 + sqrt f) / 2)^2` (`boutet2020` eq. 2.32) by
-`m`: the slope and the function of `f` cancel. `hosangadi2015` eq. 11 scales the angle of a
-separation curve in this way, from the start of separation and for swept wings. To start at zero
-lift is a choice (design, ruling 5). The drag gets the same shift.
+    shifted(a0 + x) = cl(a0 + t x) / t
+    cl_new(a0 + x)  = shifted * (1 - (1 - 1 / b) * shifted / top of shifted)
+
+The first part brings the stall to an angle from zero lift that is `t` times smaller. The second
+part bends the curve over: the loss grows with the lift, to `1 - 1 / b` at the top. So the slope at
+zero lift stays, and the highest lift at 9 million or more is that of eq. 8.3. **Below a Reynolds
+number of 9 million `m` is that of 9 million** (`HOLD_RE`, design
+`docs/superpowers/specs/2027-01-02-highest-lift-low-re-design.md`): the tool is too high by nearly
+the same factor at each Reynolds number from 0.7 to 9 million (`loftin1949`, 11 sections).
+
+No paper has the factor below 9 million, the two parts or the form of the bend. They are our own
+rules, from the comparison with measured lift curves (the same design, section 10;
+`docs/validation/highest_lift.md`). The first part alone is the same as to scale the angle of the
+separation curve `f(x)` of `cl = a x ((1 + sqrt f) / 2)^2` (`boutet2020` eq. 2.32): the slope and
+the function of `f` cancel. `hosangadi2015` eq. 11 scales the angle of a separation curve in this
+way, from the start of separation and for swept wings. To start at zero lift is a choice (first
+design, ruling 5). The drag gets the shift of the first part.
 
 **Past stall** (`past_stall`, design
 `docs/superpowers/specs/2027-01-02-past-stall-tables-design.md`): the lift and the drag of a table
@@ -49,13 +57,18 @@ from numpy.typing import NDArray
 
 from hydrosandbox.definition.airfoil import Airfoil
 
-STALL_RULE_VERSION: Final = 4
+STALL_RULE_VERSION: Final = 5
 """The version of the rules of this module, a number raised by hand when a change can change a
 corrected table. It is in the viscous id of a solve that reads corrected tables."""
 
 HOLD_RE: Final = 9.0e6
 """Below this Reynolds number the scale `m` of the correction is that of this Reynolds number: the
 base of the charts (`BASE`)."""
+
+TURN_SHARE: Final = 0.5
+"""The part of the correction that goes into the angle, as a power of the scale `m`; the rest bends
+the curve over. Our own choice, from measured lift curves: 1 gives the stall of cambered sections
+too early and too much lift before it, 0 gives the stall too late."""
 
 CORRECTED_TOOL: Final = "scripts/make_tables.py"
 """The start of the tool text of a table that is corrected: a table of our maker. A table from a
@@ -249,7 +262,7 @@ def corrected_sweeps(
     tool at `HOLD_RE` and flap 0. A side that is not above eq. 8.3 stays as it is. Past the end of
     the sweep the values of the end are held.
 
-    The drag gets the shift of the lift, `cd_new(a0 + x) = cd(a0 + m x)`: the flow separates at a
+    The drag gets the shift of the lift, `cd_new(a0 + x) = cd(a0 + t x)`: the flow separates at a
     smaller incidence and its drag comes with it (no source; the past-stall design, section 2)."""
     lift, drag = np.array(cl, dtype=np.float64), np.array(cd, dtype=np.float64)
     f1 = int(np.clip(np.searchsorted(flap_rad, 0.0), 0, flap_rad.size - 1))
@@ -266,10 +279,16 @@ def corrected_sweeps(
             sweep = cl[f, r]
             zero = _zero_lift(alpha_rad, sweep)
             x = alpha_rad - zero
-            for side, scale in ((x > 0.0, up), (x < 0.0, down)):
-                if scale > 1.0:
-                    at = zero + scale * x[side]
-                    lift[f, r, side] = np.interp(at, alpha_rad, sweep) / scale
+            for sign, scale in ((1.0, up), (-1.0, down)):
+                side = sign * x > 0.0
+                if scale > 1.0 and side.any():
+                    turn = scale**TURN_SHARE
+                    bend = scale / turn
+                    at = zero + turn * x[side]
+                    shifted = np.interp(at, alpha_rad, sweep) / turn
+                    top = (sign * sweep[side]).max() / turn
+                    part = np.clip(sign * shifted / top, 0.0, 1.0) if top > 0.0 else 0.0
+                    lift[f, r, side] = shifted * (1.0 - (1.0 - 1.0 / bend) * part)
                     drag[f, r, side] = np.interp(at, alpha_rad, cd[f, r])
     return lift, drag
 

@@ -7,7 +7,8 @@ the pixi environment `tables`, in about a minute:
 
 For each test it makes the sweep of the table maker (`make_tables.aero`, flap 0) at the Reynolds
 number of the test and corrects it (`section_stall.corrected_sweeps`). "Before" is the rule before
-2027-01-02: the scale of each Reynolds number, with the chart of eq. 8.3 held below 3 million.
+2027-01-02: the scale of each Reynolds number, with the chart of eq. 8.3 held below 3 million, and
+all of it in the angle (`shifted`). The measured lift curves are in `scripts/lift_curves.py`.
 
 The measured values were read by eye from plots: about 0.01 on the lift of `loftin1949`, 0.02 on
 the others, 1 deg on the angle."""
@@ -31,6 +32,7 @@ from hydrosandbox.definition.section_table import (
     TABLE_N_CRIT,
     TABLE_TRIP,
 )
+from scripts.lift_curves import CURVES
 from scripts.make_tables import aero
 
 PAGE = Path(__file__).resolve().parents[1] / "docs" / "validation" / "highest_lift.md"
@@ -132,19 +134,56 @@ def sweep(name: str, re: float, xtr: float) -> np.ndarray:
     return aero(airfoil(name), None, 0.0, re, xtr, TABLE_N_CRIT)["CL"]
 
 
+def zero_lift(alpha: np.ndarray, cl: np.ndarray) -> float:
+    """The zero-lift angle of a curve: of the line through its points of a lift below 0.5."""
+    small = np.abs(cl) < 0.5
+    slope, offset = np.polyfit(alpha[small], cl[small], 1)
+    return float(-offset / slope)
+
+
+def shifted(cl: np.ndarray, scale: float) -> np.ndarray:
+    """The positive lift with all of the scale in the angle: `cl(a0 + m x) / m`."""
+    zero = zero_lift(TABLE_ALPHA_DEG, cl)
+    x = TABLE_ALPHA_DEG - zero
+    return np.where(x > 0.0, np.interp(zero + scale * x, TABLE_ALPHA_DEG, cl) / scale, cl)
+
+
+def now(name: str, re: float, xtr: float) -> np.ndarray:
+    """The sweep as the simulator corrects it."""
+    cl, at_hold = sweep(name, re, xtr), sweep(name, HOLD_RE, xtr)
+    return corrected_sweeps(
+        cl[None, None], np.zeros((1, 1, cl.size)), np.radians(TABLE_ALPHA_DEG), np.array([re]),
+        np.zeros(1), stall_shape(airfoil(name)),
+        (float(at_hold.max()), float(at_hold.min())))[0][0, 0]
+
+
 def three_peaks(name: str, re: float, xtr: float) -> np.ndarray:
     """`(3, 2)`: the highest lift and its incidence (deg) of the table, before and now."""
-    shape, alpha, cl = stall_shape(airfoil(name)), np.radians(TABLE_ALPHA_DEG), sweep(name, re, xtr)
-    at_hold = sweep(name, HOLD_RE, xtr)
-    # The scale before: that of this Reynolds number, as the ends of a sweep at 9 million.
-    high = highest_lift(shape, HOLD_RE) / highest_lift(shape, re)
-    low = highest_lift(shape.turned_over(), HOLD_RE) / highest_lift(shape.turned_over(), re)
-    rows = [cl]
-    for ends in ((cl.max() * high, cl.min() * low), (at_hold.max(), at_hold.min())):
-        rows.append(corrected_sweeps(cl[None, None], np.zeros((1, 1, cl.size)), alpha,
-                                     np.array([re]), np.zeros(1), shape,
-                                     (float(ends[0]), float(ends[1])))[0][0, 0])
-    return np.array([[row.max(), TABLE_ALPHA_DEG[row.argmax()]] for row in rows])
+    cl = sweep(name, re, xtr)
+    before = shifted(cl, max(1.0, cl.max() / highest_lift(stall_shape(airfoil(name)), re)))
+    return np.array([[row.max(), TABLE_ALPHA_DEG[row.argmax()]]
+                     for row in (cl, before, now(name, re, xtr))])
+
+
+def curve_errors(name: str, re: float, points: tuple[tuple[float, float], ...]) -> np.ndarray:
+    """`(N, 3)`: the error of the lift of the table, of the scale of `HOLD_RE` with all of it in the
+    angle, and of the rule now, at each measured point from 30 % of the stall angle to the stall.
+    The angles are from zero lift, so an offset of the measured angle does not count."""
+    alpha, lift = np.array(points).T
+    x = alpha - zero_lift(alpha, lift)
+    top = int(lift.argmax())
+    use = (x > 0.3 * x[top]) & (np.arange(x.size) <= top)
+    cl, at = sweep(name, re * 1e6, FREE), max(re * 1e6, HOLD_RE)
+    scale = max(1.0, sweep(name, at, FREE).max() / highest_lift(stall_shape(airfoil(name)), at))
+    own = TABLE_ALPHA_DEG - zero_lift(TABLE_ALPHA_DEG, cl)
+    return np.stack([np.interp(x[use], own, row) - lift[use]
+                     for row in (cl, shifted(cl, scale), now(name, re * 1e6, FREE))], axis=1)
+
+
+def curve_row(name: str, errors: list[np.ndarray]) -> str:
+    """One row: the count of the curves, then rms and mean of the error of each of the three."""
+    cells = (f"{np.sqrt((e**2).mean()):.3f} / {e.mean():+.3f}" for e in np.concatenate(errors).T)
+    return f"| {name} | {len(errors)} | " + " | ".join(cells) + " |"
 
 
 def summary(name: str, ratio: np.ndarray) -> str:
@@ -163,6 +202,11 @@ def page() -> str:
     other = peaks[:, :, 0] / np.array([top for _, _, top, *_ in OTHERS])[:, None]
     angle = np.array([np.nan if a is None else a for _, _, _, a, *_ in OTHERS])
     late = peaks[:, :, 1] - angle[:, None]
+    curves = [(name, re, curve_errors(name, re, points)) for name, re, _, points in CURVES]
+    groups = (("Re 0.5 to 1 million", lambda n, re: re <= 1.0 and n != "S809"),
+              ("Re 3 million", lambda n, re: re == 3.0),
+              ("Re 6 and 9 million", lambda n, re: re > 5.0),
+              ("S809, Re 1 million", lambda n, re: n == "S809"), ("All", lambda n, re: True))
     bands = (("0.7 to 1", 0.6, 1.1), ("1.5 to 2", 1.4, 2.1), ("3", 2.5, 3.1), ("6 to 9", 5.0, 10.0))
     return "\n".join([
         "# The highest lift of the section tables against tests", "",
@@ -170,7 +214,8 @@ def page() -> str:
         "`docs/superpowers/specs/2027-01-02-highest-lift-low-re-design.md`.", "",
         "- Table: the sweep of the table maker (NeuralFoil), as made.",
         "- Before: corrected at each Reynolds number, with the chart held below 3 million.",
-        "- Now: below 9 million, the scale of 9 million.", "",
+        "- Now: below 9 million, the scale of 9 million; half of it in the angle, half in a",
+        "  bend.", "",
         "The measured values were read by eye from plots. The point 9 million was selected with",
         "these same tests, so they are not fully independent.", "",
         "## Highest lift, computed / measured (mean / rms of the error)", "",
@@ -183,6 +228,12 @@ def page() -> str:
         "| Mean, deg | " + " | ".join(f"{v:+.1f}" for v in np.nanmean(late, axis=0)) + " |",
         "| Rms, deg | " + " | ".join(f"{v:.1f}" for v in np.sqrt(np.nanmean(late**2, axis=0)))
         + " |", "",
+        "## The lift up to the stall, computed less measured (rms / mean of the error)", "",
+        "Measured curves of `scripts/lift_curves.py`; the angles are from zero lift. \"All in the",
+        "angle\": the same scale as now, with no bend. The two halves were selected with these",
+        "curves.",
+        "", "| Curves | Count | Table | All in the angle | Now |", "|---|---|---|---|---|",
+        *(curve_row(word, [e for n, re, e in curves if keep(n, re)]) for word, keep in groups), "",
         "## Other laboratories, each test", "",
         "| Section | Re, million | Source | Measured | Table | Before | Now |",
         "|---|---|---|---|---|---|---|",
