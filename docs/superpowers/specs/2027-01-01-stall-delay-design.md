@@ -209,6 +209,16 @@ Reynolds number of 1.5 million, the nearest to our small foils. Times are in hal
 - Rise and fall are those of `|x'|`. The paper uses the sign of the pitch rate. A foil in waves changes its incidence
   with no pitch, so the paper's rule cannot tell rise from fall there. In the trial this choice is better on the way down.
 - The stalled state ends when the way down and the steady curve give the same separation (2 %).
+- The raise and the return offset go to 0 when `|x'|` changes by less than `0.1 r0` rad in a half chord. So a
+  strip at a constant incidence has the lift of its table, also in a steady turn, and a settled march agrees
+  with the trim. Cost if wrong: a very slow rise or fall has too little delay.
+- The attached line `a x` stops at 30 deg. So a strip that goes to 60 deg in one step (a crash landing) has no
+  lift of a line to 60 deg.
+- A dry strip starts again as a steady strip.
+- The hinge moment of a flap has no stall delay. A search of the corpus (2027-01-02) found theory and tests of
+  the hinge moment with a moving flap in attached flow (`hariharan1996`, `liu2008`), and steady hinge moments
+  past stall on an S809 aileron (`ramsay1996`, -6 to 30 deg). It found no hinge moment in dynamic stall. The
+  steady table past stall is not yet compared with `ramsay1996`. Cost if wrong: fast flap loads past stall.
 - Left out with no loss in the trial: the vortex lift (eq. 39) and the light-stall term `P` (eq. 16).
 
 **Result of the trial**: rms error of the lift coefficient, angle up / down, and mean error of the highest lift

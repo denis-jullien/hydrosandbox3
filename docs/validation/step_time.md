@@ -1199,3 +1199,17 @@ of step 10 is 4e-7.
 
 Not measured: the laptop. Scripts: `~/claude-scratch/2027-01-01/precond/` (`record.py`, `study.py`, `bench.py`,
 `fly.py`, `fine.py`).
+
+## The stall delay of each strip (2027-01-02)
+
+One plant step in ms (`bench.py`, alone on the machine, main and branch one after the other, with the
+kept section tables):
+
+| Case | main, median / 99 % | Branch, median / 99 % |
+|---|---|---|
+| POC, calm | 2.369 / 2.427 | 2.379 / 2.407 |
+| POC, 1 m sea, 4.5 s | 2.913 / 3.148 | 2.836 / 3.012 |
+| MiniPOC, calm | 1.450 / 1.497 | 1.462 / 1.500 |
+| MiniPOC, 1 m sea, 4.5 s | 1.809 / 1.923 | 1.807 / 1.927 |
+
+The delay has no cost that this test can show: the state moves one time in a step, in one more kernel.

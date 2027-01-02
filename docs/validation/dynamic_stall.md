@@ -85,9 +85,39 @@ Misses of the lag model that stay:
 - At nu 0.04 the lift falls about 1 to 2 deg too early in deep stall.
 - No single set is best: M 0.29 is better at 13 deg on the way down, M 0.11 at 15 deg inboard.
 
+### The delay that is built (2027-01-02)
+
+The simulator now has the delay in the lift and the drag of each strip, with no setting
+(`solver/stall_delay.py`; the equations, the constants and the own choices are in section 8 of
+`docs/superpowers/specs/2027-01-01-stall-delay-design.md`). It follows one paper, `dossantos2021a`. The
+trial above used the full time `T_a` for the lag of the raised stall angle. Eq. 8 of the paper gives
+about a quarter of it.
+
+The same measured data, with the reference engine as it is built (up / down, and the highest lift):
+
+| Case | Group | no delay | built |
+|---|---|---|---|
+| 13 +- 4 deg | 2-D | 0.274 / 0.275, -0.12 | 0.059 / 0.091, +0.05 |
+| 13 +- 4 deg | wing, 25 and 47.5 % | 0.171 / 0.157, -0.14 | 0.032 / 0.096, +0.03 |
+| 13 +- 4 deg | wing, 80 and 90 % | 0.041 / 0.051, -0.07 | 0.031 / 0.060, -0.02 |
+| 15 +- 4 deg | 2-D | 0.421 / 0.323, -0.26 | 0.087 / 0.052, -0.02 |
+| 15 +- 4 deg | wing, 25 and 47.5 % | 0.338 / 0.195, -0.22 | 0.073 / 0.047, +0.04 |
+| 15 +- 4 deg | wing, 80 and 90 % | 0.068 / 0.069, -0.12 | 0.037 / 0.075, -0.02 |
+| Rudder in the tank, +- 25 deg | measured section, mean of 4 rates | 0.081 / 0.150, -0.20 | 0.059 / 0.084, +0.09 |
+| Rudder in the tank, +- 25 deg | section table of our maker, the same | 0.049 / 0.141, -0.12 | 0.049 / 0.101, +0.05 |
+
+- The largest residual of the coupling on the rudder goes from 0.18 to 0.01: no jump from step to step.
+- The highest lift of the rudder is 0.08 to 0.10 too high at the slowest pitch and 0.14 to 0.17 at the
+  fastest.
+- At 80 and 90 % of the span the way down is a little worse than with no delay.
+- These data chose between forms of the model (the vortex lift and the term `P` are left out), so they are
+  no longer a blind test. No constant was changed to fit them.
+
 ## Not shown
 
 - Water, our sections, a flap, a free surface, ventilation or cavitation with this model.
+- A foil in waves with no pitch (plunge) past stall: the stall angle is not raised then. `halfman1951` and
+  `leishman2006` do not agree on this case.
 - Drag and pitching moment in dynamic stall. The constants are for NACA 0012 in air.
 - How often a foil of our boats goes past stall, and the cost on the GPU: measured in
   `docs/superpowers/specs/2027-01-01-stall-delay-design.md`, section 2.

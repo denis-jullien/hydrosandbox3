@@ -461,7 +461,8 @@ stage 5 on both engines:
   better (`godo2023` §3.1). The transition setting is stated with each result.
 - **Other drag terms:** spray, junction and strut wave drag (`walree1999` eq. 2.111–2.115); pod
   drag 0.075 on frontal area (`walree1999` eq. 2.117).
-- **Not used:** a 3-D boundary-layer coupling. **Not in scope:** dynamic stall.
+- **Not used:** a 3-D boundary-layer coupling. Dynamic stall was not in scope here; since
+  2027-01-02 each strip has a stall delay (`2027-01-01-stall-delay-design.md`, section 8).
 - **Limits:** no validity past stall. The 12 to 40 % drag deficit of `patterson2022` is for the
   total drag of one T-foil at a Reynolds number of 5.5·10⁵.
 

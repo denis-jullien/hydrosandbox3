@@ -677,13 +677,13 @@ def test_a_settled_march_past_stall_has_the_correction_of_the_captive_case(deg):
 
 
 def _pitching(lay, settings, rate_sign, steps=110):
-    """The lift coefficient of the middle strip and the state, for a pitch from 0 to 15 deg."""
+    """The lift coefficient of the middle strip and the state, for a pitch from 0 to 12 deg."""
     state, got, mid = FlowState.start(lay), [], _middle(lay)
     rate = 0.004 * 2.0 * SPEED / CHORD  # a reduced pitch rate of 0.004
     for i in range(steps):
-        alpha = rate_sign * min(rate * i * settings.dt_s, math.radians(15.0))
+        alpha = rate_sign * min(rate * i * settings.dt_s, math.radians(12.0))
         nu = _nu(alpha)
-        nu[4] = rate_sign * rate if abs(alpha) < math.radians(15.0) else 0.0
+        nu[4] = rate_sign * rate if abs(alpha) < math.radians(12.0) else 0.0
         out = step(lay, settings, state, StepInput(nu, {}))
         assert isinstance(out, StepOutput)
         got.append(lattice_cl(out.gamma[lay.te_ring], np.full(len(lay.te_ring), SPEED),
