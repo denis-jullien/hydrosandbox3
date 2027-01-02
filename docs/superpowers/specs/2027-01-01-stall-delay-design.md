@@ -3,7 +3,8 @@
 Status: approved by Denis on 2027-01-01 with one change: all craft, not the POC only ("so we don't miss
 cases"). On 2027-01-02 Denis also let the default change: `Solve.lift` is now `"coupled"`. His rule: the
 default physics is the most general case that works, so that nobody has to choose the physics. Stage 1 is
-built; section 7 has the results. Stage 2 (the delay) is not built.
+built; section 7 has the results. Stage 2 (the delay): Denis approved the
+build on 2027-01-02; section 8 has its form and replaces section 5.
 
 ## 1. Intent
 
@@ -178,3 +179,57 @@ likely reason is the stall at low speed; it is not measured. All three boats hav
 start from rest or in the landing: there the lift is not validated and has no delay (stage 2).
 
 Not checked: the laptop, and the controllers with a new tuning (no control work).
+
+## 8. Stage 2, the form that is built (2027-01-02)
+
+A new corpus search and a second trial came before the build. The trial is outside the repository
+(`~/claude-scratch/2027-01-02/delay2/`), with the reference solver of main 69331552.
+
+**Error found in the first trial.** `dossantos2021a` eq. 8 gives the raised stall angle a lag of `T_a / (4 - 3 R'^2)`, about
+a quarter of `T_a`. The first trial used the full `T_a`. It also used 1.7 half chords for the lag of the angle from
+another paper, where eq. 5 and 12 use `T_a`.
+
+**The equations**, all from `dossantos2021a`, with the constants of its NACA 0012 at Mach 0.110 (Table A.3). That test has a
+Reynolds number of 1.5 million, the nearest to our small foils. Times are in half chords travelled, `ds = 2 V dt / c`.
+
+- `x` is the incidence of the strip from its zero-lift angle. `x'` is `x` with a lag `T_a = 4` (eq. 5).
+- `R = min(|r| / r0, 1)`, `r` = pitch rate x chord / (2 V), `r0 = 0.010`. `R'` is `R` with the lag `3 T_a` (eq. 7). `R_t` is `R`
+  with the lag `T_a / (4 - 3 R'^2)` (eq. 8).
+- The strip is stalled when `|x'|` is more than the steady stall angle plus `3.7 deg x R_t` (`3.7 deg` when `|r| >= r0`; eq. 9).
+- The separation target is the steady separation of the section at `|x'| - 3.7 deg x R_t` while `|x'|` rises, and at
+  `|x'| + 2 deg + 1.5 deg x |r| / r0` while it falls after stall (eq. 12 and 17).
+- The separation `f` follows its target with the lag `T_f = 3`, and after stall while `|x'|` falls `3 (1 + R'^(-1/4) - R^(1/4))`
+  (eq. 27 and 30).
+- Lift: `cl = f a x + (1 - f) cl_s(x)`. The steady `f` and the separated lift `cl_s` come from our own section curve
+  (`hansen2004` eq. 15 to 22), so a steady strip has the lift of the table.
+- Drag: the table, plus the term of the separation lag of `hansen2004` eq. 26 and 27. Its induced term is left out: the lattice has it.
+- The lattice has the shed wake, so the model has no other lag of attached flow (`li2026a`, `wendler2016`).
+
+**Own choices, no source**
+- Rise and fall are those of `|x'|`. The paper uses the sign of the pitch rate. A foil in waves changes its incidence
+  with no pitch, so the paper's rule cannot tell rise from fall there. In the trial this choice is better on the way down.
+- The stalled state ends when the way down and the steady curve give the same separation (2 %).
+- Left out with no loss in the trial: the vortex lift (eq. 39) and the light-stall term `P` (eq. 16).
+
+**Result of the trial**: rms error of the lift coefficient, angle up / down, and mean error of the highest lift
+
+| Test | No delay | First trial, M 0.11 | This form, with vortex and `P` | No vortex |
+|---|---|---|---|---|
+| Wing 13 +- 4 deg, 2-D | 0.274 / 0.275, -0.12 | 0.055 / 0.116, +0.05 | 0.060 / 0.099, +0.05 | 0.060 / 0.099, +0.05 |
+| Wing 13 +- 4 deg, 25 and 47 % | 0.171 / 0.157, -0.14 | 0.030 / 0.168, +0.03 | 0.037 / 0.104, +0.03 | 0.037 / 0.105, +0.03 |
+| Wing 13 +- 4 deg, 80 and 90 % | 0.041 / 0.051, -0.07 | 0.031 / 0.090, -0.02 | 0.032 / 0.061, -0.02 | 0.032 / 0.061, -0.02 |
+| Wing 15 +- 4 deg, 2-D | 0.421 / 0.323, -0.26 | 0.069 / 0.071, -0.01 | 0.091 / 0.052, -0.02 | 0.091 / 0.052, -0.02 |
+| Wing 15 +- 4 deg, 25 and 47 % | 0.338 / 0.195, -0.22 | 0.058 / 0.062, +0.04 | 0.079 / 0.046, +0.04 | 0.079 / 0.045, +0.04 |
+| Wing 15 +- 4 deg, 80 and 90 % | 0.068 / 0.069, -0.12 | 0.034 / 0.120, -0.02 | 0.039 / 0.091, -0.02 | 0.039 / 0.076, -0.02 |
+| Rudder, measured section | 0.081 / 0.150, -0.20 | 0.058 / 0.097, +0.07 | 0.058 / 0.082, +0.09 | 0.058 / 0.080, +0.09 |
+| Rudder, section table of our maker | 0.049 / 0.141, -0.12 | 0.044 / 0.099, +0.03 | 0.049 / 0.102, +0.05 | 0.049 / 0.101, +0.05 |
+
+The form was fixed before these runs; the two parts were taken out after them. With no delay the lift also jumps from step to step:
+largest residual 0.17 on the rudder, and 0.01 with the delay.
+
+**What is not good**
+- The highest lift of the rudder is 0.08 too high at the slowest pitch and 0.14 too high at the fastest.
+- At 80 and 90 % of the span the way down is a little worse than with no delay.
+- The constants are of one symmetric section in air. No paper gives them for a hydrofoil section.
+- With no pitch rate (waves) the stall angle is not raised. `halfman1951` and `leishman2006` do not agree on this case. Cost if
+  wrong: a foil in waves stalls too early, so the lift is too low for a moment.
