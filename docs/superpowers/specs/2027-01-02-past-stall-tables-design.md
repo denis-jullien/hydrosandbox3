@@ -1,6 +1,7 @@
 # Lift and drag past stall (short design, 2027-01-02)
 
-Status: proposed. Not approved, not built.
+Status: approved by Denis on 2027-01-02, with one change that he asked for: the drag is read by the
+incidence everywhere, not only past stall. Not built yet.
 
 ## 1. Why
 
@@ -35,8 +36,12 @@ POC main section, flap 0, Re 3 million, drag coefficient:
 3. **Between stall and 20 deg: a straight line** in lift and in drag. A choice, no source.
 4. The negative side is the same with the signs turned.
 
-So past stall the drag must be read by the incidence, not by the lift. Part B of the coupled mode
-already has the incidence of each strip (`alpha_e`).
+**The read.** At the load of the tables, each section gets one lift curve and one drag curve over the full
+range of the incidence. In `lift="coupled"` the two engines read both at the incidence of the strip
+(`alpha_e` of part B), below and past stall. There is no switch between two reads. Why: past stall one
+lift occurs at two incidences with very different drag, so the lift cannot tell which one applies.
+
+`lift="factors"` has no such incidence. It keeps the read by the lift, and its frozen values do not change.
 
 ## 3. First check: NACA 0015, tripped, Re 2 million (`piziali1994` figure 17, read by eye, +-0.01 in drag)
 
@@ -67,7 +72,8 @@ fitted to it.
 ## 5. Checks before a merge
 
 1. Section 3 again with the built code, and a second measured section if the corpus has one.
-2. Trims of the boats: a change is expected only where a foil is near stall.
+2. Trims of the boats. The lift and the incidence of a strip do not agree exactly after two passes, so a small
+   change of drag in normal flight is possible. Measure it.
 3. POC step time in 1 m waves below 12.5 ms at 99 %.
 4. The 45 failure flights with `mpc`, the landings and the turn with a yaw driven to its end.
 5. Reference and GPU engine agree. Whole test tier one time.
