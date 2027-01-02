@@ -1,7 +1,8 @@
 # Lift and drag past stall (short design, 2027-01-02)
 
 Status: approved by Denis on 2027-01-02, with one change that he asked for: the drag is read by the
-incidence everywhere, not only past stall. Not built yet.
+incidence everywhere, not only past stall. Built. Section 7 (2027-01-02, approved by Denis the same day)
+replaces points 2 and 3 of section 2 and adds the flap.
 
 ## 1. Why
 
@@ -54,6 +55,9 @@ lift occurs at two incidences with very different drag, so the lift cannot tell 
 | 20 deg | 0.75 / 1.13 / 0.76 | 0.230 / 0.014 / 0.331 |
 | rms error, 14 to 20 deg | 0.30 now, 0.10 rule | 0.139 now, 0.067 rule |
 
+**Correction (after the build):** this table used the measured highest lift, 1.16. The built rule gives 1.30 for this
+section, so its errors are larger: `docs/validation/dynamic_stall.md`.
+
 This is not a blind test: the plot was seen before the line between stall and 20 deg was chosen. No number was
 fitted to it.
 
@@ -81,3 +85,33 @@ fitted to it.
 ## 6. Then
 
 The stall delay (`2027-01-01-stall-delay-design.md`, stage 2) acts on these steady curves. So this step is first.
+
+## 7. The second form of the rule (approved by Denis, 2027-01-02)
+
+More measured sections showed two faults of section 2: the end of the line at 20 deg does not follow the stall
+angle of the section, and in separated flow the incidence of the chord counts, not the incidence from zero lift.
+
+1. **Full separation is at 1.4 times the stall incidence**, the two from zero lift (`SEPARATED_AT`). The
+   line goes from stall to there, and is at least 5 deg long. **Our own fit, no published source:** 1.40 on the
+   NACA 0009, 1.36 on the 0015, 1.43 on the 4412, 1.46 on the 4418.
+2. **The fits of `leishman2006` read the incidence of the chord.**
+3. **Flap, drag:** the chord line from the nose to the trailing edge, turned by the flap:
+   `turn = atan2(E sin d, 1 - E + E cos d)`, with `E` the chord of the flap and `d` its angle.
+4. **Flap, lift:** `5.1 sin(turn) cos 2(alpha - 38.8 deg)` is added. **Our own fit to one section:** the sealed
+   flap of 36 % chord on the S809 (Ramsay, Janiszewska and Gregorek, NREL, July 1996, appendix B; not in the corpus). The size is from
+   flap angles to 20 deg, the phase from -45 deg. The turned chord alone gives about half of the
+   measured lift of the flap. An angle shift of any size has the wrong sign past 45 deg.
+
+Choices with no source: the least length of 5 deg, `sin(turn)` as the scale for another flap chord, and the same flap term for
+each section. Cost if wrong: a stalled flap has too much or too little control.
+
+**What the flap term misses** (rms of the change of lift against flap 0, incidence above 20 deg, flap to 20 deg): 0.05 on
+the sealed flap (fitted), 0.06 on the flap with a gap (not fitted), 0.17 on the spoiler flap (not fitted; its nose goes into
+the flow). At -45 deg the size is too large: 3.2 fits there. The boats use -9 to +20 deg.
+
+**Results of the checks of section 5** (details in `docs/validation/dynamic_stall.md`): trims within 0.5 % in propeller speed; POC step
+in 1 m waves median 3.29 -> 3.40 ms, 99 % below 5.6 ms (limit 12.5 ms); 45 failure flights, none ends early, largest
+change 0.004 g; the two engines agree in the tests.
+
+**Open:** the highest lift of the tables (S809: 1.29 against 1.04 measured; NACA 4415: stall at 13.5 deg against 18 deg in
+most runs) is now the largest error near stall.

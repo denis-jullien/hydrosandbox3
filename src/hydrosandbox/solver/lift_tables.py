@@ -511,10 +511,11 @@ def _corrected_branches(
     return out
 
 
-def _wide_branch(branch: LiftBranch) -> LiftBranch:
-    """`branch` on the wide incidence axis of `section_stall.past_stall`."""
+def _wide_branch(table: SectionTable, branch: LiftBranch) -> LiftBranch:
+    """`branch` of `table` on the wide incidence axis of `section_stall.past_stall`."""
     alpha = branch.alpha0_rad + branch.dalpha_rad * np.arange(branch.n_alpha)
-    axis, cl, cd = past_stall(branch.cl, branch.cd, alpha)
+    flap_chord = 0.0 if table.hinge_x_over_c is None else 1.0 - table.hinge_x_over_c
+    axis, cl, cd = past_stall(branch.cl, branch.cd, alpha, table.flap_rad, flap_chord)
     return dataclasses.replace(branch, alpha0_rad=float(axis[0]), n_alpha=axis.size, cl=cl, cd=cd)
 
 
@@ -580,7 +581,7 @@ def strip_lift(
         branches = _corrected_branches(craft, lay, found, branches)
     sweeps = branches
     if solve.lift == "coupled":
-        branches = [_wide_branch(branch) if corrected(table.tool) else branch
+        branches = [_wide_branch(table, branch) if corrected(table.tool) else branch
                     for table, branch in zip(found, branches, strict=True)]
     shape = (
         max(b.n_flap for b in branches), res, max(b.n_alpha for b in branches)

@@ -221,9 +221,10 @@ def _elevator_on_4412():
 def test_a_part_with_no_flap_reads_the_hinged_table_of_its_section():
     """Ruling F11: the elevator (no flap) has the section of the front foil (a flap, hinge 0.75);
     the tables have the hinged table only. The build takes it, and the elevator drag is the
-    drag of that table at flap angle 0."""
+    drag of that table at flap angle 0. With `lift="factors"` the drag is read at the lift
+    coefficient, so the test can find it from the circulation."""
     vessel, mesh = _elevator_on_4412()
-    viscous = _viscous()
+    viscous = _viscous(lift="factors")
     sim = hs.build(vessel, mesh, dataclasses.replace(viscous, engine="reference"))
     lay = sim.layout
     hinged = next(i for i, t in enumerate(_tables(viscous)) if t.hinge_x_over_c == 0.75)

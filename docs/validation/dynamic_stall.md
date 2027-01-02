@@ -204,3 +204,68 @@ there the real stall is late, and the model has no delay.
 
 **Our 2-D CFD** (`kOmegaSST`, turbulent from the nose) gives a highest lift of 1.44 at 16 deg on the
 NACA 0015 at Re 1.95 million, against 1.16 at 12.8 deg measured. So it is not a reference for stall.
+
+## Lift and drag past stall (2027-01-02)
+
+Part B now reads the drag at the incidence of the strip, and the two curves go to 160 deg
+(`section_stall.past_stall`; design `docs/superpowers/specs/2027-01-02-past-stall-tables-design.md`).
+The corrected table gives the highest lift and the stall angle. "Before" is the corrected table with
+the drag read at the lift.
+
+**NACA 4412 in water, Re 0.8 million** (`kermeen1956` Fig. 12 and 13, read by eye, +-0.01 in lift and
++-0.002 in drag; the angle of a drag point comes from its lift). A blind test: the rule was fixed and its
+curves at Re 1.3 million were written before the plots were opened. The values at 0.8 million were made after,
+with the same code.
+
+| Angle | Lift: measured / before / now | Drag: measured / before / now |
+|---|---|---|
+| 12 deg | 1.31 / 1.52 / 1.52 | 0.051 / 0.025 / 0.025 |
+| 14 deg | 1.37 / 1.58 / 1.58 | 0.075 / 0.037 / 0.037 |
+| 16 deg | 1.37 / 1.59 / 1.52 | 0.108 / 0.043 / 0.093 |
+| 17 deg | 1.35 / 1.57 / 1.38 | 0.129 / 0.035 / 0.173 |
+| 18 deg | 1.30 / 1.55 / 1.24 | no value / 0.029 / 0.254 |
+| 20 deg | 1.21 / 1.50 / 0.97 | no value / 0.023 / 0.416 |
+| rms error, lift 14 to 20 deg, drag 10 to 17 deg | 0.25 before, 0.17 now | 0.051 before, 0.033 now |
+
+**NACA 0015 in air, tripped, Re 2 million** (`piziali1994` Fig. 17; not blind): rms error from 14 to
+20 deg in lift 0.44 before and 0.24 now, in drag 0.137 before and 0.052 now.
+
+So the rule is nearer to the two tests than the read before, and it is not good past stall. On the NACA 4412
+the real stall is softer: the lift falls too fast (20 % low at 20 deg) and the drag grows too fast
+(34 % high at 17 deg). Before stall the drag of our tables is about half of the measured one from 12 to 15 deg.
+The line from stall to 20 deg was not changed after this test. "Now" in the two tests above is that first form of the rule.
+
+### The second form of the rule
+
+The line ends at 1.4 times the stall incidence, the separated flow is read by the incidence of the chord, and the
+flap has its own terms (design, section 7). The plots and tables are `ostowari1985` (NACA 44XX), `critzos1955`
+(NACA 0012) and the S809 flap report of NREL (1996).
+
+**Blind sections** (NACA 4409, 4415 at two Reynolds numbers, 0012; the values were written before the plots were opened).
+Rms error, first form -> second form:
+
+| | Lift | Drag |
+|---|---|---|
+| to 31 deg | 0.256 -> 0.274 | 0.210 -> 0.116 |
+| past 31 deg | 0.122 -> 0.047 | 0.125 -> 0.061 |
+
+**S809 with a flap of 36 % chord, -20 to +5 deg, Re 1 million** (not blind: the flap term is from the sealed flap). Rms error,
+first form -> second form:
+
+| | Sealed: lift | Sealed: drag | With gap: lift | With gap: drag |
+|---|---|---|---|---|
+| 12 to 18 deg | 0.223 -> 0.240 | 0.024 -> 0.028 | 0.285 -> 0.304 | 0.037 -> 0.047 |
+| 20 to 30 deg | 0.291 -> 0.268 | 0.068 -> 0.048 | 0.330 -> 0.301 | 0.086 -> 0.055 |
+| 35 to 120 deg, flap 0 | 0.127 -> 0.106 | 0.099 -> 0.127 | 0.165 -> 0.139 | 0.179 -> 0.195 |
+
+Misses: near stall the lift is not better, and is a little worse. The cause is the highest lift of the table, not the line: on
+the S809 eq. 8.3 gives 1.29 at 16.5 deg and the test 1.04 at 15 deg, so the stall correction does nothing there. The drag past 35 deg is
+a little worse on this section.
+
+**The boats** (`main` -> second form, `mpc`, `lift="coupled"`):
+
+- 45 failure flights of the POC (straight, turn, sea): none ends early. The highest level acceleration is 0.309 -> 0.310 g, the largest change in
+  one flight 0.004 g. The height differs by up to 0.38 m in two flights and by less than 0.1 m in the other 43.
+- POC, both engines off: first hull touch 6.21 s at 7.77 m/s -> 5.28 s at 7.75 m/s. Crash landing: first touch 12.14 -> 11.73 m/s.
+- MiniPOC and SiFly: first touch the same to 0.01 s and 0.01 m/s.
+- Straight trims: propeller speed of the POC +0.4 % at 15 kt, +0.2 % at 25 kt, less than 0.1 % at 35 kt; MiniPOC +0.1 %; SiFly the same.

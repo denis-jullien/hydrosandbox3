@@ -570,3 +570,16 @@ def test_part_b_has_the_wide_curves_of_a_table_of_our_maker():
     assert table_cd(lift, side, log_re, flap) == pytest.approx(2.185, abs=2e-3)
     assert table_cl(lift, side, log_re, flap) == pytest.approx(0.0, abs=2e-2)
     assert np.degrees(lift.attached_rad[0, 0, :, 1]).max() < 20.0
+
+
+def test_part_b_gives_the_hinge_of_the_table_to_the_separated_flow():
+    """A flap of 25 % chord at 10 deg turns the chord by 2.5 deg: at 45 deg the drag is
+    `1.05 sin 5 deg` more."""
+    airfoil = hs.Airfoil.naca4("0012")
+    craft, lay = _craft_and_layout(airfoil, 4, flap_at=0.75)
+    lift, _ = _lift_record(craft, lay, (_stalled_table(airfoil, TABLE_TOOL, 0.75),), lift="coupled")
+    count = lift.strip_mix.size
+    side, log_re = np.full(count, math.pi / 4), np.full(count, math.log10(RE[0]))
+    flat, bent = (table_cd(lift, side, log_re, np.full(count, math.radians(d)))
+                  for d in (0.0, 10.0))
+    assert bent - flat == pytest.approx(0.0911, abs=2e-3)
