@@ -214,3 +214,10 @@ repair of that is a table with a wider sweep: all tables must then be made again
 
 **Gap.** At Re 0.5 to 1 million the measured slope at zero lift is 10 to 20 % below that of the tool. No
 rule here corrects the slope.
+
+Corpus search on this gap (2027-01-02). `grumman1984` eqs. 3.3.1.1-1 gives, for a smooth section below 3 million,
+slope / slope at high Re = 0.874 + 0.042 Re (Re in millions), precision 5 %: 0.92 at 1 million. Its data are
+mainly those of `loftin1949`, so it is not independent of our curves, and they start at 0.7 million. On 11
+sections the tool itself loses 2 % in the mean from 6 to 1 million. So about 6 % is missing at 1 million, near the
+precision of the tests. Other laboratories do not show the loss (`sheldahl1981` NACA 0012, `chellini2026`). So
+the slope is not corrected. A flight log of the MiniPOC in steady flight would test it.

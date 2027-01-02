@@ -234,6 +234,25 @@ Flights with this second rule against the first rule, same controllers:
   front foil have air before 9 s, and the slip is more than 10 deg. The foils with the second rule then
   carry less lift, and the port side goes down. No measurement on the MiniPOC shows which limit is right.
 
+**Dated note, 2027-01-02, third rule.** Half of the scale is now in the angle and half bends the curve over
+(design `docs/superpowers/specs/2027-01-02-highest-lift-low-re-design.md`, section 10), and each side of a
+section has its true highest lift of the tool. The highest lift of the upper side is that of the second
+rule. The stall angle on tests of other laboratories is 1.0 deg early in the mean (2.4 deg before).
+
+Flights with the third rule, same controllers:
+
+- POC, 45 failure flights with `mpc`, against the second rule: in 44 flights the largest acceleration
+  changes by 0.007 g or less. In the turn with the starboard yaw valve open it goes from 0.306 to 0.344 g and the
+  largest roll from 15.3 to 17.2 deg. In that flight a foil comes out of the water from 11.5 s with each rule, and
+  the boat then moves up and down without an end; with the third rule the hull also touches by 0.03 m.
+- Take-off, landing and loss of thrust, against the second rule: the POC takes off at 14.46 s (14.66 before),
+  the largest landing acceleration changes by 0.02 g or less, and the SiFly and the MiniPOC are nearly the same.
+- Trims, against the second rule: POC flap +0.33 deg at 15 kt and +0.07 deg at 35 kt; MiniPOC flap +0.25 deg at
+  4.5 m/s and +0.06 deg at 8 m/s; SiFly elevator -0.29 deg at 4 m/s and -0.02 deg at 8 m/s.
+- MiniPOC turns, as in the table above, largest roll / turn rate after 13 s: 12 deg/s: 5 / 14; 15: 5 / 15; 18: 7 / 12;
+  19: 8 / 13; 20: 9 / 10; 21: 10 / 53; 22: 11 / 40. So there is no loss of control up to 22 deg/s. A disturbance
+  starts at 21 deg/s; with the first rule it starts at 22 deg/s.
+
 ## Lift and drag past stall (2027-01-02)
 
 Part B now reads the drag at the incidence of the strip, and the two curves go to 160 deg
