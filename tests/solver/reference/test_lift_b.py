@@ -388,8 +388,8 @@ def test_coupled_stall_line_is_on_the_effective_incidence():
             in line)
     # Spec 6.3: the line says what is checked (docs/validation/dynamic_stall.md) and what is not.
     assert line.endswith("the lift follows the table (lift coupling), checked on one "
-                         "wing in steady flow up to stall: the lift past it is not validated and "
-                         "has no stall delay; the drag is read at the same incidence")
+                         "wing in steady flow up to stall, and past it with a stall delay on one "
+                         "wing and one rudder in pitch; the drag is read at the same incidence")
     with pytest.raises(ValueError, match="lift_incidence"):
         check.captive_lines(out.drag, np.zeros(0))
     counts = hs.PartMesh(chordwise=4, max_ring_aspect=4.0, tip_inset=0.0, least_strips=4)
