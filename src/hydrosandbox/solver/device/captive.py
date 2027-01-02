@@ -388,12 +388,13 @@ def launch_captive_loads(dl: DeviceLayout, form: PatchForm, settings: FlowSettin
                          loads: StepLoads, arrays: CaptiveArrays, drag: StepDrag | None,
                          fault: wp.array, device: Any, image: SurfaceArrays | None = None,
                          cut: CutArrays | None = None, wave: WaveArrays | None = None,
-                         pods: PodArrays | None = None) -> None:
+                         pods: PodArrays | None = None, given: wp.array | None = None) -> None:
     """Steps 7 to 10 of a captive case (module docstring) from the circulation `solver.x`:
     the circulation of the straight wake, the loads, the section drag (only when `drag` is not
     None; `fault` is the flag of `drag.launch_drag`) and the packed output. `image`: the arrays
     of the image (the mirror points of `launch_captive`), or None. `wave` (with `cut`): the
-    wave velocity in the loads and the counts of the wave part into the packed output."""
+    wave velocity in the loads and the counts of the wave part into the packed output. `given`: as
+    `drag.launch_drag`."""
     solver, wake = arrays.solver, arrays.wake
     wp.launch(wake_circulation, dim=dl.strips, device=device, inputs=[solver.x, dl.te_ring],
               outputs=[wake.gamma])
@@ -407,7 +408,7 @@ def launch_captive_loads(dl: DeviceLayout, form: PatchForm, settings: FlowSettin
         launch_wave_counts(wave, arrays.out, arrays.wave_offset, device)
     if drag is not None:
         launch_drag(dl, inputs, solver.x, settings.density_kgm3, loads.tables, drag, fault,
-                    arrays.out, dl.parts * 6 + dl.strips * 6, device)
+                    arrays.out, dl.parts * 6 + dl.strips * 6, device, given=given)
     wp.launch(captive_pack, dim=arrays.out.shape[0], device=device,
               inputs=[loads.part_wrench, loads.strip_force, loads.strip_moment, solver.residual,
                       patch.sign_flag, arrays.flags],

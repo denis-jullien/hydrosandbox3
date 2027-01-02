@@ -191,6 +191,7 @@ from hydrosandbox.solver.lift_tables import (
     coupling_line,
     coupling_pass,
     lattice_cl,
+    part_b_drag,
     read_factors,
 )
 from hydrosandbox.solver.load_slopes import SlopeFlow
@@ -1324,9 +1325,18 @@ def step(
     drag = None
     if settings.tables is not None and strip_onset is not None:
         with np.errstate(over="ignore", invalid="ignore"):
+            # With part B the drag is read at the incidence of the strip, not at its lift.
+            coefficient = None
+            if (coupled and settings.lift is not None and factors is not None
+                    and speed is not None):
+                coefficient = part_b_drag(
+                    settings.lift, lattice_cl(gamma[te_ring], speed, layout.strip_chord_m), speed,
+                    layout.strip_chord_m, np.append(flap, 0.0)[layout.strip_flap], factors,
+                    incidence)
             drag = section_drag(layout, step_geometry, gamma, strip_onset, settings.tables,
                                 flap, settings.density_kgm3,
-                                wet=None if made is None else made.strip_wet)
+                                wet=None if made is None else made.strip_wet,
+                                coefficient=coefficient)
     if (
         _not_finite(out.part_wrench) or _not_finite(out.strip_force_n)
         or (drag is not None and _not_finite(drag.part_wrench))

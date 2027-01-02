@@ -95,7 +95,7 @@ class LiftTables:
     - `alpha0_rad`, `dalpha_rad`, `n_alpha`, `flap0_rad`, `dflap_rad`, `n_flap` (T,): the
       incidence and the flap axes of each table (part B reads the lift coefficient).
     - `cl` (T * flaps * res * alphas,): `StripLift.cl` flat, cell `(t, f, r, a)` at
-      `((t * flaps + f) * res + r) * alphas + a`.
+      `((t * flaps + f) * res + r) * alphas + a`. `cd`: `StripLift.cd`, the same cells.
     - `attached` (T * flaps * res * 2,): `StripLift.attached_rad` flat (the limit incidences of
       the stall test of part B, made at build on the host), cell `(t, f, r, side)` at
       `((t * flaps + f) * res + r) * 2 + side`.
@@ -122,6 +122,7 @@ class LiftTables:
     dflap_rad: wp.array
     n_flap: wp.array
     cl: wp.array
+    cd: wp.array
     attached: wp.array
     res: int
     flaps: int
@@ -188,6 +189,7 @@ def lift_tables(dl: DeviceLayout, lift: StripLift, device: Any) -> LiftTables:
         dflap_rad=floats(lift.dflap_rad, device),
         n_flap=ints(lift.n_flap, device),
         cl=floats(np.asarray(lift.cl, dtype=np.float64).reshape(-1), device),
+        cd=floats(np.asarray(lift.cd, dtype=np.float64).reshape(-1), device),
         attached=floats(np.asarray(lift.attached_rad, dtype=np.float64).reshape(-1), device),
         res=int(res),
         flaps=int(flaps),
@@ -288,7 +290,8 @@ class CouplingArrays:
     - `incidence` (S,): the summed corrections `D` of the step (rad); `zeros` (S,): zeros, the
       start of a captive case.
     - `d_alpha`, `difference` (S,): the correction and `cl_t - cl_l` of the last pass;
-      `effective` (S,): `alpha_e` of the last pass.
+      `effective` (S,): `alpha_e` of the last pass. `cd` (S,): the section drag coefficient at
+      `alpha_e` after the last solve (the pass with `apply` False).
     - `low`, `high`, `past` (S,): the stall test of `coupling_stall` (`past` 1.0 or 0.0).
     - `residual` (1,): the largest `|cl_t - cl_l|` after the last solve.
     - `wet` (S,): the wet fraction of each strip (`surface.CutArrays.strip_wet` with the cut at
@@ -301,6 +304,7 @@ class CouplingArrays:
     d_alpha: wp.array
     difference: wp.array
     effective: wp.array
+    cd: wp.array
     low: wp.array
     high: wp.array
     past: wp.array
@@ -326,7 +330,8 @@ def coupling_arrays(dl: DeviceLayout, lift: StripLift, device: Any,
 
     return CouplingArrays(
         incidence=values(dl.strips), zeros=values(dl.strips), d_alpha=values(dl.strips),
-        difference=values(dl.strips), effective=values(dl.strips), low=values(dl.strips),
+        difference=values(dl.strips), effective=values(dl.strips),
+        cd=values(dl.strips), low=values(dl.strips),
         high=values(dl.strips), past=values(dl.strips), residual=values(1),
         wet=floats(np.ones(dl.strips), device) if wet is None else wet,
         passes=int(lift.passes),
@@ -360,10 +365,10 @@ def launch_coupling_pass(dl: DeviceLayout, inputs: StepInputs, lift_dev: LiftTab
                 lift_dev.alpha_0p, lift_dev.tau_p, lift_dev.strip_flapped, lift_dev.alpha0_rad,
                 lift_dev.dalpha_rad, lift_dev.n_alpha, lift_dev.log_re0, lift_dev.dlog_re,
                 lift_dev.n_re, lift_dev.flap0_rad, lift_dev.dflap_rad, lift_dev.n_flap,
-                lift_dev.cl, lift_dev.flaps, lift_dev.res, lift_dev.alphas,
+                lift_dev.cl, lift_dev.cd, lift_dev.flaps, lift_dev.res, lift_dev.alphas,
                 lift_dev.viscosity_m2s, COUPLING_RELAXATION, int(apply), coupling.wet,
                 coupling.incidence],
-        outputs=[coupling.d_alpha, coupling.difference, coupling.effective],
+        outputs=[coupling.d_alpha, coupling.difference, coupling.effective, coupling.cd],
     )
     if apply:
         wp.launch(coupling_right, dim=dl.rings, device=device,

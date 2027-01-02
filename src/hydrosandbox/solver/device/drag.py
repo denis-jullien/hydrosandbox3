@@ -40,7 +40,13 @@ import numpy as np
 import warp as wp
 from numpy.typing import NDArray
 
-from hydrosandbox.solver.device._drag_kernels import drag_out, strip_drag, strip_drag_sea
+from hydrosandbox.solver.device._drag_kernels import (
+    drag_out,
+    strip_drag,
+    strip_drag_given,
+    strip_drag_given_sea,
+    strip_drag_sea,
+)
 from hydrosandbox.solver.device.arrays import DeviceLayout, floats, ints
 from hydrosandbox.solver.device.geometry import StepInputs
 from hydrosandbox.solver.device.loads import LoadTables
@@ -138,7 +144,8 @@ def step_drag(dl: DeviceLayout, tables: StripTables, device: Any) -> StepDrag:
 
 def launch_drag(dl: DeviceLayout, inputs: StepInputs, gamma: wp.array, density_kgm3: float,
                 lists: LoadTables, drag: StepDrag, fault: wp.array, out: wp.array, offset: int,
-                device: Any, *, sea: SeaArrays | None = None) -> None:
+                device: Any, *, sea: SeaArrays | None = None, given: wp.array | None = None
+                ) -> None:
     """The section drag (module docstring) from the inputs of the step `inputs` and the
     circulation `gamma` (R,), with the density `density_kgm3`, into `drag` and into
     `out[offset: offset + drag_values(dl)]`; the part sums in the order of
@@ -146,7 +153,10 @@ def launch_drag(dl: DeviceLayout, inputs: StepInputs, gamma: wp.array, density_k
     `ValueError` on a shape that does not fit.
 
     `sea` (a step with a sea, after `sea.launch_sea_step`): the kernel `strip_drag_sea`, which
-    adds the sea velocity `sea.strip` to the onset of the strips."""
+    adds the sea velocity `sea.strip` to the onset of the strips.
+
+    `given` (S,): the section drag coefficients that part B read at the incidence of each strip
+    (`lift.CouplingArrays.cd`); None: the tables are read at the lift coefficient."""
     site = "launch_drag"
     if gamma.shape != (dl.rings,):
         raise ValueError(f"{site}: gamma has the shape {gamma.shape}, not {(dl.rings,)}")
@@ -158,15 +168,16 @@ def launch_drag(dl: DeviceLayout, inputs: StepInputs, gamma: wp.array, density_k
     tables = drag.tables
     # `strip_drag` does not read its sea array (`_drag_kernels._make_strip_drag`): it gets an
     # array of the right type.
-    strips, sea_strip = strip_drag, dl.strip_point
+    strips, sea_strip = strip_drag if given is None else strip_drag_given, dl.strip_point
     if sea is not None:
-        strips, sea_strip = strip_drag_sea, sea.strip
+        strips = strip_drag_sea if given is None else strip_drag_given_sea
+        sea_strip = sea.strip
     wp.launch(
         strips, dim=dl.strips, device=device,
         inputs=[dl.strip_point, sea_strip, dl.te_ring, dl.ring_group, dl.strip_flap,
                 dl.strip_chord_m, dl.strip_width_m, inputs.rotation, inputs.position,
                 inputs.rotation_rate, inputs.position_rate, inputs.nu, inputs.gust, inputs.flap,
-                gamma,
+                gamma, drag.strip_cl if given is None else given,
                 tables.strip_table, tables.strip_mix, tables.log_re0, tables.dlog_re,
                 tables.flap0, tables.dflap, tables.n_re, tables.n_flap, tables.cl_low,
                 tables.cl_high, tables.cd, tables.flaps, tables.res, tables.viscosity_m2s,

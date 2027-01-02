@@ -152,6 +152,7 @@ from hydrosandbox.solver.lift_tables import (
     StripStall,
     coupling_pass,
     lattice_cl,
+    part_b_drag,
     read_factors,
     strip_lift,
 )
@@ -775,9 +776,15 @@ def captive_solve(
         # `drag_tables` keeps it), not an error: the engine gives the fault line
         # (`not_a_number_line`), as `reference.step.step` does for a step.
         with np.errstate(over="ignore", invalid="ignore"):
+            coefficient = None
+            if coupled is not None and factors is not None and speed is not None:
+                coefficient = part_b_drag(
+                    coupled, lattice_cl(gamma[lay.te_ring], speed, lay.strip_chord_m), speed,
+                    lay.strip_chord_m, np.append(flap, 0.0)[lay.strip_flap], factors, incidence)
             drag = section_drag(lay, geometry, gamma, onset_at(geometry.strip_point), tables,
                                 flap, solve.density_kgm3,
-                                wet=None if made is None else made.strip_wet)
+                                wet=None if made is None else made.strip_wet,
+                                coefficient=coefficient)
     return CaptiveSolve(geometry, gamma, wake, out, junction, drag, incidence, residual, made,
                         lines)
 

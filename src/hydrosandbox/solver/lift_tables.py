@@ -29,7 +29,12 @@ from numpy.typing import ArrayLike, NDArray
 
 from hydrosandbox.definition.craft import Craft
 from hydrosandbox.definition.parts import Foil
-from hydrosandbox.definition.section_stall import corrected, corrected_lift, stall_shape
+from hydrosandbox.definition.section_stall import (
+    corrected,
+    corrected_sweeps,
+    past_stall,
+    stall_shape,
+)
 from hydrosandbox.definition.section_table import SETTINGS, SectionTable
 from hydrosandbox.errors import InvalidDefinition
 from hydrosandbox.health import HealthLine, Kind
@@ -65,7 +70,7 @@ class LiftBranch:
     - `alpha0_rad`, `dalpha_rad`, `n_alpha`: the incidence axis in rad.
     - `log_re0`, `dlog_re`, `n_re`: `log10` of the Reynolds number.
     - `flap0_rad`, `dflap_rad`, `n_flap`: the flap axis in rad. The step is 1.0 for one node.
-    - `cl (n_flap, n_re, n_alpha)`: the lift coefficient. Read-only.
+    - `cl`, `cd` `(n_flap, n_re, n_alpha)`: the lift and the drag coefficient. Read-only.
 
     A branch is a computed value: it compares and hashes by identity.
     """
@@ -80,11 +85,13 @@ class LiftBranch:
     dflap_rad: float
     n_flap: int
     cl: NDArray[np.float64]
+    cd: NDArray[np.float64]
 
     def __post_init__(self) -> None:
-        array = np.array(self.cl, dtype=np.float64)
-        array.setflags(write=False)
-        object.__setattr__(self, "cl", array)
+        for name in ("cl", "cd"):
+            array = np.array(getattr(self, name), dtype=np.float64)
+            array.setflags(write=False)
+            object.__setattr__(self, name, array)
 
 
 @dataclass(frozen=True, eq=False)
@@ -132,6 +139,7 @@ def lift_branch_of(table: SectionTable, setting: str) -> LiftBranch:
         dflap_rad=dflap,
         n_flap=table.flap_rad.size,
         cl=table.cl[s],
+        cd=table.cd[s],
     )
 
 
@@ -367,7 +375,7 @@ def strip_potential(lay: Layout) -> tuple[NDArray[np.float64], NDArray[np.float6
 _AXES_FLOAT = ("alpha0_rad", "dalpha_rad", "log_re0", "dlog_re", "flap0_rad", "dflap_rad")
 _AXES_INT = ("n_alpha", "n_re", "n_flap")
 _ARRAYS = (
-    *_AXES_FLOAT, *_AXES_INT, "cl", "attached_rad", "a_v", "alpha_0v", "tau_v", "strip_table",
+    *_AXES_FLOAT, *_AXES_INT, "cl", "cd", "attached_rad", "a_v", "alpha_0v", "tau_v", "strip_table",
     "strip_mix", "alpha_0p", "tau_p",
 )
 
@@ -383,7 +391,8 @@ class StripLift:
     - `alpha0_rad, dalpha_rad, log_re0, dlog_re, flap0_rad, dflap_rad` `(T,)`: the axes of
       `LiftBranch` for each table. `n_alpha, n_re, n_flap` `(T,)` int.
     - `cl (T, Fmax, Rmax, Amax)`: the lift of `LiftBranch` of the chosen setting. A table with
-      fewer cells repeats its last cell.
+      fewer cells repeats its last cell. `cd`, the same shape: the drag at the same nodes; only
+      part B reads it (`table_cd`).
     - `attached_rad (T, Fmax, Rmax, 2)`: the limit incidences of the attached branch of each
       table at each flap and Reynolds node (`attached_nodes`), made one time at build; the
       stall test of part B reads them on the two engines (ruling R18 of the lift-corrections
@@ -411,6 +420,7 @@ class StripLift:
     dflap_rad: NDArray[np.float64]
     n_flap: NDArray[np.int64]
     cl: NDArray[np.float64]
+    cd: NDArray[np.float64]
     attached_rad: NDArray[np.float64]
     a_v: NDArray[np.float64]
     alpha_0v: NDArray[np.float64]
@@ -484,8 +494,8 @@ def _rows_of_effects(
 def _corrected_branches(
     craft: Craft, lay: Layout, found: Sequence[SectionTable], branches: Sequence[LiftBranch]
 ) -> list[LiftBranch]:
-    """The branches with the lift of `section_stall.corrected_lift`, for each table of our maker
-    whose airfoil is in a run of `lay`; each other branch as it is."""
+    """The branches with the lift and the drag of `section_stall.corrected_sweeps`, for each table
+    of our maker whose airfoil is in a run of `lay`; each other branch as it is."""
     airfoils = {}
     for p in range(len(craft.lifting_parts())):
         for _, run, _ in strip_runs(lay, p):
@@ -495,10 +505,17 @@ def _corrected_branches(
     out = list(branches)
     for i, (table, branch) in enumerate(zip(found, branches, strict=True)):
         if corrected(table.tool) and table.section in shapes:
-            out[i] = dataclasses.replace(branch, cl=corrected_lift(
-                branch.cl, np.radians(table.alpha_deg), table.re, table.flap_rad,
-                shapes[table.section]))
+            cl, cd = corrected_sweeps(branch.cl, branch.cd, np.radians(table.alpha_deg), table.re,
+                                      table.flap_rad, shapes[table.section])
+            out[i] = dataclasses.replace(branch, cl=cl, cd=cd)
     return out
+
+
+def _wide_branch(branch: LiftBranch) -> LiftBranch:
+    """`branch` on the wide incidence axis of `section_stall.past_stall`."""
+    alpha = branch.alpha0_rad + branch.dalpha_rad * np.arange(branch.n_alpha)
+    axis, cl, cd = past_stall(branch.cl, branch.cd, alpha)
+    return dataclasses.replace(branch, alpha0_rad=float(axis[0]), n_alpha=axis.size, cl=cl, cd=cd)
 
 
 def strip_lift(
@@ -517,9 +534,11 @@ def strip_lift(
     A `solve` with no tables, or with `tables="kept"` (`table_jobs.kept_solve` must run first),
     is refused (`InvalidDefinition`).
 
-    With `lift="coupled"` the lift `cl` of a table of our maker is that of
-    `section_stall.corrected_lift` (the highest lift of `roskam2004` eq. 8.3). The lines of the
-    fits are those of the table.
+    With `lift="coupled"` the lift `cl` and the drag `cd` of a table of our maker are those of
+    `section_stall.corrected_sweeps` (the highest lift of `roskam2004` eq. 8.3), then of
+    `section_stall.past_stall` (the two up to 160 deg). `attached_rad` is that of the sweep before
+    `past_stall`: the second peak of the lift, at 45 deg, is no stall limit. The lines of the fits
+    are those of the table.
 
     A flap with a lift effect `k` below 1 (`Flap.lift_effect`, an open hinge gap) has its own rows:
     the row holds the lift of the table at the flap angle `k delta`. So its flap axis is the axis
@@ -559,6 +578,10 @@ def strip_lift(
         notes.extend(fit.notes)
     if solve.lift == "coupled":  # after the fits: part A keeps the line of the table
         branches = _corrected_branches(craft, lay, found, branches)
+    sweeps = branches
+    if solve.lift == "coupled":
+        branches = [_wide_branch(branch) if corrected(table.tool) else branch
+                    for table, branch in zip(found, branches, strict=True)]
     shape = (
         max(b.n_flap for b in branches), res, max(b.n_alpha for b in branches)
     )
@@ -569,7 +592,7 @@ def strip_lift(
                             dflap_rad=branches[i].dflap_rad / k) if k != 1.0 else branches[i]
         for i, k in zip(row, effect, strict=True)
     ]
-    cl = np.stack([_pad(b.cl, shape) for b in branches])
+    limits = attached_nodes([sweeps[i] for i in row], (shape[0], res))
     lift = StripLift(
         mode=solve.lift,
         passes=solve.lift_passes,
@@ -582,8 +605,9 @@ def strip_lift(
         flap0_rad=np.array([b.flap0_rad for b in branches]),
         dflap_rad=np.array([b.dflap_rad for b in branches]),
         n_flap=np.array([b.n_flap for b in branches], dtype=np.int64),
-        cl=cl,
-        attached_rad=attached_nodes(cl, branches),
+        cl=np.stack([_pad(b.cl, shape) for b in branches]),
+        cd=np.stack([_pad(b.cd, shape) for b in branches]),
+        attached_rad=limits,
         a_v=a_v[row],
         alpha_0v=alpha_0v[row],
         tau_v=tau_v[row] * effect[:, None],
@@ -706,22 +730,43 @@ def table_cl(
     `flap_rad` (S,) each: the read of `read_cl` (trilinear, clamped at each axis end) in each of
     the two tables of the strip, mixed linearly with `strip_mix`. A position that is not a number
     gives NaN, as `read_cl`."""
-    bad = np.isnan(alpha_rad) | np.isnan(log_re) | np.isnan(flap_rad)
-    alpha_rad, log_re, flap_rad = (np.where(bad, 0.0, v) for v in (alpha_rad, log_re, flap_rad))
+    return _table_read(lift, lift.cl, alpha_rad, log_re, flap_rad)
+
+
+def table_cd(
+    lift: StripLift, alpha_rad: NDArray[np.float64], log_re: NDArray[np.float64],
+    flap_rad: NDArray[np.float64],
+) -> NDArray[np.float64]:
+    """The drag coefficient of the tables of each strip at the incidence `alpha_rad`: the read of
+    `table_cl` on `StripLift.cd`. Part B gives the incidence of the strip (`effective_incidence`);
+    past stall one lift has two incidences with different drag, so the lift cannot give it.
+    `alpha_rad` is (S,), or (2, S) for an incidence of each of the two tables."""
+    return _table_read(lift, lift.cd, alpha_rad, log_re, flap_rad)
+
+
+def _table_read(
+    lift: StripLift, cells: NDArray[np.float64], alpha_rad: NDArray[np.float64],
+    log_re: NDArray[np.float64], flap_rad: NDArray[np.float64],
+) -> NDArray[np.float64]:
+    """The read of `table_cl` on `cells`. `alpha_rad`: (S,), or (2, S) for an incidence of each of
+    the two tables of a strip."""
     count = lift.strip_mix.size
+    alpha_rad = np.broadcast_to(alpha_rad, (2, count))
+    bad = np.isnan(alpha_rad).any(axis=0) | np.isnan(log_re) | np.isnan(flap_rad)
+    alpha_rad, log_re, flap_rad = (np.where(bad, 0.0, v) for v in (alpha_rad, log_re, flap_rad))
     values = np.zeros((2, count))
     for column in range(2):
         tables = lift.strip_table[:, column]
         for table in np.unique(tables):
             rows = tables == table
             counts = (int(lift.n_flap[table]), int(lift.n_re[table]), int(lift.n_alpha[table]))
-            x = np.clip((alpha_rad[rows] - lift.alpha0_rad[table]) / lift.dalpha_rad[table],
+            x = np.clip((alpha_rad[column, rows] - lift.alpha0_rad[table]) / lift.dalpha_rad[table],
                         0, counts[2] - 1)
             y = np.clip((log_re[rows] - lift.log_re0[table]) / lift.dlog_re[table],
                         0, counts[1] - 1)
             z = np.clip((flap_rad[rows] - lift.flap0_rad[table]) / lift.dflap_rad[table],
                         0, counts[0] - 1)
-            values[column, rows] = _trilinear(lift.cl[table], x, y, z, counts)
+            values[column, rows] = _trilinear(cells[table], x, y, z, counts)
     return np.where(bad, np.nan, (1.0 - lift.strip_mix) * values[0] + lift.strip_mix * values[1])
 
 
@@ -874,29 +919,47 @@ def effective_incidence(
     return alpha_e, log_re
 
 
-def attached_nodes(cl: NDArray[np.float64], branches: Sequence[LiftBranch]
+def part_b_drag(
+    lift: StripLift, cl_l: ArrayLike, speed_ms: ArrayLike, chord_m: ArrayLike,
+    flap_rad: ArrayLike, factors: StripFactors, incidence_rad: ArrayLike,
+) -> NDArray[np.float64]:
+    """The section drag coefficient (S,) of each strip with part B: `table_cd` at
+    `effective_incidence` after the last solve. The inputs are those of `coupling_pass`.
+
+    A ventilated or cavitating strip gets the drag of the wet section at its incidence: no rule
+    for the drag of a section in air is here. Cost if wrong: past the stall of the wet section the
+    drag is that of separated flow in water, more than the pressure of a cavity gives.
+
+    Past the flap axis of a table the rest of the flap angle is an incidence, `tau_v (delta -
+    delta_c)`: the linear flap term that the lift has there (`flap_past_axis`, ruling R22). No
+    source. Cost if wrong: the drag of a flap past the table data is wrong by the difference
+    between a flap and an incidence of the same lift."""
+    flap = np.asarray(flap_rad, dtype=np.float64)
+    alpha_e, log_re = effective_incidence(lift, cl_l, speed_ms, chord_m, flap, factors,
+                                          incidence_rad)
+    tau_v = np.where(np.isnan(lift.tau_p), 0.0, factors.f_d * np.nan_to_num(lift.tau_p))
+    return table_cd(lift, alpha_e + tau_v * flap_past_axis(lift, flap), log_re, flap)
+
+
+def attached_nodes(branches: Sequence[LiftBranch], cells: tuple[int, int]
                    ) -> NDArray[np.float64]:
     """The attached branch of each table as an incidence range, `(T, Fmax, Rmax, 2)` rad, from
-    the padded lift `cl (T, Fmax, Rmax, Amax)` of `StripLift` and the branches of the tables:
-    for each table, flap and Reynolds node, the incidence of the smallest lift coefficient of
-    the sweep (`argmin`) and of the largest (`argmax`). This is the rule of
-    `drag_tables.branch_of`, so the range is the incidence range that the drag branch covers. A
-    cell that a table does not have repeats its last cell (as `StripLift.cl`). `strip_lift`
-    makes it one time (`StripLift.attached_rad`).
+    the branches of the tables, with `cells` the counts `(Fmax, Rmax)`: for each table, flap and
+    Reynolds node, the incidence of the smallest lift coefficient of the sweep (`argmin`) and of
+    the largest (`argmax`). This is the rule of `drag_tables.branch_of`. A cell that a table does
+    not have repeats its last cell (as `StripLift.cl`). `strip_lift` makes it one time
+    (`StripLift.attached_rad`).
 
     No source: no paper of the corpus gives a stall test for a time march with part B. The
     limit (the incidence of the smallest and of the largest lift of the sweep) is a choice of
     ruling R16, made to agree with the attached branch of the drag. Cost if wrong: a wrong limit
     gives the stall line too early or too late; the loads do not change (it is a text and a host
     check)."""
-    count, flaps, res, _ = cl.shape
-    out = np.zeros((count, flaps, res, 2))
+    out = np.zeros((len(branches), *cells, 2))
     for t, branch in enumerate(branches):
-        n_flap, n_re, n_alpha = branch.n_flap, branch.n_re, branch.n_alpha
-        values = cl[t, :n_flap, :n_re, :n_alpha]
-        nodes = np.stack((np.argmin(values, axis=-1), np.argmax(values, axis=-1)), axis=-1)
+        nodes = np.stack((np.argmin(branch.cl, axis=-1), np.argmax(branch.cl, axis=-1)), axis=-1)
         limits = np.asarray(branch.alpha0_rad + branch.dalpha_rad * nodes, dtype=np.float64)
-        out[t] = _pad(limits, (flaps, res, 2))
+        out[t] = _pad(limits, (*cells, 2))
     return out
 
 

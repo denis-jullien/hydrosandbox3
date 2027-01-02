@@ -1341,7 +1341,7 @@ class DeviceEngine:
         if self._drag is not None:
             launch_drag(dl, inputs, solver.x, settings.density_kgm3, loads.tables, self._drag,
                         self._fault, self._out, self._wrench_values + 2 * self._strip_values,
-                        device, sea=water)
+                        device, sea=water, given=None if coupling is None else coupling.cd)
         if self._gate is not None:
             # After the last launch of this graph that writes the fault flag (module docstring).
             wp.launch(hold_on_band, dim=1, device=device,
@@ -1932,7 +1932,8 @@ class DeviceEngine:
                                      apply=False)
             launch_captive_loads(dl, form, settings, self._inputs, geometry, patch, loads, arrays,
                                  self._drag, self._fault, device, image=self._surface, cut=cut,
-                                 wave=wave, pods=self._pods)
+                                 wave=wave, pods=self._pods,
+                                 given=None if coupling is None else coupling.cd)
             if coupling is not None:
                 launch_coupling_out(dl, coupling, arrays.out, arrays.coupling_offset, device)
 

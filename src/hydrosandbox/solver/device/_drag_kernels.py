@@ -97,15 +97,19 @@ def table_drag(
     return value
 
 
-def _make_strip_drag(SEA: bool):
+def _make_strip_drag(SEA: bool, GIVEN: bool):
     """`strip_drag` (`SEA` False) or `strip_drag_sea` (True): one source, two kernels, each in a
     module of its own (`module="unique"`). The sea term is under `wp.static(SEA)`, so the kernel
     with no sea has the code of the kernel before the sea and keeps its bits (measured,
     `spike/kernel_bits_results.txt` of plan 2026-12-12-sea-engines: a run-time `if` around the
     term changed stored results). The two kernels have the same arguments (one signature for
-    the source); `name` keeps the key of the kernel with no sea."""
+    the source); `name` keeps the key of the kernel with no sea.
 
-    @wp.kernel(module="unique", name="strip_drag_sea" if SEA else "strip_drag")
+    `GIVEN` (`strip_drag_given`, `strip_drag_given_sea`): the section drag coefficient is
+    `given_cd` (part B, `_lift_kernels.coupling_pass`), and no table is read by the lift."""
+
+    @wp.kernel(module="unique", name="strip_drag" + ("_given" if GIVEN else "")
+               + ("_sea" if SEA else ""))
     def strip_drag(
         strip_point: wp.array(dtype=wp.vec3),
         sea_strip: wp.array(dtype=wp.vec3),
@@ -122,6 +126,7 @@ def _make_strip_drag(SEA: bool):
         gust: wp.array(dtype=wp.float32),
         flap: wp.array(dtype=wp.float32),
         gamma: wp.array(dtype=wp.float32),
+        given_cd: wp.array(dtype=wp.float32),
         strip_table: wp.array2d(dtype=wp.int32),
         strip_mix: wp.array(dtype=wp.float32),
         log_re0: wp.array(dtype=wp.float32),
@@ -170,20 +175,23 @@ def _make_strip_drag(SEA: bool):
         cl = wp.float32(0.0)
         if speed > 0.0:
             cl = 2.0 * gamma[ring] / (speed * chord)
-        f = strip_flap[s]
-        row = f
-        if f < 0:
-            row = flap.shape[0] - 1
-        angle = flap[row]
-        # A floor on the Reynolds number keeps log10 finite at |V| = 0 (the read clips it to the
-        # axis, and the force is 0 there).
-        log_re = wp.float32(wp.log10(wp.max(speed * chord / viscosity_m2s, 1.0e-30)))
-        cd_0 = table_drag(strip_table[s, 0], cl, log_re, angle, log_re0, dlog_re, flap0, dflap,
-                          n_re, n_flap, cl_low, cl_high, cd, flaps, res)
-        cd_1 = table_drag(strip_table[s, 1], cl, log_re, angle, log_re0, dlog_re, flap0, dflap,
-                          n_re, n_flap, cl_low, cl_high, cd, flaps, res)
-        mix = strip_mix[s]
-        coefficient = (1.0 - mix) * cd_0 + mix * cd_1
+        if wp.static(GIVEN):
+            coefficient = given_cd[s]
+        else:
+            f = strip_flap[s]
+            row = f
+            if f < 0:
+                row = flap.shape[0] - 1
+            angle = flap[row]
+            # A floor on the Reynolds number keeps log10 finite at |V| = 0 (the read clips it to the
+            # axis, and the force is 0 there).
+            log_re = wp.float32(wp.log10(wp.max(speed * chord / viscosity_m2s, 1.0e-30)))
+            cd_0 = table_drag(strip_table[s, 0], cl, log_re, angle, log_re0, dlog_re, flap0, dflap,
+                              n_re, n_flap, cl_low, cl_high, cd, flaps, res)
+            cd_1 = table_drag(strip_table[s, 1], cl, log_re, angle, log_re0, dlog_re, flap0, dflap,
+                              n_re, n_flap, cl_low, cl_high, cd, flaps, res)
+            mix = strip_mix[s]
+            coefficient = (1.0 - mix) * cd_0 + mix * cd_1
         force = (0.5 * density_kgm3 * speed * chord * strip_width_m[s] * coefficient) * onset
         drag[s] = force
         # The stubs of Warp 1.19 do not give `vec3` as a `Vector` of `cross`; the kernel compiles.
@@ -194,8 +202,10 @@ def _make_strip_drag(SEA: bool):
     return strip_drag
 
 
-strip_drag = _make_strip_drag(False)
-strip_drag_sea = _make_strip_drag(True)
+strip_drag = _make_strip_drag(False, False)
+strip_drag_sea = _make_strip_drag(True, False)
+strip_drag_given = _make_strip_drag(False, True)
+strip_drag_given_sea = _make_strip_drag(True, True)
 
 
 @wp.kernel

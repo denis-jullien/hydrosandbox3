@@ -15,14 +15,18 @@ the section is smooth and the flow is slow. Each chart is held at its ends:
 - a camber place before 15 % or past 50 % chord, a camber above the last curve;
 - a Reynolds number below 3 million or above 25 million.
 
-**Correction** (`corrected_lift`): the curve of the table is made smaller about its zero-lift
+**Correction** (`corrected_sweeps`): the curve of the table is made smaller about its zero-lift
 angle `a0`: `cl_new(a0 + x) = cl(a0 + m x) / m`, with `m = cl_max of the table / cl_max of eq. 8.3`
 and `m >= 1`. So the slope at zero lift stays, the highest lift is that of eq. 8.3, and the stall
 comes at an angle from zero lift that is `m` times smaller. This is the same as to scale the
 angle of the separation curve `f(x)` of `cl = a x ((1 + sqrt f) / 2)^2` (`boutet2020` eq. 2.32) by
 `m`: the slope and the function of `f` cancel. `hosangadi2015` eq. 11 scales the angle of a
 separation curve in this way, from the start of separation and for swept wings. To start at zero
-lift is a choice (design, ruling 5).
+lift is a choice (design, ruling 5). The drag gets the same shift.
+
+**Past stall** (`past_stall`, design
+`docs/superpowers/specs/2027-01-02-past-stall-tables-design.md`): the lift and the drag of a table
+on an incidence axis that goes past 160 deg, with the fits of `leishman2006` eq. 7.109 and 7.113.
 """
 
 from __future__ import annotations
@@ -38,7 +42,7 @@ from numpy.typing import NDArray
 
 from hydrosandbox.definition.airfoil import Airfoil
 
-STALL_RULE_VERSION: Final = 1
+STALL_RULE_VERSION: Final = 2
 """The version of the rules of this module, a number raised by hand when a change can change a
 corrected table. It is in the viscous id of a solve that reads corrected tables."""
 
@@ -221,16 +225,20 @@ def _zero_lift(alpha: NDArray[np.float64], cl: NDArray[np.float64]) -> float:
     return float(-offset / slope)
 
 
-def corrected_lift(cl: NDArray[np.float64], alpha_rad: NDArray[np.float64],
-                   re: NDArray[np.float64], flap_rad: NDArray[np.float64],
-                   shape: StallShape) -> NDArray[np.float64]:
-    """The lift `cl (F, R, A)` of a table with its highest and its lowest lift brought to eq. 8.3
-    (module docstring). Each side has its own scale `m` for each Reynolds node: the upper side from
-    `shape`, the lower side from `shape.turned_over()`. The scale comes from the sweep at flap 0
-    (linear between two flap nodes) and holds for each flap angle: no source (design, ruling 6).
-    A side that is not above eq. 8.3 stays as it is. Past the end of the sweep the lift of the end
-    is held."""
-    new = np.array(cl, dtype=np.float64)
+def corrected_sweeps(
+    cl: NDArray[np.float64], cd: NDArray[np.float64], alpha_rad: NDArray[np.float64],
+    re: NDArray[np.float64], flap_rad: NDArray[np.float64], shape: StallShape,
+) -> tuple[NDArray[np.float64], NDArray[np.float64]]:
+    """The lift `cl` and the drag `cd` `(F, R, A)` of a table with its highest and its lowest lift
+    brought to eq. 8.3 (module docstring). Each side has its own scale `m` for each Reynolds node:
+    the upper side from `shape`, the lower side from `shape.turned_over()`. The scale comes from
+    the sweep at flap 0 (linear between two flap nodes) and holds for each flap angle: no source
+    (design, ruling 6). A side that is not above eq. 8.3 stays as it is. Past the end of the sweep
+    the values of the end are held.
+
+    The drag gets the shift of the lift, `cd_new(a0 + x) = cd(a0 + m x)`: the flow separates at a
+    smaller incidence and its drag comes with it (no source; the past-stall design, section 2)."""
+    lift, drag = np.array(cl, dtype=np.float64), np.array(cd, dtype=np.float64)
     f1 = int(np.clip(np.searchsorted(flap_rad, 0.0), 0, flap_rad.size - 1))
     f0 = max(f1 - 1, 0) if flap_rad[f1] > 0.0 else f1
     gap = flap_rad[f1] - flap_rad[f0]
@@ -245,5 +253,64 @@ def corrected_lift(cl: NDArray[np.float64], alpha_rad: NDArray[np.float64],
             x = alpha_rad - zero
             for side, scale in ((x > 0.0, up), (x < 0.0, down)):
                 if scale > 1.0:
-                    new[f, r, side] = np.interp(zero + scale * x[side], alpha_rad, sweep) / scale
-    return new
+                    at = zero + scale * x[side]
+                    lift[f, r, side] = np.interp(at, alpha_rad, sweep) / scale
+                    drag[f, r, side] = np.interp(at, alpha_rad, cd[f, r])
+    return lift, drag
+
+
+PAST_STALL_END_DEG: Final = 160.0
+"""The last incidence from zero lift of the fits of `leishman2006` (eq. 7.109). Past it the value
+of the end is held: the reverse flow has no rule here."""
+
+LINE_END_DEG: Final = (20.0, 5.0)
+"""The line from stall to the fits ends at 20 deg from zero lift, where the book starts its fits,
+and is at least 5 deg long (a choice, no source: for a stall near or past 20 deg)."""
+
+
+def separated_lift(x: NDArray[np.float64]) -> NDArray[np.float64]:
+    """The lift coefficient of a section with separated flow at the incidence `x` (rad) from zero
+    lift: `leishman2006` eq. 7.109 with the mean `A` of its two sections."""
+    return 1.175 * np.sin(2.0 * x)
+
+
+def separated_drag(x: NDArray[np.float64]) -> NDArray[np.float64]:
+    """The drag coefficient of the same flow: `leishman2006` eq. 7.113."""
+    return 1.135 - 1.05 * np.cos(2.0 * x)
+
+
+def past_stall(
+    cl: NDArray[np.float64], cd: NDArray[np.float64], alpha_rad: NDArray[np.float64],
+) -> tuple[NDArray[np.float64], NDArray[np.float64], NDArray[np.float64]]:
+    """`(axis, cl, cd)`: the sweeps `(F, R, A)` of a table on an incidence axis (rad) that goes
+    past `PAST_STALL_END_DEG` on the two sides, with the step and the nodes of `alpha_rad`
+    (uniform).
+
+    Each side of zero lift: the table up to its highest lift; then a straight line in lift and in
+    drag to the fits of `separated_lift` and `separated_drag` at `LINE_END_DEG` (a choice, no
+    source); then the fits. The values of the table past its highest lift are not read."""
+    step = float(alpha_rad[1] - alpha_rad[0])
+    zeros = [[_zero_lift(alpha_rad, sweep) for sweep in row] for row in cl]
+    last = math.radians(PAST_STALL_END_DEG)
+    below = max(0, math.ceil((alpha_rad[0] - np.min(zeros) + last) / step))
+    above = max(0, math.ceil((last + np.max(zeros) - alpha_rad[-1]) / step))
+    axis = alpha_rad[0] + step * np.arange(-below, alpha_rad.size + above)
+    lift, drag = (np.zeros((*cl.shape[:2], axis.size)) for _ in range(2))
+    for f, row in enumerate(zeros):
+        for r, zero in enumerate(row):
+            x, own = axis - zero, alpha_rad - zero
+            lift[f, r] = np.interp(axis, alpha_rad, cl[f, r])
+            drag[f, r] = np.interp(axis, alpha_rad, cd[f, r])
+            for sign in (1.0, -1.0):
+                rows = np.flatnonzero(sign * own > 0.0)
+                stall, top, start = 0.0, 0.0, float(np.interp(zero, alpha_rad, cd[f, r]))
+                if rows.size:
+                    at = int(rows[np.argmax(sign * cl[f, r, rows])])
+                    stall, top, start = sign * own[at], cl[f, r, at], cd[f, r, at]
+                end = max(math.radians(LINE_END_DEG[0]), stall + math.radians(LINE_END_DEG[1]))
+                past = sign * x > stall
+                far = np.clip(sign * x[past], end, max(last, end))
+                w = np.clip((sign * x[past] - stall) / (end - stall), 0.0, 1.0)
+                lift[f, r, past] = (1.0 - w) * top + w * sign * separated_lift(far)
+                drag[f, r, past] = (1.0 - w) * start + w * separated_drag(far)
+    return axis, lift, drag

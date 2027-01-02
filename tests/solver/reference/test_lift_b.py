@@ -27,8 +27,10 @@ from hydrosandbox.solver.lift_tables import (
     _trilinear,
     coupling_line,
     coupling_pass,
+    effective_incidence,
     lattice_cl,
     lift_branch_of,
+    part_b_drag,
     read_cl,
     read_factors,
     strip_attached_incidence,
@@ -381,7 +383,7 @@ def test_coupled_stall_line_is_on_the_effective_incidence():
     # Spec 6.3: the line says what is checked (docs/validation/dynamic_stall.md) and what is not.
     assert line.endswith("the lift follows the table (lift coupling), checked on one "
                          "wing in steady flow up to stall: the lift past it is not validated and "
-                         "has no stall delay; the drag is read on the attached branch")
+                         "has no stall delay; the drag is read at the same incidence")
     with pytest.raises(ValueError, match="lift_incidence"):
         check.captive_lines(out.drag, np.zeros(0))
     counts = hs.PartMesh(chordwise=4, max_ring_aspect=4.0, tip_inset=0.0, least_strips=4)
@@ -602,3 +604,56 @@ def test_flap_line_names_part_b_in_coupled_mode():
                                     {lay.flap_signals[0]: math.radians(15.0)}))
     said = [line.text for line in result.health_lines if line.kind == SECTION_FLAP_KIND]
     assert len(said) == 1 and said[0].endswith(f"{old}; {FLAP_PAST_LINE}")
+
+
+def _angle_drag_table():
+    """The knee table with the drag `0.01 + alpha^2`: past the knee the drag goes on with the
+    incidence, where the lift does not."""
+    table = _knee_table(TWO_PI, 0.0, 0.0)
+    cd = 0.01 + np.radians(ALPHA_DEG) ** 2
+    return dataclasses.replace(table, cd=np.broadcast_to(cd, table.cd.shape).copy())
+
+
+@pytest.mark.parametrize("alpha_deg", (3.0, 12.0))
+def test_the_drag_of_part_b_is_read_at_the_incidence_of_the_strip(alpha_deg):
+    """The drag of each strip is that of its effective incidence, below and past the knee."""
+    craft, lay = _wing(20.0)
+    solve, tables, lift = _records(craft, lay, _angle_drag_table(), lift="coupled")
+    out = _captive(lay, solve, _nu(math.radians(alpha_deg)), tables, lift)
+    factors = read_factors(lift, out.drag.strip_speed_ms, lay.strip_chord_m)
+    alpha_e, _ = effective_incidence(lift, out.drag.strip_cl, out.drag.strip_speed_ms,
+                                     lay.strip_chord_m, np.zeros(len(lay.te_ring)), factors,
+                                     out.lift_incidence)
+    force = np.linalg.norm(out.drag.strip_drag_n, axis=1)
+    cd = force / (0.5 * 1025.0 * out.drag.strip_speed_ms**2 * lay.strip_chord_m
+                  * lay.strip_width_m)
+    cells = np.interp(alpha_e, np.radians(ALPHA_DEG), 0.01 + np.radians(ALPHA_DEG) ** 2)
+    np.testing.assert_allclose(cd, cells, rtol=1e-9)
+    if alpha_deg > KNEE_DEG:
+        assert cd[_middle(lay)] > 0.01 + 2.0 * math.radians(KNEE_DEG) ** 2
+
+
+def _flap_drag_table():
+    """`_flap_table` with a drag of the linear lift angle, `0.01 + (alpha - alpha_0 + tau flap)^2`:
+    a flap of 1 deg has the drag of 0.5 deg of incidence."""
+    table = _flap_table()
+    x = np.radians(ALPHA_DEG)[None, :] + 0.03 + 0.5 * table.flap_rad[:, None]
+    cd = np.broadcast_to((0.01 + x**2)[None, :, None, :], table.cd.shape)
+    return dataclasses.replace(table, cd=cd.copy())
+
+
+@pytest.mark.parametrize("flap_deg", (5.0, 10.0, 15.0, -15.0))
+def test_the_drag_past_the_flap_axis_goes_on_as_the_lift(flap_deg):
+    """Past the flap axis (10 deg) the rest of the flap angle is an incidence `tau_v` times as
+    large, the same linear term as the lift has there: the drag goes on, it does not stop."""
+    craft, lay = _wing(0.8, flap_at=0.75)
+    _, _, lift = _records(craft, lay, _flap_drag_table(), lift="coupled")
+    count = len(lay.te_ring)
+    speed, chord = np.full(count, SPEED), lay.strip_chord_m
+    flap = np.where(lay.strip_flap >= 0, math.radians(flap_deg), 0.0)
+    factors = read_factors(lift, speed, chord)
+    x = math.radians(2.0) + 0.03 + 0.5 * flap
+    cd = part_b_drag(lift, 5.8 * x, speed, chord, flap, factors, np.zeros(count))
+    flapped = lay.strip_flap >= 0
+    assert flapped.any()
+    np.testing.assert_allclose(cd[flapped], 0.01 + x[flapped] ** 2, rtol=3e-3)

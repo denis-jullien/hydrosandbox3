@@ -357,6 +357,7 @@ def coupling_pass(
     dflap: wp.array(dtype=wp.float32),
     n_flap: wp.array(dtype=wp.int32),
     cl: wp.array(dtype=wp.float32),
+    cd: wp.array(dtype=wp.float32),
     flaps: int,
     res: int,
     alphas: int,
@@ -368,6 +369,7 @@ def coupling_pass(
     d_alpha: wp.array(dtype=wp.float32),
     difference: wp.array(dtype=wp.float32),
     effective: wp.array(dtype=wp.float32),
+    strip_cd: wp.array(dtype=wp.float32),
 ):
     """One thread for each strip, after `strip_factors`: one pass of part B, the twin of
     `lift_tables.coupling_pass` (and of `effective_incidence`, ruling R14 of the
@@ -386,6 +388,9 @@ def coupling_pass(
     difference / a_v`. With `apply` 1 the thread adds `d_alpha` to `incidence[s]` (it reads `D`
     first); with 0 it changes no incidence (the pass of the residual). `effective[s]` gets
     `alpha_e` (the pass of the residual gives the `alpha_e` of the stall test, `coupling_stall`).
+    With `apply` 0, `strip_cd[s]` gets the section drag coefficient at `alpha_e`, the read of `cd`
+    with the rule of `table_cl` (`lift_tables.part_b_drag`, with its rule past the flap axis);
+    `drag.launch_drag` takes it.
 
     `strip_wet` (S,): the wet fraction of each strip of the cut at the calm-water plane (all 1
     with no cut). A dry strip (0) gets a difference and a correction of 0 (`reference.step.step`:
@@ -434,6 +439,16 @@ def coupling_pass(
     effective[s] = alpha_e
     if apply != 0:
         incidence[s] = correction + step
+    else:
+        # Past the flap axis the rest of the flap is an incidence `tau_v (delta - delta_c)`.
+        tau_v = wp.float32(0.0)
+        if strip_flapped[s] != 0:
+            tau_v = strip_flap_factor[s] * tau_p[s]
+        cd_0 = table_cl(t0, alpha_e + tau_v * past_0, log_re, angle, alpha0, dalpha, n_alpha,
+                        log_re0, dlog_re, n_re, flap0, dflap, n_flap, cd, flaps, res, alphas)
+        cd_1 = table_cl(t1, alpha_e + tau_v * past_1, log_re, angle, alpha0, dalpha, n_alpha,
+                        log_re0, dlog_re, n_re, flap0, dflap, n_flap, cd, flaps, res, alphas)
+        strip_cd[s] = (1.0 - mix) * cd_0 + mix * cd_1
 
 
 @wp.func

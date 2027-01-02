@@ -27,7 +27,8 @@ Choices with no source:
 - Below `x` 0.4 the curves keep their last value. The tests have few or no points there.
 - The drag and the moment of the 64A309 for the two curves: the authors of the 16-309 do not trust
   their drag.
-- The table drag is read at the lift after the loss, and the hinge moment at the wet lift.
+- The table drag is that of the wet section at the incidence of the strip (with `lift="coupled"`;
+  else at the lift after the loss), and the hinge moment that at the wet lift.
 - For a lift down the curves are turned over, with `K_fall` of the lower side.
 - The rules of the ventilation read the lift after the loss.
 - No time delay. The peaks of force of an unsteady cavity are not here.

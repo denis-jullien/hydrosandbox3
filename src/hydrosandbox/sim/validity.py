@@ -194,7 +194,7 @@ class DragCheck:
       the stall incidence or the end of its table (a table that rises to its end has its limit
       there), that the lift follows the table (lift coupling), that this is checked on one
       wing in steady flow up to stall (`docs/validation/dynamic_stall.md`), so the lift past it
-      is not validated and has no stall delay, and that the drag is read on the attached branch. The
+      is not validated and has no stall delay, and that the drag is read at the same incidence. The
       two engines give the same text (this method). No source: no paper of the corpus gives a stall
       test for a time march with part B; the limit is the choice of R16, and the linear read
       of the limit incidences between the Reynolds and flap nodes and their mix with
@@ -363,7 +363,7 @@ class DragCheck:
                 "stall incidence or the end of the section table, limit "
                 f"{np.rad2deg(event.limit):.3g} deg; the lift follows the table (lift coupling), "
                 "checked on one wing in steady flow up to stall: the lift past it is not validated "
-                "and has no stall delay; the drag is read on the attached branch"
+                "and has no stall delay; the drag is read at the same incidence"
             )
         if event.kind == "stall":
             no_stall = {

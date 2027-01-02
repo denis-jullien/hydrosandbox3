@@ -62,7 +62,10 @@ from tests.solver.device.test_lift_a import (
 from tests.solver.reference.test_lift_b import (
     FLAP_PAST_LINE,
     KNEE_DEG,
+    SPEED,
     TWO_PI,
+    _angle_drag_table,
+    _flap_drag_table,
     _flap_table,
     _knee_table,
     _middle,
@@ -277,6 +280,34 @@ def test_c3_march_and_captive_on_the_device(gpu):
           f"{incidence_error(captive.lift_incidence, reference.lift_incidence):.2e}")
     assert captive.lift_residual <= COUPLING_BAND
     assert incidence_error(captive.lift_incidence, reference.lift_incidence) <= INCIDENCE_BAND
+
+
+@pytest.mark.gpu
+def test_twin_of_the_drag_at_the_incidence_of_the_strip(gpu):
+    """The drag of a table whose drag rises past the knee, where its lift is flat: the march and
+    the captive case at 12 deg give the strip drag of the reference, far above the drag at the
+    highest lift."""
+    craft_, lay = _wing(4.0)
+    solve, tables, lift = _records(craft_, lay, _angle_drag_table(), lift="coupled")
+    settings = _settings(tables, lift)
+    engine = make_engine(lay, settings, solve)
+    nu = np.tile(_nu(math.radians(12.0)), (20, 1))
+    pairs = (
+        (engine.march(nu, [{}] * 20).drag.strip_drag_n[-1],
+         march(lay, MarchInput(nu, tuple({} for _ in range(20)), None),
+               settings).drag.strip_drag_n[-1]),
+        (engine.captive(nu[0], {}).drag.strip_drag_n,
+         captive_solve(lay, solve, nu[0], {}, largest_span_m(lay), tables=tables,
+                       lift=lift).drag.strip_drag_n),
+    )
+    at_knee = (0.5 * 1025.0 * SPEED**2 * lay.strip_chord_m * lay.strip_width_m
+               * (0.01 + math.radians(KNEE_DEG) ** 2))
+    for found, expected in pairs:
+        error = float(np.abs(found - expected).max() / np.abs(expected).max())
+        print(f"\nstrip drag at 12 deg: twin {error:.2e}")
+        assert error <= RUN_BAND
+        middle = _middle(lay)
+        assert np.linalg.norm(expected[middle]) > 1.3 * at_knee[middle]
 
 
 @pytest.mark.gpu
@@ -514,7 +545,8 @@ def test_twin_past_the_flap_axis(gpu):
     within `INCIDENCE_BAND`. The table is linear and its fit exact, so with R22 the strips are
     closed and `D` stays near 0 on the device too (before R22 it was about `-tau_v 5 deg`,
     -0.044 rad, at 15 deg)."""
-    _, lay, solve, tables, lift = _flap_wing()
+    craft_, lay, *_ = _flap_wing()
+    solve, tables, lift = _records(craft_, lay, _flap_drag_table(), lift="coupled")
     settings = _settings(tables, lift)
     engine = make_engine(lay, settings, solve)
     signal = lay.flap_signals[0]
@@ -530,6 +562,8 @@ def test_twin_past_the_flap_axis(gpu):
         print(f"\nflap {flap_deg:g} deg captive: force {force:.2e}, moment {moment:.2e}, D "
               f"{incidence:.2e}, largest |D| device {np.abs(found.lift_incidence).max():.2e}")
         assert force <= RUN_BAND and moment <= RUN_BAND, (force, moment)
+        drag = np.abs(found.drag.strip_drag_n - expected.drag.strip_drag_n).max()
+        assert drag <= RUN_BAND * np.abs(expected.drag.strip_drag_n).max()
         assert incidence <= INCIDENCE_BAND, incidence
         assert float(np.abs(found.lift_incidence).max()) <= 1e-3
     steps = 20

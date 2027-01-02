@@ -23,6 +23,7 @@ from hydrosandbox.solver.lift_tables import (
     read_factors,
     strip_lift,
     strip_potential,
+    table_cd,
     table_cl,
 )
 
@@ -538,9 +539,12 @@ def test_part_b_reads_the_corrected_lift_of_a_table_of_our_maker():
     lift, _ = _lift_record(craft, lay, (ours,), lift="coupled")
     raw, _ = _lift_record(craft, lay, (other,), lift="coupled")
     goal = [highest_lift(stall_shape(airfoil), re) for re in RE]
-    assert np.allclose(lift.cl[0, 0].max(axis=-1), goal, rtol=5e-3)
-    assert np.allclose(lift.cl[0, 0].min(axis=-1), np.negative(goal), rtol=5e-3)
-    assert np.array_equal(raw.cl[0, 0], other.cl[1, 0])
+    alpha = np.degrees(lift.alpha0_rad[0] + lift.dalpha_rad[0] * np.arange(lift.n_alpha[0]))
+    near = np.abs(alpha) < 19.0
+    assert np.allclose(lift.cl[0, 0][:, near].max(axis=-1), goal, rtol=5e-3)
+    assert np.allclose(lift.cl[0, 0][:, near].min(axis=-1), np.negative(goal), rtol=5e-3)
+    assert np.array_equal(raw.cl[0, 0, :, :raw.n_alpha[0]], other.cl[1, 0])
+    assert np.array_equal(raw.cd[0, 0, :, :raw.n_alpha[0]], other.cd[1, 0])
     assert np.all(lift.attached_rad[0, 0, :, 1] < raw.attached_rad[0, 0, :, 1])
     for name in ("a_v", "alpha_0v", "tau_v"):
         assert np.array_equal(getattr(lift, name), getattr(raw, name), equal_nan=True)
@@ -552,3 +556,17 @@ def test_part_a_reads_the_table_as_it_is():
     table = _stalled_table(airfoil, TABLE_TOOL)
     lift, _ = _lift_record(craft, lay, (table,), lift="factors")
     assert np.array_equal(lift.cl[0, 0], table.cl[1, 0])
+
+
+def test_part_b_has_the_wide_curves_of_a_table_of_our_maker():
+    """Lift and drag at 90 deg are the fits of `leishman2006`; the limit of the stall test stays
+    the incidence of the highest lift before the second peak at 45 deg."""
+    airfoil = hs.Airfoil.naca4("0012")
+    craft, lay = _craft_and_layout(airfoil, 4)
+    lift, _ = _lift_record(craft, lay, (_stalled_table(airfoil, TABLE_TOOL),), lift="coupled")
+    count = lift.strip_mix.size
+    side, log_re = np.full(count, math.pi / 2), np.full(count, math.log10(RE[0]))
+    flap = np.zeros(count)
+    assert table_cd(lift, side, log_re, flap) == pytest.approx(2.185, abs=2e-3)
+    assert table_cl(lift, side, log_re, flap) == pytest.approx(0.0, abs=2e-2)
+    assert np.degrees(lift.attached_rad[0, 0, :, 1]).max() < 20.0

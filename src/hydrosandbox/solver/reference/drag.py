@@ -28,6 +28,7 @@ def section_drag(
     density_kgm3: float,
     *,
     wet: ArrayLike | None = None,
+    coefficient: ArrayLike | None = None,
 ) -> StripDrag:
     """The section drag of each strip of `layout` at `geometry`, from the circulation `gamma`
     (R,) in m^2/s, the onset `strip_onset` (S, 3) in m/s, the tables `tables`, the flap angles
@@ -45,6 +46,8 @@ def section_drag(
     4. `c_d` is the first value of `read_strip_drag(tables, c_l, |V|, c, flap_s)`, with
        `flap_s = flap[Layout.strip_flap[s]]`, or 0 for a strip with no flap (`strip_flap` -1).
        So `Re = |V| c / nu`, and a value outside an axis of a table takes the end value.
+       With `coefficient` (S,) the caller gives `c_d`: part B of the lift reads it at the
+       incidence of the strip (`lift_tables.table_cd`), and the lift coefficient reads nothing.
     5. `dF = 1/2 rho |V| c w c_d V` (that is `1/2 rho |V|^2 c w c_d V / |V|`), with
        `w = Layout.strip_width_m`: the planform area `c w` (`walree1999` §2.6), along the
        relative flow (`savinoa_unknown` eq. 1.36).
@@ -69,8 +72,11 @@ def section_drag(
     chord = layout.strip_chord_m
     moving = speed > 0.0
     cl = np.where(moving, 2.0 * shed / (np.where(moving, speed, 1.0) * chord), 0.0)
-    strip_flap = np.append(np.asarray(flap, dtype=np.float64), 0.0)[layout.strip_flap]
-    cd = read_strip_drag(tables, cl, speed, chord, strip_flap)[0]
+    if coefficient is None:
+        strip_flap = np.append(np.asarray(flap, dtype=np.float64), 0.0)[layout.strip_flap]
+        cd = read_strip_drag(tables, cl, speed, chord, strip_flap)[0]
+    else:
+        cd = np.asarray(coefficient, dtype=np.float64)
     width = layout.strip_width_m
     if wet is not None:
         width = width * np.asarray(wet, dtype=np.float64)
