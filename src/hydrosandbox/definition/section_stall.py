@@ -30,6 +30,7 @@ from __future__ import annotations
 import math
 from collections.abc import Mapping
 from dataclasses import dataclass, replace
+from types import MappingProxyType
 from typing import Final
 
 import numpy as np
@@ -51,7 +52,7 @@ NOSE_FROM, NOSE_TO = 0.0015, 0.06
 Curve = tuple[tuple[float, float], ...]
 
 _NOSE: Curve = ((1.0, 0.80), (1.1, 0.815), (1.25, 0.86), (1.5, 0.985), (2.0, 1.20))
-BASE: Final[Mapping[float, Curve]] = {
+BASE: Final[Mapping[float, Curve]] = MappingProxyType({
     30.0: (*_NOSE, (2.25, 1.315), (2.5, 1.43), (2.75, 1.53), (3.0, 1.57), (3.25, 1.582),
            (3.5, 1.58), (4.0, 1.54), (4.25, 1.505), (4.5, 1.465), (5.15, 1.41)),
     35.0: (*_NOSE, (2.25, 1.315), (2.5, 1.42), (2.75, 1.48), (3.0, 1.505), (3.4, 1.52),
@@ -59,55 +60,55 @@ BASE: Final[Mapping[float, Curve]] = {
     40.0: (*_NOSE, (2.3, 1.33), (2.5, 1.39), (2.75, 1.425), (3.0, 1.445), (3.4, 1.455),
            (4.0, 1.425), (4.25, 1.39), (4.5, 1.345)),
     45.0: (*_NOSE, (2.2, 1.275), (2.5, 1.335), (2.75, 1.348), (3.2, 1.35), (4.0, 1.335)),
-}
+})
 """Fig. 8.4: the base value against `dy`, by the place of the largest thickness (% chord). Re 9
 million."""
 
 _CAMBER_15_4: Curve = (
     (1.75, 0.30), (2.0, 0.395), (2.25, 0.365), (2.5, 0.305), (2.75, 0.225), (3.0, 0.16),
     (3.25, 0.12), (3.5, 0.105), (4.5, 0.095), (5.0, 0.05), (5.25, 0.02))
-CAMBER: Final[Mapping[float, Mapping[float, Curve]]] = {
-    15.0: {
+CAMBER: Final[Mapping[float, Mapping[float, Curve]]] = MappingProxyType({
+    15.0: MappingProxyType({
         2.0: ((0.35, 0.0), (1.0, 0.12), (1.5, 0.225), (1.75, 0.30), (2.0, 0.325), (2.25, 0.295),
               (2.5, 0.235), (2.75, 0.17), (3.0, 0.12), (3.3, 0.075), (4.0, 0.07), (4.6, 0.055),
               (5.0, 0.035), (5.25, 0.01)),
         4.0: _CAMBER_15_4,
-    },
-    30.0: {
+    }),
+    30.0: MappingProxyType({
         2.0: ((1.6, 0.10), (2.0, 0.23), (2.35, 0.26), (2.75, 0.21), (3.0, 0.165), (3.5, 0.075),
               (3.8, 0.06), (4.5, 0.06), (5.0, 0.01), (5.25, -0.04)),
         4.0: ((1.6, 0.30), (2.1, 0.41), (2.5, 0.34), (2.75, 0.26), (3.0, 0.19), (3.5, 0.085),
               (3.8, 0.06), (4.5, 0.07), (5.0, 0.015), (5.25, -0.03)),
         6.0: ((1.6, 0.65), (2.0, 0.57), (2.5, 0.38), (3.0, 0.22), (3.5, 0.09), (3.8, 0.065),
               (4.5, 0.085), (5.0, 0.02), (5.25, -0.02)),
-    },
-    40.0: {
+    }),
+    40.0: MappingProxyType({
         2.0: ((1.6, 0.08), (2.0, 0.19), (2.35, 0.235), (2.75, 0.195), (3.0, 0.145), (3.5, 0.07),
               (4.5, 0.06), (5.0, 0.025), (5.25, 0.0)),
         4.0: ((1.6, 0.30), (2.2, 0.38), (2.5, 0.345), (3.0, 0.20), (3.5, 0.10), (3.8, 0.08),
               (4.5, 0.09), (5.0, 0.045), (5.25, 0.01)),
         6.0: ((1.6, 0.52), (2.0, 0.50), (2.5, 0.405), (3.0, 0.25), (3.5, 0.125), (3.8, 0.10),
               (4.5, 0.125), (5.0, 0.085), (5.25, 0.035)),
-    },
-    50.0: {
+    }),
+    50.0: MappingProxyType({
         2.0: ((1.6, 0.05), (2.0, 0.10), (2.7, 0.155), (3.25, 0.125), (3.8, 0.06), (4.5, 0.105),
               (5.25, 0.055)),
         4.0: ((1.6, 0.20), (2.35, 0.30), (3.0, 0.225), (3.8, 0.13), (4.5, 0.175), (5.25, 0.10)),
         6.0: ((1.6, 0.37), (2.35, 0.465), (2.75, 0.38), (3.0, 0.30), (3.8, 0.195), (4.5, 0.24),
               (5.25, 0.17)),
-    },
-}
+    }),
+})
 """Fig. 8.5: the camber step against `dy`, by the place (% chord) and the size (% chord) of the
 largest camber. Below the first size the step goes linearly to 0 at no camber. In Fig. 8.5a the
 upper curve is that of 4 and 5 %."""
 
 _THICKNESS: Curve = ((0.25, 0.16), (1.0, 0.19), (1.7, 0.20), (2.0, 0.17), (2.5, 0.10))
-THICKNESS_PLACE: Final[Mapping[float, Curve]] = {
+THICKNESS_PLACE: Final[Mapping[float, Curve]] = MappingProxyType({
     30.0: ((0.0, 0.0),),
     35.0: (*_THICKNESS, (3.0, 0.045), (3.5, -0.005), (4.0, -0.03), (4.5, -0.04)),
     40.0: (*_THICKNESS, (3.1, 0.03), (3.5, 0.02), (4.0, 0.04), (4.5, 0.02)),
     45.0: (*_THICKNESS, (2.7, 0.075), (3.0, 0.075), (3.5, 0.10), (4.0, 0.115), (4.5, 0.10)),
-}
+})
 """Fig. 8.6: the step for the place of the largest thickness (% chord) against `dy`. The chart
 is for a section with its largest camber at 50 % chord (`THICKNESS_FROM_CAMBER_AT`). It has no
 curve at 30 %: the step is 0 there, a choice."""
@@ -116,7 +117,7 @@ THICKNESS_FROM_CAMBER_AT: Final = 45.0
 """The step of Fig. 8.6 is used from this camber place (% chord), halfway between the curves for
 40 and 50 % of Fig. 8.5. A choice."""
 
-REYNOLDS: Final[Mapping[float, Curve]] = {
+REYNOLDS: Final[Mapping[float, Curve]] = MappingProxyType({
     3e6: ((1.05, -0.10), (1.7, -0.145), (2.2, -0.115), (2.6, -0.095), (3.0, -0.12), (3.5, -0.20),
           (4.0, -0.245), (4.6, -0.26)),
     6e6: ((1.05, -0.03), (1.7, -0.085), (2.25, -0.055), (2.7, -0.025), (3.25, -0.055),
@@ -124,7 +125,7 @@ REYNOLDS: Final[Mapping[float, Curve]] = {
     9e6: ((0.0, 0.0),),
     25e6: ((1.05, 0.13), (1.25, 0.14), (1.75, 0.10), (2.25, 0.015), (2.45, 0.005), (2.75, 0.055),
            (3.0, 0.11), (3.25, 0.15), (3.5, 0.175), (3.9, 0.19)),
-}
+})
 """Fig. 8.7: the Reynolds step against `dy`. Between two curves: linear in `log10` of the
 Reynolds number (a choice). Below 3 million the curve of 3 million is held: to carry the slope on
 gives 0.71 for the NACA 0020 at Re 0.29 million, where the test gives 1.05."""
