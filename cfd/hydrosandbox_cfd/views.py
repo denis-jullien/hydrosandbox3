@@ -28,7 +28,9 @@ if TYPE_CHECKING:
 NEAR_BOX = (-1.0, 3.0, -1.5, 1.5)
 """The box of the field file: x_min, x_max, y_min, y_max, in chords."""
 FIELDS = ("U", "p", "k", "omega", "nut")
-"""The fields of the field file."""
+"""The fields of the field file, for the turbulence model SST."""
+MODEL_FIELDS = ("nuTilda", "gammaInt", "ReThetat")
+"""The fields of the field file that only another turbulence model has."""
 SEED_X = -0.4
 SEED_Y = (-0.12, 0.18)
 SEEDS = 31
@@ -56,19 +58,22 @@ def _mid_z(mesh: pv.DataSet) -> float:
 
 
 def near_field(mesh: pv.DataSet) -> pv.PolyData:
-    """The mid-plane of `mesh` in z, cut to `NEAR_BOX`, with the point fields `FIELDS` (float32).
+    """The mid-plane of `mesh` in z, cut to `NEAR_BOX`, with the point fields of `FIELDS` and
+    `MODEL_FIELDS` that `mesh` has (float32).
 
     Cell data is converted to point data when the mesh has no point data."""
     zc = _mid_z(mesh)
     # The conversion is on the 3-D mesh, before the slice: `cell_data_to_point_data` on the
     # slice, then `clip_box`, crashed VTK at random (measured 2026-12-07).
-    if not all(name in mesh.point_data for name in FIELDS):
+    have = {*mesh.point_data.keys(), *mesh.cell_data.keys()}
+    names = [name for name in (*FIELDS, *MODEL_FIELDS) if name in have]
+    if not all(name in mesh.point_data for name in names):
         mesh = cast("pv.DataSet", mesh.cell_data_to_point_data())
     plane = mesh.slice(normal="z", origin=(0.0, 0.0, zc))
     x0, x1, y0, y1 = NEAR_BOX
     near = plane.clip_box((x0, x1, y0, y1, zc - 1.0, zc + 1.0), invert=False, progress_bar=False)
     # A copy: `clear_data` frees the VTK arrays, and a view of them would point to freed memory.
-    arrays = {name: np.array(near.point_data[name], dtype=np.float32) for name in FIELDS}
+    arrays = {name: np.array(near.point_data[name], dtype=np.float32) for name in names}
     near.clear_data()
     for name, values in arrays.items():
         near.point_data[name] = values

@@ -11,7 +11,7 @@ import hydrosandbox_cfd
 import numpy as np
 import pytest
 from foamlib import FoamFile  # pyright: ignore[reportMissingImports]
-from hydrosandbox_cfd import foam, post, run
+from hydrosandbox_cfd import foam, post, run, task
 from hydrosandbox_cfd.case import CaseResult, SectionCase, time_folders, write_case, write_urans
 from hydrosandbox_cfd.mesh import MeshRefused
 from hydrosandbox_cfd.shape import hinge_point
@@ -404,3 +404,45 @@ def test_a_run_that_ends_alone_stops_at_its_last_checkpoint(case, tmp_path):
     assert h["it"][-1] == 1050.0
     assert times == ["1050"]
     assert run.checkpoints(100, 1050)[-2:] == [1000.0, 1050.0]
+
+
+@pytest.mark.parametrize(("model", "fields"), [
+    ("SpalartAllmaras", ("nuTilda",)),
+    ("kOmegaSSTLM", ("k", "omega", "gammaInt", "ReThetat")),
+])
+def test_another_turbulence_model_has_its_own_fields(case, tmp_path, model, fields):
+    """Each field that the model solves has a start file, a scheme, a solver and a relaxation,
+    steady and URANS, and no other turbulence field is there."""
+    other = dataclasses.replace(case, model=model)
+    folder = tmp_path / "c"
+    write_case(other, folder)
+    assert _read(folder / "constant/turbulenceProperties")["RAS"]["model"] == model
+    assert {p.name for p in (folder / "0").iterdir()} == {"U", "p", "nut", *fields}
+    schemes = _read(folder / "system/fvSchemes")["divSchemes"]
+    solution = _read(folder / "system/fvSolution")
+    (folder / "4164").mkdir()
+    for p in (folder / "0").iterdir():
+        (folder / "4164" / p.name).write_bytes(p.read_bytes())
+    later = _read(write_urans(folder, limit=2.0) / "system/fvSolution")["solvers"]
+    for name in fields:
+        assert _words(schemes[f"div(phi,{name})"]).startswith("bounded Gauss")
+        assert name in solution["solvers"] and name in later and f"{name}Final" in later
+        assert solution["relaxationFactors"]["equations"][name] == 0.7
+        assert (folder / "urans/0" / name).is_file()
+    assert "omega" in fields or "omega" not in solution["solvers"]
+
+
+def test_the_model_is_in_the_key_the_folder_and_the_manifest_only_when_it_is_not_sst(
+        case, monkeypatch):
+    """So each result of the time before this field keeps its key and its folder."""
+    monkeypatch.setattr(foam, "openfoam_version", lambda: "OpenFOAM-v2412 (2412), build v2412")
+    other = dataclasses.replace(case, model="SpalartAllmaras")
+    assert "model" not in case.as_dict() and "model" not in task._case_document(case, "x")
+    assert other.key != case.key and other.tag != case.tag
+    assert task._case_of(task._case_document(other, "x")) == other
+    assert task._case_of(task._case_document(case, "x")) == case
+
+
+def test_a_model_that_the_tool_does_not_know_is_refused(case):
+    with pytest.raises(ValueError, match="realizableKE"):
+        dataclasses.replace(case, model="realizableKE")

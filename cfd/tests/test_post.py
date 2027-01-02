@@ -210,3 +210,16 @@ def test_reversed_flow_on_the_main_foil_is_not_flap_separation(tmp_path):
     w = post.wall_check(case, (0.8, 0.0), ALPHA, HINGE)
     assert w.reversed_x is None
     assert w.near_separation_x is None
+
+
+def test_a_steady_run_with_one_turbulence_field_can_converge():
+    """Spalart-Allmaras has the residual of `nuTilda`, not those of `k` and `omega`."""
+    n = 2000
+    fall = np.logspace(0, -6, n)
+    h = {"it": np.arange(1.0, n + 1)} | {k: np.ones(n) for k in ("cl", "cd", "cm", "ch", "ch_f")}
+    h |= {k: fall for k in ("Ux", "Uy", "p")}
+    assert not post.classify_steady(h).converged  # no turbulence residual at all
+    assert not post.classify_steady(h | {"k": fall}).converged  # omega is not there
+    assert post.classify_steady(h | {"nuTilda": fall}).converged
+    assert not post.classify_steady(h | {"nuTilda": np.ones(n)}).converged
+    assert post.classify_steady(h | {"k": fall, "omega": fall}).converged

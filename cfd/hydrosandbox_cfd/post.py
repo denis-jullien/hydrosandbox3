@@ -24,7 +24,11 @@ SPAN_WINDOW = 500  # iterations for the steady convergence rule
 SPAN_LIMIT = 1e-5  # span limit of cl, cd, cm, ch_f in that window
 DROP_LIMIT = 4.0  # orders of magnitude of each initial residual
 ABS_FLOOR = 1e-5  # absolute floor of the window rule (a coefficient near 0 must settle)
+TURBULENCE_RESIDUALS = (("k", "omega"), ("nuTilda",))
+"""The turbulence residuals of a run: one of these sets, by its model."""
 RESIDUAL_FIELDS = ("Ux", "Uy", "p", "k", "omega")
+"""The residuals of a run with SST."""
+ALL_RESIDUALS = (*RESIDUAL_FIELDS, "nuTilda")
 COEFFICIENT_KEYS = ("cl", "cd", "cm", "ch_f")
 CORNER_BAND = 0.002  # faces this close (in x) to the trailing edge are corner cells
 NEAR_SEPARATION_CF = 5e-4
@@ -148,7 +152,8 @@ def _read_residuals(folder: Path) -> dict[str, NDArray]:
 def history(case_dir: Path, alpha_deg: float, hinge: float) -> dict[str, NDArray]:
     """Per-iteration coefficients and initial residuals of a steady case.
 
-    Keys: `it`, `cl`, `cd`, `cm`, `ch`, `ch_f` and the residuals `Ux`, `Uy`, `p`, `k`, `omega`.
+    Keys: `it`, `cl`, `cd`, `cm`, `ch`, `ch_f` and the residuals `Ux`, `Uy`, `p`, and `k` and
+    `omega` or `nuTilda`.
     Only the iterations present in all files are kept."""
     pp = Path(case_dir) / "postProcessing"
     force = _merged(pp / "forcesAll", "force.dat")
@@ -158,7 +163,7 @@ def history(case_dir: Path, alpha_deg: float, hinge: float) -> dict[str, NDArray
     if not len(force) or not len(mom_all) or not len(mom_flap):
         raise FileNotFoundError(f"no force output in {pp}")
     its = np.intersect1d(np.intersect1d(force[:, 0], mom_all[:, 0]), mom_flap[:, 0])
-    for name in RESIDUAL_FIELDS:
+    for name in ALL_RESIDUALS:
         if name in res:
             its = np.intersect1d(its, res[name][:, 0])
 
@@ -176,7 +181,7 @@ def history(case_dir: Path, alpha_deg: float, hinge: float) -> dict[str, NDArray
         "ch": -mh[:, 3] / Q,
     }
     out["ch_f"] = out["ch"] / (1.0 - hinge) ** 2
-    for name in RESIDUAL_FIELDS:
+    for name in ALL_RESIDUALS:
         if name in res:
             out[name] = pick(res[name])[:, 1]
     return out
@@ -216,13 +221,15 @@ def classify_steady(h: dict[str, NDArray]) -> Steady:
     window = min(SPAN_WINDOW, n)
     spans = {k: float(np.ptp(h[k][-window:])) for k in COEFFICIENT_KEYS}
     drops: dict[str, float] = {}
-    for name in RESIDUAL_FIELDS:
+    for name in ALL_RESIDUALS:
         v = h.get(name)
         if v is None or len(v) < 60:
             continue
         drops[name] = float(np.log10(np.max(v[:20]) / np.mean(v[-50:])))
     forces_ok = n >= SPAN_WINDOW and all(s < SPAN_LIMIT for s in spans.values())
-    res_ok = len(drops) == len(RESIDUAL_FIELDS) and all(d >= DROP_LIMIT for d in drops.values())
+    complete = {"Ux", "Uy", "p"} <= drops.keys() and any(
+        drops.keys() >= set(names) for names in TURBULENCE_RESIDUALS)
+    res_ok = complete and all(d >= DROP_LIMIT for d in drops.values())
     converged = forces_ok and res_ok
     keys = ("cl", "cd", "cm", "ch", "ch_f")
     if converged:

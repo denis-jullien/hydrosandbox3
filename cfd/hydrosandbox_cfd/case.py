@@ -1,10 +1,11 @@
 """A CFD case of a section (a frozen value with a key), its OpenFOAM files and its result record.
 
 The files are those of the 2-D RANS spike (`scripts/case.py`, `notes.md` section 3), with the
-settings of spec 5.3: `simpleFoam` SIMPLEC, `kOmegaSST` with decay control, `bounded Gauss
-linearUpwind`, wall functions that accept any y+, a free-stream far field. foamlib writes every
-file. The URANS continuation (spec 5.4) is a copy of the case in the subfolder `urans/`: its time
-starts at 0, so its times never mix with the iterations of the steady run.
+settings of spec 5.3: `simpleFoam` SIMPLEC, `kOmegaSST` with decay control (or another of
+`MODELS`), `bounded Gauss linearUpwind`, wall functions that accept any y+, a free-stream far
+field. foamlib writes every file. The URANS continuation (spec 5.4) is a copy of the case in the
+subfolder `urans/`: its time starts at 0, so its times never mix with the iterations of the steady
+run.
 """
 
 import dataclasses
@@ -45,8 +46,26 @@ window rule at these points only."""
 SAMPLE_DIGITS = 10
 """The significant digits of the raw wall samples."""
 WALLS = ("foil_main", "foil_flap")
-FIELDS = ("U", "p", "k", "omega", "nut")
-"""The fields that the URANS run takes from the last steady time."""
+SST = "kOmegaSST"
+MODELS: dict[str, tuple[str, ...]] = {
+    SST: ("k", "omega"),
+    "kOmegaSSTLM": ("k", "omega", "gammaInt", "ReThetat"),
+    "SpalartAllmaras": ("nuTilda",),
+}
+"""The turbulence models of a section case (names of OpenFOAM) and the fields that each solves.
+Each is for a mesh that resolves the wall, as ours does (y+ about 1 to 2). `kOmegaSSTLM` is SST
+with the transition model of Langtry and Menter; the two others are turbulent from the nose. A
+k-epsilon model is not here: it needs wall functions and a first cell far from the wall."""
+NUT_START = 3.0
+"""nuTilda / nu of the free stream for `SpalartAllmaras`, turbulent from the nose. A value of 3 to 5
+is the usual advice for that model (no source in our corpus)."""
+
+
+def re_theta_t(tu_percent: float) -> float:
+    """The transition Reynolds number of the free stream for a turbulence intensity of 1.3 % or
+    less, with no pressure gradient: the correlation of Langtry and Menter that `kOmegaSSTLM` of
+    OpenFOAM uses."""
+    return 1173.51 - 589.428 * tu_percent + 0.2196 / tu_percent**2
 
 
 def _points_digest(airfoil: hs.Airfoil) -> str:
@@ -66,7 +85,8 @@ class SectionCase:
     Reynolds number, the grid factor `f` (1 = medium), the far-field radius (chords), a name and
     the URANS time limit (c / U; 0 runs no URANS).
 
-    An empty name means the name of the airfoil."""
+    An empty name means the name of the airfoil. `model` is the turbulence model, a name of
+    `MODELS`."""
 
     airfoil: hs.Airfoil
     hinge: float
@@ -77,6 +97,12 @@ class SectionCase:
     radius_c: float = 30.0
     name: str = ""
     urans_limit: float = URANS_LIMIT
+    model: str = SST
+
+    def __post_init__(self) -> None:
+        if self.model not in MODELS:
+            raise ValueError(f"SectionCase: the turbulence model {self.model!r} is not known; "
+                             f"known: {', '.join(MODELS)}")
 
     @property
     def label(self) -> str:
@@ -86,7 +112,8 @@ class SectionCase:
     @property
     def tag(self) -> str:
         """The values in the name of the case folder."""
-        return f"a{self.alpha_deg:+g}_d{self.flap_deg:+g}_re{self.re:.4g}_f{self.f:.3g}"
+        tag = f"a{self.alpha_deg:+g}_d{self.flap_deg:+g}_re{self.re:.4g}_f{self.f:.3g}"
+        return tag if self.model == SST else f"{tag}_{self.model}"
 
     @property
     def hours(self) -> float:
@@ -95,8 +122,9 @@ class SectionCase:
 
     def as_dict(self) -> dict[str, Any]:
         """The values of the case for the result record. The airfoil is its name and the
-        SHA-256 of its points."""
-        return {
+        SHA-256 of its points. The model is there only when it is not `SST`, so a result
+        from before this field keeps its key."""
+        values: dict[str, Any] = {
             "name": self.label,
             "airfoil": self.airfoil.name,
             "airfoil_sha256": _points_digest(self.airfoil),
@@ -108,6 +136,7 @@ class SectionCase:
             "radius_c": float(self.radius_c),
             "urans_limit": float(self.urans_limit),
         }
+        return values if self.model == SST else {**values, "model": self.model}
 
     def key_of(self, *, maker: int, openfoam: str) -> str:
         """The key of the case for a maker version and an OpenFOAM version."""
@@ -197,24 +226,29 @@ def write_case(case: SectionCase, folder: Path) -> MeshPlan:
             "omega": {"type": "inletOutlet", "inletValue": omega, "value": omega},
             "nut": {"type": "calculated", "value": 0.0},
         }
+        for name, value in (("gammaInt", 1.0), ("ReThetat", re_theta_t(100.0 * TU)),
+                            ("nuTilda", NUT_START / case.re)):
+            far[name] = {"type": "inletOutlet", "inletValue": value, "value": value}
         return {name: {"farfield": values} for name, values in far.items()}
 
-    write_steady(folder, plan, case.alpha_deg, case.re, (xh, yh), outer)
+    write_steady(folder, plan, case.alpha_deg, case.re, (xh, yh), outer, case.model)
     return plan
 
 
 Outer = Callable[[Any, float, float], dict[str, dict[str, dict[str, Any]]]]
-"""The conditions at the outer patches for each field of `FIELDS` (field, patch, entries), from
+"""The conditions at the outer patches for each field of the model (field, patch, entries), from
 the velocity vector, `k` and `omega` of the free stream."""
 
 
 def write_steady(folder: Path, plan: MeshPlan, alpha_deg: float, re: float,
-                 hinge_xy: tuple[float, float], outer: Outer) -> None:
+                 hinge_xy: tuple[float, float], outer: Outer, model: str = SST) -> None:
     """Write the files of the steady `simpleFoam` run on the mesh `plan`, in chords and with
-    U = 1 at the incidence `alpha_deg`. The conditions at the outer patches come from `outer`."""
+    U = 1 at the incidence `alpha_deg`. The conditions at the outer patches come from `outer`.
+    `model` is a name of `MODELS`."""
     from foamlib import FoamFile  # pyright: ignore[reportMissingImports]
 
     xh, yh = hinge_xy
+    solved = MODELS[model]
     for sub in ("0", "constant", "system"):
         (folder / sub).mkdir(parents=True, exist_ok=True)
     (folder / "case.foam").touch()  # the marker file of the PyVista reader
@@ -248,7 +282,7 @@ def write_steady(folder: Path, plan: MeshPlan, alpha_deg: float, re: float,
             "forcesAll": forces(list(WALLS), [0.25, 0.0, 0.0]),
             "forcesFlap": forces(["foil_flap"], [xh, yh, 0.0]),
             "residuals": {"type": "solverInfo", "libs": ["utilityFunctionObjects"],
-                          "fields": ["U", "p", "k", "omega"], "writeControl": "timeStep",
+                          "fields": ["U", "p", *solved], "writeControl": "timeStep",
                           "writeInterval": 1},
             "yPlus": {"type": "yPlus", "libs": ["fieldFunctionObjects"],
                       "writeControl": "writeTime"},
@@ -262,7 +296,7 @@ def write_steady(folder: Path, plan: MeshPlan, alpha_deg: float, re: float,
         grad: dict[str, Any] = {"default": _words("Gauss linear")}
         div: dict[str, Any] = {"default": "none",
                                "div((nuEff*dev2(T(grad(U)))))": _words("Gauss linear")}
-        for name in ("U", "k", "omega"):
+        for name in ("U", *solved):
             grad[f"grad({name})"] = _words("cellLimited Gauss linear 1")
             div[f"div(phi,{name})"] = _words(f"bounded Gauss linearUpwind grad({name})")
         f["gradSchemes"] = grad
@@ -277,12 +311,13 @@ def write_steady(folder: Path, plan: MeshPlan, alpha_deg: float, re: float,
         solvers: dict[str, Any] = {
             "p": {"solver": "GAMG", "smoother": "GaussSeidel", "tolerance": 1e-9, "relTol": 0.01}
         }
-        for name in ("U", "k", "omega"):
+        for name in ("U", *solved):
             solvers[name] = {"solver": "smoothSolver", "smoother": "symGaussSeidel",
                              "tolerance": 1e-12, "relTol": 0.05}
         f["solvers"] = solvers
         f["SIMPLE"] = {"consistent": True, "nNonOrthogonalCorrectors": 0}
-        f["relaxationFactors"] = {"fields": {}, "equations": {"U": 0.9, "k": 0.7, "omega": 0.7}}
+        f["relaxationFactors"] = {"fields": {},
+                                  "equations": {"U": 0.9} | dict.fromkeys(solved, 0.7)}
 
     with FoamFile(folder / "system/wallSample") as f:
         f["FoamFile"] = _header("wallSample")
@@ -304,8 +339,9 @@ def write_steady(folder: Path, plan: MeshPlan, alpha_deg: float, re: float,
     with FoamFile(folder / "constant/turbulenceProperties") as f:
         f["FoamFile"] = _header("turbulenceProperties")
         f["simulationType"] = "RAS"
-        f["RAS"] = {"model": "kOmegaSST", "turbulence": True, "printCoeffs": True,
-                    "kOmegaSSTCoeffs": {"decayControl": True, "kInf": k, "omegaInf": omega}}
+        f["RAS"] = {"model": model, "turbulence": True, "printCoeffs": True}
+        if "omega" in solved:
+            f["RAS"][f"{model}Coeffs"] = {"decayControl": True, "kInf": k, "omegaInf": omega}
 
     def field(name: str, cls: str, dims: Any, internal: Any,
               wall: dict[str, Any]) -> None:
@@ -323,10 +359,19 @@ def write_steady(folder: Path, plan: MeshPlan, alpha_deg: float, re: float,
           {"type": "noSlip"})
     field("p", "volScalarField", dim(length=2, time=-2), 0.0,
           {"type": "zeroGradient"})
-    field("k", "volScalarField", dim(length=2, time=-2), k,
-          {"type": "kqRWallFunction", "value": k})
-    field("omega", "volScalarField", dim(time=-1), omega,
-          {"type": "omegaWallFunction", "blended": True, "value": omega})
+    if "k" in solved:
+        field("k", "volScalarField", dim(length=2, time=-2), k,
+              {"type": "kqRWallFunction", "value": k})
+    if "omega" in solved:
+        field("omega", "volScalarField", dim(time=-1), omega,
+              {"type": "omegaWallFunction", "blended": True, "value": omega})
+    for name in ("gammaInt", "ReThetat"):
+        if name in solved:
+            field(name, "volScalarField", dim(), outside[name]["farfield"]["inletValue"],
+                  {"type": "zeroGradient"})
+    if "nuTilda" in solved:
+        field("nuTilda", "volScalarField", dim(length=2, time=-1), NUT_START * nu,
+              {"type": "fixedValue", "value": 0.0})
     field("nut", "volScalarField", dim(length=2, time=-1), 0.0,
           {"type": "nutUSpaldingWallFunction", "value": 0.0})
 
@@ -364,7 +409,8 @@ def write_urans(folder: Path, limit: float) -> Path:
     shutil.copytree(folder / "system", urans / "system")
     (urans / "0").mkdir()
     (urans / "case.foam").touch()
-    for name in FIELDS:
+    start = [path.name for path in (folder / "0").iterdir()]
+    for name in start:
         shutil.copy(last / name, urans / "0" / name)
 
     with FoamFile(urans / "system/controlDict") as f:
@@ -378,7 +424,7 @@ def write_urans(folder: Path, limit: float) -> Path:
             "p": {"solver": "PCG", "preconditioner": "DIC", "tolerance": 1e-8, "relTol": 0.05},
             "pFinal": {"solver": "PCG", "preconditioner": "DIC", "tolerance": 1e-7, "relTol": 0},
         }
-        for name in ("U", "k", "omega"):
+        for name in sorted(set(start) - {"p", "nut"}):
             steady = {"solver": "smoothSolver", "smoother": "symGaussSeidel", "tolerance": 1e-12,
                       "relTol": 0.05}
             solvers[name] = steady
