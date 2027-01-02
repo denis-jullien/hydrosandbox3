@@ -2,6 +2,10 @@
 # pyright: reportInvalidTypeForm=false
 # The kernels of the old solve (the oracle below) take their array types as calls.
 import functools
+import importlib
+import importlib.util
+import sys
+from pathlib import Path
 
 import numpy as np
 import pytest
@@ -30,6 +34,9 @@ from hydrosandbox.solver.device.solve import (
 
 from .cases import CRAFT, craft, layout_and_settings, reference_states, rest_matrix
 from .test_captive import CAPTIVE, angles_of, nu_of, steady_system
+
+solve_kernels = importlib.import_module("hydrosandbox.solver.device._solve_kernels")
+solve_module = importlib.import_module("hydrosandbox.solver.device.solve")
 
 OLD_BAND = 1e-4
 """The one-kernel solve against the launches of before (kernel joining, lever A1): the band of
@@ -566,3 +573,45 @@ def test_a_device_that_is_not_cuda_is_refused():
     with pytest.raises(ValueError, match="not a CUDA device"):
         launch_solve(solver, wp.zeros((2, 2), dtype=wp.float32, device="cpu"), values, values,
                      "cpu")
+
+
+SLOW_WARPS = '''
+@wp.func_native("""
+#if defined(__CUDA_ARCH__)
+if (threadIdx.x >= 32) for (volatile int i = 0; i < 2000; ++i);
+#endif
+""")
+def slow_warps():
+    ...
+
+
+'''
+STOP_TEST = "        if wp.isfinite(enough) and warp_dot(r, r, lane) <= enough:\n"
+
+
+@pytest.mark.gpu
+def test_a_slow_warp_at_the_stop_test_gives_the_same_solve(gpu, monkeypatch, tmp_path):
+    # Each warp reads `r` for the stop test on its own. A warp that left the loop wrote `r` while a
+    # slow warp read it: that one went on, and the barriers of the block did not fit (2027-01-02, a
+    # residual of 0.09 to 0.8 in about 1 of 1e6 solves). Here each warp but the first is slow.
+    case = reference_states("boat")["stop"]
+    solver = solver_of(gpu, "boat")
+    expected = run_solve(gpu, solver, case.matrix, case.right, case.last_gamma)
+    assert solver.scalars.numpy()[DONE] < ITERATIONS         # the stop test ends the loop
+    residual = residual_of(solver)
+
+    source = Path(solve_kernels.__file__).read_text()
+    assert source.count(STOP_TEST) == 1 and source.count("@wp.kernel") == 1
+    path = tmp_path / "slow_solve_kernels.py"
+    path.write_text(source.replace("@wp.kernel", SLOW_WARPS + "@wp.kernel")
+                    .replace(STOP_TEST, "        slow_warps()\n" + STOP_TEST))
+    spec = importlib.util.spec_from_file_location(path.stem, path)
+    assert spec is not None and spec.loader is not None
+    slow = importlib.util.module_from_spec(spec)
+    monkeypatch.setitem(sys.modules, path.stem, slow)
+    spec.loader.exec_module(slow)
+    monkeypatch.setattr(solve_module, "solve_block", slow.solve_block)
+    for _ in range(20):
+        found = run_solve(gpu, solver, case.matrix, case.right, case.last_gamma)
+        assert residual_of(solver) == residual
+        assert np.array_equal(found, expected)

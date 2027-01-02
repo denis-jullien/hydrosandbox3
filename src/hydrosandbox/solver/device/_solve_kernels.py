@@ -28,7 +28,8 @@ A column or a row past the last is read as the last (an index in the array), and
 
 The iterations stop when `|r| <= tolerance |b|` (the test of the source), before an iteration. All
 threads have the same bits of `|r|` and `|b|`, so all of them leave the loop together, and each
-barrier still gets all threads.
+barrier still gets all threads. A barrier after the loop keeps `r` as it is until each warp has read
+it for the test (without it about 1 of 1e6 solves was wrong, 2027-01-02).
 
 The scalars of the iteration are in the registers of each thread. At the end thread 0 writes
 them to `scalars` (5,) fp32: `RHO`, `ALPHA`, `OMEGA`, `BETA`, and `DONE`, the count of
@@ -261,7 +262,9 @@ def solve_block(
             r[i] = s[i] - omega * t[i]
         block_sync()
 
-    # Step 3: r = b - A x; residual = |r| / |b| (2-norms), 0 when |b| is 0.
+    # Step 3: r = b - A x; residual = |r| / |b| (2-norms), 0 when |b| is 0. The barrier first: a
+    # warp that left the loop at the stop test must not write `r` while another warp reads it there.
+    block_sync()
     block_product(matrix, x, r, tid)
     block_sync()
     for i in range(tid, rows, BLOCK):
