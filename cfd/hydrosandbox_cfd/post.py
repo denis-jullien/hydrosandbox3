@@ -259,21 +259,27 @@ def settled_urans(
 
     The means of the last two windows must differ by less than `tolerance` of the value, or
     1e-5 absolute, whichever is larger, in each of `cl`, `cd`, `cm` and `ch_f`. The value is the
-    mean of the last window. `values` may hold `ch`; if not, `ch` is NaN."""
+    mean of the last window. The means are over time: each value counts with the step that ends at
+    it. `values` may hold `ch`; if not, `ch` is NaN."""
     t = np.asarray(t, float)
     t_end = t[-1]
     if t_end - t[0] < 2.0 * window:
         return None
     last = t > t_end - window
     prev = (t > t_end - 2.0 * window) & ~last
+    step = np.diff(t, prepend=2.0 * t[0] - t[1])
+
+    def mean(v: NDArray, rows: NDArray) -> float:
+        return float(np.average(v[rows], weights=step[rows]))
+
     means: dict[str, float] = {}
     for k in COEFFICIENT_KEYS:
-        m_last = float(np.mean(values[k][last]))
-        m_prev = float(np.mean(values[k][prev]))
+        m_last = mean(values[k], last)
+        m_prev = mean(values[k], prev)
         if abs(m_last - m_prev) >= max(tolerance * abs(m_last), ABS_FLOOR):
             return None
         means[k] = m_last
-    ch = float(np.mean(values["ch"][last])) if "ch" in values else float("nan")
+    ch = mean(values["ch"], last) if "ch" in values else float("nan")
     return Coefficients(means["cl"], means["cd"], means["cm"], ch, means["ch_f"])
 
 

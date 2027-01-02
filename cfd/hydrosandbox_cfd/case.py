@@ -36,12 +36,17 @@ STEADY_MAX_ITER = 20000
 URANS_LIMIT = 2.0
 """The URANS time limit, in c / U (Global Constraints)."""
 URANS_DT = 2e-4
-"""The URANS time step, in c / U (spec 5.4)."""
+"""The largest URANS time step, in c / U (spec 5.4)."""
+URANS_COURANT = 2.0
+"""The largest Courant number of the URANS run; the step goes down to keep it. A choice: 2.4 ran,
+and the start from the steady fields blew up from 3.1 (measured 2027-01-02, NACA 4415)."""
+URANS_START = 0.1
+"""The first URANS step over the largest step (a choice); it then goes up to the Courant limit."""
 STEADY_CHECK = 100
 """The steady run writes its fields every this many iterations. The watcher judges the stop rule
 at these points only, so the stop is a function of the case, not of the machine speed."""
 URANS_CHECK = 0.01
-"""The URANS run writes its fields every this time (c / U, 50 steps). The watcher judges the
+"""The URANS run writes its fields every this time (c / U). The watcher judges the
 window rule at these points only."""
 SAMPLE_DIGITS = 10
 """The significant digits of the raw wall samples."""
@@ -124,7 +129,7 @@ class SectionCase:
 
     @property
     def urans_step(self) -> float:
-        """The URANS time step, c/U: smaller for a thinner wall cell, or the run blows up."""
+        """The largest URANS time step, c/U: smaller for a thinner wall cell, or the run fails."""
         return URANS_DT * min(1.0, self.wall_cell)
 
     @property
@@ -408,8 +413,9 @@ def write_urans(folder: Path, limit: float, step: float = URANS_DT) -> Path:
     that path (the spike's `urans()`, spec 5.4).
 
     The mesh and the files are copies; the start fields are the fields of the last steady time.
-    `pimpleFoam`, `backward`, time step `step` (c/U), to the time `limit` (c/U); 2 outer correctors
-    and 2 pressure correctors; PCG/DIC for p (GAMG took about 1 000 iterations for each final p
+    `pimpleFoam`, `backward`, to the time `limit` (c/U); the time step keeps the Courant number at
+    `URANS_COURANT` or less and is not more than `step` (c/U); 2 outer correctors and 2 pressure
+    correctors; PCG/DIC for p (GAMG took about 1 000 iterations for each final p
     solve in the spike); no relaxation."""
     from foamlib import FoamFile  # pyright: ignore[reportMissingImports]
 
@@ -429,8 +435,10 @@ def write_urans(folder: Path, limit: float, step: float = URANS_DT) -> Path:
 
     with FoamFile(urans / "system/controlDict") as f:
         f.update({"application": "pimpleFoam", "startFrom": "startTime", "startTime": 0,
-                  "stopAt": "endTime", "endTime": float(limit), "deltaT": float(step),
-                  "writeControl": "runTime", "writeInterval": URANS_CHECK})
+                  "stopAt": "endTime", "endTime": float(limit),
+                  "deltaT": URANS_START * float(step), "adjustTimeStep": True,
+                  "maxCo": URANS_COURANT, "maxDeltaT": float(step),
+                  "writeControl": "adjustableRunTime", "writeInterval": URANS_CHECK})
     with FoamFile(urans / "system/fvSchemes") as f:
         f["ddtSchemes"] = {"default": "backward"}
     with FoamFile(urans / "system/fvSolution") as f:

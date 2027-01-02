@@ -103,7 +103,15 @@ def test_the_urans_files_have_the_settings_of_the_spec(case, tmp_path):
     assert urans == folder / "urans"
     control = _read(urans / "system/controlDict")
     assert control["application"] == "pimpleFoam"
-    assert control["deltaT"] == pytest.approx(2e-4)
+    # The step follows the Courant number (measured 2027-01-02: with the fixed step of 2e-4 the
+    # start from the steady fields blew up, NACA 4415 at 14 and 17 deg).
+    assert control["adjustTimeStep"] is True
+    assert control["maxCo"] == 2
+    assert control["maxDeltaT"] == pytest.approx(2e-4)
+    assert control["deltaT"] == pytest.approx(2e-5)
+    # The fields come at the exact times that the watcher reads.
+    assert control["writeControl"] == "adjustableRunTime"
+    assert control["writeInterval"] == pytest.approx(0.01)
     assert control["endTime"] == pytest.approx(2.0)
     assert control["startTime"] == 0
     assert _read(urans / "system/fvSchemes")["ddtSchemes"]["default"] == "backward"
@@ -470,6 +478,7 @@ def test_the_urans_time_step_goes_down_with_the_wall_cell(case, tmp_path):
         (tmp_path / "c/4164" / p.name).write_bytes(p.read_bytes())
     control = _read(write_urans(tmp_path / "c", limit=2.0, step=thin.urans_step)
                     / "system/controlDict")
-    assert control["deltaT"] == pytest.approx(0.25 * 2e-4)
+    assert control["maxDeltaT"] == pytest.approx(0.25 * 2e-4)
+    assert control["deltaT"] == pytest.approx(0.25 * 2e-5)
     assert case.urans_step == 2e-4
     assert dataclasses.replace(case, wall_cell=2.0).urans_step == 2e-4  # never a larger step

@@ -122,6 +122,17 @@ def test_the_urans_window_rule():
     assert post.settled_urans(t, values) is None
 
 
+def test_the_urans_means_are_over_time_not_over_steps():
+    """The steps are not equal: ten times finer where the value is 1 than where it is 0."""
+    t = np.cumsum(np.tile(np.r_[np.full(50, 1e-4), np.full(5, 1e-3)], 60))  # periods of 0.01
+    high = np.tile(np.r_[np.ones(50), np.zeros(5)], 60)
+    values = {k: high for k in (*post.COEFFICIENT_KEYS, "ch")}
+    c = post.settled_urans(t, values, tolerance=0.02)
+    assert c is not None
+    assert c.cl == pytest.approx(0.5, abs=0.01)  # the mean over the steps is 0.91
+    assert c.ch == pytest.approx(0.5, abs=0.01)
+
+
 def test_the_urans_rule_has_an_absolute_floor():
     t = np.arange(0.0, 0.6, 2e-4)
     values = {k: np.full_like(t, 1e-4 * i) for i, k in enumerate(post.COEFFICIENT_KEYS)}
