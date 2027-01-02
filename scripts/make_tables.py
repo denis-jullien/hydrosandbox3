@@ -18,9 +18,10 @@ it under the key of the job (`<store>/drag_table/<key>.npz`, the table file of `
   (`xtr` `trip_x_over_c` of the job on the two sides), `n_crit` of the job, the NeuralFoil model
   `TABLE_MODEL` (numbers of design 19.36).
 
-It also keeps the highest and the lowest lift of each section at a Reynolds number of 9 million
-with no flap (`lift_ends`, `section_stall.HOLD_RE`), on its own, so a table that the store keeps
-is not made again for it.
+It also keeps the highest and the lowest lift of the section with no flap (`lift_ends`), at each
+Reynolds node of the table and at 9 million (`section_stall.HOLD_RE`), on its own, so a table that
+the store keeps is not made again for it. One run adds it to each table of the store that does not
+have it, also to those of other crafts.
 
 A jobs file of the kind `cavitation_table` (`hs.build(..., cavitation=True)` writes it) asks for
 the cavitation tables of the same sections: XFOIL makes them (`main_cavitation`).
@@ -96,6 +97,7 @@ from section_pressure import wet_flow
 import hydrosandbox as hs
 from hydrosandbox.definition.section_stall import HOLD_RE
 from hydrosandbox.definition.section_table import (
+    ENDS_ALPHA_DEG,
     HINGE_TOOL,
     SETTINGS,
     TABLE_ALPHA_DEG,
@@ -122,6 +124,7 @@ from hydrosandbox.solver.table_jobs import (
     keep_table,
     kept_ends,
     kept_sweeps,
+    kept_with_no_ends,
     read_jobs,
 )
 from hydrosandbox.store import Store
@@ -146,10 +149,10 @@ def installed_tool() -> str:
 
 
 def aero(airfoil: hs.Airfoil, hinge: float | None, flap_rad: float, re: float, xtr: float,
-         n_crit: float):
+         n_crit: float, alpha_deg: np.ndarray = TABLE_ALPHA_DEG):
     shape = flap_shape(airfoil, hinge, flap_rad)
     out = neuralfoil.get_aero_from_airfoil(
-        shape, TABLE_ALPHA_DEG, re, n_crit=n_crit, xtr_upper=xtr, xtr_lower=xtr,
+        shape, alpha_deg, re, n_crit=n_crit, xtr_upper=xtr, xtr_lower=xtr,
         model_size=TABLE_MODEL,
     )
     return {k: np.asarray(out[k], float) for k in ("CL", "CD", "CM", "analysis_confidence")}
@@ -305,12 +308,14 @@ def make_table(job: TableJob) -> hs.SectionTable:
 
 
 def lift_ends(job: TableJob) -> np.ndarray:
-    """`SectionTable.lift_ends` of the section of `job`: the ends of the sweep at `HOLD_RE` with no
-    flap, for each of `SETTINGS`."""
+    """`SectionTable.lift_ends` of the table of `job`: the ends of a sweep to `ENDS_ALPHA_DEG` with
+    no flap, for each of `SETTINGS`, at each Reynolds node and then at `HOLD_RE`."""
     xtr_of = {"free": TABLE_FREE_XTR, "tripped": job.trip_x_over_c}
-    sweeps = [aero(job.airfoil, None, 0.0, HOLD_RE, xtr_of[setting], job.n_crit)["CL"]
-              for setting in SETTINGS]
-    return np.array([[cl.max(), cl.min()] for cl in sweeps])
+    sweeps = np.array([[aero(job.airfoil, None, 0.0, float(re), xtr_of[setting], job.n_crit,
+                             ENDS_ALPHA_DEG)["CL"]
+                        for re in (*table_re_axis(*job.re_range), HOLD_RE)]
+                       for setting in SETTINGS])
+    return np.stack([sweeps.max(axis=-1), sweeps.min(axis=-1)], axis=-1)
 
 
 def make_cavitation(job: TableJob) -> CavitationTable:
@@ -374,13 +379,15 @@ def main() -> None:
     print(f"{len(jobs)} jobs, store {folder}")
     if any(job.hinge_x_over_c is not None and kept_sweeps(store, job) is None for job in jobs):
         xfoil_hinge.programs()
-    for job in jobs:
+    others = [job for job in kept_with_no_ends(store) if job.key not in {j.key for j in jobs}]
+    for job in (*jobs, *others):
         if kept_ends(store, job) is None:
             ends = lift_ends(job)
             keep_ends(store, job, ends)
             print(f"{job.key} {job.airfoil.name}: lift at Re {HOLD_RE:g} " + ", ".join(
                 f"{low:.3f} to {high:.3f} ({setting})"
-                for setting, (high, low) in zip(SETTINGS, ends, strict=True)))
+                for setting, (high, low) in zip(SETTINGS, ends[:, -1], strict=True)))
+    for job in jobs:
         if kept_sweeps(store, job) is not None:
             print(f"{job.key} {job.airfoil.name}: kept already")
             continue

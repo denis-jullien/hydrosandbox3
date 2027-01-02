@@ -369,7 +369,8 @@ def _fake_table(job: hs.TableJob) -> hs.SectionTable:
                       airfoil=job.airfoil, alpha=TABLE_ALPHA_DEG, flaps=flaps, tool=TABLE_TOOL,
                       n_crit=job.n_crit, trip_x_over_c=job.trip_x_over_c,
                       hinge_tool=f"{HINGE_TOOL}, XFOIL Version 6.99",
-                      lift_ends=[[1.3, -1.6], [1.2, -1.6]])
+                      lift_ends=np.broadcast_to(
+                          [1.3, -1.6], (2, table_re_axis(*job.re_range).size + 1, 2)))
 
 
 def test_a_missing_drag_table_is_listed_and_puts_the_viscous_results_out_of_date(tmp_path,

@@ -43,10 +43,10 @@ made from the points of the job that made it first. No drag is wrong, but the vi
 second craft then depends on which craft made the table first (a miss of a kept result of stage 4
 only).
 
-The highest and the lowest lift of each section at a Reynolds number of 9 million
-(`SectionTable.lift_ends`) are kept on their own, under the kind `ENDS_KIND`: one for each section
-and the two transition settings. So a table that was made before this value stays, and the maker
-adds the value in a moment. A table is missing when one of the two is missing.
+The highest and the lowest lift of the section of each table (`SectionTable.lift_ends`) are kept
+on their own, under the kind `ENDS_KIND` and a key made from that of the table. So a table that
+was made before this value stays, and the maker adds the value in a moment. A table is missing
+when one of the two is missing.
 
 `kept_solve` gives the solve with the kept tables in place of `"kept"`, or refuses with the jobs
 that are missing and the one command that makes them: `scripts/make_tables.py` in the pixi
@@ -72,6 +72,7 @@ from hydrosandbox.definition.craft import Craft
 from hydrosandbox.definition.parts import Foil, flap_hinge, travel_of
 from hydrosandbox.definition.section_stall import HOLD_RE
 from hydrosandbox.definition.section_table import (
+    ENDS_ALPHA_DEG,
     HINGE_MAKER_VERSION,
     HINGE_TOOL,
     TABLE_ALPHA_DEG,
@@ -422,13 +423,12 @@ def _mismatch(job: TableJob, table: SectionTable) -> str | None:
 
 
 def _ends_key(job: TableJob) -> str:
-    """The key of the highest and the lowest lift of the section of `job` at `HOLD_RE`."""
-    return key_of(ENDS_KIND, job.maker_version, job.section, HOLD_RE, job.n_crit,
-                  job.trip_x_over_c)
+    """The key of `SectionTable.lift_ends` of the table of `job`."""
+    return key_of(ENDS_KIND, job.key, HOLD_RE, float(ENDS_ALPHA_DEG[0]), float(ENDS_ALPHA_DEG[-1]))
 
 
 def kept_ends(store: Store, job: TableJob) -> NDArray[np.float64] | None:
-    """`SectionTable.lift_ends` of the section of `job` that `store` keeps, or None. Refuse
+    """`SectionTable.lift_ends` of the table of `job` that `store` keeps, or None. Refuse
     (`InvalidDefinition`) a file of another section or of another tool."""
     key = _ends_key(job)
     kept = store.get(ENDS_KIND, key)
@@ -443,7 +443,7 @@ def kept_ends(store: Store, job: TableJob) -> NDArray[np.float64] | None:
 
 
 def keep_ends(store: Store, job: TableJob, ends: NDArray[np.float64]) -> None:
-    """Keep `ends`, the `SectionTable.lift_ends` of the section of `job`, in `store`."""
+    """Keep `ends`, the `SectionTable.lift_ends` of the table of `job`, in `store`."""
     store.put(ENDS_KIND, _ends_key(job), {"lift_ends": ends},
               {"section": job.section, "name": job.airfoil.name, "tool": TABLE_TOOL})
 
@@ -483,6 +483,23 @@ def kept_table(store: Store, job: TableJob) -> SectionTable | None:
     if table is None or ends is None:
         return None
     return dataclasses.replace(table, lift_ends=ends)
+
+
+def kept_with_no_ends(store: Store) -> tuple[TableJob, ...]:
+    """The jobs of the tables in the folder of `store` that have no `lift_ends` there, in the order
+    of their keys. A file that is not the table of its key is passed over: the build that reads it
+    refuses it."""
+    if store.folder is None:
+        return ()
+    out = []
+    for path in sorted((store.folder / KIND).glob("*.json")):
+        try:
+            job = job_from_document(json.loads(path.read_text(encoding="utf-8")), path.name)
+            if kept_sweeps(store, job) is not None and kept_ends(store, job) is None:
+                out.append(job)
+        except (InvalidDefinition, KeyError, TypeError, ValueError):
+            continue
+    return tuple(out)
 
 
 def keep_table(store: Store, job: TableJob, table: SectionTable) -> None:
@@ -614,8 +631,8 @@ def kept_solve(craft: Craft, lay: Layout, solve: Solve, store: Store | None) -> 
         tail = ("Make them with this command (NeuralFoil, in the pixi environment `tables`"
                 f"{programs}; the jobs are in {path}), then build again:")
         old = [] if not short else [
-            (f"{short} of them are kept, but with no highest lift at a Reynolds number of "
-             f"{HOLD_RE / 1e6:g} million: the command adds it and does not make them again.")]
+            (f"{short} of them are kept, but with no highest lift of the section "
+             "(lift_ends): the command adds it and does not make them again.")]
         lines = [head, *(f"  - {job}" for job in missing), *old, tail, f"  {command}"]
         raise MissingKeys(
             "\n".join(lines),

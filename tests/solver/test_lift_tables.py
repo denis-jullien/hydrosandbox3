@@ -527,7 +527,8 @@ def _stalled_table(airfoil, tool, hinge=None):
     """A table of `airfoil` with a stall at 2.2 in the sweep, on the two sides, by `tool`."""
     table = _table_for_airfoil(airfoil, TWO_PI, 0.0, 0.5, flap_at=hinge)
     cl = 2.2 * np.sin(np.clip(5.0 * table.cl / 2.2, -2.4, 2.4))
-    return dataclasses.replace(table, cl=cl, tool=tool, lift_ends=[[2.2, -2.2], [2.2, -2.2]])
+    return dataclasses.replace(table, cl=cl, tool=tool, 
+                               lift_ends=np.broadcast_to([2.2, -2.2], (2, table.re.size + 1, 2)))
 
 
 def test_part_b_reads_the_corrected_lift_of_a_table_of_our_maker():

@@ -54,6 +54,7 @@ from hydrosandbox.solver.table_jobs import (
     kept_ends,
     kept_sweeps,
     kept_table,
+    kept_with_no_ends,
     re_grid,
     read_jobs,
     table_jobs,
@@ -123,7 +124,8 @@ def _fake_table(job):
                       airfoil=job.airfoil, alpha=TABLE_ALPHA_DEG, flaps=flaps, tool=TABLE_TOOL,
                       n_crit=job.n_crit, trip_x_over_c=job.trip_x_over_c,
                       hinge_tool=f"{HINGE_TOOL}, XFOIL Version 6.99",
-                      lift_ends=[[1.3, -1.6], [1.2, -1.6]])
+                      lift_ends=np.broadcast_to(
+                          [1.3, -1.6], (2, table_re_axis(*job.re_range).size + 1, 2)))
 
 
 def _make_kept(craft, solve, store):
@@ -606,7 +608,7 @@ def _nudged(axis, at):
     (lambda t: dataclasses.replace(t, alpha_deg=t.alpha_deg + 0.25), "the incidence axis"),
     (lambda t: dataclasses.replace(t, re=_nudged(t.re, 1)), "the Reynolds axis re: value 1"),
     (lambda t: dataclasses.replace(
-        t, re=t.re[:-1],
+        t, re=t.re[:-1], lift_ends=None,
         **{k: getattr(t, k)[:, :, :-1] for k in ("cl", "cd", "cm", "confidence")},
         **{k: getattr(t, k)[:, :-1] for k in ("ch", "ch_cl")}),
      "the Reynolds axis re: "),
@@ -642,23 +644,31 @@ def test_a_table_kept_before_the_lift_at_9_million_is_missing_and_is_not_made_ag
     with pytest.raises(hs.MissingKeys, match="2 of them are kept") as error:
         hs.build(craft, hs.mesh(craft, solve), solve.with_(tables="kept"), store=store)
     assert "xfoil" not in str(error.value)  # the hinge value is kept
+    # The maker asks for all of them in one run, for each craft of the store; a file that is not a
+    # table of its key is passed over.
+    (folder / KIND / ("0" * 16 + ".json")).write_text("{}", encoding="utf-8")
+    assert {job.key for job in kept_with_no_ends(store)} == {job.key for job in jobs}
     for job, table in zip(jobs, made, strict=True):
         assert table.lift_ends is not None
         keep_ends(store, job, table.lift_ends)
+    assert kept_with_no_ends(store) == ()
     assert hs.tables_needed(craft, solve, store=Store(folder)) == ()
 
 
-def test_the_lift_at_9_million_is_one_for_each_section(folder):
-    """Two Reynolds ranges of one section share it; it is in the digest of the table."""
+def test_the_highest_lift_is_kept_for_each_table(folder):
+    """One row for each Reynolds node, then that of 9 million; it is in the digest of the table."""
     first, second = _job(), _job(**_on_grid((60, 70)))
     table = _fake_table(first)
     store = Store(folder)
     keep_table(store, first, table)
-    assert np.array_equal(kept_ends(store, second), table.lift_ends)
+    assert np.array_equal(kept_ends(store, first), table.lift_ends)
+    assert kept_ends(store, second) is None
     assert kept_ends(store, _job(airfoil=NACA0012)) is None
     other = dataclasses.replace(table, lift_ends=table.lift_ends + 0.1)
     assert len({table.digest, other.digest, dataclasses.replace(table, lift_ends=None).digest}) == 3
-    for bad in ([[1.0, 2.0], [1.0, -1.0]], [[np.nan, -1.0], [1.0, -1.0]]):
+    for value in (-2.0, np.nan):
+        bad = np.array(table.lift_ends)
+        bad[0, 1, 0] = value
         with pytest.raises(hs.InvalidDefinition, match="highest, then the lowest"):
             dataclasses.replace(table, lift_ends=bad)
 

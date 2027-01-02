@@ -86,6 +86,11 @@ TABLE_ALPHA_DEG: Final = np.arange(-16.0, 20.0 + 0.25, 0.5)
 `2026-11-27-force-balance`). Read-only."""
 TABLE_ALPHA_DEG.setflags(write=False)
 
+ENDS_ALPHA_DEG: Final = np.arange(-24.0, 24.0 + 0.25, 0.5)
+"""The incidence axis of `SectionTable.lift_ends`: wide enough for the stall of the sections of our
+boats on the two sides up to a Reynolds number of 30 million. Read-only."""
+ENDS_ALPHA_DEG.setflags(write=False)
+
 TABLE_RE_RATIO: Final = 1.5
 """The largest ratio between two neighbour nodes of the Reynolds axis (a call of the plan
 `2026-11-27-force-balance`)."""
@@ -231,8 +236,9 @@ class SectionTable:
       Reynolds nodes (the check of the lift; at large flap angles the two tools differ by
       nature). NaN when no point has the two values: the lift is not checked.
 
-    `lift_ends (2, 2)`: the highest and the lowest `cl` of the tool at a Reynolds number of 9
-    million (`section_stall.HOLD_RE`) and flap angle 0, for each of `SETTINGS`. A table of our maker
+    `lift_ends (2, R + 1, 2)`: the highest and the lowest `cl` of the tool at flap angle 0, for each
+    of `SETTINGS`, at each Reynolds node and then at 9 million (`section_stall.HOLD_RE`), from a
+    sweep to `ENDS_ALPHA_DEG`: `alpha_deg` can end before the stall. A table of our maker
     needs it for `lift="coupled"` (`section_stall.corrected_sweeps`). The store keeps it beside the
     table (`table_jobs.ENDS_KIND`), so the file of a table does not have it. None: not given.
 
@@ -279,8 +285,8 @@ class SectionTable:
             object.__setattr__(self, name, _frozen(getattr(self, name), shape))
         self._check_hinge_value(shape)
         if self.lift_ends is not None:
-            ends = _frozen(self.lift_ends, (len(SETTINGS), 2))
-            if not np.all(ends[:, 0] > ends[:, 1]):  # a NaN fails too
+            ends = _frozen(self.lift_ends, (len(SETTINGS), self.re.size + 1, 2))
+            if not np.all(ends[..., 0] > ends[..., 1]):  # a NaN fails too
                 raise InvalidDefinition(
                     "section table: lift_ends holds the highest, then the lowest lift of each "
                     f"setting, not {ends.tolist()}", data={"field": "lift_ends"})

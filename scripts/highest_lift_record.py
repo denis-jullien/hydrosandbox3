@@ -150,11 +150,11 @@ def shifted(cl: np.ndarray, scale: float) -> np.ndarray:
 
 def now(name: str, re: float, xtr: float) -> np.ndarray:
     """The sweep as the simulator corrects it."""
-    cl, at_hold = sweep(name, re, xtr), sweep(name, HOLD_RE, xtr)
+    cl = sweep(name, re, xtr)
+    ends = np.array([[row.max(), row.min()] for row in (cl, sweep(name, HOLD_RE, xtr))])
     return corrected_sweeps(
         cl[None, None], np.zeros((1, 1, cl.size)), np.radians(TABLE_ALPHA_DEG), np.array([re]),
-        np.zeros(1), stall_shape(airfoil(name)),
-        (float(at_hold.max()), float(at_hold.min())))[0][0, 0]
+        np.zeros(1), stall_shape(airfoil(name)), ends)[0][0, 0]
 
 
 def three_peaks(name: str, re: float, xtr: float) -> np.ndarray:

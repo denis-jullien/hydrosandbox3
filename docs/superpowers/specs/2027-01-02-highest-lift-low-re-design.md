@@ -197,5 +197,20 @@ rms): all in the angle 0.080, now 0.060. At Re 0.5 to 1 million: 0.099 and 0.070
 3. **The stall of symmetric sections gets later.** On the NACA 0012 and 0015 of `sheldahl1981` and
    `piziali1994` the mean error of the stall angle goes up by about 1.3 deg. Cost: a strut stalls too late.
 
+**Error found in the build: the two sides of a symmetric section had different factors.** The sweep of a
+table goes from -16 to +20 deg. At high Reynolds number the tool stalls past -16 deg, so the last point of
+the sweep was read as the highest lift of the lower side. On the POC strut the factor was 1.07 for one side
+and 1.00 for the other. The first design had this error too; with no bend it changed the lift near stall
+only. With the bend, a strip of the POC front foil had 1.63 N more on one side (limit of the test: 1.0 N).
+
+Repair: the small record of section 5 now holds the highest and the lowest lift of the tool at **each**
+Reynolds node of the table, and at 9 million, from a sweep of -24 to +24 deg. Each section of our boats
+stalls inside it on the two sides, to 30 million. The difference is now 0.81 N. The record is one for each
+table, and one run of the maker adds it to all the tables of a store.
+
+What stays: the table has no lift past -16 deg, so there the corrected lift of the lower side is held. A
+symmetric strut at high Reynolds number still has different stalls on its two sides, past about 15 deg. The
+repair of that is a table with a wider sweep: all tables must then be made again.
+
 **Gap.** At Re 0.5 to 1 million the measured slope at zero lift is 10 to 20 % below that of the tool. No
 rule here corrects the slope.

@@ -509,14 +509,13 @@ def _corrected_branches(
         if corrected(table.tool) and table.section in shapes:
             if table.lift_ends is None:
                 raise InvalidDefinition(
-                    f"lift: the table of {table.name} has no highest lift at a Reynolds number of "
-                    "9 million (lift_ends), which lift=\"coupled\" needs for a table of our maker; "
+                    f"lift: the table of {table.name} has no highest lift of the section "
+                    "(lift_ends), which lift=\"coupled\" needs for a table of our maker; "
                     "a build with tables=\"kept\" gives the command that makes it",
                     data={"field": "lift_ends", "section": table.section})
-            high, low = table.lift_ends[setting]
             cl, cd = corrected_sweeps(branch.cl, branch.cd, np.radians(table.alpha_deg), table.re,
                                       table.flap_rad, shapes[table.section],
-                                      (float(high), float(low)))
+                                      table.lift_ends[setting])
             out[i] = dataclasses.replace(branch, cl=cl, cd=cd)
     return out
 

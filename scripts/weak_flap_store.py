@@ -24,7 +24,7 @@ gap changes them too. Two results of this:
 `ch_cl` and the `cl` before the change. The solver uses it only for a note of the build.
 
 The new folder has `drag_table/` (the same keys and records: the solver finds a table by its key,
-and the key does not hold the lift), `section_ends/` (the highest lift of each section at flap 0, as
+and the key does not hold the lift), `section_ends/` (the highest lift of each table at flap 0, as
 it is: the flap does not change it) and `weak_flap.json`: the factor, the store that was read, and
 the digest of each table before and after. The folder `trim` is not copied: a trim of the full flap
 is false for the weaker one. Never copy the new tables into a normal store: only `weak_flap.json`

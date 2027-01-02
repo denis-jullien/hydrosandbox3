@@ -68,7 +68,7 @@ def test_the_highest_lift_of_each_section_is_copied(store, tmp_path):
     """The highest lift at 9 million is that of flap 0, so a weaker flap does not change it. With no
     copy the solver refuses the tables of the new folder."""
     (store / "section_ends").mkdir()
-    np.savez(store / "section_ends" / ("d" * 16 + ".npz"), lift_ends=np.array([[1.8, -1.0]] * 2))
+    np.savez(store / "section_ends" / ("d" * 16 + ".npz"), lift_ends=np.array([[[1.8, -1.0]] * 3] * 2))
     (store / "section_ends" / ("d" * 16 + ".json")).write_text(json.dumps({"key": "d" * 16}))
     run(store, tmp_path / "out", 0.8)
     for old in (store / "section_ends").iterdir():

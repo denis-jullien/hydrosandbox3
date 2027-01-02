@@ -92,9 +92,16 @@ def test_the_maker_makes_the_minipoc_table_of_today(tmp_path, name):
     assert made.tool == TABLE_TOOL and today.tool == "neuralfoil 0.3.3 xlarge"
     # All the other fields and all the arrays, bit for bit.
     assert dataclasses.replace(made, tool=today.tool, lift_ends=None).digest == today.digest
-    # The ends of the sweep at 9 million: above those of the table, which ends below 1 million.
+    # One row for each Reynolds node, from a wider sweep; the last row is at 9 million, above the
+    # table, which ends below 1 million.
     assert made.lift_ends is not None
-    assert np.all(made.lift_ends[:, 0] > made.cl[:, np.abs(made.flap_rad).argmin()].max(axis=(1, 2)))
+    sweeps = made.cl[:, np.abs(made.flap_rad).argmin()]
+    assert made.lift_ends.shape == (2, made.re.size + 1, 2)
+    assert np.all(made.lift_ends[:, -1, 0] > sweeps.max(axis=(1, 2)))
+    if name == "StrutSec":  # no camber, and no flap: the table has the sweep of flap 0
+        assert made.lift_ends[:, :-1, 0] == pytest.approx(sweeps.max(axis=-1), rel=1e-5)
+        assert np.all(made.lift_ends[:, :-1, 1] <= sweeps.min(axis=-1) + 1e-5)
+        assert made.lift_ends[..., 1] == pytest.approx(-made.lift_ends[..., 0], rel=1e-4)
 
 
 def test_the_maker_makes_the_rounded_jobs_of_the_frozen_minipoc_and_the_build_takes_them(

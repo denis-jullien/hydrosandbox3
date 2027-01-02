@@ -252,26 +252,23 @@ def _zero_lift(alpha: NDArray[np.float64], cl: NDArray[np.float64]) -> float:
 def corrected_sweeps(
     cl: NDArray[np.float64], cd: NDArray[np.float64], alpha_rad: NDArray[np.float64],
     re: NDArray[np.float64], flap_rad: NDArray[np.float64], shape: StallShape,
-    ends: tuple[float, float],
+    ends: NDArray[np.float64],
 ) -> tuple[NDArray[np.float64], NDArray[np.float64]]:
     """The lift `cl` and the drag `cd` `(F, R, A)` of a table with its highest and its lowest lift
     brought to eq. 8.3 (module docstring). Each side has its own scale `m` for each Reynolds node:
     the upper side from `shape`, the lower side from `shape.turned_over()`. The scale comes from
-    the sweep at flap 0 (linear between two flap nodes) and holds for each flap angle: no source
-    (design, ruling 6). Below `HOLD_RE` it comes from `ends`, the highest and the lowest lift of the
-    tool at `HOLD_RE` and flap 0. A side that is not above eq. 8.3 stays as it is. Past the end of
-    the sweep the values of the end are held.
+    `ends (R + 1, 2)`: the highest and the lowest lift of the tool at flap 0, for each Reynolds node
+    and then for `HOLD_RE`, from a sweep that goes past the stall on the two sides (the sweep of the
+    table can end before it). Below `HOLD_RE` the last row gives the scale. It holds for each flap
+    angle: no source (design, ruling 6). A side that is not above eq. 8.3 stays as it is. Past the
+    end of the sweep the values of the end are held. The top of a side whose sweep ends before its
+    stall is that of `ends`.
 
     The drag gets the shift of the lift, `cd_new(a0 + x) = cd(a0 + t x)`: the flow separates at a
     smaller incidence and its drag comes with it (no source; the past-stall design, section 2)."""
     lift, drag = np.array(cl, dtype=np.float64), np.array(cd, dtype=np.float64)
-    f1 = int(np.clip(np.searchsorted(flap_rad, 0.0), 0, flap_rad.size - 1))
-    f0 = max(f1 - 1, 0) if flap_rad[f1] > 0.0 else f1
-    gap = flap_rad[f1] - flap_rad[f0]
-    weight = float(np.clip(-flap_rad[f0] / gap, 0.0, 1.0)) if gap > 0.0 else 0.0
     for r, reynolds in enumerate(re):
-        plain = (1.0 - weight) * cl[f0, r] + weight * cl[f1, r]
-        high, low = ends if reynolds < HOLD_RE else (float(plain.max()), float(plain.min()))
+        high, low = ends[-1] if reynolds < HOLD_RE else ends[r]
         at_re = max(float(reynolds), HOLD_RE)
         up = max(1.0, high / highest_lift(shape, at_re))
         down = max(1.0, -low / highest_lift(shape.turned_over(), at_re))
@@ -279,14 +276,18 @@ def corrected_sweeps(
             sweep = cl[f, r]
             zero = _zero_lift(alpha_rad, sweep)
             x = alpha_rad - zero
-            for sign, scale in ((1.0, up), (-1.0, down)):
+            for sign, scale, end, tool_top in ((1.0, up, -1, ends[r, 0]),
+                                               (-1.0, down, 0, -ends[r, 1])):
                 side = sign * x > 0.0
                 if scale > 1.0 and side.any():
                     turn = scale**TURN_SHARE
                     bend = scale / turn
                     at = zero + turn * x[side]
                     shifted = np.interp(at, alpha_rad, sweep) / turn
-                    top = (sign * sweep[side]).max() / turn
+                    top = (sign * sweep[side]).max()
+                    if sign * sweep[end] >= top:  # no stall in the sweep
+                        top = max(top, tool_top)
+                    top /= turn
                     part = np.clip(sign * shifted / top, 0.0, 1.0) if top > 0.0 else 0.0
                     lift[f, r, side] = shifted * (1.0 - (1.0 - 1.0 / bend) * part)
                     drag[f, r, side] = np.interp(at, alpha_rad, cd[f, r])
