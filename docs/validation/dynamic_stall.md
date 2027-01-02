@@ -164,3 +164,43 @@ tool and were not compared. Past stall our tables stay almost flat; the measured
 Our own sections have no measured stall. The effect on a flight is not measured.
 
 Records (scratch): `~/claude-scratch/2027-01-02/simonet/` (`code/`, `curves.npz`, `out/`).
+
+## The corrected highest lift (2027-01-02)
+
+Part B now reads each table of our maker with its highest lift brought to `roskam2004` eq. 8.3
+(`hydrosandbox.definition.section_stall`; design
+`docs/superpowers/specs/2027-01-02-section-stall-correction-design.md`). The parts above this line
+were made before the correction.
+
+| Measured | Sections | Highest lift / measured, before | After | Angle minus measured, before | After |
+|---|---|---|---|---|---|
+| `roskam2004` table 8.1, smooth, Re 9 million | 39 | 1.25 +- 0.15 | 1.00 +- 0.06 (0.80 to 1.12) | +4.2 deg | +0.4 deg |
+| `piziali1994`, NACA 0015, tripped, Re 2 million | 1 | 1.60 / 1.16 | 1.30 / 1.16 | +5.7 deg | +2.2 deg |
+| NACA 0020, Re 0.29 million | 1 | 1.26 / 1.05 | 1.15 / 1.05 | +3.0 deg | +1.5 deg |
+| NACA 4412, Re 0.55 and 0.8 million | 2 | 1.52 / 1.40, 1.59 / 1.38 | no change | -0.5, +0.5 deg | no change |
+| `kermeen1956a`, NACA 66-012 in water, Re 0.9 and 1.2 million | 2 | 1.08 / 0.75, 1.17 / 0.75 | no change | +1.0, +2.5 deg | no change |
+
+The 39 sections can be part of the data behind the charts, so they are not an independent test. The
+other rows are independent. Below Re 3 million the highest lift stays 9 to 18 % too high (18 % on
+the NACA 0015 with free transition), and 44 to 57 % on the 66-012. The lift at 4 deg goes down
+0.5 %, at 8 deg 1.9 %.
+
+**The gain from a flap.** Slope of the highest lift between flap -10 and +10 deg, Clark Y with plain
+flaps, against `silverstein1940` Fig. 27 (Re of that test not given there; 3 million used here):
+
+| Flap chord | 10 % | 20 % | 30 % |
+|---|---|---|---|
+| Measured, per deg | 0.009 | 0.013 | 0.018 to 0.022 |
+| Table | 0.0156 | 0.0190 | 0.0219 |
+| Corrected table | 0.0141 | 0.0171 | 0.0198 |
+
+The rule `roskam2004` eq. 8.18 gives a larger gain: +0.40 at flap +10 deg on the POC main section,
+against +0.11 in the corrected table and +0.14 in the table before. The two sources do not agree. The
+flap chords of our boats (36 and 40 %) are past the end of the chart of eq. 8.18 (30 %).
+
+**The rudder of `simonet2024a`** at Re 1 million, load rising, k 0.025: rms 0.043 before, 0.037 after;
+highest lift 1.06 before, 1.02 after, 0.99 measured. At k 0.05 and 0.08 the rms goes up by 0.005 and 0.003:
+there the real stall is late, and the model has no delay.
+
+**Our 2-D CFD** (`kOmegaSST`, turbulent from the nose) gives a highest lift of 1.44 at 16 deg on the
+NACA 0015 at Re 1.95 million, against 1.16 at 12.8 deg measured. So it is not a reference for stall.

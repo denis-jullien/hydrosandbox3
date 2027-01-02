@@ -1,6 +1,6 @@
 # Correct the highest lift of the section tables (design, 2027-01-02)
 
-Status: waits for the approval of Denis. Nothing is built. The simulator is not changed.
+Status: approved by Denis on 2027-01-02. Built on the branch `stall-delay`; the results of the checks are in section 9.
 
 ## 1. Intent
 
@@ -147,3 +147,27 @@ Frozen values change only in `lift="coupled"` cases that reach the shifted part,
 ## 8. Order after this
 
 1. This correction. 2. Wider tables and the stall delay. 3. Air on by default.
+
+## 9. Results of the checks (2027-01-02)
+
+| Check | Result |
+|---|---|
+| 1. The 39 sections | Pass: mean 1.00, scatter 0.055 (1.25 and 0.15 before) |
+| 2. The tests of section 3 | The same table again. Below Re 3 million the highest lift stays too high |
+| 3. `dy` against Table 8.2 | Pass: within 0.15 |
+| 4. The rudder of `simonet2024a` | k 0.025: rms 0.043 to 0.037. k 0.05 and 0.08: up by 0.005 and 0.003, because the model has no delay |
+| 5. The flap rule, eq. 8.18 | **Miss**: +0.40 at flap +10 deg on the POC main section, +0.11 in the corrected table. The measured slopes of `silverstein1940` agree with the corrected table. Ruling 6 stays |
+| 6. Trim | POC flap 23.51 to 23.83 deg (15 kt), 1.23 to 1.28 (25 kt), -3.48 to -3.47 (35 kt). MiniPOC less than 0.03 deg. SiFly no change |
+| 7. Flights | POC `mpc` failure flights: largest g changes by 0.006 at most, no flight ended early. Two flights move 0.33 and 0.39 m in height from the path before. POC landing: first touch at 7.7 m/s (7.6 before). MiniPOC almost no change. SiFly no change |
+| 8. POC step time | Not measured yet |
+| 9. CFD, NACA 0015 | **Miss**: see below |
+
+**The CFD cannot judge our sections.** `kOmegaSST`, 2-D, turbulent from the nose, Re 1.95 million:
+
+| Angle, deg | 4 | 8 | 10 | 12 | 13 | 14 | 15 | 16 | 18 |
+|---|---|---|---|---|---|---|---|---|---|
+| Lift coefficient | 0.430 | 0.840 | 1.030 | 1.201 | 1.277 | 1.344 | 1.406 | 1.444 | 1.428 |
+
+`piziali1994` measured a highest lift of 1.16 at 12.8 deg. A finer grid gives 1.198 at 12 deg and
+1.341 at 14 deg, so the grid is not the cause. The test was at Mach 0.29 and the CFD has no Mach
+number: this is a possible cause, not checked. So the CFD of our own sections was not run.

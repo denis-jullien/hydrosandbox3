@@ -492,8 +492,9 @@ class Solve:
       `"lattice"`: the lift of the vortex lattice, no correction. `"factors"`: part A, one
       pass, the slope, the flap efficiency and the zero-lift angle of each strip from its
       section table, with no stall. `"coupled"` (the default): part A, then part B, the lift of
-      the table read at the induced incidence, so the lift stalls with the table. The lift
-      tables use `transition`. With `tables=None` the field has
+      the table read at the induced incidence, so the lift stalls with the table. A table of our
+      maker stalls too high, so part B reads it with its highest lift brought to a rule from
+      tests (`hydrosandbox.definition.section_stall`). The lift tables use `transition`. With `tables=None` the field has
       no effect and is not in the viscous id.
     - `lift_passes`: the `K` of part B, an int of 1 or more (the default is 2). Read for
       `lift="coupled"` only.
