@@ -94,3 +94,73 @@ Misses of the lag model that stay:
 
 Records (scratch, not kept for ever): `~/claude-scratch/2027-01-01/piziali/` (`dyn.py`, `wing.py`,
 `walls.py`, `readdyn*.py`, `score*.txt`, `sum.py`).
+
+## Blind test on a rudder in a towing tank, and the section tables (2027-01-02)
+
+Result in three lines:
+- The largest stall error of our boats is in the section tables, not the missing delay. The highest lift of
+  a table is 24 % too high and 4 deg too late (mean of 39 measured NACA sections).
+- With a measured section curve, the delay removes about a third of the error while the angle falls.
+- The two steady answers past stall come from the fall of the section curve. They are not a solver fault.
+
+### The test
+
+`simonet2024a`: NACA 0020 rudder, chord 0.5 m, span 1 m below a hull, pitch 25 deg sin(wt) about the
+quarter chord, Reynolds number 1 million (and 0.5 million), `k = w c / (2 V)`. The curves are the vector paths of the
+PDF (no reading error). Reference solver, 4 rings, 24 strips, 0.9 half chords per step. The hull is a
+mirror (wing of aspect ratio 4): at 8 deg, steady, our lift is 0.42 and the measured lift is 0.44. Nothing
+was fitted. The two delay sets are those of the sections above, not changed.
+
+Section curves: `ours` = the table that our maker gives for the NACA 0020 (tripped). `measured` = de Paula
+(2016), 2-D tunnel, Reynolds number 290 000, as plotted in `simonet2024a`. That Reynolds number is lower than
+the one of the test.
+
+Steady: the rudder has its highest lift of 0.84 at 17 deg, then 0.74 to 0.76 at 20 to 25 deg. `ours` rises up to 1.06 at 25 deg.
+`measured` gives 0.93 at 20 deg and 0.82 at 25 deg.
+
+Mean of the rms miss of the lift coefficient at `k` 0.025, 0.05, 0.08, 0.14, Reynolds number 1 million:
+
+| Section curve | Delay | Angle size grows | Angle size falls | Largest residual |
+|---|---|---|---|---|
+| ours | none | 0.030 | 0.162 | 0.04 |
+| ours | set M 0.29 | 0.047 | 0.147 | 0.003 |
+| ours | set M 0.11 | 0.054 | 0.142 | 0.004 |
+| measured | none | 0.063 | 0.143 | 0.43 |
+| measured | set M 0.29 | 0.059 | 0.099 | 0.08 |
+| measured | set M 0.11 | 0.066 | 0.084 | 0.09 |
+
+Highest lift at `k` 0.025, 0.05, 0.08, 0.14: measured 0.99, 1.17, 1.18, 1.08. With the measured section and
+no delay 0.96, 0.97, 0.99, 1.06; set M 0.29 1.07, 1.15, 1.19, 1.23.
+
+- With our table the delay makes no clear gain: the table hides the stall.
+- With the measured section the delay corrects the highest lift at `k` 0.05 and 0.08 and makes it too high
+  at 0.025 (+0.08) and 0.14 (+0.15).
+- No set is best in all cases.
+
+### The two steady answers
+
+One wing, one section curve that falls at a constant rate past 17.5 deg (lift coefficient at 18 deg, angle up / down):
+
+| Fall, per deg | 0 | 0.02 | 0.04 | 0.08 | 0.16 |
+|---|---|---|---|---|---|
+| Up / down | 0.90 / 0.90 | 0.90 / 0.90 | 0.90 / 0.90 | 0.90 / 0.75 | 0.90 / 0.56 |
+| At 22 deg | 0.95 / 0.95 | 0.93 / 0.90 | 0.91 / 0.79 | 0.85 / 0.85 | 0.69 / 0.69 |
+
+Each answer is converged (residual below 0.001; one case 0.016). With 12, 24 and 40 strips the gap is the same (0.90 to
+0.91 up, 0.70 to 0.80 down). The same rudder at Reynolds number 250 000 shows the effect in the tank:
+0.85 up and 0.49 down at 15 deg. So no correction is proposed.
+
+### The section tables against measured sections
+
+Table maker (NeuralFoil, our settings), highest lift and its angle:
+
+| Measured | Sections | Highest lift, ours / measured | Angle, ours minus measured |
+|---|---|---|---|
+| `roskam2004` table 8.1, smooth, Re 9 million | 39 | 1.24 (0.73 to 1.68) | +4.2 deg |
+| `piziali1994`, NACA 0015, tripped, Re 2 million | 1 | 1.59 / 1.16 | 18.5 against 12.8 deg |
+
+Thin sections are the worst (NACA 0006: 1.68). The table has 51 sections; 12 have no shape in the
+tool and were not compared. Past stall our tables stay almost flat; the measured curves fall.
+Our own sections have no measured stall. The effect on a flight is not measured.
+
+Records (scratch): `~/claude-scratch/2027-01-02/simonet/` (`code/`, `curves.npz`, `out/`).
