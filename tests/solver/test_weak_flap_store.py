@@ -64,6 +64,17 @@ def cl_at_zero(made: SectionTable) -> np.ndarray:
                       for j in range(r)] for i in range(s)])
 
 
+def test_the_highest_lift_of_each_section_is_copied(store, tmp_path):
+    """The highest lift at 9 million is that of flap 0, so a weaker flap does not change it. With no
+    copy the solver refuses the tables of the new folder."""
+    (store / "section_ends").mkdir()
+    np.savez(store / "section_ends" / ("d" * 16 + ".npz"), lift_ends=np.array([[1.8, -1.0]] * 2))
+    (store / "section_ends" / ("d" * 16 + ".json")).write_text(json.dumps({"key": "d" * 16}))
+    run(store, tmp_path / "out", 0.8)
+    for old in (store / "section_ends").iterdir():
+        assert (tmp_path / "out" / "section_ends" / old.name).read_bytes() == old.read_bytes()
+
+
 def test_factor_1_gives_the_same_bits(store, tmp_path):
     run(store, tmp_path / "out", 1.0)
     for old in sorted((store / "drag_table").glob("*.npz")):

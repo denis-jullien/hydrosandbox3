@@ -24,7 +24,8 @@ gap changes them too. Two results of this:
 `ch_cl` and the `cl` before the change. The solver uses it only for a note of the build.
 
 The new folder has `drag_table/` (the same keys and records: the solver finds a table by its key,
-and the key does not hold the lift) and `weak_flap.json`: the factor, the store that was read, and
+and the key does not hold the lift), `section_ends/` (the highest lift of each section at flap 0, as
+it is: the flap does not change it) and `weak_flap.json`: the factor, the store that was read, and
 the digest of each table before and after. The folder `trim` is not copied: a trim of the full flap
 is false for the weaker one. Never copy the new tables into a normal store: only `weak_flap.json`
 says that they are changed. It is written before the tables. After a stop the folder can be
@@ -45,7 +46,7 @@ from pathlib import Path
 import numpy as np
 
 from hydrosandbox.definition.section_table import SectionTable
-from hydrosandbox.solver.table_jobs import KIND
+from hydrosandbox.solver.table_jobs import ENDS_KIND, KIND
 
 ROOT = Path(__file__).resolve().parents[1]
 RECORD = "weak_flap.json"
@@ -92,6 +93,8 @@ def write_store(store: Path, out: Path, factor: float) -> dict[str, object]:
         else:
             np.savez(out / KIND / file.name, **table.file_arrays())
         shutil.copyfile(file.with_suffix(".json"), out / KIND / f"{file.stem}.json")
+    if (store / ENDS_KIND).is_dir():
+        shutil.copytree(store / ENDS_KIND, out / ENDS_KIND)
     return record
 
 
