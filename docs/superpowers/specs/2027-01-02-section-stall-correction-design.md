@@ -159,7 +159,7 @@ Frozen values change only in `lift="coupled"` cases that reach the shifted part,
 | 5. The flap rule, eq. 8.18 | **Miss**: +0.40 at flap +10 deg on the POC main section, +0.11 in the corrected table. The measured slopes of `silverstein1940` agree with the corrected table. Ruling 6 stays |
 | 6. Trim | POC flap 23.51 to 23.83 deg (15 kt), 1.23 to 1.28 (25 kt), -3.48 to -3.47 (35 kt). MiniPOC less than 0.03 deg. SiFly no change |
 | 7. Flights | POC `mpc` failure flights: largest g changes by 0.006 at most, no flight ended early. Two flights move 0.33 and 0.39 m in height from the path before. POC landing: first touch at 7.7 m/s (7.6 before). MiniPOC almost no change. SiFly no change |
-| 8. POC step time | Not measured yet |
+| 8. POC step time | Pass, no change. Calm water 2.37 ms before and after. 1 m waves: median 3.24 to 3.25 before and 3.26 after, 99 % 4.5 ms both (two runs each, limit 12.5 ms) |
 | 9. CFD, NACA 0015 | **Miss**: see below |
 
 **The CFD cannot judge our sections.** `kOmegaSST`, 2-D, turbulent from the nose, Re 1.95 million:
