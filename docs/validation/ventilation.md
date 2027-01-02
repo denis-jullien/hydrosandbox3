@@ -917,3 +917,8 @@ rough surface or a wave. `start_ratio` below 1 does not say that the boat is saf
 - No tip starts above 45 degrees of heel (choice). There is no test between 30 and 50 degrees.
 - The time of the change, 3.5 chords (choice), against a record of a test, and its shape.
 - The wet load of a flight (section tables) against the wet loads of section 4.
+
+**Dated note, 2027-01-02.** The flights of this page were made before the highest lift of the tables below 9
+million was made lower (`docs/superpowers/specs/2027-01-02-highest-lift-low-re-design.md`). With the new tables
+the MiniPOC loses control in the turn of the case `tip` from 18 deg/s, and with the tables before not below 22
+deg/s (`docs/validation/dynamic_stall.md`). The flights of this page were not made again.

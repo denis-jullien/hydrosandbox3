@@ -1,6 +1,6 @@
 # Highest lift of the section tables below 9 million (design, 2027-01-02)
 
-Status: waits for the approval of Denis. Nothing is built. It changes ruling 3 of
+Status: approved by Denis and built on 2027-01-02 (section 9). It changes ruling 3 of
 `2027-01-02-section-stall-correction-design.md` (below: "the first design").
 
 ## 1. Intent
@@ -150,3 +150,15 @@ tool. So it needs a value that the kept tables do not hold.
    change is reported.
 5. POC step time: no change is expected (the work is at build).
 6. A build with no record stops with the command to run. `STALL_RULE_VERSION` goes to 4.
+
+## 9. Result of the build (2027-01-02)
+
+- Check 1: the ratios come out again. They are on a page of their own, `docs/validation/highest_lift.md`,
+  made by `scripts/highest_lift_record.py`, and not in `lift.md`: that page is made in another
+  environment.
+- Checks 2 and 3: at 9, 12 and 20 million the corrected lift of 7 NACA sections is equal to the last bit.
+  The rule does not change a table there, so the 39 sections were not calculated again.
+- Check 4: `docs/validation/dynamic_stall.md`. Trims and the POC and SiFly flights are nearly the same. The
+  MiniPOC loses control in a turn from 18 deg/s. With the first rule it does not below 22 deg/s.
+- Check 5: the POC step time was not measured. The change is in the build only.
+- Check 6: done. Each store needs one run of the table maker for the new record.

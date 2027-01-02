@@ -210,6 +210,30 @@ million (`docs/validation/highest_lift.md`, made by a script). So the numbers of
 million are those of the first rule. On 27 tests of other laboratories the mean error of the highest
 lift goes from 13 % too high to 1 % too low. The stall angle is no better: 2.4 deg early in the mean.
 
+Flights with this second rule against the first rule, same controllers:
+
+- POC, 45 failure flights with `mpc`: the largest acceleration changes by 0.005 g or less. The height
+  at the same time differs by up to 0.14 m in waves, and by up to 0.37 m in one turn (starboard yaw valve
+  open): there a foil comes out of the water with both rules, and the two motions are not in step.
+- POC, MiniPOC and SiFly, take-off, landing and loss of thrust: nearly the same. Trims: 0.04 deg or less.
+- MiniPOC, `scripts/ventilation_flights.py fly --vessel minipoc --tip --no-air --turn RATE` (the turn
+  command ends at 13 s). Largest values after 13 s:
+
+| Turn command, deg/s | First rule: roll, deg / turn rate, deg/s | Second rule |
+|---|---|---|
+| 12 | 3 / 15 | 4 / 12 |
+| 15 | 5 / 15 | 5 / 12 |
+| 18 | 7 / 12 | 12 / 58 |
+| 19 | 7 / 13 | 22 / 131 |
+| 20 | 9 / 11 | 28 / 140 |
+| 21 | 9 / 10 | 28 / 142 |
+| 22 | 10 / 49 | 28 / 140 |
+
+  So with the second rule the MiniPOC loses control from 18 deg/s. With the first rule only the flight at
+  22 deg/s has a small disturbance. In each of these flights the port elevator and the port half of the
+  front foil have air before 9 s, and the slip is more than 10 deg. The foils with the second rule then
+  carry less lift, and the port side goes down. No measurement on the MiniPOC shows which limit is right.
+
 ## Lift and drag past stall (2027-01-02)
 
 Part B now reads the drag at the incidence of the strip, and the two curves go to 160 deg
