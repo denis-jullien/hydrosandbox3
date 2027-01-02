@@ -123,6 +123,11 @@ class SectionCase:
         return tag if self.model == SST else f"{tag}_{self.model}"
 
     @property
+    def urans_step(self) -> float:
+        """The URANS time step, c/U: smaller for a thinner wall cell, or the run blows up."""
+        return URANS_DT * min(1.0, self.wall_cell)
+
+    @property
     def hours(self) -> float:
         """The estimate of the time on one core, before any case of the task is finished."""
         return CASE_HOURS
@@ -398,14 +403,14 @@ def time_folders(folder: Path) -> list[Path]:
     return sorted(out, key=lambda d: float(d.name))
 
 
-def write_urans(folder: Path, limit: float) -> Path:
+def write_urans(folder: Path, limit: float, step: float = URANS_DT) -> Path:
     """Write the URANS continuation of the steady case in `folder` into `folder/urans` and give
     that path (the spike's `urans()`, spec 5.4).
 
     The mesh and the files are copies; the start fields are the fields of the last steady time.
-    `pimpleFoam`, `backward`, dt 2e-4 c/U, to the time `limit` (c/U); 2 outer correctors and 2
-    pressure correctors; PCG/DIC for p (GAMG took about 1 000 iterations for each final p solve
-    in the spike); no relaxation."""
+    `pimpleFoam`, `backward`, time step `step` (c/U), to the time `limit` (c/U); 2 outer correctors
+    and 2 pressure correctors; PCG/DIC for p (GAMG took about 1 000 iterations for each final p
+    solve in the spike); no relaxation."""
     from foamlib import FoamFile  # pyright: ignore[reportMissingImports]
 
     folder = Path(folder)
@@ -424,7 +429,7 @@ def write_urans(folder: Path, limit: float) -> Path:
 
     with FoamFile(urans / "system/controlDict") as f:
         f.update({"application": "pimpleFoam", "startFrom": "startTime", "startTime": 0,
-                  "stopAt": "endTime", "endTime": float(limit), "deltaT": URANS_DT,
+                  "stopAt": "endTime", "endTime": float(limit), "deltaT": float(step),
                   "writeControl": "runTime", "writeInterval": URANS_CHECK})
     with FoamFile(urans / "system/fvSchemes") as f:
         f["ddtSchemes"] = {"default": "backward"}

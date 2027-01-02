@@ -458,3 +458,18 @@ def test_the_wall_cell_is_in_the_key_the_folder_and_the_manifest_only_when_it_is
     first = write_case(case, tmp_path / "a").layer["first_cell"]
     assert write_case(thin, tmp_path / "b").layer["first_cell"] == pytest.approx(
         0.4 * first, rel=0.01)
+
+
+def test_the_urans_time_step_goes_down_with_the_wall_cell(case, tmp_path):
+    """With the step of the usual mesh, a wall cell of 0.25 made `pimpleFoam` blow up in 0.02 c/U
+    (measured 2027-01-02, NACA 2412 at 15.8 deg, two turbulence models)."""
+    thin = dataclasses.replace(case, wall_cell=0.25)
+    write_case(thin, tmp_path / "c")
+    (tmp_path / "c/4164").mkdir()
+    for p in (tmp_path / "c/0").iterdir():
+        (tmp_path / "c/4164" / p.name).write_bytes(p.read_bytes())
+    control = _read(write_urans(tmp_path / "c", limit=2.0, step=thin.urans_step)
+                    / "system/controlDict")
+    assert control["deltaT"] == pytest.approx(0.25 * 2e-4)
+    assert case.urans_step == 2e-4
+    assert dataclasses.replace(case, wall_cell=2.0).urans_step == 2e-4  # never a larger step

@@ -339,7 +339,7 @@ def _period(t: NDArray, v: NDArray) -> float | None:
 def _run_urans(case: SectionCase, folder: Path, scope: foam.Scope, limit: float,
                poll_s: float) -> tuple[dict[str, Any], post.Coefficients | None, Path]:
     t0 = time.monotonic()
-    urans = write_urans(folder, limit)
+    urans = write_urans(folder, limit, case.urans_step)
 
     def read() -> dict[str, NDArray]:
         return post.history(urans, case.alpha_deg, case.hinge)
