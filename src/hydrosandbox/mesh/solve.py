@@ -35,7 +35,9 @@ and in the flow id):
   (design 6.8 puts them in it). With `tables="kept"` it holds the text `"kept"` and the version
   of the table maker (`TABLE_MAKER_VERSION`) in place of the digests. The simulator replaces
   `"kept"` with the kept tables when it is built (`hydrosandbox.solver.table_jobs`): the id of
-  its solve then holds their digests, as for the same tables given by hand.
+  its solve then holds their digests, as for the same tables given by hand. With
+  `lift="coupled"` and a table of our maker it holds `STALL_RULE_VERSION` too: the lift of that
+  table is corrected when it is read (`hydrosandbox.definition.section_stall`).
 
 The name of a device is in no id. The mesh id is an id of the settings, not of the counts that
 the rule gives: a given count equal to the value of the rule makes another mesh id. The given
@@ -72,6 +74,7 @@ from hydrosandbox._checks import (
 from hydrosandbox._site import caller_site
 from hydrosandbox.definition.craft import Craft
 from hydrosandbox.definition.parts import Foil, LiftingPart
+from hydrosandbox.definition.section_stall import STALL_RULE_VERSION, corrected
 from hydrosandbox.definition.section_table import (
     SETTINGS,
     TABLE_MAKER_VERSION,
@@ -871,6 +874,10 @@ class Solve:
             given["wave_table"] = self.wave_table_key
         if layer == "viscous" and self.tables is not None:
             given["lift_setting"] = [self.lift, self.lift_passes]
+        if layer == "viscous" and self.lift == "coupled" and self.tables is not None and (
+            self.tables == KEPT or any(corrected(table.tool) for table in self.tables)
+        ):
+            given["stall_rule_version"] = STALL_RULE_VERSION
         if layer == "viscous" and self.tables == KEPT:
             given["table_maker_version"] = TABLE_MAKER_VERSION
         return identity({"type": "Solve", "layer": layer, **given})

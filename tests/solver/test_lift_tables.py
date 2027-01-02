@@ -10,7 +10,8 @@ import numpy as np
 import pytest
 
 import hydrosandbox as hs
-from hydrosandbox.definition.section_table import SectionTable
+from hydrosandbox.definition.section_stall import highest_lift, stall_shape
+from hydrosandbox.definition.section_table import TABLE_TOOL, SectionTable
 from hydrosandbox.errors import InvalidDefinition
 from hydrosandbox.solver.drag_tables import section_id, strip_tables
 from hydrosandbox.solver.layout import layout
@@ -519,3 +520,35 @@ def test_the_lift_effect_scales_the_flap_angle_of_the_lift_table():
 def test_a_lift_effect_out_of_range_is_refused(effect):
     with pytest.raises(InvalidDefinition, match="lift_effect"):
         hs.Flap("flap", 0.75, limits_deg=(-10.0, 10.0), lift_effect=effect)
+
+
+def _stalled_table(airfoil, tool, hinge=None):
+    """A table of `airfoil` with a stall at 2.2 in the sweep, on the two sides, by `tool`."""
+    table = _table_for_airfoil(airfoil, TWO_PI, 0.0, 0.5, flap_at=hinge)
+    cl = 2.2 * np.sin(np.clip(5.0 * table.cl / 2.2, -2.4, 2.4))
+    return dataclasses.replace(table, cl=cl, tool=tool)
+
+
+def test_part_b_reads_the_corrected_lift_of_a_table_of_our_maker():
+    """The highest lift of each Reynolds node is that of `highest_lift`; the line of the attached
+    lift (part A) stays that of the table."""
+    airfoil = hs.Airfoil.naca4("0012")
+    craft, lay = _craft_and_layout(airfoil, 4)
+    ours, other = (_stalled_table(airfoil, tool) for tool in (TABLE_TOOL, "a wind tunnel"))
+    lift, _ = _lift_record(craft, lay, (ours,), lift="coupled")
+    raw, _ = _lift_record(craft, lay, (other,), lift="coupled")
+    goal = [highest_lift(stall_shape(airfoil), re) for re in RE]
+    assert np.allclose(lift.cl[0, 0].max(axis=-1), goal, rtol=5e-3)
+    assert np.allclose(lift.cl[0, 0].min(axis=-1), np.negative(goal), rtol=5e-3)
+    assert np.array_equal(raw.cl[0, 0], other.cl[1, 0])
+    assert np.all(lift.attached_rad[0, 0, :, 1] < raw.attached_rad[0, 0, :, 1])
+    for name in ("a_v", "alpha_0v", "tau_v"):
+        assert np.array_equal(getattr(lift, name), getattr(raw, name), equal_nan=True)
+
+
+def test_part_a_reads_the_table_as_it_is():
+    airfoil = hs.Airfoil.naca4("0012")
+    craft, lay = _craft_and_layout(airfoil, 4)
+    table = _stalled_table(airfoil, TABLE_TOOL)
+    lift, _ = _lift_record(craft, lay, (table,), lift="factors")
+    assert np.array_equal(lift.cl[0, 0], table.cl[1, 0])

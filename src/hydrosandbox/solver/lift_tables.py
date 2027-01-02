@@ -10,6 +10,10 @@ The window (`WINDOW_ALPHA_DEG`, `WINDOW_FLAP_DEG`) has no source. It is inside t
 `walree1999` states that the line is valid, and it holds more than 10 table points. Cost if
 wrong: a different window gives a different line. A check that fails refuses the table. No
 value is clamped or replaced.
+
+Part B (`lift="coupled"`) reads the lift with its highest and its lowest value brought to
+`roskam2004` eq. 8.3 (`hydrosandbox.definition.section_stall`), for a table of our maker. The line
+of part A, the drag and the kept table stay as the tool gave them.
 """
 
 from __future__ import annotations
@@ -25,6 +29,7 @@ from numpy.typing import ArrayLike, NDArray
 
 from hydrosandbox.definition.craft import Craft
 from hydrosandbox.definition.parts import Foil
+from hydrosandbox.definition.section_stall import corrected, corrected_lift, stall_shape
 from hydrosandbox.definition.section_table import SETTINGS, SectionTable
 from hydrosandbox.errors import InvalidDefinition
 from hydrosandbox.health import HealthLine, Kind
@@ -33,6 +38,8 @@ from hydrosandbox.solver.drag_tables import (
     CONFIDENCE_NOTE,
     StripTables,
     node_cell,
+    section_id,
+    strip_runs,
     uniform_axis,
 )
 from hydrosandbox.solver.layout import Layout
@@ -474,6 +481,26 @@ def _rows_of_effects(
     return out, np.array([r[0] for r in rows], dtype=np.int64), np.array([r[1] for r in rows])
 
 
+def _corrected_branches(
+    craft: Craft, lay: Layout, found: Sequence[SectionTable], branches: Sequence[LiftBranch]
+) -> list[LiftBranch]:
+    """The branches with the lift of `section_stall.corrected_lift`, for each table of our maker
+    whose airfoil is in a run of `lay`; each other branch as it is."""
+    airfoils = {}
+    for p in range(len(craft.lifting_parts())):
+        for _, run, _ in strip_runs(lay, p):
+            for airfoil in (run.airfoil_from, run.airfoil_to):
+                airfoils.setdefault(airfoil, section_id(airfoil))
+    shapes = {section: stall_shape(airfoil) for airfoil, section in airfoils.items()}
+    out = list(branches)
+    for i, (table, branch) in enumerate(zip(found, branches, strict=True)):
+        if corrected(table.tool) and table.section in shapes:
+            out[i] = dataclasses.replace(branch, cl=corrected_lift(
+                branch.cl, np.radians(table.alpha_deg), table.re, table.flap_rad,
+                shapes[table.section]))
+    return out
+
+
 def strip_lift(
     craft: Craft, lay: Layout, solve: Solve, tables: StripTables
 ) -> tuple[StripLift | None, tuple[HealthLine, ...]]:
@@ -489,6 +516,10 @@ def strip_lift(
     the table (`InvalidDefinition`, naming the section, the Reynolds node and the value).
     A `solve` with no tables, or with `tables="kept"` (`table_jobs.kept_solve` must run first),
     is refused (`InvalidDefinition`).
+
+    With `lift="coupled"` the lift `cl` of a table of our maker is that of
+    `section_stall.corrected_lift` (the highest lift of `roskam2004` eq. 8.3). The lines of the
+    fits are those of the table.
 
     A flap with a lift effect `k` below 1 (`Flap.lift_effect`, an open hinge gap) has its own rows:
     the row holds the lift of the table at the flap angle `k delta`. So its flap axis is the axis
@@ -526,6 +557,8 @@ def strip_lift(
         for out in (a_v, alpha_0v, tau_v):
             out[index, branch.n_re :] = out[index, branch.n_re - 1]
         notes.extend(fit.notes)
+    if solve.lift == "coupled":  # after the fits: part A keeps the line of the table
+        branches = _corrected_branches(craft, lay, found, branches)
     shape = (
         max(b.n_flap for b in branches), res, max(b.n_alpha for b in branches)
     )

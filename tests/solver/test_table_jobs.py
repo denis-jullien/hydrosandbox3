@@ -6,6 +6,7 @@ maker gives for a job, so that the check of a kept table (ruling X9) accepts the
 
 import copy
 import dataclasses
+import importlib
 import json
 import math
 import shlex
@@ -663,6 +664,23 @@ def test_a_job_file_reads_back_and_a_changed_job_is_refused(tmp_path, monkeypatc
     path.write_text(json.dumps(doc))
     with pytest.raises(hs.InvalidDefinition, match="are not those of its fields"):
         read_jobs(path)
+
+
+def test_the_viscous_id_holds_the_stall_rule_only_when_a_corrected_lift_is_read(monkeypatch):
+    """`lift="coupled"` with a table of our maker, given or kept. Part A and a table of another
+    tool read no corrected lift, so a new version of the rule leaves their ids."""
+    _, solve = _boat()
+    ours, other = (tuple(dataclasses.replace(table, tool=tool)
+                         for table in hs.read_section_tables(BOAT_TABLES))
+                   for tool in (TABLE_TOOL, "a wind tunnel"))
+    solves = {(lift, name): solve.with_(tables=tables, lift=lift)
+              for lift in ("coupled", "factors")
+              for name, tables in (("kept", "kept"), ("ours", ours), ("other", other))}
+    before = {key: one.viscous_id for key, one in solves.items()}
+    monkeypatch.setattr(importlib.import_module("hydrosandbox.mesh.solve"), "STALL_RULE_VERSION", 99)
+    after = {key: one.with_().viscous_id for key, one in solves.items()}
+    assert {key for key in solves if before[key] != after[key]} == {
+        ("coupled", "kept"), ("coupled", "ours")}
 
 
 def test_a_kept_solve_has_its_own_viscous_id_and_its_document_reads_back():

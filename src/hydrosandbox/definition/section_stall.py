@@ -1,0 +1,248 @@
+"""The highest lift of a section from its shape, and the correction of a lift table that stalls
+too high (design `docs/superpowers/specs/2027-01-02-section-stall-correction-design.md`).
+
+**Highest lift** (`highest_lift`): `roskam2004`, Part VI, section 8.1.1.5, eq. 8.3, a method of
+the USAF DATCOM:
+
+    cl_max = base(dy, x_t) + step(camber, x_c, dy) + step(x_t, dy) + step(Re, dy)
+
+with `dy` the nose step (`nose_step`), `x_t` the place of the largest thickness and `x_c` the
+place of the largest camber. The charts are Fig. 8.4 to 8.7, read by eye: the error of a read is
+about 0.01 to 0.02. The steps for roughness (Fig. 8.8) and Mach number (Fig. 8.9) are left out:
+the section is smooth and the flow is slow. Each chart is held at its ends:
+
+- `dy` past the ends of a curve (about 1 to 5.3);
+- a camber place before 15 % or past 50 % chord, a camber above the last curve;
+- a Reynolds number below 3 million or above 25 million.
+
+**Correction** (`corrected_lift`): the curve of the table is made smaller about its zero-lift
+angle `a0`: `cl_new(a0 + x) = cl(a0 + m x) / m`, with `m = cl_max of the table / cl_max of eq. 8.3`
+and `m >= 1`. So the slope at zero lift stays, the highest lift is that of eq. 8.3, and the stall
+comes at an angle from zero lift that is `m` times smaller. This is the same as to scale the
+angle of the separation curve `f(x)` of `cl = a x ((1 + sqrt f) / 2)^2` (`boutet2020` eq. 2.32) by
+`m`: the slope and the function of `f` cancel. `hosangadi2015` eq. 11 scales the angle of a
+separation curve in this way, from the start of separation and for swept wings. To start at zero
+lift is a choice (design, ruling 5).
+"""
+
+from __future__ import annotations
+
+import math
+from collections.abc import Mapping
+from dataclasses import dataclass, replace
+from typing import Final
+
+import numpy as np
+from numpy.typing import NDArray
+
+from hydrosandbox.definition.airfoil import Airfoil
+
+STALL_RULE_VERSION: Final = 1
+"""The version of the rules of this module, a number raised by hand when a change can change a
+corrected table. It is in the viscous id of a solve that reads corrected tables."""
+
+CORRECTED_TOOL: Final = "scripts/make_tables.py"
+"""The start of the tool text of a table that is corrected: a table of our maker. A table from a
+test, or from another tool, is read as it is."""
+
+NOSE_FROM, NOSE_TO = 0.0015, 0.06
+"""The two places (x/c) of the nose step: 0.15 % and 6 % chord (`roskam2004` Fig. 8.3)."""
+
+Curve = tuple[tuple[float, float], ...]
+
+_NOSE: Curve = ((1.0, 0.80), (1.1, 0.815), (1.25, 0.86), (1.5, 0.985), (2.0, 1.20))
+BASE: Final[Mapping[float, Curve]] = {
+    30.0: (*_NOSE, (2.25, 1.315), (2.5, 1.43), (2.75, 1.53), (3.0, 1.57), (3.25, 1.582),
+           (3.5, 1.58), (4.0, 1.54), (4.25, 1.505), (4.5, 1.465), (5.15, 1.41)),
+    35.0: (*_NOSE, (2.25, 1.315), (2.5, 1.42), (2.75, 1.48), (3.0, 1.505), (3.4, 1.52),
+           (4.0, 1.485), (4.25, 1.45), (4.5, 1.41), (4.85, 1.365)),
+    40.0: (*_NOSE, (2.3, 1.33), (2.5, 1.39), (2.75, 1.425), (3.0, 1.445), (3.4, 1.455),
+           (4.0, 1.425), (4.25, 1.39), (4.5, 1.345)),
+    45.0: (*_NOSE, (2.2, 1.275), (2.5, 1.335), (2.75, 1.348), (3.2, 1.35), (4.0, 1.335)),
+}
+"""Fig. 8.4: the base value against `dy`, by the place of the largest thickness (% chord). Re 9
+million."""
+
+_CAMBER_15_4: Curve = (
+    (1.75, 0.30), (2.0, 0.395), (2.25, 0.365), (2.5, 0.305), (2.75, 0.225), (3.0, 0.16),
+    (3.25, 0.12), (3.5, 0.105), (4.5, 0.095), (5.0, 0.05), (5.25, 0.02))
+CAMBER: Final[Mapping[float, Mapping[float, Curve]]] = {
+    15.0: {
+        2.0: ((0.35, 0.0), (1.0, 0.12), (1.5, 0.225), (1.75, 0.30), (2.0, 0.325), (2.25, 0.295),
+              (2.5, 0.235), (2.75, 0.17), (3.0, 0.12), (3.3, 0.075), (4.0, 0.07), (4.6, 0.055),
+              (5.0, 0.035), (5.25, 0.01)),
+        4.0: _CAMBER_15_4,
+    },
+    30.0: {
+        2.0: ((1.6, 0.10), (2.0, 0.23), (2.35, 0.26), (2.75, 0.21), (3.0, 0.165), (3.5, 0.075),
+              (3.8, 0.06), (4.5, 0.06), (5.0, 0.01), (5.25, -0.04)),
+        4.0: ((1.6, 0.30), (2.1, 0.41), (2.5, 0.34), (2.75, 0.26), (3.0, 0.19), (3.5, 0.085),
+              (3.8, 0.06), (4.5, 0.07), (5.0, 0.015), (5.25, -0.03)),
+        6.0: ((1.6, 0.65), (2.0, 0.57), (2.5, 0.38), (3.0, 0.22), (3.5, 0.09), (3.8, 0.065),
+              (4.5, 0.085), (5.0, 0.02), (5.25, -0.02)),
+    },
+    40.0: {
+        2.0: ((1.6, 0.08), (2.0, 0.19), (2.35, 0.235), (2.75, 0.195), (3.0, 0.145), (3.5, 0.07),
+              (4.5, 0.06), (5.0, 0.025), (5.25, 0.0)),
+        4.0: ((1.6, 0.30), (2.2, 0.38), (2.5, 0.345), (3.0, 0.20), (3.5, 0.10), (3.8, 0.08),
+              (4.5, 0.09), (5.0, 0.045), (5.25, 0.01)),
+        6.0: ((1.6, 0.52), (2.0, 0.50), (2.5, 0.405), (3.0, 0.25), (3.5, 0.125), (3.8, 0.10),
+              (4.5, 0.125), (5.0, 0.085), (5.25, 0.035)),
+    },
+    50.0: {
+        2.0: ((1.6, 0.05), (2.0, 0.10), (2.7, 0.155), (3.25, 0.125), (3.8, 0.06), (4.5, 0.105),
+              (5.25, 0.055)),
+        4.0: ((1.6, 0.20), (2.35, 0.30), (3.0, 0.225), (3.8, 0.13), (4.5, 0.175), (5.25, 0.10)),
+        6.0: ((1.6, 0.37), (2.35, 0.465), (2.75, 0.38), (3.0, 0.30), (3.8, 0.195), (4.5, 0.24),
+              (5.25, 0.17)),
+    },
+}
+"""Fig. 8.5: the camber step against `dy`, by the place (% chord) and the size (% chord) of the
+largest camber. Below the first size the step goes linearly to 0 at no camber. In Fig. 8.5a the
+upper curve is that of 4 and 5 %."""
+
+_THICKNESS: Curve = ((0.25, 0.16), (1.0, 0.19), (1.7, 0.20), (2.0, 0.17), (2.5, 0.10))
+THICKNESS_PLACE: Final[Mapping[float, Curve]] = {
+    30.0: ((0.0, 0.0),),
+    35.0: (*_THICKNESS, (3.0, 0.045), (3.5, -0.005), (4.0, -0.03), (4.5, -0.04)),
+    40.0: (*_THICKNESS, (3.1, 0.03), (3.5, 0.02), (4.0, 0.04), (4.5, 0.02)),
+    45.0: (*_THICKNESS, (2.7, 0.075), (3.0, 0.075), (3.5, 0.10), (4.0, 0.115), (4.5, 0.10)),
+}
+"""Fig. 8.6: the step for the place of the largest thickness (% chord) against `dy`. The chart
+is for a section with its largest camber at 50 % chord (`THICKNESS_FROM_CAMBER_AT`). It has no
+curve at 30 %: the step is 0 there, a choice."""
+
+THICKNESS_FROM_CAMBER_AT: Final = 45.0
+"""The step of Fig. 8.6 is used from this camber place (% chord), halfway between the curves for
+40 and 50 % of Fig. 8.5. A choice."""
+
+REYNOLDS: Final[Mapping[float, Curve]] = {
+    3e6: ((1.05, -0.10), (1.7, -0.145), (2.2, -0.115), (2.6, -0.095), (3.0, -0.12), (3.5, -0.20),
+          (4.0, -0.245), (4.6, -0.26)),
+    6e6: ((1.05, -0.03), (1.7, -0.085), (2.25, -0.055), (2.7, -0.025), (3.25, -0.055),
+          (4.0, -0.11), (4.6, -0.13)),
+    9e6: ((0.0, 0.0),),
+    25e6: ((1.05, 0.13), (1.25, 0.14), (1.75, 0.10), (2.25, 0.015), (2.45, 0.005), (2.75, 0.055),
+           (3.0, 0.11), (3.25, 0.15), (3.5, 0.175), (3.9, 0.19)),
+}
+"""Fig. 8.7: the Reynolds step against `dy`. Between two curves: linear in `log10` of the
+Reynolds number (a choice). Below 3 million the curve of 3 million is held: to carry the slope on
+gives 0.71 for the NACA 0020 at Re 0.29 million, where the test gives 1.05."""
+
+NO_CAMBER_PCT: Final = 0.05
+"""A camber below this (% chord) is no camber: the place of the largest camber has no meaning."""
+
+FIT_DEG: Final = 3.0
+"""The half window (deg) of the line that gives the zero-lift angle of a sweep with no zero."""
+
+
+def corrected(tool: str) -> bool:
+    """True when a table with the tool text `tool` is corrected (`CORRECTED_TOOL`)."""
+    return tool.startswith(CORRECTED_TOOL)
+
+
+@dataclass(frozen=True)
+class StallShape:
+    """What eq. 8.3 reads of a section, all in % chord.
+
+    - `nose_step_pct`: `dy`. `thickness_at_pct`: the place of the largest thickness.
+    - `camber_pct`: the largest camber, positive toward the upper side. `camber_at_pct`: its place.
+    """
+
+    nose_step_pct: float
+    thickness_at_pct: float
+    camber_pct: float
+    camber_at_pct: float
+
+    def turned_over(self) -> StallShape:
+        """The section with its lower side up: what the negative lift sees."""
+        return replace(self, camber_pct=-self.camber_pct)
+
+
+def nose_step(airfoil: Airfoil) -> float:
+    """`dy` (% chord): the ordinate of the thickness form at 6 % chord less that at 0.15 %. It is
+    half of the full thickness, with no camber: Table 8.2 gives one value to sections that differ
+    only in camber (63-009 and 63-209)."""
+    near, far = airfoil.thickness([NOSE_FROM, NOSE_TO])
+    return float(50.0 * (far - near))
+
+
+def stall_shape(airfoil: Airfoil) -> StallShape:
+    """The values of `airfoil` that eq. 8.3 reads."""
+    x = np.linspace(0.0, 1.0, 2001) ** 2
+    thickness, camber = airfoil.thickness(x), airfoil.camber(x)
+    at = int(np.argmax(np.abs(camber)))
+    return StallShape(
+        nose_step_pct=nose_step(airfoil),
+        thickness_at_pct=float(100.0 * x[int(np.argmax(thickness))]),
+        camber_pct=float(100.0 * camber[at]),
+        camber_at_pct=float(100.0 * x[at]),
+    )
+
+
+def _read(curve: Curve, dy: float) -> float:
+    x, y = zip(*curve, strict=True)
+    return float(np.interp(dy, x, y))
+
+
+def _between(at: float, curves: Mapping[float, float]) -> float:
+    keys = sorted(curves)
+    return float(np.interp(at, keys, [curves[k] for k in keys]))
+
+
+def highest_lift(shape: StallShape, re: float) -> float:
+    """The highest lift coefficient of a smooth section at the Reynolds number `re`, toward its
+    upper side (eq. 8.3). A camber toward the lower side gives no camber step: the charts have
+    none, so this is a choice."""
+    dy = shape.nose_step_pct
+    value = _between(shape.thickness_at_pct, {k: _read(c, dy) for k, c in BASE.items()})
+    if shape.camber_pct > NO_CAMBER_PCT:
+        value += _between(shape.camber_at_pct, {
+            place: _between(shape.camber_pct, {0.0: 0.0} | {k: _read(c, dy)
+                                                          for k, c in sizes.items()})
+            for place, sizes in CAMBER.items()})
+        if shape.camber_at_pct >= THICKNESS_FROM_CAMBER_AT:
+            value += _between(shape.thickness_at_pct,
+                              {k: _read(c, dy) for k, c in THICKNESS_PLACE.items()})
+    return value + _between(math.log10(re),
+                            {math.log10(k): _read(c, dy) for k, c in REYNOLDS.items()})
+
+
+def _zero_lift(alpha: NDArray[np.float64], cl: NDArray[np.float64]) -> float:
+    """The zero-lift angle of one sweep: the zero nearest to incidence 0, or, in a sweep with no
+    zero (a large flap angle), the zero of the line through the points within `FIT_DEG`."""
+    i = np.flatnonzero((cl[:-1] <= 0.0) & (cl[1:] > 0.0))
+    if i.size:
+        zeros = alpha[i] - cl[i] * (alpha[i + 1] - alpha[i]) / (cl[i + 1] - cl[i])
+        return float(zeros[int(np.argmin(np.abs(zeros)))])
+    near = np.abs(alpha) <= math.radians(FIT_DEG) + 1e-9
+    slope, offset = np.polyfit(alpha[near], cl[near], 1)
+    return float(-offset / slope)
+
+
+def corrected_lift(cl: NDArray[np.float64], alpha_rad: NDArray[np.float64],
+                   re: NDArray[np.float64], flap_rad: NDArray[np.float64],
+                   shape: StallShape) -> NDArray[np.float64]:
+    """The lift `cl (F, R, A)` of a table with its highest and its lowest lift brought to eq. 8.3
+    (module docstring). Each side has its own scale `m` for each Reynolds node: the upper side from
+    `shape`, the lower side from `shape.turned_over()`. The scale comes from the sweep at flap 0
+    (linear between two flap nodes) and holds for each flap angle: no source (design, ruling 6).
+    A side that is not above eq. 8.3 stays as it is. Past the end of the sweep the lift of the end
+    is held."""
+    new = np.array(cl, dtype=np.float64)
+    f1 = int(np.clip(np.searchsorted(flap_rad, 0.0), 0, flap_rad.size - 1))
+    f0 = max(f1 - 1, 0) if flap_rad[f1] > 0.0 else f1
+    gap = flap_rad[f1] - flap_rad[f0]
+    weight = float(np.clip(-flap_rad[f0] / gap, 0.0, 1.0)) if gap > 0.0 else 0.0
+    for r, reynolds in enumerate(re):
+        plain = (1.0 - weight) * cl[f0, r] + weight * cl[f1, r]
+        up = max(1.0, float(plain.max()) / highest_lift(shape, float(reynolds)))
+        down = max(1.0, float(-plain.min()) / highest_lift(shape.turned_over(), float(reynolds)))
+        for f in range(flap_rad.size):
+            sweep = cl[f, r]
+            zero = _zero_lift(alpha_rad, sweep)
+            x = alpha_rad - zero
+            for side, scale in ((x > 0.0, up), (x < 0.0, down)):
+                if scale > 1.0:
+                    new[f, r, side] = np.interp(zero + scale * x[side], alpha_rad, sweep) / scale
+    return new
