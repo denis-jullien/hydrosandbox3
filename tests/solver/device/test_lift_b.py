@@ -28,6 +28,7 @@ from hydrosandbox.sim.simulator import (
     largest_span_m,
 )
 from hydrosandbox.sim.validity import SECTION_FLAP_KIND, SECTION_STALL_KIND
+from hydrosandbox.solver import stall_delay
 from hydrosandbox.solver.device import runtime
 from hydrosandbox.solver.device.compare import KERNEL_BAND, RUN_BAND
 from hydrosandbox.solver.device.step import DeviceEngine, DeviceStepOutput
@@ -39,6 +40,7 @@ from hydrosandbox.solver.lift_tables import (
     effective_incidence,
     read_factors,
     strip_attached_incidence,
+    strip_pitch_rate,
 )
 from hydrosandbox.solver.reference.march import MarchInput, march
 from hydrosandbox.solver.reference.step import (
@@ -75,6 +77,8 @@ from tests.solver.reference.test_lift_b import (
     _settings,
     _wing,
 )
+from tests.solver.test_panel_layout import AF as PANEL_AIRFOIL
+from tests.solver.test_panel_layout import _panel_layout
 
 from .cases import craft
 
@@ -327,7 +331,7 @@ def test_residual_line_on_the_device(gpu):
             if line.kind == LIFT_COUPLING_RESIDUAL_KIND] == [
         f"lift coupling: residual {captive.lift_residual:.4f} above 0.005 in cl"]
     nu = np.vstack((np.tile(_nu(math.radians(4.0)), (40, 1)),
-                    np.tile(_nu(math.radians(14.0)), (10, 1))))
+                    np.tile(_nu(math.radians(30.0)), (10, 1))))
     found = engine.march(nu, [{}] * 50)
     assert found.lift_residual is not None
     above = np.flatnonzero(found.lift_residual > COUPLING_BAND)
@@ -381,6 +385,10 @@ def test_the_graph_has_the_fixed_passes(gpu):
         counts = [step_keys.count(k) for k in COUPLING_KERNELS]
         assert counts == [passes + 1, passes + 1, 1, 1, 1], counts
         assert step_keys.count("solve_block") == passes + 1
+        # The stall delay moves one time in a march step, before the passes; never in a captive.
+        assert step_keys.count("advance_delay") == 1
+        assert step_keys.index("advance_delay") < step_keys.index("coupling_pass")
+        assert "advance_delay" not in {*first, *again, *last}
         assert [first.count(k) for k in COUPLING_KERNELS] == [0, 0, 0, 0, 0]
         assert [again.count(k) for k in COUPLING_KERNELS] == [1, 1, 0, 0, 0]
         assert [last.count(k) for k in COUPLING_KERNELS] == [1, 0, 1, 1, 1]
@@ -613,3 +621,49 @@ def test_the_flap_line_on_the_warp_engine(gpu, monkeypatch):
     assert calls == []
     assert len(said["warp"]) == 1 and said["warp"] == said["reference"]
     assert said["warp"][0].endswith(f"the drag takes its value at the limit; {FLAP_PAST_LINE}")
+
+
+@pytest.mark.gpu
+@pytest.mark.parametrize("flow", ["pitch", "flap", "joint"])
+def test_twin_of_the_stall_delay(gpu, flow):
+    """A pitch of the body, a flap, or a joint with two moving panels, through the stall and back:
+    the state of the stall delay and the circulation of the two engines."""
+    if flow == "joint":
+        craft_, lay = _panel_layout(on_joint=True)
+        table = dataclasses.replace(_knee_table(TWO_PI, 0.0, -2.0, knee_deg=8.0),
+                                    section=hs.section_id(PANEL_AIRFOIL))
+    else:
+        craft_, lay = _wing(1.0, flap_at=0.7)
+        table = _knee_table(TWO_PI, 0.0, -2.0, tau=0.5, flap_at=0.7, knee_deg=8.0)
+    solve, tables, lift = _records(craft_, lay, table, lift="coupled")
+    settings = dataclasses.replace(_settings(tables, lift), dt_s=0.01)
+    engine = make_engine(lay, settings, solve)
+    host, device = FlowState.start(lay), engine.new_state()
+    stalled, apart, last, moved = 0, 0.0, 0.0, lay.geometry()
+    for i in range(90):
+        phase = 2.0 * math.pi * i / 60.0
+        nu = _nu(math.radians(12.0 - 12.0 * math.cos(phase) if flow == "pitch" else 9.0))
+        if flow == "pitch":
+            nu[4] = math.radians(12.0) * math.sin(phase) * 2.0 * math.pi / (60.0 * settings.dt_s)
+        turn = 0.0 if flow == "pitch" else math.radians(4.0 * math.sin(phase))
+        angles = dict.fromkeys(lay.flap_signals, turn) | dict.fromkeys(lay.joint_signals,
+                                                                       1.5 * turn)
+        want = step(lay, settings, host, StepInput(nu, angles))
+        found = engine.step(device, nu, angles)
+        assert isinstance(want, StepOutput) and isinstance(found, DeviceStepOutput)
+        arrays = engine.state_values(device)
+        values = arrays["stall_delay"]
+        stalled += int(host.stall_delay[:, stall_delay.STALLED].any())
+        apart = max(apart, float(np.abs(values[:, :4] - host.stall_delay[:, :4]).max()))
+        np.testing.assert_allclose(arrays["gamma"], want.gamma, rtol=0.0, atol=1e-4)
+        if flow == "joint" and i > 0:
+            # The joint and the panel turn the strip about +y: the two rates add up.
+            rate, strips = (turn - last) / settings.dt_s, lift.panel >= 0
+            got = strip_pitch_rate(lift, lay, lay.geometry(angles), moved, nu,
+                                   np.full(len(lay.flap_signals), rate), settings.dt_s)
+            assert strips.any()
+            assert got[strips] == pytest.approx(2.5 * rate, rel=0.01, abs=1e-3)
+        last, moved = turn, lay.geometry(angles)
+    print(f"\n{flow}: stalled in {stalled} steps, largest difference of the state {apart:.1e}")
+    assert stalled > 10
+    assert apart < 1e-4

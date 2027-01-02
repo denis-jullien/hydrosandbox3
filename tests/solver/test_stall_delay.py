@@ -55,7 +55,8 @@ def test_the_separation_gives_the_section_curve_back():
     assert cells.zero_rad[0] == pytest.approx(math.radians(-3.0), abs=1e-6)
     separated = SLOPE * x - cells.gain[0]
     again = cells.separation[0] * SLOPE * x + (1.0 - cells.separation[0]) * separated
-    assert again == pytest.approx(_curve(math.radians(-3.0)), abs=0.01)  # cl / 2 near f = 1
+    line = np.abs(x) < sd.LINE_END_RAD  # past it the attached line is cut
+    assert again[line] == pytest.approx(_curve(math.radians(-3.0))[line], abs=0.01)
     assert cells.separation[0].min() >= 0.0 and cells.separation[0].max() <= 1.0
     assert cells.separation[0][np.abs(x) < STALL - 0.01] == pytest.approx(1.0, abs=1e-9)
 
@@ -119,3 +120,34 @@ def test_the_drag_change_is_that_of_the_separation_lag():
     state[0, sd.SEPARATION] = 1.0
     got = sd.drag_change(state, np.array([0.25]), np.array([0.21]), np.array([0.01]))
     assert got == pytest.approx(0.2 * (0.0 - 0.0625))
+
+
+def test_a_strip_that_comes_down_and_stops_past_stall_goes_to_its_table():
+    """The offset of the way down is for a falling incidence: one that is held has the table."""
+    def motion(s):
+        return math.radians(max(16.0, 24.0 - 0.2 * s))
+    got = _run(motion, lambda s: 0.0, 800)
+    assert got[-1, 1] == pytest.approx(np.interp(math.radians(16.0), ALPHA, _curve()), abs=1e-3)
+
+
+@pytest.mark.parametrize("deg", [13.0, 15.0, 18.0])
+def test_a_constant_incidence_in_a_steady_turn_has_the_lift_of_the_table(deg):
+    """A steady turn has a constant pitch rate with a constant incidence (as the trim sees it)."""
+    got = _run(lambda s: math.radians(deg), lambda s: 0.5 * sd.RATE_LIMIT, 400)
+    assert got[-1, 1] == pytest.approx(np.interp(math.radians(deg), ALPHA, _curve()), abs=1e-3)
+
+
+def test_a_sudden_large_incidence_gives_a_limited_lift():
+    """A strip that goes from 5 to 60 deg in one step (a crash landing) has no lift of a line to
+    60 deg."""
+    got = _run(lambda s: math.radians(5.0 if s < 5.0 else 60.0), lambda s: 0.0, 60)
+    assert got[:, 1].max() <= SLOPE * sd.LINE_END_RAD + 1e-9
+
+
+def test_a_strip_with_no_speed_keeps_its_state():
+    cells, state = _cells(), sd.start(1)
+    alpha = np.array([0.1])
+    for _ in range(3):
+        state = sd.advance(state, alpha, _read(cells, alpha), np.zeros(1), np.zeros(1))
+    assert np.isfinite(state).all()
+    assert state[0, sd.SEPARATION] == 1.0

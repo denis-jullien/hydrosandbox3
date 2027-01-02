@@ -285,6 +285,7 @@ from hydrosandbox.solver.device._step_kernels import (
     WAKE_FULL,
     circulation_rate,
     commit,
+    commit_delay,
     commit_incidence,
     find_fault,
     hold_on_band,
@@ -335,6 +336,7 @@ from hydrosandbox.solver.device.lift import (
     launch_coupling_out,
     launch_coupling_pass,
     launch_coupling_start,
+    launch_delay,
     launch_lift_factors,
     lift_tables,
     no_lift,
@@ -518,9 +520,9 @@ class _StateArrays:
     (P, 4) and the summed corrections `lift_incidence` (S,) (`FlowState`) of the last valid
     step: those of part B, and those of a step with air in each lift mode (`ventilation`). With no
     part B they are zeros until the first step with air, and the step with air 0 after the last
-    ventilated one makes them zeros again. With a free wake, the wake corners and the start corners
-    are those after the move; `wake.core` holds the radii of the wake that the solve of the step
-    used."""
+    ventilated one makes them zeros again. `stall_delay` (S, 6) is that of `FlowState`. With a
+    free wake, the wake corners and the start corners are those after the move; `wake.core` holds
+    the radii of the wake that the solve of the step used."""
 
     wake: WakeBuffer
     gamma: wp.array
@@ -528,6 +530,7 @@ class _StateArrays:
     corners: wp.array
     patch: wp.array
     lift_incidence: wp.array
+    stall_delay: wp.array
 
     def copy_into(self, other: _StateArrays) -> None:
         """Copy each array into the same array of `other` (on the stream of the device)."""
@@ -544,7 +547,7 @@ class _StateArrays:
         return (("wake_corners", wake.corners), ("wake_gamma", wake.gamma),
                 ("wake_core", wake.core), ("wake_live", wake.live), ("gamma", self.gamma),
                 ("lead", self.lead), ("corners", self.corners), ("patch", self.patch),
-                ("lift_incidence", self.lift_incidence))
+                ("lift_incidence", self.lift_incidence), ("stall_delay", self.stall_delay))
 
 
 class DeviceState:
@@ -1058,6 +1061,7 @@ class DeviceEngine:
             corners=wp.clone(dl.corners),
             patch=wp.zeros((self._form.triangles, 4), dtype=wp.vec3, device=device),
             lift_incidence=wp.zeros(dl.strips, dtype=wp.float32, device=device),
+            stall_delay=wp.zeros((dl.strips, 6), dtype=wp.float32, device=device),
         )
 
     def new_state(self, gamma: ArrayLike | None = None) -> DeviceState:
@@ -1199,7 +1203,8 @@ class DeviceEngine:
 
         A host form with no `lift_incidence` (a state kept before part B of the lift
         corrections) is refused (`MissingKeys`, with the name), as
-        `FlowState.from_host_form`: its correction is not known."""
+        `FlowState.from_host_form`: its correction is not known. One with no `stall_delay` (kept
+        before the stall delay) starts with a steady section, as there."""
         if "lift_incidence" not in arrays:
             raise MissingKeys(
                 "DeviceEngine.state_from_host: saved state has no lift_incidence (a state kept "
@@ -1208,6 +1213,8 @@ class DeviceEngine:
             )
         new = self._new_arrays()
         for name, target in new.named():
+            if name == "stall_delay" and name not in arrays:
+                continue  # zeros: a steady section
             target.assign(np.asarray(arrays[name]))
         lay = self._layout
         by_name = {str(s): s for s in (*lay.joint_signals, *lay.flap_signals)}
@@ -1313,6 +1320,9 @@ class DeviceEngine:
             launch_coupling_start(dl, state.lift_incidence, self._ring_lift, coupling,
                                   self._right, device)
         self._solve(state.gamma)
+        if coupling is not None and lift_dev is not None:
+            launch_delay(dl, inputs, lift_dev, solver.x, self._ring_lift, coupling,
+                         state.stall_delay, device)
         if vent is not None and lift_dev is not None:
             for _ in range(AIR_PASSES):
                 launch_air_pass(dl, inputs, lift_dev, solver.x, self._ring_lift, coupling, vent,
@@ -1323,10 +1333,11 @@ class DeviceEngine:
         elif coupling is not None and lift_dev is not None:
             for _ in range(coupling.passes):
                 launch_coupling_pass(dl, inputs, lift_dev, solver.x, self._ring_lift, coupling,
-                                     self._right, device, apply=True)
+                                     self._right, device, apply=True,
+                                     delayed=True)
                 self._solve(solver.x)
             launch_coupling_pass(dl, inputs, lift_dev, solver.x, self._ring_lift, coupling,
-                                 self._right, device, apply=False)
+                                 self._right, device, apply=False, delayed=True)
         wp.launch(circulation_rate, dim=dl.rings, device=device,
                   inputs=[solver.x, state.gamma, inputs.scalars], outputs=[self._rate])
         launch_loads(dl, form, geometry, read_wake, segs, patch, solver.x, self._rate,
@@ -1381,6 +1392,9 @@ class DeviceEngine:
         if summed is not None:
             wp.launch(commit_incidence, dim=dl.strips, device=device,
                       inputs=[self._fault, summed.incidence], outputs=[state.lift_incidence])
+        if self._coupling is not None:
+            wp.launch(commit_delay, dim=(dl.strips, 6), device=device,
+                      inputs=[self._fault, self._coupling.delay], outputs=[state.stall_delay])
         wp.launch(commit, dim=self._commit_size, device=device,
                   inputs=[self._fault, wake.corners, wake.gamma, wake.core, wake.live, solver.x,
                           lead, geometry.corners, patch.corners],
@@ -1922,14 +1936,15 @@ class DeviceEngine:
         def again() -> None:
             if coupling is not None and lift_dev is not None:
                 launch_coupling_pass(dl, self._inputs, lift_dev, arrays.solver.x,
-                                     self._ring_lift, coupling, self._right, device, apply=True)
+                                     self._ring_lift, coupling, self._right, device, apply=True,
+                                     delayed=False)
             launch_captive_again(self._matrix, self._right, arrays, device, cut=cut)
 
         def last() -> None:
             if coupling is not None and lift_dev is not None:
                 launch_coupling_pass(dl, self._inputs, lift_dev, arrays.solver.x,
                                      self._ring_lift, coupling, self._right, device,
-                                     apply=False)
+                                     apply=False, delayed=False)
             launch_captive_loads(dl, form, settings, self._inputs, geometry, patch, loads, arrays,
                                  self._drag, self._fault, device, image=self._surface, cut=cut,
                                  wave=wave, pods=self._pods,

@@ -14,7 +14,25 @@ potential flap efficiency of a strip with no flap are flags on the device (`tabl
 
 import warp as wp
 
+from hydrosandbox.solver import stall_delay
 from hydrosandbox.solver.device._geometry_kernels import body_onset, gust_velocity
+from hydrosandbox.solver.stall_delay import (
+    ANGLE_LAG,
+    END_BAND,
+    INCIDENCE,
+    RAISE_RAD,
+    RATE,
+    RATE_LIMIT,
+    RATE_SUPPRESSION,
+    SEPARATION,
+    SEPARATION_LAG,
+    SLOW_RATE,
+    STALLED,
+    STARTED,
+    STILL_RATE,
+)
+
+RETURN_0_RAD, RETURN_1_RAD = stall_delay.RETURN_RAD
 
 EDGE = wp.constant(1.0e-9)
 """`lift_tables._EDGE`: a position on the end of the axis is inside it."""
@@ -331,6 +349,207 @@ def flap_past(
     return past
 
 
+@wp.func
+def table_limit(
+    t: int,
+    side: int,
+    log_re: wp.float32,
+    angle: wp.float32,
+    log_re0: wp.array(dtype=wp.float32),
+    dlog_re: wp.array(dtype=wp.float32),
+    n_re: wp.array(dtype=wp.int32),
+    flap0: wp.array(dtype=wp.float32),
+    dflap: wp.array(dtype=wp.float32),
+    n_flap: wp.array(dtype=wp.int32),
+    attached: wp.array(dtype=wp.float32),
+    flaps: int,
+    res: int,
+) -> wp.float32:
+    """The limit incidence `side` (0 low, 1 high; 2 the zero-lift angle) of table t at `log_re` and
+    the flap angle `angle`: the node values of `StripLift.attached_rad` and `zero_rad` as
+    `lift_tables._node_read` reads them (each node position clipped to its axis, bilinear, the sum
+    in the order flap, then Reynolds). Cell `(t, f, r, side)` is at
+    `((t * flaps + f) * res + r) * 3 + side` in `attached`."""
+    count_r = n_re[t]
+    count_f = n_flap[t]
+    y = wp.clamp((log_re - log_re0[t]) / dlog_re[t], wp.float32(0.0), wp.float32(count_r - 1))
+    z = wp.clamp((angle - flap0[t]) / dflap[t], wp.float32(0.0), wp.float32(count_f - 1))
+    r0 = wp.int32(0)  # dynamic variables: the branches change them
+    wr = wp.float32(0.0)
+    if count_r > 1:
+        r0 = wp.min(int(wp.floor(y)), count_r - 2)
+        wr = y - wp.float32(r0)
+    f0 = wp.int32(0)
+    wf = wp.float32(0.0)
+    if count_f > 1:
+        f0 = wp.min(int(wp.floor(z)), count_f - 2)
+        wf = z - wp.float32(f0)
+    value = wp.float32(0.0)
+    for corner in range(4):
+        f = f0
+        weight_f = wp.float32(1.0) - wf
+        if corner >= 2:
+            f = wp.min(f0 + 1, count_f - 1)
+            weight_f = wf
+        r = r0
+        weight_r = wp.float32(1.0) - wr
+        if corner % 2 == 1:
+            r = wp.min(r0 + 1, count_r - 1)
+            weight_r = wr
+        value += weight_f * weight_r * attached[((t * flaps + f) * res + r) * 3 + side]
+    return value
+
+
+@wp.kernel
+def advance_delay(
+    te_ring: wp.array(dtype=wp.int32),
+    ring_group: wp.array(dtype=wp.int32),
+    strip_flap: wp.array(dtype=wp.int32),
+    strip_chord_m: wp.array(dtype=wp.float32),
+    nu: wp.array(dtype=wp.float32),
+    rotation: wp.array(dtype=wp.mat33),
+    rotation_rate: wp.array(dtype=wp.mat33),
+    flap: wp.array(dtype=wp.float32),
+    flap_rate: wp.array(dtype=wp.float32),
+    scalars: wp.array(dtype=wp.float32),
+    gamma: wp.array(dtype=wp.float32),
+    strip_scale: wp.array(dtype=wp.float32),
+    strip_flap_factor: wp.array(dtype=wp.float32),
+    strip_incidence_rad: wp.array(dtype=wp.float32),
+    strip_speed_ms: wp.array(dtype=wp.float32),
+    strip_table: wp.array2d(dtype=wp.int32),
+    strip_mix: wp.array(dtype=wp.float32),
+    alpha_0p: wp.array(dtype=wp.float32),
+    tau_p: wp.array(dtype=wp.float32),
+    strip_flapped: wp.array(dtype=wp.int32),
+    alpha0: wp.array(dtype=wp.float32),
+    dalpha: wp.array(dtype=wp.float32),
+    n_alpha: wp.array(dtype=wp.int32),
+    log_re0: wp.array(dtype=wp.float32),
+    dlog_re: wp.array(dtype=wp.float32),
+    n_re: wp.array(dtype=wp.int32),
+    flap0: wp.array(dtype=wp.float32),
+    dflap: wp.array(dtype=wp.float32),
+    n_flap: wp.array(dtype=wp.int32),
+    attached: wp.array(dtype=wp.float32),
+    separation: wp.array(dtype=wp.float32),
+    chord_axis: wp.array(dtype=wp.vec3),
+    normal_axis: wp.array(dtype=wp.vec3),
+    panel: wp.array(dtype=wp.int32),
+    panel_turn: wp.array(dtype=wp.float32),
+    flaps: int,
+    res: int,
+    alphas: int,
+    viscosity_m2s: float,
+    strip_wet: wp.array(dtype=wp.float32),
+    incidence: wp.array(dtype=wp.float32),
+    state: wp.array2d(dtype=wp.float32),
+    delay: wp.array2d(dtype=wp.float32),
+):
+    """One thread for each strip, after the first solve of a march step and before the passes of
+    part B: the state of the stall delay of this step, the twin of `lift_tables.advance_delay`,
+    `lift_tables.strip_pitch_rate` and `stall_delay.advance` (the equations and their sources are
+    there). `state` (S, 6): that of the last valid step. A dry strip gets zeros."""
+    s = wp.tid()
+    if strip_wet[s] == 0.0:
+        for column in range(6):
+            delay[s, column] = wp.float32(0.0)
+        return
+    speed = strip_speed_ms[s]
+    chord = strip_chord_m[s]
+    row = strip_flap[s]
+    if row < 0:
+        row = flap.shape[0] - 1
+    angle = flap[row]
+    slope = 2.0 * wp.pi * strip_scale[s]
+    tau_delta = wp.float32(0.0)
+    if strip_flapped[s] != 0:
+        tau_delta = strip_flap_factor[s] * tau_p[s] * angle
+    cl_l = wp.float32(0.0)
+    share = wp.float32(0.0)
+    ds = wp.float32(0.0)
+    if speed > 0.0:
+        cl_l = 2.0 * gamma[te_ring[s]] / (speed * chord)
+        g = ring_group[te_ring[s]]
+        normal = wp.mul(rotation[g], normal_axis[s])
+        turn = (wp.cross(wp.vec3(nu[3], nu[4], nu[5]), normal)
+                + wp.mul(rotation_rate[g], normal_axis[s]))
+        rate = wp.dot(turn, wp.mul(rotation[g], chord_axis[s]))
+        if panel[s] >= 0:
+            rate = rate + panel_turn[s] * flap_rate[panel[s]]
+        share = wp.abs(0.5 * rate * chord / speed) / RATE_LIMIT
+        ds = 2.0 * speed * scalars[0] / chord
+    alpha_e = cl_l / slope + (alpha_0p[s] - strip_incidence_rad[s]) - tau_delta - incidence[s]
+    log_re = wp.float32(wp.log10(wp.max(speed * chord / viscosity_m2s, 1.0e-30)))
+    mix = strip_mix[s]
+    t0 = strip_table[s, 0]
+    t1 = strip_table[s, 1]
+    zero = ((1.0 - mix) * table_limit(t0, 2, log_re, angle, log_re0, dlog_re, n_re, flap0, dflap,
+                                      n_flap, attached, flaps, res)
+            + mix * table_limit(t1, 2, log_re, angle, log_re0, dlog_re, n_re, flap0, dflap, n_flap,
+                                attached, flaps, res))
+    x = alpha_e - zero
+    old = state[s, INCIDENCE]
+    lagged = x + (old - x) * wp.exp(-ds / ANGLE_LAG)
+    capped = wp.min(share, 1.0)
+    slow = capped + (state[s, SLOW_RATE] - capped) * wp.exp(-ds / (3.0 * ANGLE_LAG))
+    quick = capped + (state[s, RATE] - capped) * wp.exp(
+        -ds * (4.0 - RATE_SUPPRESSION * slow * slow) / ANGLE_LAG)
+    side = wp.float32(1.0)
+    end = 1
+    if lagged < 0.0:
+        side = wp.float32(-1.0)
+        end = 0
+    size = wp.abs(lagged)
+    move = wp.float32(0.0)
+    if ds > 0.0:
+        move = wp.clamp((size - wp.abs(old)) / ds / STILL_RATE, -1.0, 1.0)
+    limit = ((1.0 - mix) * table_limit(t0, end, log_re, angle, log_re0, dlog_re, n_re, flap0,
+                                       dflap, n_flap, attached, flaps, res)
+             + mix * table_limit(t1, end, log_re, angle, log_re0, dlog_re, n_re, flap0, dflap,
+                                 n_flap, attached, flaps, res))
+    raised = quick
+    if share >= 1.0:
+        raised = wp.float32(1.0)
+    past = size >= side * (limit - zero) + RAISE_RAD * raised
+    stalled = past or (state[s, STALLED] != 0.0 and lagged * old >= 0.0)
+    back = wp.float32(0.0)
+    if stalled:
+        back = RETURN_0_RAD + RETURN_1_RAD * share
+    at = wp.max(size - RAISE_RAD * quick * wp.max(move, 0.0) + back * wp.max(-move, 0.0), 0.0)
+    # The four angles at which the steady separation is read: the target, this step with the lag,
+    # the same on the way down, and the incidence of the strip (the first step).
+    angles = wp.vec4(zero + side * at, zero + side * size, zero + side * (size + back), alpha_e)
+    found = wp.vec4(0.0, 0.0, 0.0, 0.0)
+    for i in range(4):
+        found[i] = ((1.0 - mix) * table_cl(t0, angles[i], log_re, angle, alpha0, dalpha, n_alpha,
+                                           log_re0, dlog_re, n_re, flap0, dflap, n_flap,
+                                           separation, flaps, res, alphas)
+                    + mix * table_cl(t1, angles[i], log_re, angle, alpha0, dalpha, n_alpha,
+                                     log_re0, dlog_re, n_re, flap0, dflap, n_flap, separation,
+                                     flaps, res, alphas))
+    if state[s, STARTED] == 0.0:
+        delay[s, INCIDENCE] = x
+        delay[s, SEPARATION] = found[3]
+        delay[s, SLOW_RATE] = wp.float32(0.0)
+        delay[s, RATE] = wp.float32(0.0)
+        delay[s, STALLED] = wp.float32(0.0)
+        delay[s, STARTED] = wp.float32(1.0)
+        return
+    lag = SEPARATION_LAG
+    if stalled and move < 0.0:
+        lag = SEPARATION_LAG * (1.0 + wp.pow(wp.max(slow, 1.0e-4), -0.25) - wp.pow(capped, 0.25))
+    delay[s, INCIDENCE] = lagged
+    delay[s, SEPARATION] = found[0] + (state[s, SEPARATION] - found[0]) * wp.exp(-ds / lag)
+    delay[s, SLOW_RATE] = slow
+    delay[s, RATE] = quick
+    kept = wp.float32(0.0)
+    if stalled and (move >= 0.0 or past or wp.abs(found[2] - found[1]) >= END_BAND):
+        kept = wp.float32(1.0)
+    delay[s, STALLED] = kept
+    delay[s, STARTED] = wp.float32(1.0)
+
+
 @wp.kernel
 def coupling_pass(
     te_ring: wp.array(dtype=wp.int32),
@@ -365,6 +584,11 @@ def coupling_pass(
     relaxation: float,
     apply: int,
     strip_wet: wp.array(dtype=wp.float32),
+    attached: wp.array(dtype=wp.float32),
+    separation: wp.array(dtype=wp.float32),
+    gain: wp.array(dtype=wp.float32),
+    delay: wp.array2d(dtype=wp.float32),
+    delayed: int,
     incidence: wp.array(dtype=wp.float32),
     d_alpha: wp.array(dtype=wp.float32),
     difference: wp.array(dtype=wp.float32),
@@ -391,6 +615,9 @@ def coupling_pass(
     With `apply` 0, `strip_cd[s]` gets the section drag coefficient at `alpha_e`, the read of `cd`
     with the rule of `table_cl` (`lift_tables.part_b_drag`, with its rule past the flap axis);
     `drag.launch_drag` takes it.
+
+    With `delayed` 1 the lift gets `stall_delay.lift_change` and the drag `stall_delay.drag_change`
+    with the state `delay` (S, 6) of this step (`advance_delay`); with 0 (a captive case) not.
 
     `strip_wet` (S,): the wet fraction of each strip of the cut at the calm-water plane (all 1
     with no cut). A dry strip (0) gets a difference and a correction of 0 (`reference.step.step`:
@@ -421,6 +648,20 @@ def coupling_pass(
     cl_1 = table_cl(t1, alpha_e, log_re, angle, alpha0, dalpha, n_alpha,
                     log_re0, dlog_re, n_re, flap0, dflap, n_flap, cl, flaps, res, alphas)
     cl_t = (1.0 - mix) * cl_0 + mix * cl_1
+    steady = wp.float32(0.0)
+    if delayed != 0:
+        steady = ((1.0 - mix) * table_cl(t0, alpha_e, log_re, angle, alpha0, dalpha, n_alpha,
+                                         log_re0, dlog_re, n_re, flap0, dflap, n_flap, separation,
+                                         flaps, res, alphas)
+                  + mix * table_cl(t1, alpha_e, log_re, angle, alpha0, dalpha, n_alpha, log_re0,
+                                   dlog_re, n_re, flap0, dflap, n_flap, separation, flaps, res,
+                                   alphas))
+        rise = ((1.0 - mix) * table_cl(t0, alpha_e, log_re, angle, alpha0, dalpha, n_alpha,
+                                       log_re0, dlog_re, n_re, flap0, dflap, n_flap, gain, flaps,
+                                       res, alphas)
+                + mix * table_cl(t1, alpha_e, log_re, angle, alpha0, dalpha, n_alpha, log_re0,
+                                 dlog_re, n_re, flap0, dflap, n_flap, gain, flaps, res, alphas))
+        cl_t = cl_t + (delay[s, SEPARATION] - steady) * rise
     past_0 = flap_past(t0, angle, flap0, dflap, n_flap)
     past_1 = flap_past(t1, angle, flap0, dflap, n_flap)
     if past_0 != 0.0 or past_1 != 0.0:
@@ -448,58 +689,22 @@ def coupling_pass(
                         log_re0, dlog_re, n_re, flap0, dflap, n_flap, cd, flaps, res, alphas)
         cd_1 = table_cl(t1, alpha_e + tau_v * past_1, log_re, angle, alpha0, dalpha, n_alpha,
                         log_re0, dlog_re, n_re, flap0, dflap, n_flap, cd, flaps, res, alphas)
-        strip_cd[s] = (1.0 - mix) * cd_0 + mix * cd_1
-
-
-@wp.func
-def table_limit(
-    t: int,
-    side: int,
-    log_re: wp.float32,
-    angle: wp.float32,
-    log_re0: wp.array(dtype=wp.float32),
-    dlog_re: wp.array(dtype=wp.float32),
-    n_re: wp.array(dtype=wp.int32),
-    flap0: wp.array(dtype=wp.float32),
-    dflap: wp.array(dtype=wp.float32),
-    n_flap: wp.array(dtype=wp.int32),
-    attached: wp.array(dtype=wp.float32),
-    flaps: int,
-    res: int,
-) -> wp.float32:
-    """The limit incidence `side` (0 low, 1 high) of table t at `log_re` and the flap angle
-    `angle`: the node values `StripLift.attached_rad` read as `lift_tables.
-    strip_attached_incidence` reads them (each node position clipped to its axis, bilinear, the
-    sum in the order flap, then Reynolds). Cell `(t, f, r, side)` is at
-    `((t * flaps + f) * res + r) * 2 + side` in `attached`."""
-    count_r = n_re[t]
-    count_f = n_flap[t]
-    y = wp.clamp((log_re - log_re0[t]) / dlog_re[t], wp.float32(0.0), wp.float32(count_r - 1))
-    z = wp.clamp((angle - flap0[t]) / dflap[t], wp.float32(0.0), wp.float32(count_f - 1))
-    r0 = wp.int32(0)  # dynamic variables: the branches change them
-    wr = wp.float32(0.0)
-    if count_r > 1:
-        r0 = wp.min(int(wp.floor(y)), count_r - 2)
-        wr = y - wp.float32(r0)
-    f0 = wp.int32(0)
-    wf = wp.float32(0.0)
-    if count_f > 1:
-        f0 = wp.min(int(wp.floor(z)), count_f - 2)
-        wf = z - wp.float32(f0)
-    value = wp.float32(0.0)
-    for corner in range(4):
-        f = f0
-        weight_f = wp.float32(1.0) - wf
-        if corner >= 2:
-            f = wp.min(f0 + 1, count_f - 1)
-            weight_f = wf
-        r = r0
-        weight_r = wp.float32(1.0) - wr
-        if corner % 2 == 1:
-            r = wp.min(r0 + 1, count_r - 1)
-            weight_r = wr
-        value += weight_f * weight_r * attached[((t * flaps + f) * res + r) * 2 + side]
-    return value
+        drag = (1.0 - mix) * cd_0 + mix * cd_1
+        if delayed != 0:
+            zero = ((1.0 - mix) * table_limit(t0, 2, log_re, angle, log_re0, dlog_re, n_re, flap0,
+                                              dflap, n_flap, attached, flaps, res)
+                    + mix * table_limit(t1, 2, log_re, angle, log_re0, dlog_re, n_re, flap0, dflap,
+                                        n_flap, attached, flaps, res))
+            least = ((1.0 - mix) * table_cl(t0, zero, log_re, angle, alpha0, dalpha, n_alpha,
+                                            log_re0, dlog_re, n_re, flap0, dflap, n_flap, cd,
+                                            flaps, res, alphas)
+                     + mix * table_cl(t1, zero, log_re, angle, alpha0, dalpha, n_alpha, log_re0,
+                                      dlog_re, n_re, flap0, dflap, n_flap, cd, flaps, res,
+                                      alphas))
+            now = 0.5 * (1.0 - wp.sqrt(delay[s, SEPARATION]))
+            then = 0.5 * (1.0 - wp.sqrt(steady))
+            drag = drag + (drag - least) * (now * now - then * then)
+        strip_cd[s] = drag
 
 
 @wp.kernel

@@ -194,6 +194,19 @@ def commit_incidence(
 
 
 @wp.kernel
+def commit_delay(
+    fault: wp.array(dtype=wp.int32),
+    delay: wp.array2d(dtype=wp.float32),
+    state_delay: wp.array2d(dtype=wp.float32),
+):
+    """One thread for each value: when `fault[0]` is 0, the stall delay of the step goes into the
+    state, as `commit_incidence`."""
+    s, column = wp.tid()
+    if fault[0] == 0:
+        state_delay[s, column] = delay[s, column]
+
+
+@wp.kernel
 def commit(
     fault: wp.array(dtype=wp.int32),
     wake_corners: wp.array2d(dtype=wp.vec3),

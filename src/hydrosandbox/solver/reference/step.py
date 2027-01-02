@@ -183,16 +183,19 @@ from hydrosandbox.mesh.solve import (
     check_wake_core,
     check_wake_merge,
 )
+from hydrosandbox.solver import stall_delay
 from hydrosandbox.solver.drag_tables import StripDrag, StripTables
 from hydrosandbox.solver.layout import Geometry, Layout
 from hydrosandbox.solver.lift_tables import (
     COUPLING_BAND,
     StripLift,
+    advance_delay,
     coupling_line,
     coupling_pass,
     lattice_cl,
     part_b_drag,
     read_factors,
+    strip_pitch_rate,
 )
 from hydrosandbox.solver.load_slopes import SlopeFlow
 from hydrosandbox.solver.reference.cut import cut, cut_lines, dry_rows, wet_geometry
@@ -491,6 +494,9 @@ class FlowState:
       correction is a state of the march"); zeros at the start. A step with part B
       (`StripLift.mode` `"coupled"`) and a step with air (`StepInput.air`, each lift mode) read
       and change it. A step with neither puts it back to zeros.
+    - `stall_delay` (S, 6): the state of the stall delay of each strip (`stall_delay`, its column
+      names); zeros at the start, for a dry strip and with no part B. Zeros mean "steady in the
+      next step".
 
     `step` writes the state only when a step is done, and puts new arrays in it: it does not
     write an array of the state in place. The arrays are read-only.
@@ -515,6 +521,7 @@ class FlowState:
     inverse_key: InverseKey | None
     no_wake_said: bool
     lift_incidence: NDArray[np.float64]
+    stall_delay: NDArray[np.float64]
 
     @classmethod
     def start(cls, layout: Layout) -> FlowState:
@@ -532,6 +539,7 @@ class FlowState:
             inverse_key=None,
             no_wake_said=False,
             lift_incidence=_frozen(np.zeros(strips)),
+            stall_delay=_frozen(stall_delay.start(strips)),
         )
 
     def copy(self) -> FlowState:
@@ -549,18 +557,20 @@ class FlowState:
             inverse_key=None if self.inverse_key is None else _key_with(self.inverse_key, _copied),
             no_wake_said=self.no_wake_said,
             lift_incidence=_copied(self.lift_incidence),
+            stall_delay=_copied(self.stall_delay),
         )
 
     def host_form(self) -> tuple[dict[str, NDArray[Any]], dict[str, Any]]:
         """The state as host arrays and a plain record (a kept trim): each array
         of the state (`moved` as `moved_<field>` of `Geometry`; the inverse key as
         `inverse_joints`, `inverse_offset` and `inverse_core`, its `wake_core`, and with the
-        image `inverse_pose`; also `lift_incidence`), and the record
+        image `inverse_pose`; also `lift_incidence` and `stall_delay`), and the record
         `steps_done`, `no_wake_said` and a flag for each part that can be None (`lead`,
         `moved`, `inverse`). No copy is made: the arrays of a state are read-only."""
         arrays: dict[str, NDArray[Any]] = {
             "wake_rows": self.wake_rows, "wake_row_gamma": self.wake_row_gamma,
             "gamma": self.gamma, "flap": self.flap, "lift_incidence": self.lift_incidence,
+            "stall_delay": self.stall_delay,
         }
         if self.lead is not None:
             arrays["lead"] = self.lead
@@ -586,7 +596,8 @@ class FlowState:
         was kept (also the stored inverse, so the matrix is not made again).
 
         A host form with no `lift_incidence` (a state kept before part B of the lift corrections)
-        is refused (`MissingKeys`, with the name): its correction is not known."""
+        is refused (`MissingKeys`, with the name): its correction is not known. One with no
+        `stall_delay` (kept before the stall delay) starts with a steady section."""
         if "lift_incidence" not in arrays:
             raise MissingKeys(
                 "FlowState.from_host_form: saved state has no lift_incidence (a state kept "
@@ -617,6 +628,8 @@ class FlowState:
             inverse_key=key,
             no_wake_said=bool(record["no_wake_said"]),
             lift_incidence=_copied(np.asarray(arrays["lift_incidence"])),
+            stall_delay=_copied(np.asarray(
+                arrays.get("stall_delay", stall_delay.start(len(arrays["lift_incidence"]))))),
         )
 
 
@@ -1246,6 +1259,16 @@ def step(
     incidence = (state.lift_incidence if coupled or air is not None
                  else np.zeros_like(state.lift_incidence))
     residual, air_margin = 0.0, None
+    delay = None
+    if coupled and settings.lift is not None and factors is not None and speed is not None:
+        # The stall delay: one time in the step, at the first solve; the passes hold it.
+        delay = advance_delay(
+            settings.lift, state.stall_delay,
+            lattice_cl(gamma[te_ring], speed, layout.strip_chord_m), speed, layout.strip_chord_m,
+            np.append(flap, 0.0)[layout.strip_flap], factors, incidence,
+            strip_pitch_rate(settings.lift, layout, moved, state.moved, nu, flap_rate, dt_s), dt_s)
+        if strip_dry is not None:
+            delay[strip_dry] = 0.0
     if (air is not None and settings.lift is not None and lift is not None
             and factors is not None and speed is not None and pose is not None):
         # The ventilated strips (ventilation design 3 and 7): the passes of
@@ -1257,7 +1280,7 @@ def step(
         for count in range(AIR_PASSES + 1):
             made_pass = air_pass(line, factors, lattice_cl(gamma[te_ring], speed, chord), speed,
                                  chord, strip_flap, incidence, deep, air,
-                                 settings.lift if coupled else None)
+                                 settings.lift if coupled else None, delay)
             d_alpha, air_margin = made_pass.d_alpha, made_pass.margin
             if strip_dry is not None:
                 # A dry strip has no load: its summed correction goes back to 0.
@@ -1284,7 +1307,7 @@ def step(
         strip_flap = np.append(flap, 0.0)[layout.strip_flap]
         for _ in range(settings.lift.passes):
             d_alpha, _ = coupling_pass(settings.lift, lattice_cl(gamma[te_ring], speed, chord),
-                                       speed, chord, strip_flap, factors, incidence)
+                                       speed, chord, strip_flap, factors, incidence, delay)
             if strip_dry is not None:
                 d_alpha[strip_dry] = 0.0
             incidence = incidence + d_alpha
@@ -1295,7 +1318,7 @@ def step(
             if _not_finite(gamma):
                 return StepFault(time_s, (*health, not_a_number_line("gamma")))
         _, difference = coupling_pass(settings.lift, lattice_cl(gamma[te_ring], speed, chord),
-                                      speed, chord, strip_flap, factors, incidence)
+                                      speed, chord, strip_flap, factors, incidence, delay)
         if strip_dry is not None:
             difference[strip_dry] = 0.0
         residual = float(np.max(np.abs(difference), initial=0.0))
@@ -1332,7 +1355,7 @@ def step(
                 coefficient = part_b_drag(
                     settings.lift, lattice_cl(gamma[te_ring], speed, layout.strip_chord_m), speed,
                     layout.strip_chord_m, np.append(flap, 0.0)[layout.strip_flap], factors,
-                    incidence)
+                    incidence, delay)
             drag = section_drag(layout, step_geometry, gamma, strip_onset, settings.tables,
                                 flap, settings.density_kgm3,
                                 wet=None if made is None else made.strip_wet,
@@ -1384,6 +1407,8 @@ def step(
     state.inverse_key = _key_with(key, _frozen)
     state.no_wake_said = phase.no_wake_said
     state.lift_incidence = _frozen(incidence)
+    state.stall_delay = _frozen(
+        stall_delay.start(len(te_ring)) if delay is None else delay)
     return StepOutput(
         time_s=time_s,
         gamma=gamma,

@@ -262,16 +262,17 @@ def air_pass(
     line: WetLine, factors: StripFactors, cl_l: NDArray[np.float64],
     speed_ms: NDArray[np.float64], chord_m: NDArray[np.float64], flap_rad: NDArray[np.float64],
     incidence_rad: NDArray[np.float64], depth_m: NDArray[np.float64], given: AirInput,
-    coupled: StripLift | None,
+    coupled: StripLift | None, delay: NDArray[np.float64] | None = None,
 ) -> AirPass:
     """One pass of the coupling with ventilated strips (`AirPass`), as
     `lift_tables.coupling_pass`, for each lift mode.
 
     The effective incidence is that of `lift_tables.effective_incidence`. The wet lift at it is
     the line of the strip (`a_v (alpha_e - alpha_0v + tau_v delta)`), or with `coupled` (the
-    record of part B) the read of its tables. `ventilated_cl` gives the target. The method is
-    that of part B (`kontogiannis2021` eq. 8 and 9). A wet strip with no `coupled` goes back to
-    a correction of exactly 0: then the lattice has its line already."""
+    record of part B) the read of its tables, with the state `delay` of the stall delay.
+    `ventilated_cl` gives the target. The method is that of part B (`kontogiannis2021` eq. 8 and
+    9). A wet strip with no `coupled` goes back to a correction of exactly 0: then the lattice has
+    its line already."""
     slope = 2.0 * math.pi * factors.f_s
     flapped = ~np.isnan(line.tau_p)
     tau_delta = np.where(flapped, factors.f_d * np.where(flapped, line.tau_p, 0.0) * flap_rad, 0.0)
@@ -280,7 +281,7 @@ def air_pass(
     if coupled is None:
         wet = slope * (alpha_e - alpha_0v + tau_delta)
     else:
-        wet = table_target(coupled, alpha_e, speed_ms, chord_m, flap_rad, factors)
+        wet = table_target(coupled, alpha_e, speed_ms, chord_m, flap_rad, factors, delay)
     target, margin = ventilated_cl(wet, alpha_e, flap_rad, cavity_number(depth_m, speed_ms),
                                    given.air, given.faces)
     if given.keep is not None:

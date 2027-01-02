@@ -35,6 +35,7 @@ from hydrosandbox.solver.lift_tables import (
     read_factors,
     strip_attached_incidence,
     strip_lift,
+    strip_pitch_rate,
     table_cl,
 )
 from hydrosandbox.solver.reference.step import (
@@ -239,7 +240,7 @@ def test_lift_incidence_is_a_state():
     settings, nu = _settings(tables, lift), _nu(math.radians(9.0))
     state = FlowState.start(lay)
     assert not state.lift_incidence.any() and state.lift_incidence.shape == (len(lay.te_ring),)
-    for _ in range(30):
+    for _ in range(60):  # 18 half chords: the stall delay has let the flow separate
         assert isinstance(step(lay, settings, state, StepInput(nu, {})), StepOutput)
     # The flat table lowers the lift of the strips past the knee.
     assert state.lift_incidence.min() < -1e-3 and state.lift_incidence.max() <= 1e-12
@@ -249,6 +250,11 @@ def test_lift_incidence_is_a_state():
     arrays, record = state.host_form()
     back = FlowState.from_host_form(arrays, record)
     np.testing.assert_array_equal(back.lift_incidence, state.lift_incidence)
+    assert state.stall_delay[:, 0].any()
+    for other in (copy, back):
+        np.testing.assert_array_equal(other.stall_delay, state.stall_delay)
+    del arrays["stall_delay"]  # a state kept before the stall delay: a steady section
+    assert not FlowState.from_host_form(arrays, record).stall_delay.any()
     outs = [step(lay, settings, s, StepInput(nu, {})) for s in (state, copy, back)]
     for out in outs:
         assert isinstance(out, StepOutput)
@@ -290,8 +296,8 @@ def test_residual_line_above_band():
     `lift coupling: residual <r> above 0.005 in cl`; a step in the band gives none.
 
     The hard case: a foil of aspect ratio 8 with a table that is flat above 6 deg. The march at
-    one pass goes from 4 deg (in the linear part) to 14 deg in one step; some steps after the
-    jump are above the band. The captive case at 12 deg (`CAPTIVE_SOLVES` solves) ends at a
+    one pass goes from 4 deg (in the linear part) to 30 deg in one step; some steps after the
+    jump are above the band (the stall delay keeps a jump to 14 deg in the band). The captive case at 12 deg (`CAPTIVE_SOLVES` solves) ends at a
     residual of about 0.0099."""
     lay, solve, tables, lift = _coupled_wing(lift_passes=1)
     settings, state = _settings(tables, lift), FlowState.start(lay)
@@ -300,7 +306,7 @@ def test_residual_line_above_band():
                           StepOutput)
     above = 0
     for _ in range(10):
-        out = step(lay, settings, state, StepInput(_nu(math.radians(14.0)), {}))
+        out = step(lay, settings, state, StepInput(_nu(math.radians(30.0)), {}))
         assert isinstance(out, StepOutput), out
         said = [found for found in out.health_lines
                 if found.kind == LIFT_COUPLING_RESIDUAL_KIND]
@@ -657,3 +663,58 @@ def test_the_drag_past_the_flap_axis_goes_on_as_the_lift(flap_deg):
     flapped = lay.strip_flap >= 0
     assert flapped.any()
     np.testing.assert_allclose(cd[flapped], 0.01 + x[flapped] ** 2, rtol=3e-3)
+
+
+@pytest.mark.parametrize("deg", [9.0, 14.0])
+def test_a_settled_march_past_stall_has_the_correction_of_the_captive_case(deg):
+    lay, solve, tables, lift = _coupled_wing()
+    settings, state, nu = _settings(tables, lift), FlowState.start(lay), _nu(math.radians(deg))
+    for _ in range(120):
+        assert isinstance(step(lay, settings, state, StepInput(nu, {})), StepOutput)
+    captive = captive_solve(lay, solve, nu, {}, largest_span_m(lay), tables=tables, lift=lift)
+    # The captive case stops after `CAPTIVE_SOLVES` solves with a residual of about 0.01 in cl.
+    assert state.lift_incidence == pytest.approx(captive.lift_incidence, abs=4e-3)
+
+
+def _pitching(lay, settings, rate_sign, steps=110):
+    """The lift coefficient of the middle strip and the state, for a pitch from 0 to 15 deg."""
+    state, got, mid = FlowState.start(lay), [], _middle(lay)
+    rate = 0.004 * 2.0 * SPEED / CHORD  # a reduced pitch rate of 0.004
+    for i in range(steps):
+        alpha = rate_sign * min(rate * i * settings.dt_s, math.radians(15.0))
+        nu = _nu(alpha)
+        nu[4] = rate_sign * rate if abs(alpha) < math.radians(15.0) else 0.0
+        out = step(lay, settings, state, StepInput(nu, {}))
+        assert isinstance(out, StepOutput)
+        got.append(lattice_cl(out.gamma[lay.te_ring], np.full(len(lay.te_ring), SPEED),
+                              lay.strip_chord_m)[mid])
+    return np.array(got), state
+
+
+def test_a_fast_pitch_goes_past_the_highest_lift_of_the_table_and_comes_back():
+    craft, lay = _wing(2.0)
+    table = _knee_table(TWO_PI, 0.0, -2.0, knee_deg=8.0)
+    # The lower side is the mirror of the upper side.
+    size = np.abs(table.alpha_deg)
+    upper = table.cl[0, 0, 0]
+    table = dataclasses.replace(table, cl=np.broadcast_to(
+        np.sign(table.alpha_deg) * np.interp(size, table.alpha_deg, upper), table.cl.shape).copy())
+    _, tables, lift = _records(craft, lay, table, lift="coupled")
+    settings = dataclasses.replace(_settings(tables, lift), dt_s=0.02)
+    top = TWO_PI * math.radians(8.0)
+    got, state = _pitching(lay, settings, 1.0)
+    assert got.max() > 1.05 * top
+    assert got[-1] < 1.0 * top
+    other, _ = _pitching(lay, settings, -1.0)
+    assert other == pytest.approx(-got, abs=1e-9)
+    assert np.isfinite(state.stall_delay).all()
+
+
+def test_the_pitch_rate_of_a_strip_is_that_of_the_body_and_of_a_panel():
+    craft, lay = _wing(1.0)
+    _, _, lift = _records(craft, lay, _knee_table(TWO_PI, 0.0, TWO_PI), lift="coupled")
+    moved = lay.geometry({})
+    got = strip_pitch_rate(lift, lay, moved, moved, np.array([5.0, 0, 0, 0.3, 0.7, 0.2]),
+                           np.zeros(len(lay.flap_signals)), 0.01)
+    assert got == pytest.approx(0.7, abs=1e-9)
+    assert (lift.panel == -1).all()

@@ -41,6 +41,17 @@ RATE_SUPPRESSION = 3.0
 END_BAND = 0.02
 """The stalled state ends when the two targets of the separation differ by less (own choice)."""
 
+STILL_RATE = 0.1 * RATE_LIMIT
+"""Below this change of the lagged incidence (rad in a half chord) the two offsets go to 0 in
+proportion, so a strip at a constant incidence has the lift of its table, also in a steady turn
+with a constant pitch rate (own choice; the trim and the march must agree). No source. Cost if
+wrong: a very slow rise or fall has less delay than it should."""
+
+LINE_END_RAD = math.radians(30.0)
+"""The attached lift line stops here (own choice): a strip that goes to a large incidence in one
+step, as in a crash landing, has no attached lift of `a x` at 60 deg. The pitching tests of the
+design go to 25 deg."""
+
 SMALL_RAD = math.radians(1.0)
 """Nearer to zero lift than this, the flow is attached: `cl / (a x)` has no meaning there."""
 
@@ -51,7 +62,8 @@ INCIDENCE, SEPARATION, SLOW_RATE, RATE, STALLED, STARTED = range(6)
 
 class SectionCells(NamedTuple):
     """The steady separation of N section curves of A incidence nodes: `separation` (N, A);
-    `gain` (N, A), the attached less the separated lift, `a x - cl_s`; `zero_rad` (N,)."""
+    `gain` (N, A), the attached less the separated lift, `a x - cl_s`, with `x` not past
+    `LINE_END_RAD` in the attached lift; `zero_rad` (N,)."""
 
     separation: NDArray[np.float64]
     gain: NDArray[np.float64]
@@ -96,7 +108,8 @@ def section_cells(
     f = np.maximum(2.0 * np.sqrt(ratio) - 1.0, 0.0) ** 2
     full = f > 0.99
     separated = np.where(full, 0.5 * cl, (cl - attached * f) / np.where(full, 1.0, 1.0 - f))
-    return SectionCells(f, attached - separated, zero)
+    line = slope[:, None] * np.clip(x, -LINE_END_RAD, LINE_END_RAD)
+    return SectionCells(f, line - separated, zero)
 
 
 def start(strips: int) -> NDArray[np.float64]:
@@ -122,7 +135,10 @@ def advance(
         -ds * (4.0 - RATE_SUPPRESSION * slow**2) / ANGLE_LAG)
     side = np.where(lagged < 0.0, -1.0, 1.0)
     size = np.abs(lagged)
-    rises = size >= np.abs(old)
+    moved = ds > 0.0
+    speed = np.where(moved, (size - np.abs(old)) / np.where(moved, ds, 1.0), 0.0)
+    move = np.clip(speed / STILL_RATE, -1.0, 1.0)  # 1 rises, -1 falls, 0 constant
+    rises = move >= 0.0
     stall = np.where(lagged < 0.0, read.stall_rad[:, 0], read.stall_rad[:, 1])
     past = size >= stall + RAISE_RAD * np.where(share >= 1.0, 1.0, quick)
     stalled = ((state[:, STALLED] != 0.0) & (lagged * old >= 0.0)) | past
@@ -131,12 +147,12 @@ def advance(
     def at(angle: NDArray[np.float64]) -> NDArray[np.float64]:
         return read.separation(read.zero_rad + side * angle)
 
-    falling = at(size + back)
-    target = np.where(rises, at(np.maximum(size - RAISE_RAD * quick, 0.0)), falling)
+    target = at(np.maximum(size - RAISE_RAD * quick * np.maximum(move, 0.0)
+                           + back * np.maximum(-move, 0.0), 0.0))
     lag = SEPARATION_LAG * np.where(
         rises | ~stalled, 1.0, 1.0 + np.maximum(slow, 1e-4) ** -0.25 - capped**0.25)
     separation = target + (state[:, SEPARATION] - target) * np.exp(-ds / lag)
-    stalled &= rises | past | (np.abs(falling - at(size)) >= END_BAND)
+    stalled &= rises | past | (np.abs(at(size + back) - at(size)) >= END_BAND)
     first = state[:, STARTED] == 0.0
     new[:, INCIDENCE] = np.where(first, x, lagged)
     new[:, SEPARATION] = np.where(first, read.separation(alpha_rad), separation)

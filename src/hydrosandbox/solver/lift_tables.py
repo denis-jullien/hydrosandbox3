@@ -39,6 +39,7 @@ from hydrosandbox.definition.section_table import SETTINGS, SectionTable
 from hydrosandbox.errors import InvalidDefinition
 from hydrosandbox.health import HealthLine, Kind
 from hydrosandbox.mesh.solve import Solve
+from hydrosandbox.solver import stall_delay
 from hydrosandbox.solver.drag_tables import (
     CONFIDENCE_NOTE,
     StripTables,
@@ -47,7 +48,7 @@ from hydrosandbox.solver.drag_tables import (
     strip_runs,
     uniform_axis,
 )
-from hydrosandbox.solver.layout import Layout
+from hydrosandbox.solver.layout import Geometry, Layout
 
 WINDOW_ALPHA_DEG: Final = 4.0
 """The fit uses the points with an incidence from minus this to plus this (deg)."""
@@ -282,8 +283,10 @@ def _trilinear(
     return out
 
 
-def strip_frames(lay: Layout) -> tuple[NDArray, NDArray, NDArray, NDArray, NDArray]:
-    """The chord plane of each strip and the places of its rings in it.
+def strip_frames(lay: Layout, at: Geometry | None = None
+                 ) -> tuple[NDArray, NDArray, NDArray, NDArray, NDArray]:
+    """The chord plane of each strip and the places of its rings in it, at zero joint angles or at
+    the geometry `at`.
 
     Gives `(first, count, x_vortex, x_colloc, axes)`: for each strip the first ring and the
     ring count; for each ring the place of its vortex (the middle of its leading segment, the
@@ -296,16 +299,17 @@ def strip_frames(lay: Layout) -> tuple[NDArray, NDArray, NDArray, NDArray, NDArr
     """
     count = lay.ring_chord_index[lay.te_ring] + 1
     first = lay.te_ring - count + 1
-    vortex = 0.5 * (lay.corners[:, 0] + lay.corners[:, 1])
-    lead = vortex[first] - 0.5 * (lay.collocation[first] - vortex[first])
-    e_c = 0.5 * (lay.te_nodes[:, 0] + lay.te_nodes[:, 1]) - lead
+    geo = lay if at is None else at
+    vortex = 0.5 * (geo.corners[:, 0] + geo.corners[:, 1])
+    lead = vortex[first] - 0.5 * (geo.collocation[first] - vortex[first])
+    e_c = 0.5 * (geo.te_nodes[:, 0] + geo.te_nodes[:, 1]) - lead
     e_c /= np.linalg.norm(e_c, axis=1, keepdims=True)
-    mean_n = np.add.reduceat(lay.normals, first, axis=0)
+    mean_n = np.add.reduceat(geo.normals, first, axis=0)
     e_n = mean_n - np.sum(mean_n * e_c, axis=1, keepdims=True) * e_c
     e_n /= np.linalg.norm(e_n, axis=1, keepdims=True)
     strip = lay.ring_strip
     x_vortex = np.sum((vortex - lead[strip]) * e_c[strip], axis=1)
-    x_colloc = np.sum((lay.collocation - lead[strip]) * e_c[strip], axis=1)
+    x_colloc = np.sum((geo.collocation - lead[strip]) * e_c[strip], axis=1)
     return first, count, x_vortex, x_colloc, np.stack((e_c, e_n), axis=1)
 
 
@@ -376,7 +380,8 @@ _AXES_FLOAT = ("alpha0_rad", "dalpha_rad", "log_re0", "dlog_re", "flap0_rad", "d
 _AXES_INT = ("n_alpha", "n_re", "n_flap")
 _ARRAYS = (
     *_AXES_FLOAT, *_AXES_INT, "cl", "cd", "attached_rad", "a_v", "alpha_0v", "tau_v", "strip_table",
-    "strip_mix", "alpha_0p", "tau_p",
+    "strip_mix", "alpha_0p", "tau_p", "separation", "gain", "zero_rad", "axes", "panel",
+    "panel_turn",
 )
 
 
@@ -403,6 +408,12 @@ class StripLift:
       of the second, as in `StripTables`.
     - `alpha_0p, tau_p` `(S,)`: the potential zero-lift angle and flap efficiency of each strip
       (`strip_potential`). `tau_p` is NaN for a strip with no flap.
+    - `separation`, `gain` (the shape of `cl`) and `zero_rad (T, Fmax, Rmax)`: the cells of the
+      stall delay of part B (`stall_delay.section_cells`); zeros with `"factors"`.
+    - `axes (S, 2, 3)`: the directions `e_c` and `e_n` of each strip at zero joint angles
+      (`strip_frames`). `panel (S,)`: the flap row of the moving panel that holds the strip, or
+      -1. `panel_turn (S,)`: the pitch angle of the strip for one unit of that panel angle
+      (positive toward more incidence). The pitch rate of the stall delay reads them.
     - `viscosity_m2s`: the kinematic viscosity.
 
     The arrays are read-only. The record is a computed value: it compares and hashes by identity.
@@ -429,6 +440,12 @@ class StripLift:
     strip_mix: NDArray[np.float64]
     alpha_0p: NDArray[np.float64]
     tau_p: NDArray[np.float64]
+    separation: NDArray[np.float64]
+    gain: NDArray[np.float64]
+    zero_rad: NDArray[np.float64]
+    axes: NDArray[np.float64]
+    panel: NDArray[np.int64]
+    panel_turn: NDArray[np.float64]
     viscosity_m2s: float
 
     def __post_init__(self) -> None:
@@ -528,6 +545,28 @@ def _wide_branch(table: SectionTable, branch: LiftBranch) -> LiftBranch:
     return dataclasses.replace(branch, alpha0_rad=float(axis[0]), n_alpha=axis.size, cl=cl, cd=cd)
 
 
+def _delay_cells(
+    branches: Sequence[LiftBranch], limits: NDArray[np.float64], a_v: NDArray[np.float64],
+    shape: tuple[int, int, int], used: set[int], coupled: bool,
+) -> tuple[NDArray[np.float64], NDArray[np.float64], NDArray[np.float64]]:
+    """`StripLift.separation`, `gain` and `zero_rad` of the rows that a strip uses."""
+    separation = np.zeros((len(branches), *shape))
+    gain = np.zeros((len(branches), *shape))
+    zero = np.zeros((len(branches), *shape[:2]))
+    for t, branch in enumerate(branches):
+        if not coupled or t not in used:
+            continue
+        nodes = branch.cl.shape
+        alpha = branch.alpha0_rad + branch.dalpha_rad * np.arange(branch.n_alpha)
+        made = stall_delay.section_cells(
+            branch.cl.reshape(-1, nodes[2]), alpha, np.tile(a_v[t, :nodes[1]], nodes[0]),
+            limits[t, :nodes[0], :nodes[1]].reshape(-1, 2))
+        separation[t] = _pad(made.separation.reshape(nodes), shape)
+        gain[t] = _pad(made.gain.reshape(nodes), shape)
+        zero[t] = _pad(made.zero_rad.reshape(nodes[:2]), shape[:2])
+    return separation, gain, zero
+
+
 def strip_lift(
     craft: Craft, lay: Layout, solve: Solve, tables: StripTables
 ) -> tuple[StripLift | None, tuple[HealthLine, ...]]:
@@ -603,6 +642,13 @@ def strip_lift(
         for i, k in zip(row, effect, strict=True)
     ]
     limits = attached_nodes([sweeps[i] for i in row], (shape[0], res))
+    separation, gain, zero = _delay_cells(
+        branches, limits, a_v[row], shape, {int(i) for i in strip_table.ravel()},
+        solve.lift == "coupled")
+    axes = strip_frames(lay)[4]
+    ring_flap = lay.ring_flap[lay.te_ring]
+    panel = np.where(np.append(lay.flap_whole, False)[ring_flap], ring_flap, -1)
+    hinge = np.vstack((lay.hinge_axis, np.zeros((1, 3))))[panel]
     lift = StripLift(
         mode=solve.lift,
         passes=solve.lift_passes,
@@ -625,6 +671,12 @@ def strip_lift(
         strip_mix=tables.strip_mix,
         alpha_0p=alpha_0p,
         tau_p=tau_p,
+        separation=separation,
+        gain=gain,
+        zero_rad=zero,
+        axes=axes,
+        panel=panel,
+        panel_turn=np.sum(np.cross(hinge, axes[:, 1]) * axes[:, 0], axis=1),
         viscosity_m2s=solve.viscosity_m2s,
     )
     return lift, tuple(notes)
@@ -788,6 +840,7 @@ def coupling_pass(
     flap_rad: ArrayLike,
     factors: StripFactors,
     incidence_rad: ArrayLike,
+    delay: NDArray[np.float64] | None = None,
 ) -> tuple[NDArray[np.float64], NDArray[np.float64]]:
     """One pass of part B (lift-corrections design 6.3, steps 2 to 4) for each strip: the
     correction `d_alpha` (S,, rad) and the difference `cl_t - cl_l` (S,).
@@ -797,14 +850,16 @@ def coupling_pass(
     factors), `flap_rad` the flap angle of the strip (0 with no flap), `factors` the factors of
     part A of the same step (`read_factors` at the same speed), `incidence_rad` the sum `D` of
     the corrections of part B that the solve of `cl_l` had (`FlowState.lift_incidence` plus the
-    passes of the step before this one).
+    passes of the step before this one), `delay` the state (S, 6) of the stall delay in this step
+    (`advance_delay`), or None in a steady case.
 
     Rule (the alpha method, `kontogiannis2021` eq. 8 and 9, with the viscous line of 6.1 in
     place of the linear slope):
 
     1. The effective incidence `alpha_e` of `effective_incidence` (steps 1 and 2 there).
     2. `cl_t = table_cl(alpha_e, Re, delta)`. Past the flap axis of a table, plus the linear
-       flap term of the fit (`flap_past_axis`, ruling R22 of the plan).
+       flap term of the fit (`flap_past_axis`, ruling R22 of the plan). With `delay`, plus
+       `stall_delay.lift_change`.
     3. `d_alpha = COUPLING_RELAXATION (cl_t - cl_l) / a_v`, with `a_v = 2 pi f_s`.
 
     A speed of 0 gives `cl_l` 0 (`lattice_cl`) and the lowest Reynolds node: no division by 0.
@@ -814,7 +869,7 @@ def coupling_pass(
     alpha_e, log_re = effective_incidence(
         lift, cl_l, speed_ms, chord_m, flap, factors, incidence_rad
     )
-    cl_t = _table_target(lift, alpha_e, log_re, flap, factors)
+    cl_t = _table_target(lift, alpha_e, log_re, flap, factors, delay)
     difference = cl_t - cl_l
     return COUPLING_RELAXATION * difference / (2.0 * math.pi * factors.f_s), difference
 
@@ -822,18 +877,24 @@ def coupling_pass(
 def table_target(
     lift: StripLift, alpha_e: NDArray[np.float64], speed_ms: NDArray[np.float64],
     chord_m: NDArray[np.float64], flap_rad: NDArray[np.float64], factors: StripFactors,
+    delay: NDArray[np.float64] | None = None,
 ) -> NDArray[np.float64]:
     """`cl_t` of step 2 of `coupling_pass` (S,) at the effective incidence `alpha_e`."""
     log_re = np.log10(np.maximum(np.abs(speed_ms) * chord_m / lift.viscosity_m2s, 1e-300))
-    return _table_target(lift, alpha_e, log_re, flap_rad, factors)
+    return _table_target(lift, alpha_e, log_re, flap_rad, factors, delay)
 
 
 def _table_target(
     lift: StripLift, alpha_e: NDArray[np.float64], log_re: NDArray[np.float64],
-    flap: NDArray[np.float64], factors: StripFactors,
+    flap: NDArray[np.float64], factors: StripFactors, delay: NDArray[np.float64] | None,
 ) -> NDArray[np.float64]:
-    """The read of the tables, plus the linear flap term past their flap axis."""
+    """The read of the tables, plus the stall delay and the linear flap term past their flap
+    axis."""
     cl_t = table_cl(lift, alpha_e, log_re, flap)
+    if delay is not None:
+        cl_t = cl_t + stall_delay.lift_change(
+            delay, _table_read(lift, lift.separation, alpha_e, log_re, flap),
+            _table_read(lift, lift.gain, alpha_e, log_re, flap))
     past = flap_past_axis(lift, flap)
     outside = (past[0] != 0.0) | (past[1] != 0.0)
     if outside.any():
@@ -847,6 +908,45 @@ def _table_target(
         cl_t = np.where(outside, cl_t + flap_slope * ((1.0 - mix) * past[0] + mix * past[1]),
                         cl_t)
     return cl_t
+
+
+def strip_pitch_rate(
+    lift: StripLift, lay: Layout, moved: Geometry, last: Geometry | None,
+    nu: NDArray[np.float64], flap_rate: NDArray[np.float64], dt_s: float,
+) -> NDArray[np.float64]:
+    """The pitch rate of each strip (S,) in rad/s, positive toward more incidence: the turn of the
+    normal of its chord plane toward its trailing edge, by the body rates `nu[3:]`, by the joints
+    (`moved` less `last`) and by a moving panel. A flap does not pitch the strip."""
+    e_c, e_n = np.moveaxis(strip_frames(lay, moved)[4], 1, 0)
+    rate = np.cross(nu[3:], e_n)
+    if last is not None:
+        rate = rate + (e_n - strip_frames(lay, last)[4][:, 1]) / dt_s
+    return (np.sum(rate * e_c, axis=1)
+            + lift.panel_turn * np.append(flap_rate, 0.0)[lift.panel])
+
+
+def advance_delay(
+    lift: StripLift, state: NDArray[np.float64], cl_l: NDArray[np.float64],
+    speed_ms: NDArray[np.float64], chord_m: NDArray[np.float64], flap_rad: NDArray[np.float64],
+    factors: StripFactors, incidence_rad: NDArray[np.float64], pitch_rate: NDArray[np.float64],
+    dt_s: float,
+) -> NDArray[np.float64]:
+    """The state of the stall delay after this step (`stall_delay.advance`), a new array. The
+    inputs are those of `coupling_pass` at the first solve of the step, before the passes, and
+    `pitch_rate` of `strip_pitch_rate`. The passes of the step hold the state."""
+    alpha_e, log_re = effective_incidence(lift, cl_l, speed_ms, chord_m, flap_rad, factors,
+                                          incidence_rad)
+    zero = _node_read(lift, lift.zero_rad, log_re, flap_rad)
+    low, high = strip_attached_incidence(lift, log_re, flap_rad)
+    moving = speed_ms > 0.0
+    speed = np.where(moving, speed_ms, 1.0)
+    return stall_delay.advance(
+        state, alpha_e,
+        stall_delay.SectionRead(
+            zero, np.stack((zero - low, high - zero), axis=1),
+            lambda angle: _table_read(lift, lift.separation, angle, log_re, flap_rad)),
+        np.where(moving, 0.5 * pitch_rate * chord_m / speed, 0.0),
+        np.where(moving, 2.0 * speed * dt_s / chord_m, 0.0))
 
 
 def flap_past_axis(lift: StripLift, flap_rad: NDArray[np.float64]) -> NDArray[np.float64]:
@@ -932,9 +1032,11 @@ def effective_incidence(
 def part_b_drag(
     lift: StripLift, cl_l: ArrayLike, speed_ms: ArrayLike, chord_m: ArrayLike,
     flap_rad: ArrayLike, factors: StripFactors, incidence_rad: ArrayLike,
+    delay: NDArray[np.float64] | None = None,
 ) -> NDArray[np.float64]:
     """The section drag coefficient (S,) of each strip with part B: `table_cd` at
-    `effective_incidence` after the last solve. The inputs are those of `coupling_pass`.
+    `effective_incidence` after the last solve. The inputs are those of `coupling_pass`. With
+    `delay`, plus `stall_delay.drag_change`.
 
     A ventilated or cavitating strip gets the drag of the wet section at its incidence: no rule
     for the drag of a section in air is here. Cost if wrong: past the stall of the wet section the
@@ -948,7 +1050,13 @@ def part_b_drag(
     alpha_e, log_re = effective_incidence(lift, cl_l, speed_ms, chord_m, flap, factors,
                                           incidence_rad)
     tau_v = np.where(np.isnan(lift.tau_p), 0.0, factors.f_d * np.nan_to_num(lift.tau_p))
-    return table_cd(lift, alpha_e + tau_v * flap_past_axis(lift, flap), log_re, flap)
+    cd = table_cd(lift, alpha_e + tau_v * flap_past_axis(lift, flap), log_re, flap)
+    if delay is None:
+        return cd
+    zero = _node_read(lift, lift.zero_rad, log_re, flap)
+    return cd + stall_delay.drag_change(
+        delay, _table_read(lift, lift.separation, alpha_e, log_re, flap), cd,
+        table_cd(lift, zero, log_re, flap))
 
 
 def attached_nodes(branches: Sequence[LiftBranch], cells: tuple[int, int]
@@ -1006,9 +1114,17 @@ def strip_attached_incidence(
     check). The linear read of the limit incidences
     between the nodes of the Reynolds and flap axes, and their mix with `strip_mix`, are a
     numerical choice (no source); a node value is exact."""
-    count = lift.strip_mix.size
-    values = np.zeros((2, 2, count))
-    zero = np.zeros(count)
+    return (_node_read(lift, lift.attached_rad[..., 0], log_re, flap_rad),
+            _node_read(lift, lift.attached_rad[..., 1], log_re, flap_rad))
+
+
+def _node_read(
+    lift: StripLift, cells: NDArray[np.float64], log_re: NDArray[np.float64],
+    flap_rad: NDArray[np.float64],
+) -> NDArray[np.float64]:
+    """The bilinear read (S,) of `cells (T, Fmax, Rmax)` in the flap and the Reynolds axes of the
+    two tables of each strip, clamped at each axis end and mixed with `strip_mix`."""
+    values = np.zeros((2, lift.strip_mix.size))
     for column in range(2):
         tables = lift.strip_table[:, column]
         for table in np.unique(tables):
@@ -1018,8 +1134,6 @@ def strip_attached_incidence(
                         0, counts[1] - 1)
             z = np.clip((flap_rad[rows] - lift.flap0_rad[table]) / lift.dflap_rad[table],
                         0, counts[0] - 1)
-            for side in range(2):
-                values[column, side, rows] = _trilinear(
-                    lift.attached_rad[table, :, :, side : side + 1], zero[rows], y, z, counts)
-    mixed = (1.0 - lift.strip_mix) * values[0] + lift.strip_mix * values[1]
-    return mixed[0], mixed[1]
+            values[column, rows] = _trilinear(cells[table][..., None], np.zeros(y.shape), y, z,
+                                              counts)
+    return (1.0 - lift.strip_mix) * values[0] + lift.strip_mix * values[1]

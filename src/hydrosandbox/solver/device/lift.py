@@ -61,6 +61,7 @@ import numpy as np
 import warp as wp
 
 from hydrosandbox.solver.device._lift_kernels import (
+    advance_delay,
     coupling_out,
     coupling_pass,
     coupling_residual,
@@ -71,7 +72,7 @@ from hydrosandbox.solver.device._lift_kernels import (
     strip_factors,
     strip_factors_sea,
 )
-from hydrosandbox.solver.device.arrays import DeviceLayout, floats, ints
+from hydrosandbox.solver.device.arrays import DeviceLayout, floats, ints, vec3s
 from hydrosandbox.solver.device.geometry import StepGeometry, StepInputs
 from hydrosandbox.solver.device.sea import SeaArrays
 from hydrosandbox.solver.lift_tables import COUPLING_RELAXATION, StripLift
@@ -96,9 +97,11 @@ class LiftTables:
       incidence and the flap axes of each table (part B reads the lift coefficient).
     - `cl` (T * flaps * res * alphas,): `StripLift.cl` flat, cell `(t, f, r, a)` at
       `((t * flaps + f) * res + r) * alphas + a`. `cd`: `StripLift.cd`, the same cells.
-    - `attached` (T * flaps * res * 2,): `StripLift.attached_rad` flat (the limit incidences of
-      the stall test of part B, made at build on the host), cell `(t, f, r, side)` at
-      `((t * flaps + f) * res + r) * 2 + side`.
+    - `attached` (T * flaps * res * 3,): `StripLift.attached_rad` (the limit incidences of the
+      stall test of part B) and `StripLift.zero_rad` flat, cell `(t, f, r, side)` at
+      `((t * flaps + f) * res + r) * 3 + side` (side 0 low, 1 high, 2 zero lift).
+    - `separation`, `gain`: the cells of the stall delay, as `cl`. `chord_axis`, `normal_axis`
+      (S,) vec3, `panel` (S,), `panel_turn` (S,): `StripLift.axes`, `panel` and `panel_turn`.
     - `res`, `flaps`, `alphas`, `viscosity_m2s`: Python values of the build (the padded counts
       of `StripLift.cl`).
     """
@@ -124,6 +127,12 @@ class LiftTables:
     cl: wp.array
     cd: wp.array
     attached: wp.array
+    separation: wp.array
+    gain: wp.array
+    chord_axis: wp.array
+    normal_axis: wp.array
+    panel: wp.array
+    panel_turn: wp.array
     res: int
     flaps: int
     alphas: int
@@ -190,7 +199,14 @@ def lift_tables(dl: DeviceLayout, lift: StripLift, device: Any) -> LiftTables:
         n_flap=ints(lift.n_flap, device),
         cl=floats(np.asarray(lift.cl, dtype=np.float64).reshape(-1), device),
         cd=floats(np.asarray(lift.cd, dtype=np.float64).reshape(-1), device),
-        attached=floats(np.asarray(lift.attached_rad, dtype=np.float64).reshape(-1), device),
+        attached=floats(np.concatenate((lift.attached_rad, lift.zero_rad[..., None]),
+                                       axis=-1).reshape(-1), device),
+        separation=floats(lift.separation.reshape(-1), device),
+        gain=floats(lift.gain.reshape(-1), device),
+        chord_axis=vec3s(lift.axes[:, 0], device),
+        normal_axis=vec3s(lift.axes[:, 1], device),
+        panel=ints(lift.panel, device),
+        panel_turn=floats(lift.panel_turn, device),
         res=int(res),
         flaps=int(flaps),
         alphas=int(alphas),
@@ -296,6 +312,7 @@ class CouplingArrays:
     - `residual` (1,): the largest `|cl_t - cl_l|` after the last solve.
     - `wet` (S,): the wet fraction of each strip (`surface.CutArrays.strip_wet` with the cut at
       the calm-water plane, else ones): a dry strip gets no correction (`coupling_pass`).
+    - `delay` (S, 6): the state of the stall delay of this step (`launch_delay`).
     - `passes`: the count of passes of a march step (`StripLift.passes`).
     """
 
@@ -310,6 +327,7 @@ class CouplingArrays:
     past: wp.array
     residual: wp.array
     wet: wp.array
+    delay: wp.array
     passes: int
 
 
@@ -334,6 +352,7 @@ def coupling_arrays(dl: DeviceLayout, lift: StripLift, device: Any,
         cd=values(dl.strips), low=values(dl.strips),
         high=values(dl.strips), past=values(dl.strips), residual=values(1),
         wet=floats(np.ones(dl.strips), device) if wet is None else wet,
+        delay=wp.zeros((dl.strips, 6), dtype=wp.float32, device=device),
         passes=int(lift.passes),
     )
 
@@ -349,14 +368,39 @@ def launch_coupling_start(dl: DeviceLayout, state_incidence: wp.array, lift: Rin
               outputs=[right])
 
 
+def launch_delay(dl: DeviceLayout, inputs: StepInputs, lift_dev: LiftTables, gamma: wp.array,
+                 lift: RingLiftArrays, coupling: CouplingArrays, state_delay: wp.array,
+                 device: Any) -> None:
+    """The state of the stall delay of a march step into `coupling.delay`, from that of the last
+    valid step `state_delay` (S, 6) and the circulation `gamma` (R,) of the first solve of the step
+    (`lift_tables.advance_delay`). The passes of the step hold it."""
+    wp.launch(
+        advance_delay, dim=dl.strips, device=device,
+        inputs=[dl.te_ring, dl.ring_group, dl.strip_flap, dl.strip_chord_m, inputs.nu,
+                inputs.rotation, inputs.rotation_rate, inputs.flap, inputs.flap_rate,
+                inputs.scalars, gamma, lift.strip_scale, lift.strip_flap_factor,
+                lift.strip_incidence_rad, lift.strip_speed_ms, lift_dev.strip_table,
+                lift_dev.strip_mix, lift_dev.alpha_0p, lift_dev.tau_p, lift_dev.strip_flapped,
+                lift_dev.alpha0_rad, lift_dev.dalpha_rad, lift_dev.n_alpha, lift_dev.log_re0,
+                lift_dev.dlog_re, lift_dev.n_re, lift_dev.flap0_rad, lift_dev.dflap_rad,
+                lift_dev.n_flap, lift_dev.attached, lift_dev.separation, lift_dev.chord_axis,
+                lift_dev.normal_axis, lift_dev.panel, lift_dev.panel_turn, lift_dev.flaps,
+                lift_dev.res, lift_dev.alphas, lift_dev.viscosity_m2s, coupling.wet,
+                coupling.incidence, state_delay],
+        outputs=[coupling.delay],
+    )
+
+
 def launch_coupling_pass(dl: DeviceLayout, inputs: StepInputs, lift_dev: LiftTables,
                          gamma: wp.array, lift: RingLiftArrays, coupling: CouplingArrays,
-                         right: wp.array, device: Any, *, apply: bool) -> None:
+                         right: wp.array, device: Any, *, apply: bool,
+                         delayed: bool) -> None:
     """One pass of part B (module docstring) on the circulation `gamma` (R,) of the last solve,
     with the factors of `lift` (of `launch_lift_factors` of the same step) and the flap angles
     of `inputs`. `apply` True: `D` gets `d_alpha` and `right` gets `- scale * speed * d_alpha`
     (then solve again). False: the difference, the residual and the stall test only
-    (`right` does not change)."""
+    (`right` does not change). `delayed` True (a march step): with the stall delay of
+    `coupling.delay` (`launch_delay`)."""
     wp.launch(
         coupling_pass, dim=dl.strips, device=device,
         inputs=[dl.te_ring, dl.strip_flap, dl.strip_chord_m, inputs.flap, gamma,
@@ -367,7 +411,8 @@ def launch_coupling_pass(dl: DeviceLayout, inputs: StepInputs, lift_dev: LiftTab
                 lift_dev.n_re, lift_dev.flap0_rad, lift_dev.dflap_rad, lift_dev.n_flap,
                 lift_dev.cl, lift_dev.cd, lift_dev.flaps, lift_dev.res, lift_dev.alphas,
                 lift_dev.viscosity_m2s, COUPLING_RELAXATION, int(apply), coupling.wet,
-                coupling.incidence],
+                lift_dev.attached, lift_dev.separation, lift_dev.gain, coupling.delay,
+                int(delayed), coupling.incidence],
         outputs=[coupling.d_alpha, coupling.difference, coupling.effective, coupling.cd],
     )
     if apply:

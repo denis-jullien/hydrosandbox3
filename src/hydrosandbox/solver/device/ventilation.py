@@ -112,7 +112,7 @@ def launch_air_pass(dl: DeviceLayout, inputs: StepInputs, lift_dev: LiftTables,
     """Item 2 (module docstring) on the circulation `gamma` of the last solve."""
     if coupling is not None:
         launch_coupling_pass(dl, inputs, lift_dev, gamma, lift, coupling, right, device,
-                             apply=False)
+                             apply=False, delayed=True)
     wp.launch(
         air_pass, dim=dl.strips, device=device,
         inputs=[dl.te_ring, dl.ring_group, dl.strip_point, inputs.rotation, inputs.position,
