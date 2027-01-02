@@ -62,12 +62,13 @@ from hydrosandbox._site import caller_site
 from hydrosandbox._version import NO_SOURCE, code_id
 from hydrosandbox.errors import HsError
 
-ON_DISK = ("reference", "reference_distance", "drag_table", "cavitation_table",
+ON_DISK = ("reference", "reference_distance", "drag_table", "section_ends", "cavitation_table",
            "solid_read", "solid_cut", "solid_blend", "trim", "linear_model", "case_result",
            "hull_tables", "hull_wave_tables", "hull_radiation_tables")
 """The kinds that a `Store` with a folder writes to disk when `on_disk` is not given: a read of a
 reference file, a distance of a part to its references (`hydrosandbox.reference.measure`), a
-drag table (design 6.5), a cavitation table (`hydrosandbox.solver.cavitation_tables`), the read of a
+drag table (design 6.5), the highest lift of a section (`hydrosandbox.solver.table_jobs`), a
+cavitation table (`hydrosandbox.solver.cavitation_tables`), the read of a
 STEP file of a solid part, a cut of a solid and the chosen
 cuts of a solid blend (`hydrosandbox.cad.solid_file`, design 6.7), a trim, a linear model and the
 result of a prescribed case (design 6.7), the station and the wave tables of a hull

@@ -527,18 +527,19 @@ def _stalled_table(airfoil, tool, hinge=None):
     """A table of `airfoil` with a stall at 2.2 in the sweep, on the two sides, by `tool`."""
     table = _table_for_airfoil(airfoil, TWO_PI, 0.0, 0.5, flap_at=hinge)
     cl = 2.2 * np.sin(np.clip(5.0 * table.cl / 2.2, -2.4, 2.4))
-    return dataclasses.replace(table, cl=cl, tool=tool)
+    return dataclasses.replace(table, cl=cl, tool=tool, lift_ends=[[2.2, -2.2], [2.2, -2.2]])
 
 
 def test_part_b_reads_the_corrected_lift_of_a_table_of_our_maker():
-    """The highest lift of each Reynolds node is that of `highest_lift`; the line of the attached
+    """The highest lift of each Reynolds node (all below 9 million) is that of `highest_lift` at 9
+    million: the sweep at 9 million has the same highest lift, 2.2. The line of the attached
     lift (part A) stays that of the table."""
     airfoil = hs.Airfoil.naca4("0012")
     craft, lay = _craft_and_layout(airfoil, 4)
     ours, other = (_stalled_table(airfoil, tool) for tool in (TABLE_TOOL, "a wind tunnel"))
     lift, _ = _lift_record(craft, lay, (ours,), lift="coupled")
     raw, _ = _lift_record(craft, lay, (other,), lift="coupled")
-    goal = [highest_lift(stall_shape(airfoil), re) for re in RE]
+    goal = highest_lift(stall_shape(airfoil), 9e6)
     alpha = np.degrees(lift.alpha0_rad[0] + lift.dalpha_rad[0] * np.arange(lift.n_alpha[0]))
     near = np.abs(alpha) < 19.0
     assert np.allclose(lift.cl[0, 0][:, near].max(axis=-1), goal, rtol=5e-3)
@@ -548,6 +549,15 @@ def test_part_b_reads_the_corrected_lift_of_a_table_of_our_maker():
     assert np.all(lift.attached_rad[0, 0, :, 1] < raw.attached_rad[0, 0, :, 1])
     for name in ("a_v", "alpha_0v", "tau_v"):
         assert np.array_equal(getattr(lift, name), getattr(raw, name), equal_nan=True)
+
+
+def test_part_b_refuses_a_table_of_our_maker_with_no_lift_at_9_million():
+    airfoil = hs.Airfoil.naca4("0012")
+    craft, lay = _craft_and_layout(airfoil, 4)
+    table = dataclasses.replace(_stalled_table(airfoil, TABLE_TOOL), lift_ends=None)
+    with pytest.raises(InvalidDefinition, match="lift_ends"):
+        _lift_record(craft, lay, (table,), lift="coupled")
+    _lift_record(craft, lay, (table,), lift="factors")
 
 
 def test_part_a_reads_the_table_as_it_is():

@@ -205,6 +205,11 @@ there the real stall is late, and the model has no delay.
 **Our 2-D CFD** (`kOmegaSST`, turbulent from the nose) gives a highest lift of 1.44 at 16 deg on the
 NACA 0015 at Re 1.95 million, against 1.16 at 12.8 deg measured. So it is not a reference for stall.
 
+**Dated note, 2027-01-02, second rule.** Below 9 million the table now keeps the scale that it has at 9
+million (`docs/validation/highest_lift.md`, made by a script). So the numbers of this part below 9
+million are those of the first rule. On 27 tests of other laboratories the mean error of the highest
+lift goes from 13 % too high to 1 % too low. The stall angle is no better: 2.4 deg early in the mean.
+
 ## Lift and drag past stall (2027-01-02)
 
 Part B now reads the drag at the incidence of the strip, and the two curves go to 160 deg

@@ -18,6 +18,10 @@ it under the key of the job (`<store>/drag_table/<key>.npz`, the table file of `
   (`xtr` `trip_x_over_c` of the job on the two sides), `n_crit` of the job, the NeuralFoil model
   `TABLE_MODEL` (numbers of design 19.36).
 
+It also keeps the highest and the lowest lift of each section at a Reynolds number of 9 million
+with no flap (`lift_ends`, `section_stall.HOLD_RE`), on its own, so a table that the store keeps
+is not made again for it.
+
 A jobs file of the kind `cavitation_table` (`hs.build(..., cavitation=True)` writes it) asks for
 the cavitation tables of the same sections: XFOIL makes them (`main_cavitation`).
 
@@ -90,6 +94,7 @@ from hydrosandbox_cfd.shape import flap_shape, hinge_point  # pyright: ignore[re
 from section_pressure import wet_flow
 
 import hydrosandbox as hs
+from hydrosandbox.definition.section_stall import HOLD_RE
 from hydrosandbox.definition.section_table import (
     HINGE_TOOL,
     SETTINGS,
@@ -113,8 +118,10 @@ from hydrosandbox.solver.drag_tables import branch_of
 from hydrosandbox.solver.table_jobs import (
     TableJob,
     jobs_kind,
+    keep_ends,
     keep_table,
-    kept_table,
+    kept_ends,
+    kept_sweeps,
     read_jobs,
 )
 from hydrosandbox.store import Store
@@ -297,6 +304,15 @@ def make_table(job: TableJob) -> hs.SectionTable:
     )
 
 
+def lift_ends(job: TableJob) -> np.ndarray:
+    """`SectionTable.lift_ends` of the section of `job`: the ends of the sweep at `HOLD_RE` with no
+    flap, for each of `SETTINGS`."""
+    xtr_of = {"free": TABLE_FREE_XTR, "tripped": job.trip_x_over_c}
+    sweeps = [aero(job.airfoil, None, 0.0, HOLD_RE, xtr_of[setting], job.n_crit)["CL"]
+              for setting in SETTINGS]
+    return np.array([[cl.max(), cl.min()] for cl in sweeps])
+
+
 def make_cavitation(job: TableJob) -> CavitationTable:
     """The cavitation table of `job` (`hydrosandbox.solver.cavitation_tables`): one sweep of XFOIL
     for each flap angle and Reynolds number, in threads."""
@@ -356,10 +372,16 @@ def main() -> None:
     folder, jobs = read_jobs(args.jobs)
     store = Store(folder)
     print(f"{len(jobs)} jobs, store {folder}")
-    if any(job.hinge_x_over_c is not None and kept_table(store, job) is None for job in jobs):
+    if any(job.hinge_x_over_c is not None and kept_sweeps(store, job) is None for job in jobs):
         xfoil_hinge.programs()
     for job in jobs:
-        if kept_table(store, job) is not None:
+        if kept_ends(store, job) is None:
+            ends = lift_ends(job)
+            keep_ends(store, job, ends)
+            print(f"{job.key} {job.airfoil.name}: lift at Re {HOLD_RE:g} " + ", ".join(
+                f"{low:.3f} to {high:.3f} ({setting})"
+                for setting, (high, low) in zip(SETTINGS, ends, strict=True)))
+        if kept_sweeps(store, job) is not None:
             print(f"{job.key} {job.airfoil.name}: kept already")
             continue
         start = time.perf_counter()

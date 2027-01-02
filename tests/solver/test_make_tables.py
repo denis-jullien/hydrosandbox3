@@ -91,7 +91,10 @@ def test_the_maker_makes_the_minipoc_table_of_today(tmp_path, name):
     assert made is not None
     assert made.tool == TABLE_TOOL and today.tool == "neuralfoil 0.3.3 xlarge"
     # All the other fields and all the arrays, bit for bit.
-    assert dataclasses.replace(made, tool=today.tool).digest == today.digest
+    assert dataclasses.replace(made, tool=today.tool, lift_ends=None).digest == today.digest
+    # The ends of the sweep at 9 million: above those of the table, which ends below 1 million.
+    assert made.lift_ends is not None
+    assert np.all(made.lift_ends[:, 0] > made.cl[:, np.abs(made.flap_rad).argmin()].max(axis=(1, 2)))
 
 
 def test_the_maker_makes_the_rounded_jobs_of_the_frozen_minipoc_and_the_build_takes_them(

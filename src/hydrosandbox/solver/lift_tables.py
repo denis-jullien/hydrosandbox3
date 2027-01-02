@@ -492,10 +492,12 @@ def _rows_of_effects(
 
 
 def _corrected_branches(
-    craft: Craft, lay: Layout, found: Sequence[SectionTable], branches: Sequence[LiftBranch]
+    craft: Craft, lay: Layout, found: Sequence[SectionTable], branches: Sequence[LiftBranch],
+    setting: int,
 ) -> list[LiftBranch]:
     """The branches with the lift and the drag of `section_stall.corrected_sweeps`, for each table
-    of our maker whose airfoil is in a run of `lay`; each other branch as it is."""
+    of our maker whose airfoil is in a run of `lay`; each other branch as it is. A table of our
+    maker with no `lift_ends` is refused."""
     airfoils = {}
     for p in range(len(craft.lifting_parts())):
         for _, run, _ in strip_runs(lay, p):
@@ -505,8 +507,16 @@ def _corrected_branches(
     out = list(branches)
     for i, (table, branch) in enumerate(zip(found, branches, strict=True)):
         if corrected(table.tool) and table.section in shapes:
+            if table.lift_ends is None:
+                raise InvalidDefinition(
+                    f"lift: the table of {table.name} has no highest lift at a Reynolds number of "
+                    "9 million (lift_ends), which lift=\"coupled\" needs for a table of our maker; "
+                    "a build with tables=\"kept\" gives the command that makes it",
+                    data={"field": "lift_ends", "section": table.section})
+            high, low = table.lift_ends[setting]
             cl, cd = corrected_sweeps(branch.cl, branch.cd, np.radians(table.alpha_deg), table.re,
-                                      table.flap_rad, shapes[table.section])
+                                      table.flap_rad, shapes[table.section],
+                                      (float(high), float(low)))
             out[i] = dataclasses.replace(branch, cl=cl, cd=cd)
     return out
 
@@ -578,7 +588,7 @@ def strip_lift(
             out[index, branch.n_re :] = out[index, branch.n_re - 1]
         notes.extend(fit.notes)
     if solve.lift == "coupled":  # after the fits: part A keeps the line of the table
-        branches = _corrected_branches(craft, lay, found, branches)
+        branches = _corrected_branches(craft, lay, found, branches, setting)
     sweeps = branches
     if solve.lift == "coupled":
         branches = [_wide_branch(table, branch) if corrected(table.tool) else branch

@@ -13,12 +13,18 @@ the section is smooth and the flow is slow. Each chart is held at its ends:
 
 - `dy` past the ends of a curve (about 1 to 5.3);
 - a camber place before 15 % or past 50 % chord, a camber above the last curve;
-- a Reynolds number below 3 million or above 25 million.
+- a Reynolds number below 3 million or above 25 million. The correction does not read it below 9
+  million (next paragraph).
 
 **Correction** (`corrected_sweeps`): the curve of the table is made smaller about its zero-lift
 angle `a0`: `cl_new(a0 + x) = cl(a0 + m x) / m`, with `m = cl_max of the table / cl_max of eq. 8.3`
-and `m >= 1`. So the slope at zero lift stays, the highest lift is that of eq. 8.3, and the stall
-comes at an angle from zero lift that is `m` times smaller. This is the same as to scale the
+and `m >= 1`. **Below a Reynolds number of 9 million `m` is that of 9 million** (`HOLD_RE`, design
+`docs/superpowers/specs/2027-01-02-highest-lift-low-re-design.md`): the tool is too high by nearly
+the same factor at each Reynolds number from 0.7 to 9 million (`loftin1949`, 11 sections). This is
+our own rule, no paper has it.
+
+So the slope at zero lift stays, the highest lift at 9 million or more is that of eq. 8.3, and the
+stall comes at an angle from zero lift that is `m` times smaller. This is the same as to scale the
 angle of the separation curve `f(x)` of `cl = a x ((1 + sqrt f) / 2)^2` (`boutet2020` eq. 2.32) by
 `m`: the slope and the function of `f` cancel. `hosangadi2015` eq. 11 scales the angle of a
 separation curve in this way, from the start of separation and for swept wings. To start at zero
@@ -43,9 +49,13 @@ from numpy.typing import NDArray
 
 from hydrosandbox.definition.airfoil import Airfoil
 
-STALL_RULE_VERSION: Final = 3
+STALL_RULE_VERSION: Final = 4
 """The version of the rules of this module, a number raised by hand when a change can change a
 corrected table. It is in the viscous id of a solve that reads corrected tables."""
+
+HOLD_RE: Final = 9.0e6
+"""Below this Reynolds number the scale `m` of the correction is that of this Reynolds number: the
+base of the charts (`BASE`)."""
 
 CORRECTED_TOOL: Final = "scripts/make_tables.py"
 """The start of the tool text of a table that is corrected: a table of our maker. A table from a
@@ -229,13 +239,15 @@ def _zero_lift(alpha: NDArray[np.float64], cl: NDArray[np.float64]) -> float:
 def corrected_sweeps(
     cl: NDArray[np.float64], cd: NDArray[np.float64], alpha_rad: NDArray[np.float64],
     re: NDArray[np.float64], flap_rad: NDArray[np.float64], shape: StallShape,
+    ends: tuple[float, float],
 ) -> tuple[NDArray[np.float64], NDArray[np.float64]]:
     """The lift `cl` and the drag `cd` `(F, R, A)` of a table with its highest and its lowest lift
     brought to eq. 8.3 (module docstring). Each side has its own scale `m` for each Reynolds node:
     the upper side from `shape`, the lower side from `shape.turned_over()`. The scale comes from
     the sweep at flap 0 (linear between two flap nodes) and holds for each flap angle: no source
-    (design, ruling 6). A side that is not above eq. 8.3 stays as it is. Past the end of the sweep
-    the values of the end are held.
+    (design, ruling 6). Below `HOLD_RE` it comes from `ends`, the highest and the lowest lift of the
+    tool at `HOLD_RE` and flap 0. A side that is not above eq. 8.3 stays as it is. Past the end of
+    the sweep the values of the end are held.
 
     The drag gets the shift of the lift, `cd_new(a0 + x) = cd(a0 + m x)`: the flow separates at a
     smaller incidence and its drag comes with it (no source; the past-stall design, section 2)."""
@@ -246,8 +258,10 @@ def corrected_sweeps(
     weight = float(np.clip(-flap_rad[f0] / gap, 0.0, 1.0)) if gap > 0.0 else 0.0
     for r, reynolds in enumerate(re):
         plain = (1.0 - weight) * cl[f0, r] + weight * cl[f1, r]
-        up = max(1.0, float(plain.max()) / highest_lift(shape, float(reynolds)))
-        down = max(1.0, float(-plain.min()) / highest_lift(shape.turned_over(), float(reynolds)))
+        high, low = ends if reynolds < HOLD_RE else (float(plain.max()), float(plain.min()))
+        at_re = max(float(reynolds), HOLD_RE)
+        up = max(1.0, high / highest_lift(shape, at_re))
+        down = max(1.0, -low / highest_lift(shape.turned_over(), at_re))
         for f in range(flap_rad.size):
             sweep = cl[f, r]
             zero = _zero_lift(alpha_rad, sweep)

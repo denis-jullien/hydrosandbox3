@@ -42,13 +42,17 @@ from hydrosandbox.project.document import from_document, to_document
 from hydrosandbox.solver.drag_tables import strip_tables
 from hydrosandbox.solver.layout import layout
 from hydrosandbox.solver.table_jobs import (
+    ENDS_KIND,
     KIND,
     RE_GRID_STEPS,
     TableJob,
     grid_re_range,
     job_document,
     job_from_document,
+    keep_ends,
     keep_table,
+    kept_ends,
+    kept_sweeps,
     kept_table,
     re_grid,
     read_jobs,
@@ -118,7 +122,8 @@ def _fake_table(job):
     return make_table(hinge=job.hinge_x_over_c, re=table_re_axis(*job.re_range),
                       airfoil=job.airfoil, alpha=TABLE_ALPHA_DEG, flaps=flaps, tool=TABLE_TOOL,
                       n_crit=job.n_crit, trip_x_over_c=job.trip_x_over_c,
-                      hinge_tool=f"{HINGE_TOOL}, XFOIL Version 6.99")
+                      hinge_tool=f"{HINGE_TOOL}, XFOIL Version 6.99",
+                      lift_ends=[[1.3, -1.6], [1.2, -1.6]])
 
 
 def _make_kept(craft, solve, store):
@@ -436,7 +441,7 @@ def test_a_kept_solve_refuses_a_store_that_keeps_the_tables_in_memory_only(tmp_p
     craft, solve = _boat()
     store = Store(tmp_path, on_disk=("reference",))
     assert store.on_disk == frozenset({"reference"}) and KIND in Store(tmp_path).on_disk
-    with pytest.raises(hs.InvalidDefinition, match="keeps the kind 'drag_table' in memory only"):
+    with pytest.raises(hs.InvalidDefinition, match="keeps the kinds .* in memory only"):
         hs.build(craft, hs.mesh(craft, solve), solve.with_(tables="kept"), store=store)
     assert not (tmp_path / "jobs").exists()
 
@@ -468,12 +473,14 @@ def test_a_kept_table_is_read_and_gives_the_strip_drag_of_the_same_table_by_hand
     store = Store(folder)
     jobs, made = _make_kept(craft, solve, store)
     assert hs.tables_needed(craft, solve, store=store) == ()
-    # The kept file is a table file: it reads by hand too, with the digest of the made table.
+    # The kept file is a table file: it reads by hand too, with the digest of the made
+    # table with no `lift_ends` (they are kept on their own).
     for job, table in zip(jobs, made, strict=True):
         file = folder / KIND / f"{job.key}.npz"
         kept = kept_table(Store(folder), job)
         assert kept is not None and kept.digest == table.digest
-        assert hs.SectionTable.read(file).digest == table.digest
+        assert hs.SectionTable.read(file).digest == dataclasses.replace(
+            table, lift_ends=None).digest
     mesh = hs.mesh(craft, solve)
     by_hand = hs.build(craft, mesh, solve.with_(tables=made))
     kept = hs.build(craft, mesh, solve.with_(tables="kept"), store=Store(folder))
@@ -617,6 +624,43 @@ def test_keep_table_compares_the_whole_table_with_its_job(folder, change, words)
     # The name is not compared (it is not in the key); the table of the job is kept.
     keep_table(store, job, dataclasses.replace(table, name="other name"))
     assert kept_table(Store(folder), job) is not None
+
+
+def test_a_table_kept_before_the_lift_at_9_million_is_missing_and_is_not_made_again(folder):
+    craft, solve = _boat()
+    store = Store(folder)
+    jobs, made = _make_kept(craft, solve, store)
+    for path in (folder / ENDS_KIND).iterdir():
+        path.unlink()
+    store = Store(folder)
+    assert hs.tables_needed(craft, solve, store=store) == jobs
+    for job, table in zip(jobs, made, strict=True):
+        sweeps = kept_sweeps(store, job)
+        assert kept_table(store, job) is None and sweeps is not None
+        assert sweeps.lift_ends is None
+        assert sweeps.digest == dataclasses.replace(table, lift_ends=None).digest
+    with pytest.raises(hs.MissingKeys, match="2 of them are kept") as error:
+        hs.build(craft, hs.mesh(craft, solve), solve.with_(tables="kept"), store=store)
+    assert "xfoil" not in str(error.value)  # the hinge value is kept
+    for job, table in zip(jobs, made, strict=True):
+        assert table.lift_ends is not None
+        keep_ends(store, job, table.lift_ends)
+    assert hs.tables_needed(craft, solve, store=Store(folder)) == ()
+
+
+def test_the_lift_at_9_million_is_one_for_each_section(folder):
+    """Two Reynolds ranges of one section share it; it is in the digest of the table."""
+    first, second = _job(), _job(**_on_grid((60, 70)))
+    table = _fake_table(first)
+    store = Store(folder)
+    keep_table(store, first, table)
+    assert np.array_equal(kept_ends(store, second), table.lift_ends)
+    assert kept_ends(store, _job(airfoil=NACA0012)) is None
+    other = dataclasses.replace(table, lift_ends=table.lift_ends + 0.1)
+    assert len({table.digest, other.digest, dataclasses.replace(table, lift_ends=None).digest}) == 3
+    for bad in ([[1.0, 2.0], [1.0, -1.0]], [[np.nan, -1.0], [1.0, -1.0]]):
+        with pytest.raises(hs.InvalidDefinition, match="highest, then the lowest"):
+            dataclasses.replace(table, lift_ends=bad)
 
 
 def test_a_table_with_no_hinge_must_have_the_one_flap_value_0(folder):

@@ -368,7 +368,8 @@ def _fake_table(job: hs.TableJob) -> hs.SectionTable:
     return make_table(hinge=job.hinge_x_over_c, re=table_re_axis(*job.re_range),
                       airfoil=job.airfoil, alpha=TABLE_ALPHA_DEG, flaps=flaps, tool=TABLE_TOOL,
                       n_crit=job.n_crit, trip_x_over_c=job.trip_x_over_c,
-                      hinge_tool=f"{HINGE_TOOL}, XFOIL Version 6.99")
+                      hinge_tool=f"{HINGE_TOOL}, XFOIL Version 6.99",
+                      lift_ends=[[1.3, -1.6], [1.2, -1.6]])
 
 
 def test_a_missing_drag_table_is_listed_and_puts_the_viscous_results_out_of_date(tmp_path,
@@ -432,7 +433,7 @@ def test_a_store_that_cannot_hold_the_tables_is_refused_as_the_build_refuses_it(
                  r"hs\.status\(craft, solve, store=hs\.store\.Store\(folder\)\)")
     for store, words in ((Store(), no_folder),
                          (Store(tmp_path / "kept", on_disk=()),
-                          "keeps the kind 'drag_table' in memory only")):
+                          "keeps the kinds .* in memory only")):
         keep_all(store, ids_now(subject), subject.craft.name)
         with pytest.raises(hs.InvalidDefinition, match=words):
             hs.status(*subject, store=store)

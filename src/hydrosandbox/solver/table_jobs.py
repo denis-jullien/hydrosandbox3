@@ -43,6 +43,11 @@ made from the points of the job that made it first. No drag is wrong, but the vi
 second craft then depends on which craft made the table first (a miss of a kept result of stage 4
 only).
 
+The highest and the lowest lift of each section at a Reynolds number of 9 million
+(`SectionTable.lift_ends`) are kept on their own, under the kind `ENDS_KIND`: one for each section
+and the two transition settings. So a table that was made before this value stays, and the maker
+adds the value in a moment. A table is missing when one of the two is missing.
+
 `kept_solve` gives the solve with the kept tables in place of `"kept"`, or refuses with the jobs
 that are missing and the one command that makes them: `scripts/make_tables.py` in the pixi
 environment `tables` (NeuralFoil is not a dependency of the package). The jobs are written to a
@@ -65,6 +70,7 @@ from numpy.typing import NDArray
 from hydrosandbox.definition.airfoil import Airfoil
 from hydrosandbox.definition.craft import Craft
 from hydrosandbox.definition.parts import Foil, flap_hinge, travel_of
+from hydrosandbox.definition.section_stall import HOLD_RE
 from hydrosandbox.definition.section_table import (
     HINGE_MAKER_VERSION,
     HINGE_TOOL,
@@ -89,6 +95,9 @@ from hydrosandbox.store import Store, key_of
 
 KIND: Final = "drag_table"
 """The kind of a kept drag table in the store."""
+
+ENDS_KIND: Final = "section_ends"
+"""The kind of the kept highest and lowest lift of a section at `HOLD_RE` in the store."""
 
 RE_MARGINS: Final = (0.8, 1.25)
 """The margins of the Reynolds range on the low and the high end (the maker of today)."""
@@ -412,12 +421,39 @@ def _mismatch(job: TableJob, table: SectionTable) -> str | None:
     return None
 
 
-def kept_table(store: Store, job: TableJob) -> SectionTable | None:
-    """The table of `job` that `store` keeps, or None when it keeps none (a missing or cut file
-    is not kept). Refuse (`InvalidDefinition`) a kept table whose content is not that of its
-    key: the job in its record does not give the key, or the table is not the table that the
-    maker makes for the job (`_mismatch`: the whole table, ruling X9). The message names what
-    differs."""
+def _ends_key(job: TableJob) -> str:
+    """The key of the highest and the lowest lift of the section of `job` at `HOLD_RE`."""
+    return key_of(ENDS_KIND, job.maker_version, job.section, HOLD_RE, job.n_crit,
+                  job.trip_x_over_c)
+
+
+def kept_ends(store: Store, job: TableJob) -> NDArray[np.float64] | None:
+    """`SectionTable.lift_ends` of the section of `job` that `store` keeps, or None. Refuse
+    (`InvalidDefinition`) a file of another section or of another tool."""
+    key = _ends_key(job)
+    kept = store.get(ENDS_KIND, key)
+    if kept is None:
+        return None
+    if (kept.record.get("section"), kept.record.get("tool")) != (job.section, TABLE_TOOL):
+        raise InvalidDefinition(
+            f"highest lift {ENDS_KIND}/{key}.npz of the store: the file does not match its key; "
+            "delete the two files of the key and make the table again",
+            data={"key": key, "kind": ENDS_KIND})
+    return np.asarray(kept.arrays["lift_ends"], dtype=np.float64)
+
+
+def keep_ends(store: Store, job: TableJob, ends: NDArray[np.float64]) -> None:
+    """Keep `ends`, the `SectionTable.lift_ends` of the section of `job`, in `store`."""
+    store.put(ENDS_KIND, _ends_key(job), {"lift_ends": ends},
+              {"section": job.section, "name": job.airfoil.name, "tool": TABLE_TOOL})
+
+
+def kept_sweeps(store: Store, job: TableJob) -> SectionTable | None:
+    """The table of `job` that `store` keeps, with no `lift_ends`, or None when it keeps none (a
+    missing or cut file is not kept). Refuse (`InvalidDefinition`) a kept table whose content is
+    not that of its key: the job in its record does not give the key, or the table is not the
+    table that the maker makes for the job (`_mismatch`: the whole table, ruling X9). The message
+    names what differs."""
     kept = store.get(KIND, job.key)
     if kept is None:
         return None
@@ -440,15 +476,27 @@ def kept_table(store: Store, job: TableJob) -> SectionTable | None:
     )
 
 
+def kept_table(store: Store, job: TableJob) -> SectionTable | None:
+    """The table of `job` with its `lift_ends`, or None when `store` does not keep the two
+    (`kept_sweeps`, `kept_ends`)."""
+    table, ends = kept_sweeps(store, job), kept_ends(store, job)
+    if table is None or ends is None:
+        return None
+    return dataclasses.replace(table, lift_ends=ends)
+
+
 def keep_table(store: Store, job: TableJob, table: SectionTable) -> None:
-    """Keep `table` in `store` under the key of `job`. Refuse (`InvalidDefinition`) a table
-    that is not the table that the maker makes for the job (`_mismatch`, the check of
-    `kept_table`); the message names what differs."""
+    """Keep `table` in `store` under the key of `job`, and its `lift_ends` under their own key. A
+    table with no `lift_ends` is kept, and `kept_table` does not give it. Refuse
+    (`InvalidDefinition`) a table that is not the table that the maker makes for the job
+    (`_mismatch`, the check of `kept_table`); the message names what differs."""
     fault = _mismatch(job, table)
     if fault is not None:
         raise InvalidDefinition(f"drag table of {job.airfoil.name}: {fault}",
                                 data={"key": job.key, "fault": fault})
     store.put(KIND, job.key, table.file_arrays(), job_document(job))
+    if table.lift_ends is not None:
+        keep_ends(store, job, table.lift_ends)
 
 
 def write_jobs(jobs: Iterable[TableJob], folder: Path, *, kind: str = KIND) -> Path:
@@ -518,12 +566,13 @@ def check_kept_store(store: Store | None) -> tuple[Store, Path]:
             "store=hs.store.Store(folder))",
             data={"field": "store"},
         )
-    if KIND not in store.on_disk:
+    lost = [kind for kind in (KIND, ENDS_KIND) if kind not in store.on_disk]
+    if lost:
         raise InvalidDefinition(
             'viscous: the solve takes the kept drag tables (tables="kept"), but the store keeps '
-            f"the kind {KIND!r} in memory only (on_disk={sorted(store.on_disk)}): the maker "
+            f"the kinds {lost} in memory only (on_disk={sorted(store.on_disk)}): the maker "
             "writes the tables to the folder and this store would not read them; give a store "
-            f"that keeps {KIND!r} on disk, hs.store.Store(folder)",
+            f"that keeps them on disk, hs.store.Store(folder)",
             data={"field": "store", "on_disk": sorted(store.on_disk)},
         )
     return store, folder
@@ -557,12 +606,17 @@ def kept_solve(craft: Craft, lay: Layout, solve: Solve, store: Store | None) -> 
             f"the {len(jobs)} tables that the craft {craft.name!r} needs are not in the store "
             f"{folder}:"
         )
-        hinged = any(job.hinge_x_over_c is not None for job in missing)
+        whole = [job for job in missing if kept_sweeps(store, job) is None]
+        hinged = any(job.hinge_x_over_c is not None for job in whole)
+        short = len(missing) - len(whole)
         programs = ("; a table with a hinge also needs the programs `xfoil` and `cc` of the "
                     "system" if hinged else "")
         tail = ("Make them with this command (NeuralFoil, in the pixi environment `tables`"
                 f"{programs}; the jobs are in {path}), then build again:")
-        lines = [head, *(f"  - {job}" for job in missing), tail, f"  {command}"]
+        old = [] if not short else [
+            (f"{short} of them are kept, but with no highest lift at a Reynolds number of "
+             f"{HOLD_RE / 1e6:g} million: the command adds it and does not make them again.")]
+        lines = [head, *(f"  - {job}" for job in missing), *old, tail, f"  {command}"]
         raise MissingKeys(
             "\n".join(lines),
             data={"missing": [job_document(job) | {"upper": None, "lower": None}

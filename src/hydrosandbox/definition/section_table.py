@@ -231,6 +231,11 @@ class SectionTable:
       Reynolds nodes (the check of the lift; at large flap angles the two tools differ by
       nature). NaN when no point has the two values: the lift is not checked.
 
+    `lift_ends (2, 2)`: the highest and the lowest `cl` of the tool at a Reynolds number of 9
+    million (`section_stall.HOLD_RE`) and flap angle 0, for each of `SETTINGS`. A table of our maker
+    needs it for `lift="coupled"` (`section_stall.corrected_sweeps`). The store keeps it beside the
+    table (`table_jobs.ENDS_KIND`), so the file of a table does not have it. None: not given.
+
     `digest` is a short fingerprint of all the fields.
     """
 
@@ -253,6 +258,7 @@ class SectionTable:
     ch_filled: int | None = None
     ch_empty: int | None = None
     ch_cl_gap: float | None = None
+    lift_ends: NDArray[np.float64] | None = None
 
     def __post_init__(self) -> None:
         for name in ("alpha_deg", "re", "flap_rad"):
@@ -272,6 +278,13 @@ class SectionTable:
         for name in ("cl", "cd", "cm", "confidence"):
             object.__setattr__(self, name, _frozen(getattr(self, name), shape))
         self._check_hinge_value(shape)
+        if self.lift_ends is not None:
+            ends = _frozen(self.lift_ends, (len(SETTINGS), 2))
+            if not np.all(ends[:, 0] > ends[:, 1]):  # a NaN fails too
+                raise InvalidDefinition(
+                    "section table: lift_ends holds the highest, then the lowest lift of each "
+                    f"setting, not {ends.tolist()}", data={"field": "lift_ends"})
+            object.__setattr__(self, "lift_ends", ends)
 
     def _check_hinge_value(self, shape: tuple[int, ...]) -> None:
         """Check that the hinge value is there when the table has a hinge, and only then."""
@@ -334,11 +347,13 @@ class SectionTable:
                 sha.update(struct.pack(f"<q{array.ndim}q", array.ndim, *array.shape))
                 clean = np.where(np.isnan(array), np.nan, array)
                 sha.update(np.ascontiguousarray(clean, dtype="<f8").tobytes())
+        if self.lift_ends is not None:
+            sha.update(b"E" + np.ascontiguousarray(self.lift_ends, dtype="<f8").tobytes())
         return sha.hexdigest()[:16]
 
     def file_arrays(self) -> dict[str, Any]:
         """The arrays of the file of the table, by name: `read` reads them. A text is a 0-d
-        array of text; a hinge of None is NaN."""
+        array of text; a hinge of None is NaN. `lift_ends` is not in the file."""
         hinge = np.nan if self.hinge_x_over_c is None else self.hinge_x_over_c
         hinge_value: dict[str, Any] = {}
         if self.ch is not None:

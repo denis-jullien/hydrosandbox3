@@ -65,11 +65,16 @@ def _curve(a=12.0, top=1.8, flap_shift=0.0):
     return top * np.sin(np.clip(a * x / top, -0.75 * np.pi, 0.75 * np.pi))
 
 
+def _ends(raw):
+    """The highest and the lowest lift of `raw`: here `RE` is 9 million."""
+    return float(raw.max()), float(raw.min())
+
+
 def test_the_correction_gives_the_highest_lift_of_the_rule_and_keeps_the_slope():
     shape = stall_shape(hs.Airfoil.naca4("0012", n=201))
     goal = highest_lift(shape, 9e6)
     raw = _curve()[None, None, :]
-    new = corrected_sweeps(raw, DRAG, ALPHA, RE, np.zeros(1), shape)[0]
+    new = corrected_sweeps(raw, DRAG, ALPHA, RE, np.zeros(1), shape, _ends(raw))[0]
     assert goal < 1.8
     assert new.max() == pytest.approx(goal, rel=2e-3)   # the grid of the incidence
     assert new.min() == pytest.approx(-goal, rel=2e-3)  # a section with no camber: two equal sides
@@ -81,13 +86,36 @@ def test_the_correction_gives_the_highest_lift_of_the_rule_and_keeps_the_slope()
 def test_the_correction_never_raises_the_lift():
     shape = stall_shape(hs.Airfoil.naca4("0012", n=201))
     raw = _curve(top=0.9)[None, None, :]
-    assert np.array_equal(corrected_sweeps(raw, DRAG, ALPHA, RE, np.zeros(1), shape)[0], raw)
+    assert np.array_equal(corrected_sweeps(raw, DRAG, ALPHA, RE, np.zeros(1), shape, _ends(raw))[0], raw)
+
+
+def test_below_9_million_the_factor_is_that_of_9_million():
+    """`loftin1949`: the tables are too high by nearly the same factor at each Reynolds number. The
+    chart of eq. 8.3 is read at 9 million or more only."""
+    shape = stall_shape(hs.Airfoil.naca4("0012", n=201))
+    re = np.array([1e5, 2e6, 8.9e6, 9e6, 25e6])
+    tops = np.array([1.1, 1.5, 1.79, 1.8, 2.0])
+    raw = np.stack([_curve(top=top) for top in tops])[None]
+    drag = np.repeat(DRAG, re.size, axis=1)
+    new = corrected_sweeps(raw, drag, ALPHA, re, np.zeros(1), shape, (1.8, -1.9))[0][0]
+    up, down = 1.8 / highest_lift(shape, 9e6), 1.9 / highest_lift(shape, 9e6)
+    assert new[:3].max(axis=-1) == pytest.approx(tops[:3] / up, rel=2e-3)
+    assert new[:3].min(axis=-1) == pytest.approx(-tops[:3] / down, rel=2e-3)
+    assert new[3:].max(axis=-1) == pytest.approx(
+        [highest_lift(shape, 9e6), highest_lift(shape, 25e6)], rel=2e-3)
+
+
+def test_a_section_that_is_not_too_high_at_9_million_stays_below_it():
+    shape = stall_shape(hs.Airfoil.naca4("0012", n=201))
+    raw = _curve(top=1.8)[None, None]
+    new = corrected_sweeps(raw, DRAG, ALPHA, np.array([2e6]), np.zeros(1), shape, (0.9, -0.9))[0]
+    assert np.array_equal(new, raw)
 
 
 def test_past_the_end_of_the_table_the_lift_is_held():
     shape = stall_shape(hs.Airfoil.naca4("0012", n=201))
     raw = (5.5 * ALPHA)[None, None, :]  # no stall in the sweep: the end is the highest lift
-    new = corrected_sweeps(raw, DRAG, ALPHA, RE, np.zeros(1), shape)[0][0, 0]
+    new = corrected_sweeps(raw, DRAG, ALPHA, RE, np.zeros(1), shape, _ends(raw))[0][0, 0]
     top = new.max()
     assert top == pytest.approx(highest_lift(shape, 9e6), rel=1e-9)
     assert np.allclose(new[ALPHA > np.radians(17.0)], top)
@@ -97,7 +125,8 @@ def test_each_flap_angle_has_the_scale_of_flap_0():
     shape = stall_shape(hs.Airfoil.naca4("0012", n=201))
     flap = np.radians([-5.0, 5.0])  # no node at 0: the scale comes from the line between
     raw = np.stack([_curve(flap_shift=-0.04), _curve(flap_shift=0.04)])[:, None, :]
-    new = corrected_sweeps(raw, np.repeat(DRAG, flap.size, axis=0), ALPHA, RE, flap, shape)[0]
+    new = corrected_sweeps(raw, np.repeat(DRAG, flap.size, axis=0), ALPHA, RE, flap, shape,
+                           _ends(raw.mean(axis=0)))[0]
     scale = raw.max(axis=-1) / new.max(axis=-1)
     assert scale[0, 0] == pytest.approx(scale[1, 0], rel=5e-3)
     assert scale[0, 0] > 1.1
@@ -107,7 +136,7 @@ def test_the_table_given_is_not_changed():
     shape = stall_shape(hs.Airfoil.naca4("0012", n=201))
     raw = _curve()[None, None, :]
     kept = raw.copy()
-    corrected_sweeps(raw, DRAG, ALPHA, RE, np.zeros(1), shape)[0]
+    corrected_sweeps(raw, DRAG, ALPHA, RE, np.zeros(1), shape, _ends(raw))[0]
     assert np.array_equal(raw, kept)
 
 
@@ -116,7 +145,7 @@ def test_the_drag_gets_the_shift_of_the_lift():
     shape = stall_shape(hs.Airfoil.naca4("0012", n=201))
     raw = _curve()[None, None]
     m = raw.max() / highest_lift(shape, 9e6)
-    _, drag = corrected_sweeps(raw, DRAG, ALPHA, RE, np.zeros(1), shape)
+    _, drag = corrected_sweeps(raw, DRAG, ALPHA, RE, np.zeros(1), shape, _ends(raw))
     x = np.radians(np.array([-9.0, -4.0, 0.0, 4.0, 9.0]))
     assert m > 1.0
     assert np.interp(x, ALPHA, drag[0, 0]) == pytest.approx(0.01 + (m * x) ** 2, rel=2e-3)
