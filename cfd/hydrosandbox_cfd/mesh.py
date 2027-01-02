@@ -288,11 +288,13 @@ def plan_mesh(
     f: float = 1.0,
     radius_c: float = 30.0,
     channel: Channel | None = None,
+    wall_cell: float = 1.0,
 ) -> MeshPlan:
     """The plan of the C-grid about the section `points` (Selig order, chord 1, blunt trailing
     edge). The wall has a vertex at x = hinge on each side; the flap patch `foil_flap` is the
     wall aft of it and the base. Only the x of `hinge_xy` sets the mesh. With `channel`, the outer
-    curve is the channel and `radius_c` has no effect.
+    curve is the channel and `radius_c` has no effect. `wall_cell` scales the first cell height
+    normal to the wall, with the same growth: the mesh has more cells only near the wall.
 
     Raises `MeshRefused` for a closed trailing edge, for a side that does not cross the hinge
     and for a folded quad of the inner or the outer layer (before `blockMesh` runs).
@@ -305,7 +307,7 @@ def plan_mesh(
             "edge with a base to resolve"
         )
     hte = min(H_TE_MAX, gap / BASE_CELLS_MIN)
-    h1 = H1_REF * (re / RE_REF) ** RE_EXPONENT
+    h1 = wall_cell * H1_REF * (re / RE_REF) ** RE_EXPONENT
     hinge_x = float(hinge_xy[0])
 
     # The section with a vertex at x = hinge on each side.

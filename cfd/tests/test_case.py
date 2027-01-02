@@ -446,3 +446,15 @@ def test_the_model_is_in_the_key_the_folder_and_the_manifest_only_when_it_is_not
 def test_a_model_that_the_tool_does_not_know_is_refused(case):
     with pytest.raises(ValueError, match="realizableKE"):
         dataclasses.replace(case, model="realizableKE")
+
+
+def test_the_wall_cell_is_in_the_key_the_folder_and_the_manifest_only_when_it_is_not_1(
+        case, tmp_path, monkeypatch):
+    monkeypatch.setattr(foam, "openfoam_version", lambda: "OpenFOAM-v2412 (2412), build v2412")
+    thin = dataclasses.replace(case, wall_cell=0.4)
+    assert "wall_cell" not in case.as_dict() and "wall_cell" not in task._case_document(case, "x")
+    assert thin.key != case.key and thin.tag != case.tag
+    assert task._case_of(task._case_document(thin, "x")) == thin
+    first = write_case(case, tmp_path / "a").layer["first_cell"]
+    assert write_case(thin, tmp_path / "b").layer["first_cell"] == pytest.approx(
+        0.4 * first, rel=0.01)

@@ -282,3 +282,14 @@ def test_the_channel_cell_count_scales_with_f(naca4412):
 def test_a_channel_smaller_than_its_foil_is_refused(naca4412):
     with pytest.raises(MeshRefused, match="channel"):
         plan_mesh(naca4412, (0.75, 0.0), 8e5, f=2.0, channel=Channel(0.1, 4.0))
+
+
+def test_a_thinner_wall_cell_adds_few_cells_and_keeps_the_growth(naca0009):
+    """`wall_cell` scales only the first cell: for y+ below 1 the whole grid need not be finer."""
+    points = section_points(naca0009, 0.8, 0.0)
+    usual = plan_mesh(points, (0.8, 0.0), 1.43e6)
+    thin = plan_mesh(points, (0.8, 0.0), 1.43e6, wall_cell=0.4)
+    assert thin.layer["first_cell"] / usual.layer["first_cell"] == pytest.approx(0.4, rel=0.01)
+    assert thin.layer["growth"] == pytest.approx(usual.layer["growth"], rel=0.01)
+    assert usual.n_cells < thin.n_cells < 1.12 * usual.n_cells
+    np.testing.assert_array_equal(thin.wall_points, usual.wall_points)

@@ -59,6 +59,9 @@ k-epsilon model is not here: it needs wall functions and a first cell far from t
 NUT_START = 3.0
 """nuTilda / nu of the free stream for `SpalartAllmaras`, turbulent from the nose. A value of 3 to 5
 is the usual advice for that model (no source in our corpus)."""
+LATER: dict[str, Any] = {"model": SST, "wall_cell": 1.0}
+"""The fields of `SectionCase` that came later, with their defaults. At its default, such a field
+is not in the key, the folder name or the task file, so older results and tasks stay valid."""
 
 
 def re_theta_t(tu_percent: float) -> float:
@@ -86,7 +89,8 @@ class SectionCase:
     the URANS time limit (c / U; 0 runs no URANS).
 
     An empty name means the name of the airfoil. `model` is the turbulence model, a name of
-    `MODELS`."""
+    `MODELS`. `wall_cell` scales the first cell height normal to the wall: `kOmegaSSTLM` needs a
+    y+ below 1 on the whole wall, and the usual height gives a maximum of 2 to 3."""
 
     airfoil: hs.Airfoil
     hinge: float
@@ -98,6 +102,7 @@ class SectionCase:
     name: str = ""
     urans_limit: float = URANS_LIMIT
     model: str = SST
+    wall_cell: float = 1.0
 
     def __post_init__(self) -> None:
         if self.model not in MODELS:
@@ -113,6 +118,8 @@ class SectionCase:
     def tag(self) -> str:
         """The values in the name of the case folder."""
         tag = f"a{self.alpha_deg:+g}_d{self.flap_deg:+g}_re{self.re:.4g}_f{self.f:.3g}"
+        if self.wall_cell != 1.0:
+            tag += f"_w{self.wall_cell:.3g}"
         return tag if self.model == SST else f"{tag}_{self.model}"
 
     @property
@@ -122,8 +129,8 @@ class SectionCase:
 
     def as_dict(self) -> dict[str, Any]:
         """The values of the case for the result record. The airfoil is its name and the
-        SHA-256 of its points. The model is there only when it is not `SST`, so a result
-        from before this field keeps its key."""
+        SHA-256 of its points. A field of `LATER` is there only when it is not at its
+        default, so a result from before that field keeps its key."""
         values: dict[str, Any] = {
             "name": self.label,
             "airfoil": self.airfoil.name,
@@ -136,7 +143,8 @@ class SectionCase:
             "radius_c": float(self.radius_c),
             "urans_limit": float(self.urans_limit),
         }
-        return values if self.model == SST else {**values, "model": self.model}
+        return values | {name: getattr(self, name) for name, default in LATER.items()
+                         if getattr(self, name) != default}
 
     def key_of(self, *, maker: int, openfoam: str) -> str:
         """The key of the case for a maker version and an OpenFOAM version."""
@@ -212,7 +220,8 @@ def write_case(case: SectionCase, folder: Path) -> MeshPlan:
     points = section_points(case.airfoil, case.hinge, math.radians(case.flap_deg))
     xh, yh = hinge_point(case.airfoil, case.hinge)
     try:
-        plan = plan_mesh(points, (xh, yh), case.re, f=case.f, radius_c=case.radius_c)
+        plan = plan_mesh(points, (xh, yh), case.re, f=case.f, radius_c=case.radius_c,
+                         wall_cell=case.wall_cell)
     except MeshRefused as exc:
         raise MeshRefused(
             f"section {case.label!r} (hinge {case.hinge:g}, flap {case.flap_deg:g} deg): {exc}"

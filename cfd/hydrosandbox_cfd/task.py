@@ -34,7 +34,7 @@ from typing import Any, NamedTuple
 
 import hydrosandbox as hs
 from hydrosandbox_cfd import cloud
-from hydrosandbox_cfd.case import SST, CaseResult, SectionCase
+from hydrosandbox_cfd.case import LATER, CaseResult, SectionCase
 from hydrosandbox_cfd.cavitation import CavitatingCase, CavitatingResult, run_cavitating
 from hydrosandbox_cfd.cloud import Cloud, Tools
 from hydrosandbox_cfd.foam import Scope
@@ -122,8 +122,9 @@ def _case_document(case: Case, folder: str) -> dict[str, Any]:
             value = {"name": value.name, "upper": [list(p) for p in value.upper],
                      "lower": [list(p) for p in value.lower]}
         doc[f.name] = value
-    if doc.get("model") == SST:
-        del doc["model"]  # a task folder from before this field stays the same task
+    for name, default in LATER.items():
+        if name in doc and doc[name] == default:
+            del doc[name]  # a task folder from before this field stays the same task
     return doc
 
 
