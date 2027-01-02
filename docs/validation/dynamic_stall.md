@@ -113,6 +113,17 @@ The same measured data, with the reference engine as it is built (up / down, and
 - These data chose between forms of the model (the vortex lift and the term `P` are left out), so they are
   no longer a blind test. No constant was changed to fit them.
 
+Our boats with the delay, against the same flights without it (2027-01-02, section tables kept, `mpc` for the
+POC failure flights):
+
+| Flights | Change |
+|---|---|
+| Trims, 3 speeds for each of the 3 boats | 1e-4 deg at most |
+| 45 POC failure flights | largest load 0.0065 g at most; none lost in both |
+| The same, motion | three differ clearly: `turn_yaw_stbd-valve_high-safe` by 2.4 deg of roll (0.344 -> 0.337 g), `sea_pump-off` by 0.52 m of height and 3.8 deg of pitch (0.140 -> 0.141 g), `sea_flap_port-valve_low-safe` by 0.22 m and 1.9 deg of pitch (0.168 -> 0.166 g). The others: 0.10 m, 1.1 deg at most |
+| MiniPOC turns of 12, 15, 18, 20 and 22 deg/s | roll, pitch and height the same to 1 deg and 0.01 m |
+| Take-off, landing and crash of the 3 boats | largest upward load 0.02 g at most |
+
 ## Not shown
 
 - Water, our sections, a flap, a free surface, ventilation or cavitation with this model.
